@@ -7,6 +7,7 @@ import './ErrorPages.css';
 import MonthsPicker from '../Shared/Billing/MonthsPicker';
 import InvoiceViewer from '../Shared/Billing/InvoiceViewer';
 import { usePlatformCompany } from '../../Resources/platformCompany';
+import RenewalModulesPicker, { renewalMonthlyNaira } from '../Shared/Billing/RenewalModulesPicker';
 
 const LicenseExpired = () => {
   const navigate = useNavigate();
@@ -20,16 +21,36 @@ const LicenseExpired = () => {
   const [busy, setBusy] = useState('')
   const [message, setMessage] = useState('')
   const [invoiceView, setInvoiceView] = useState(null)
+  const [selected, setSelected] = useState([])
+
+  // This screen is for a paused workspace only. Opened by address (or left
+  // open in a tab) after the subscription is active again, it moves on.
+  useEffect(() => {
+    let cancelled = false
+    fetchServer('POST', {}, 'getActivationDetails', server).catch(() => null).then((resp) => {
+      if (cancelled || !resp || resp.err) return
+      if (resp.isActive && !resp.currentStatus?.isSuspended) navigate(signedIn ? '/dashboard' : '/login', { replace: true })
+    })
+    return () => { cancelled = true }
+  }, [fetchServer, server, navigate, signedIn])
 
   useEffect(() => {
     if (!signedIn) return
-    fetchServer('POST', {}, 'billing/invoice/quote', server).catch(() => null).then((resp) => { if (resp?.ok) setQuote(resp) })
+    fetchServer('POST', {}, 'billing/invoice/quote', server).catch(() => null).then((resp) => {
+      if (!resp?.ok) return
+      setQuote(resp)
+      setSelected(resp.currentModules || [])
+    })
   }, [signedIn, fetchServer, server])
+
+  const planModules = quote?.modules ? { planModules: selected } : {}
+  const monthlyNaira = renewalMonthlyNaira(quote, selected)
+  const nothingChosen = !!quote?.modules && !selected.length
 
   const payWithPaystack = async () => {
     setBusy('paystack')
     setMessage('')
-    const resp = await fetchServer('POST', { months, paymentChannel: 'card' }, 'billing/initializeTenantSubscription', server).catch(() => null)
+    const resp = await fetchServer('POST', { months, paymentChannel: 'card', ...planModules }, 'billing/initializeTenantSubscription', server).catch(() => null)
     if (resp?.authorizationUrl) {
       window.location.href = resp.authorizationUrl
       return
@@ -40,7 +61,7 @@ const LicenseExpired = () => {
   const getInvoice = async () => {
     setBusy('invoice')
     setMessage('')
-    const resp = await fetchServer('POST', { months, source: 'license-expired' }, 'billing/invoice/create', server).catch(() => null)
+    const resp = await fetchServer('POST', { months, source: 'license-expired', ...planModules }, 'billing/invoice/create', server).catch(() => null)
     setBusy('')
     if (!resp?.ok) {
       setMessage(resp?.mess || 'Could not prepare the invoice.')
@@ -114,16 +135,16 @@ const LicenseExpired = () => {
           >
             <div style={{ width: '100%' }}>
               <h4>Renew the subscription</h4>
-              <MonthsPicker months={months} onChange={setMonths} monthlyNaira={quote?.monthlyNaira ?? null} vatRatePercent={quote?.bankTransferAvailable ? quote.vatRatePercent : null} maxMonths={quote?.maxMonths || 12} label='Renew for' />
+              <RenewalModulesPicker quote={quote} selected={selected} onChange={setSelected} disabled={!!busy} />
+              <MonthsPicker months={months} onChange={setMonths} monthlyNaira={monthlyNaira} vatRatePercent={quote?.vatRatePercent ?? null} maxMonths={quote?.maxMonths || 12} label='Renew for' />
+              {nothingChosen && <p className="license-pay-message">Choose at least one module to renew.</p>}
               <div className="license-pay-actions">
-                <button className="error-btn-primary" onClick={payWithPaystack} disabled={!!busy}>
+                <button className="error-btn-primary" onClick={payWithPaystack} disabled={!!busy || nothingChosen}>
                   {busy === 'paystack' ? 'Opening Paystack...' : 'Pay with Paystack'}
                 </button>
-                {quote?.bankTransferAvailable && (
-                  <button className="error-btn-back" onClick={getInvoice} disabled={!!busy}>
-                    {busy === 'invoice' ? 'Preparing invoice...' : 'Get bank transfer invoice'}
-                  </button>
-                )}
+                <button className="error-btn-back" onClick={getInvoice} disabled={!!busy || nothingChosen}>
+                  {busy === 'invoice' ? 'Preparing invoice...' : 'Pay by bank transfer (get invoice)'}
+                </button>
               </div>
               {message && <p className="license-pay-message">{message}</p>}
             </div>

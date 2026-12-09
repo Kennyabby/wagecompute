@@ -8,6 +8,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import applogo from '../../Resources/assets/images/enterprisecompute.png'
 import AuthNotify from '../../Resources/Notify/AuthNotify';
 import MODULE_ICONS from '../../Resources/moduleIcons';
+import { toggleModuleSelection, neededByNote } from '../../Resources/moduleSelection';
 
 const Signup = () => {
   const { server, fetchServer, storePath } = useContext(ContextProvider)
@@ -115,24 +116,7 @@ const Signup = () => {
   // server (resolveModuleDependencies, called from offlineLicense.js) always
   // re-resolves and is authoritative for what's actually billed/granted.
   const toggleModule = (key) => {
-    setSelectedModules((prev) => {
-      const isSelected = prev.includes(key);
-      let next = isSelected ? prev.filter((k) => k !== key) : [...prev, key];
-      if (!isSelected) {
-        let changed = true;
-        while (changed) {
-          changed = false;
-          moduleCatalog.forEach((m) => {
-            if (next.includes(m.key) && m.deps?.length) {
-              m.deps.forEach((dep) => {
-                if (!next.includes(dep)) { next.push(dep); changed = true; }
-              });
-            }
-          });
-        }
-      }
-      return next;
-    });
+    setSelectedModules((prev) => toggleModuleSelection(moduleCatalog, prev, key));
   };
 
   const offlineTotalNaira = selectedModules.reduce((sum, key) => sum + (Number(offlinePricing[key]) || 0), 0);
@@ -635,9 +619,9 @@ const Signup = () => {
                         const Icon = MODULE_ICONS[m.key]
                         return (
                           <label key={m.key} className='module-picker-chip'>
-                            <input type="checkbox" checked={selectedModules.includes(m.key)} onChange={() => toggleModule(m.key)} />
+                            <input type="checkbox" checked={selectedModules.includes(m.key)} disabled={!!neededByNote(moduleCatalog, selectedModules, m.key)} title={neededByNote(moduleCatalog, selectedModules, m.key)} onChange={() => toggleModule(m.key)} />
                             {Icon && <span className='module-picker-icon'><Icon /></span>}
-                            <span className='module-picker-name'>{m.name}</span>
+                            <span className='module-picker-name'>{m.name}{neededByNote(moduleCatalog, selectedModules, m.key) && <small className='module-needed-note'>{neededByNote(moduleCatalog, selectedModules, m.key)}</small>}</span>
                             <span className='module-picker-price'>₦{(Number(offlinePricing[m.key]) || 0).toLocaleString()}/yr</span>
                           </label>
                         )

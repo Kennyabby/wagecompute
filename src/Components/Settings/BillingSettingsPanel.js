@@ -7,6 +7,8 @@ import StatCard from '../Shared/ui/StatCard'
 import { getAppCache, setAppCache } from '../../Resources/offlineDb'
 import MonthsPicker from '../Shared/Billing/MonthsPicker'
 import InvoiceViewer from '../Shared/Billing/InvoiceViewer'
+import RenewalModulesPicker, { renewalMonthlyNaira } from '../Shared/Billing/RenewalModulesPicker'
+import { toggleModuleSelection, neededByNote } from '../../Resources/moduleSelection'
 
 const BILLING_SNAPSHOT_CACHE_KEY = 'billingSettingsSnapshot'
 // Silent background refresh only, never clears what's already on screen,
@@ -77,6 +79,7 @@ const BillingSettingsPanel = ({ variants }) => {
   // How many months this payment covers, for Paystack and for an invoice.
   const [months, setMonths] = useState(1)
   const [quote, setQuote] = useState(null)
+  const [planModules, setPlanModules] = useState([])
   const [invoices, setInvoices] = useState([])
   const [invoiceView, setInvoiceView] = useState(null)
   const [isInvoiceLoading, setIsInvoiceLoading] = useState(false)
@@ -173,32 +176,10 @@ const BillingSettingsPanel = ({ variants }) => {
     loadModuleCatalog()
   }, [server])
 
-  // Client-side optimistic dependency expansion only, the server
-  // (moduleCatalog.js's resolveModuleDependencies) always re-resolves before
-  // anything is actually saved/billed.
-  const resolveModuleDepsClientSide = (selection) => {
-    const selected = new Set(selection)
-    let changed = true
-    while (changed) {
-      changed = false
-      moduleCatalog.forEach((app) => {
-        if (selected.has(app.key) && app.deps?.length) {
-          app.deps.forEach((dep) => {
-            if (!selected.has(dep)) { selected.add(dep); changed = true }
-          })
-        }
-      })
-    }
-    return Array.from(selected)
-  }
-
+  // Modules already enabled are left out of this selection: they are not
+  // being added, and the server keeps them whatever is sent.
   const toggleNewModule = (key) => {
-    setSelectedNewModules((prev) => {
-      const next = new Set(prev)
-      if (next.has(key)) next.delete(key)
-      else next.add(key)
-      return resolveModuleDepsClientSide(Array.from(next))
-    })
+    setSelectedNewModules((prev) => toggleModuleSelection(moduleCatalog, prev, key).filter((k) => !(enabledModules || []).includes(k)))
   }
 
   // Epsilon is deliberately excluded from this general grid, it's a
@@ -223,6 +204,8 @@ const BillingSettingsPanel = ({ variants }) => {
       }
       setAlertState('success')
       setAlert('Modules added. They\'re available now, and the higher price applies from your next renewal.')
+      // The renewal picker starts from the modules working now.
+      loadInvoices()
       setAlertTimeout(4000)
       setSelectedNewModules([])
       if (typeof refreshCentralCompany === 'function') await refreshCentralCompany()
@@ -240,9 +223,17 @@ const BillingSettingsPanel = ({ variants }) => {
       fetchServer('POST', {}, 'billing/invoice/quote', server).catch(() => null),
       fetchServer('POST', {}, 'billing/invoice/list', server).catch(() => null),
     ])
-    if (quoteResp?.ok) setQuote(quoteResp)
+    if (quoteResp?.ok) {
+      setQuote(quoteResp)
+      setPlanModules(quoteResp.currentModules || [])
+    }
     if (listResp?.ok) setInvoices(listResp.invoices || [])
   }
+  // The modules this payment renews: those working now unless changed in
+  // the picker. Sent as `planModules`, which the server prices again.
+  const planModulesBody = quote?.modules ? { planModules } : {}
+  const renewalMonthly = renewalMonthlyNaira(quote, planModules)
+  const noModulesChosen = !!quote?.modules && !planModules.length
   useEffect(() => {
     if (company && companyRecord?.emailid) loadInvoices()
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -252,7 +243,7 @@ const BillingSettingsPanel = ({ variants }) => {
   // workspace's billing email and shown here to print.
   const handleInvoice = async () => {
     setIsInvoiceLoading(true)
-    const response = await fetchServer('POST', { months }, 'billing/invoice/create', server).catch(() => null)
+    const response = await fetchServer('POST', { months, ...planModulesBody }, 'billing/invoice/create', server).catch(() => null)
     setIsInvoiceLoading(false)
     if (!response?.ok) {
       setAlertState('error')
@@ -286,7 +277,7 @@ const BillingSettingsPanel = ({ variants }) => {
 
   const handleSubscribe = async () => {
     if (disablePaystackPayment) {
-      const msg = 'Paystack checkout is temporarily unavailable. Use "Get bank transfer invoice" to pay by bank transfer instead.'
+      const msg = 'Paystack checkout is temporarily unavailable. Use "Pay by bank transfer (get invoice)" instead.'
       setAlertState('error')
       setAlert(msg)
       setAlertTimeout(7000)
@@ -296,7 +287,7 @@ const BillingSettingsPanel = ({ variants }) => {
     try {
       // Auto-renewal charges one month at a time, so it only goes with a
       // one-month payment (wageserver attaches the Paystack plan only then).
-      const payload = { months, subscriptionMode: subscriptionMode && months === 1, paymentChannel }
+      const payload = { months, subscriptionMode: subscriptionMode && months === 1, paymentChannel, ...planModulesBody }
       const response = await fetchServer('POST', payload, 'billing/initializeTenantSubscription', server)
       if (response.err || !response.ok || !response.authorizationUrl) {
         // If a dedicated account was created, backend returns dedicatedAccount without authorizationUrl
@@ -444,7 +435,7 @@ const BillingSettingsPanel = ({ variants }) => {
             {dedicatedAccount ? (
               <div className='settings-billing-transfer-panel'>
                 <div className='settings-billing-transfer-inner'>
-                  <h4>Transfer {formatMoney(quote ? quote.monthlyNaira * months : (snapshot.plan?.amountNaira || 0))}</h4>
+                  <h4>Transfer {formatMoney(renewalMonthly != null ? renewalMonthly * months : (snapshot.plan?.amountNaira || 0))}</h4>
                   <div className='transfer-row'>
                     <div><strong>Bank</strong></div>
                     <div>{dedicatedAccount.bank || dedicatedAccount.bank_name || 'Paystack Bank'}</div>
@@ -464,15 +455,15 @@ const BillingSettingsPanel = ({ variants }) => {
                 </div>
               </div>
             ) : null}
-            <MonthsPicker months={months} onChange={setMonths} monthlyNaira={quote?.monthlyNaira ?? null} vatRatePercent={quote?.bankTransferAvailable ? quote.vatRatePercent : null} maxMonths={quote?.maxMonths || 12} />
-            <button className='savebtn' onClick={handleSubscribe} disabled={isCheckoutLoading}>
+            <RenewalModulesPicker quote={quote} selected={planModules} onChange={setPlanModules} disabled={isCheckoutLoading || isInvoiceLoading} />
+            <MonthsPicker months={months} onChange={setMonths} monthlyNaira={renewalMonthly} vatRatePercent={quote?.vatRatePercent ?? null} maxMonths={quote?.maxMonths || 12} />
+            {noModulesChosen && <span className='settings-billing-copy'>Choose at least one module to renew.</span>}
+            <button className='savebtn' onClick={handleSubscribe} disabled={isCheckoutLoading || noModulesChosen}>
               {isCheckoutLoading ? 'Opening Paystack...' : (currentStatus?.trialActive ? 'Upgrade Before Trial Ends' : 'Subscribe with Paystack')}
             </button>
-            {quote?.bankTransferAvailable && (
-              <button className='settings-billing-secondary-btn' onClick={handleInvoice} disabled={isInvoiceLoading}>
-                {isInvoiceLoading ? 'Preparing invoice...' : 'Get bank transfer invoice'}
-              </button>
-            )}
+            <button className='settings-billing-secondary-btn' onClick={handleInvoice} disabled={isInvoiceLoading || noModulesChosen}>
+              {isInvoiceLoading ? 'Preparing invoice...' : 'Pay by bank transfer (get invoice)'}
+            </button>
             <button className='settings-billing-secondary-btn' onClick={() => loadTenantSnapshot()} disabled={isSnapshotLoading}>
               {isSnapshotLoading ? 'Refreshing...' : 'Refresh Snapshot'}
             </button>
@@ -570,10 +561,12 @@ const BillingSettingsPanel = ({ variants }) => {
                     <input
                       type='checkbox'
                       checked={selectedNewModules.includes(app.key)}
+                      disabled={!!neededByNote(moduleCatalog, selectedNewModules, app.key)}
+                      title={neededByNote(moduleCatalog, selectedNewModules, app.key)}
                       onChange={() => toggleNewModule(app.key)}
                     />
                     {Icon && <span className='settings-billing-module-icon'><Icon /></span>}
-                    <span className='settings-billing-module-name'>{app.name}</span>
+                    <span className='settings-billing-module-name'>{app.name}{neededByNote(moduleCatalog, selectedNewModules, app.key) && <small className='module-needed-note'>{neededByNote(moduleCatalog, selectedNewModules, app.key)}</small>}</span>
                     <span className='settings-billing-module-price'>{formatMoney(modulePricing[app.key])}/mo</span>
                   </label>
                   )

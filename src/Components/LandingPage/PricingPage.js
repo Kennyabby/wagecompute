@@ -13,6 +13,7 @@ import PageShell from './ds/PageShell'
 import { Hero, Section, Container, Accordion, Button, ButtonRow } from './ds/DS'
 import { heroImg } from './ds/landingImages'
 import MonthsPicker from '../Shared/Billing/MonthsPicker'
+import { withDependencies, toggleModuleSelection, neededByNote } from '../../Resources/moduleSelection'
 
 const PRICING_SECTIONS = [
   { id: 'plans', label: 'Plans' },
@@ -501,43 +502,15 @@ const PricingPage = () => {
     // Client-side optimistic expansion only, for snappy checkbox behavior.
     // The server (moduleCatalog.js's resolveModuleDependencies) always
     // re-resolves and is the one whose output is actually billed/persisted.
-    const selected = new Set(selection || [])
-
-    // Iteratively add dependencies until stable
-    let changed = true
-    while (changed) {
-      changed = false
-      moduleCatalog.forEach((app) => {
-        // If this app is selected and has dependencies, add its dependencies
-        if (selected.has(app.key) && app.deps && app.deps.length > 0) {
-          app.deps.forEach((dep) => {
-            if (!selected.has(dep)) {
-              selected.add(dep)
-              changed = true
-            }
-          })
-        }
-      })
-    }
-
-    // Return only standard tier apps (free tier is always included)
-    return Array.from(selected).filter(k => {
+    // Only standard tier apps are kept: free tier is always included.
+    return withDependencies(moduleCatalog, selection).filter((k) => {
       const app = moduleCatalog.find(x => x.key === k)
       return app && app.tier === 'standard'
     })
   }
-  
+
   const toggleOptionalApp = (key) => {
-    setSelectedOptionalApps((prev) => {
-      const next = new Set(prev || [])
-      if (next.has(key)) {
-        next.delete(key)
-      } else {
-        next.add(key)
-      }
-      // Resolve dependencies and return the array of standard-tier app keys
-      return resolveSelectionWithDeps(Array.from(next))
-    })
+    setSelectedOptionalApps((prev) => resolveSelectionWithDeps(toggleModuleSelection(moduleCatalog, prev, key)))
   }
 
   return (
@@ -682,6 +655,8 @@ const PricingPage = () => {
                         <input
                           type="checkbox"
                           checked={selectedOptionalApps.includes(app.key)}
+                          disabled={!!neededByNote(moduleCatalog, selectedOptionalApps, app.key)}
+                          title={neededByNote(moduleCatalog, selectedOptionalApps, app.key)}
                           onChange={() => toggleOptionalApp(app.key)}
                         />
                         <div className="sp-app-logo" aria-hidden>
@@ -693,6 +668,9 @@ const PricingPage = () => {
                             <div className="sp-app-tag">{formatCurrency(modulePricing[app.key])}/mo</div>
                           </div>
                           <div className="sp-app-deps">{app.deps && app.deps.length ? `Requires: ${app.deps.map(d => (moduleCatalog.find(x => x.key === d) || {}).name || d).join(', ')}` : ''}</div>
+                          {neededByNote(moduleCatalog, selectedOptionalApps, app.key) && (
+                            <div className="sp-app-deps module-needed-note">{neededByNote(moduleCatalog, selectedOptionalApps, app.key)}</div>
+                          )}
                         </div>
                       </label>
                     </div>

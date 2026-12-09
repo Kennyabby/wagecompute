@@ -130,3 +130,61 @@
 .billing-invoice-error {
     color: #c65353;
 }
+
+/* Module choice on the renewal screens (RenewalModulesPicker.js). */
+.billing-modules {
+    border: 1px solid rgba(23, 56, 41, 0.18);
+    border-radius: 12px;
+    padding: 12px 14px;
+    margin: 8px 0;
+    min-width: 0;
+}
+.billing-modules legend {
+    padding: 0 6px;
+    font-weight: 600;
+    font-size: 0.9rem;
+}
+.billing-modules-help,
+.billing-modules-change {
+    margin: 4px 0 8px;
+    font-size: 0.8rem;
+    opacity: 0.85;
+}
+.billing-modules-change {
+    opacity: 1;
+    color: #8a4b08;
+}
+.billing-modules-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 8px;
+}
+.billing-module-chip {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: start;
+    gap: 2px 8px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    border: 1px solid rgba(23, 56, 41, 0.2);
+    font-size: 0.85rem;
+    cursor: pointer;
+}
+.billing-module-chip.on {
+    border-color: #173829;
+    background: rgba(23, 56, 41, 0.05);
+}
+.billing-module-chip.locked {
+    cursor: not-allowed;
+}
+.billing-module-name small {
+    display: block;
+    font-size: 0.72rem;
+    opacity: 0.75;
+}
+.billing-module-price {
+    grid-column: 2;
+    font-size: 0.78rem;
+    opacity: 0.8;
+}
+

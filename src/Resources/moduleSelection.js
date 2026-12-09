@@ -1,0 +1,53 @@
+// One rule for every module picker (pricing page, signup, offline license
+// portal, Settings, renewal screens, Central Admin): picking a module picks
+// what it depends on, and a module another picked module depends on cannot be
+// taken off until that module is taken off first. The screens used to drop
+// the module and quietly add it back, so the click did nothing and nobody saw
+// why; now the checkbox is locked and says which module needs it.
+//
+// The server applies the same dependency expansion to whatever is sent
+// (wageserver UserModule/Billing/moduleCatalog.js resolveModuleDependencies),
+// so this is about a clear screen, not about what gets billed or granted.
+
+const byKey = (catalog) => new Map((catalog || []).map((m) => [m.key, m]))
+
+// Every module `key` relies on, directly or through another dependency.
+const dependencyClosure = (catalog, key) => {
+  const map = byKey(catalog)
+  const seen = new Set()
+  const walk = (k) => (map.get(k)?.deps || []).forEach((dep) => {
+    if (!seen.has(dep)) { seen.add(dep); walk(dep) }
+  })
+  walk(key)
+  return seen
+}
+
+/** The selection with every dependency added. */
+export const withDependencies = (catalog, selection) => {
+  const out = new Set(selection || [])
+  Array.from(out).forEach((key) => dependencyClosure(catalog, key).forEach((dep) => out.add(dep)))
+  return Array.from(out)
+}
+
+/** The picked modules that need `key`, so it cannot be taken off. */
+export const neededBy = (catalog, selection, key) => {
+  const map = byKey(catalog)
+  return (selection || [])
+    .filter((other) => other !== key && dependencyClosure(catalog, other).has(key))
+    .map((other) => map.get(other)?.name || other)
+}
+
+/** The selection after a click on `key`. A module still needed stays. */
+export const toggleModuleSelection = (catalog, selection, key) => {
+  const current = selection || []
+  if (current.includes(key)) {
+    return neededBy(catalog, current, key).length ? current : current.filter((k) => k !== key)
+  }
+  return withDependencies(catalog, [...current, key])
+}
+
+/** Short note for a locked checkbox, or '' when the module can be taken off. */
+export const neededByNote = (catalog, selection, key) => {
+  const names = neededBy(catalog, selection, key)
+  return names.length ? `Needed by ${names.join(', ')}` : ''
+}

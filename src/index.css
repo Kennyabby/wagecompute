@@ -47,3 +47,12 @@ code {
   src: local('Montserrat'),
     url('./Resources/font/Montserrat/Italic.ttf') format('truetype');
 }
+
+/* "Needed by ..." under a module another picked module depends on. Shared by
+   every module picker (Resources/moduleSelection.js). */
+.module-needed-note {
+    display: block;
+    font-size: 0.72rem;
+    font-weight: 500;
+    color: #8a4b08;
+}

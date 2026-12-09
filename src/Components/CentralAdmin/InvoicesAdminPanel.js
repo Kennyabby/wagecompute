@@ -21,8 +21,14 @@ const GROUPS = [
   { title: 'Bank account for invoices', fields: [['bankName', 'Bank'], ['accountName', 'Account name'], ['accountNumber', 'Account number']] },
 ]
 
-const InvoicesAdminPanel = ({ requestAdmin, setNotice, tenants = [], database = '', onDatabaseChange, onPaid }) => {
+// `section` picks what to show: 'invoices' (Subscriptions tab), 'company'
+// (Settings > Company & Bank Details) or both. The invoices list still reads
+// the company details, to warn when the bank account is missing.
+const InvoicesAdminPanel = ({ requestAdmin, setNotice, tenants = [], database = '', onDatabaseChange, onPaid, section = 'all', onOpenCompany = null }) => {
+  const showInvoices = section !== 'company'
+  const showCompany = section !== 'invoices'
   const [settings, setSettings] = useState(null)
+  const [settingsError, setSettingsError] = useState('')
   const [savingSettings, setSavingSettings] = useState(false)
   const [status, setStatus] = useState('unpaid')
   const [rows, setRows] = useState([])
@@ -33,10 +39,19 @@ const InvoicesAdminPanel = ({ requestAdmin, setNotice, tenants = [], database = 
 
   const loadSettings = async () => {
     const resp = await requestAdmin('GET', 'admin/platform/company-details')
-    if (resp.ok) setSettings(resp.details)
-    else setNotice('error', resp.mess || 'Could not load the company details.')
+    if (resp.ok) {
+      setSettings(resp.details)
+      setSettingsError('')
+      return
+    }
+    // A 404 means the server running is older than this screen: the form
+    // cannot load until the server with company details is deployed.
+    setSettingsError(resp.status === 404
+      ? 'The server has not been updated with company details yet. Deploy the latest wageserver, then reload this page.'
+      : (resp.mess || 'Could not load the company details.'))
   }
   const loadRows = async () => {
+    if (!showInvoices) return
     setLoading(true)
     const resp = await requestAdmin('POST', 'billing/adminListInvoices', { status: status || undefined, database: database || undefined })
     setLoading(false)
@@ -104,16 +119,20 @@ const InvoicesAdminPanel = ({ requestAdmin, setNotice, tenants = [], database = 
 
   return (
     <>
+      {showInvoices && (
       <section className='ca-panel' style={{ marginTop: 24 }}>
         <div className='ca-panel-head'>
           <h3>Bank transfer invoices</h3>
           <div className='ca-panel-head-actions'>
+            {onOpenCompany && <button className='ca-inline-btn' onClick={onOpenCompany}>Company &amp; bank details</button>}
             <button className='ca-inline-btn' onClick={loadRows} disabled={loading}>{loading ? 'Loading...' : 'Refresh'}</button>
           </div>
         </div>
         <div className='ca-panel-content'>
           <p className='ca-panel-description'>
             When a tenant&apos;s transfer shows in the bank, find the invoice and mark it paid. Their subscription starts immediately for the months on the invoice, and they get the automated payment confirmation email.
+            {' '}The bank account printed on invoices is set in Settings &gt; Company &amp; Bank Details.
+            {bankMissing ? ' No bank account is saved yet, so tenants cannot get an invoice.' : ''}
           </p>
           <div className='ca-form-grid' style={{ marginBottom: 12 }}>
             <label>
@@ -200,14 +219,17 @@ const InvoicesAdminPanel = ({ requestAdmin, setNotice, tenants = [], database = 
           )}
         </div>
       </section>
+      )}
 
-      <section className='ca-panel' style={{ marginTop: 24 }}>
-        <div className='ca-panel-head'><h3>Company details</h3></div>
+      {showCompany && (
+      <section className='ca-panel' style={{ marginTop: section === 'company' ? 0 : 24 }}>
+        <div className='ca-panel-head'><h3>Company and bank details</h3></div>
         <div className='ca-panel-content'>
           <p className='ca-panel-description'>
             Shown on the website footer, the contact and help pages, email footers and every new invoice, as soon as they are saved. Invoices already sent keep the details they were sent with.
             {bankMissing ? ' Tenants cannot get a bank transfer invoice until the bank, account name and account number are filled in.' : ''}
           </p>
+          {settingsError && <p className='ca-panel-description' role='alert'><strong>{settingsError}</strong></p>}
           {settings && (
             <form className='ca-form-grid' onSubmit={saveSettings}>
               {GROUPS.map((group) => (
@@ -245,8 +267,9 @@ const InvoicesAdminPanel = ({ requestAdmin, setNotice, tenants = [], database = 
           )}
         </div>
       </section>
+      )}
 
-      {view && <InvoiceViewer invoice={view.invoice} html={view.html} onClose={() => setView(null)} />}
+      {view &&<InvoiceViewer invoice={view.invoice} html={view.html} onClose={() => setView(null)} />}
     </>
   )
 }

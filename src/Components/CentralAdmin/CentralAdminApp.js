@@ -2,6 +2,7 @@ import './CentralAdmin.css'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts'
 import MODULE_ICONS from '../../Resources/moduleIcons'
+import { toggleModuleSelection, neededByNote } from '../../Resources/moduleSelection'
 import BlogAdminPanel from './BlogAdminPanel'
 import InvoicesAdminPanel from './InvoicesAdminPanel'
 import AnalyticsPanel from './AnalyticsPanel'
@@ -720,32 +721,8 @@ const CentralAdminApp = () => {
     setActionDatabase('')
   }
 
-  // Client-side optimistic dependency expansion only, for responsive
-  // checkbox behavior, wageserver's moduleCatalog.js's resolveModuleDependencies
-  // always re-resolves server-side before anything is actually saved.
-  const resolveModuleDepsClientSide = (catalog, selection) => {
-    const selected = new Set(selection)
-    let changed = true
-    while (changed) {
-      changed = false
-      ;(catalog || []).forEach((app) => {
-        if (selected.has(app.key) && app.deps?.length) {
-          app.deps.forEach((dep) => {
-            if (!selected.has(dep)) { selected.add(dep); changed = true }
-          })
-        }
-      })
-    }
-    return Array.from(selected)
-  }
-
   const toggleDraftModule = (key) => {
-    setDraftModules((prev) => {
-      const next = new Set(prev)
-      if (next.has(key)) next.delete(key)
-      else next.add(key)
-      return resolveModuleDepsClientSide(tenantDetails?.moduleCatalog, Array.from(next))
-    })
+    setDraftModules((prev) => toggleModuleSelection(tenantDetails?.moduleCatalog, prev, key))
   }
 
   // Shared by both offline-license admin forms (manual create + edit), a
@@ -756,10 +733,7 @@ const CentralAdminApp = () => {
   // nothing to check, just something worth showing so an admin isn't left
   // wondering why core modules aren't in the picker).
   const toggleOfflineFormModule = (currentModules, setModules, key) => {
-    const next = new Set(currentModules)
-    if (next.has(key)) next.delete(key)
-    else next.add(key)
-    setModules(resolveModuleDepsClientSide(offlineModulePricing, Array.from(next)))
+    setModules(toggleModuleSelection(offlineModulePricing, currentModules, key))
   }
 
   const renderOfflineModulePicker = (selectedModules, setModules) => (
@@ -780,10 +754,12 @@ const CentralAdminApp = () => {
               <input
                 type='checkbox'
                 checked={selectedModules.includes(m.key)}
+                disabled={!!neededByNote(offlineModulePricing, selectedModules, m.key)}
+                title={neededByNote(offlineModulePricing, selectedModules, m.key)}
                 onChange={() => toggleOfflineFormModule(selectedModules, setModules, m.key)}
               />
               {Icon && <span className='ca-module-icon'><Icon /></span>}
-              <span className='ca-module-chip-name'>{m.name}</span>
+              <span className='ca-module-chip-name'>{m.name}{neededByNote(offlineModulePricing, selectedModules, m.key) && <small className='module-needed-note'>{neededByNote(offlineModulePricing, selectedModules, m.key)}</small>}</span>
               <span className='ca-module-chip-price'>₦{Number(m.offlineYearlyPriceNaira || 0).toLocaleString()}/yr</span>
             </label>
           )
@@ -1172,8 +1148,77 @@ const CentralAdminApp = () => {
 
   // Module prices: the online monthly price each module adds to a tenant's
   // subscription (Paystack and bank transfer invoices), and the offline
-  // yearly price. Shown in Subscriptions & billing and in Offline Licenses.
+  // yearly price. Shown in Settings > Pricing only.
   // Only the free core modules are left out, since they are never charged.
+  // Everything that shows on the website or on invoices is set in Settings.
+  // The working tabs (Subscriptions, Offline Licenses, Epsilon AI Usage) only
+  // point there, so each value has one place to change it.
+  const openSettings = (subTab) => {
+    setActiveTab('settings')
+    setSettingsSubTab(subTab)
+    if (subTab === 'pricing') loadOfflineModulePricing()
+  }
+  const renderSettingsPointer = (text, subTab) => (
+    <section className='ca-panel' style={{ marginTop: 24 }}>
+      <div className='ca-panel-content' style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center', justifyContent: 'space-between' }}>
+        <span className='ca-panel-description' style={{ margin: 0 }}>{text}</span>
+        <button type='button' className='ca-inline-btn' onClick={() => openSettings(subTab)}>Open in Settings</button>
+      </div>
+    </section>
+  )
+
+  // What every tenant pays for Epsilon. Both figures feed the pricing page and
+  // the in-app purchase flow directly.
+  const renderEpsilonPricing = () => (
+    <section className='ca-panel' style={{ marginTop: 24 }}>
+      <div className='ca-panel-head'>
+        <h3>Epsilon pricing</h3>
+      </div>
+      <div className='ca-panel-content'>
+        <p className='ca-panel-note'>
+          What every tenant pays for Epsilon. Both figures feed the pricing page and the in-app purchase flow directly.
+        </p>
+        <div className='ca-form-grid'>
+          <label>
+            <span>Price per seat, per month (₦)</span>
+            <input
+              type='number'
+              min='0'
+              value={epsilonSeatPriceDraft}
+              onChange={(e) => setEpsilonSeatPriceDraft(e.target.value)}
+            />
+          </label>
+          <label>
+            <span>Token price (₦ per 1,000 tokens)</span>
+            <input
+              type='number'
+              min='0'
+              value={globalSettingsForm.epsilonTokenPriceNaira}
+              onChange={(e) => setGlobalSettingsForm({ ...globalSettingsForm, epsilonTokenPriceNaira: Number(e.target.value) })}
+            />
+          </label>
+        </div>
+        <div className='ca-panel-head-actions'>
+          <button className='ca-primary-btn' type='button' onClick={handleSaveEpsilonSeatPrice} disabled={isSavingSeatPrice}>
+            {isSavingSeatPrice ? 'Saving...' : 'Save Seat Price'}
+          </button>
+          <button
+            className='ca-primary-btn'
+            type='button'
+            onClick={async () => {
+              setIsSavingTokenPrice(true)
+              await handleUpdateGlobalSettings()
+              setIsSavingTokenPrice(false)
+            }}
+            disabled={isSavingTokenPrice}
+          >
+            {isSavingTokenPrice ? 'Saving...' : 'Save Token Price'}
+          </button>
+        </div>
+      </div>
+    </section>
+  )
+
   const renderModulePricing = () => (
     <section className='ca-panel' style={{ marginTop: 24 }}>
       <div className='ca-panel-head'><h3>Module pricing</h3></div>
@@ -1442,7 +1487,7 @@ const CentralAdminApp = () => {
                 if (key === 'health') loadPlatformHealth();
                 if (key === 'epsilonUsage') { loadEpsilonOverview(); loadOfflineModulePricing(); }
                 if (key === 'offlineLicenses') { loadOfflineLicenses(); loadOfflineModulePricing(); }
-                if (key === 'subscriptions') loadOfflineModulePricing();
+                if (key === 'subscriptions' || key === 'settings') loadOfflineModulePricing();
                 if (key === 'desktopReleases') loadDesktopReleases();
               }}
             >
@@ -1716,11 +1761,12 @@ const CentralAdminApp = () => {
                                 <input
                                   type='checkbox'
                                   checked={app.tier === 'free' || draftModules.includes(app.key)}
-                                  disabled={app.tier === 'free'}
+                                  disabled={app.tier === 'free' || !!neededByNote(tenantDetails.moduleCatalog, draftModules, app.key)}
+                                  title={app.tier === 'free' ? '' : neededByNote(tenantDetails.moduleCatalog, draftModules, app.key)}
                                   onChange={() => toggleDraftModule(app.key)}
                                 />
                                 {Icon && <span className='ca-module-icon'><Icon /></span>}
-                                <span>{app.name}{app.tier === 'free' ? ' (always on)' : ''}</span>
+                                <span>{app.name}{app.tier === 'free' ? ' (always on)' : ''}{app.tier !== 'free' && neededByNote(tenantDetails.moduleCatalog, draftModules, app.key) && <small className='module-needed-note'>{neededByNote(tenantDetails.moduleCatalog, draftModules, app.key)}</small>}</span>
                               </label>
                               )
                             })}
@@ -2257,9 +2303,11 @@ const CentralAdminApp = () => {
               database={invoiceTenant}
               onDatabaseChange={setInvoiceTenant}
               onPaid={loadSnapshot}
+              section='invoices'
+              onOpenCompany={() => openSettings('company')}
             />
 
-            {renderModulePricing()}
+            {renderSettingsPointer('Module prices, used by the pricing page, renewals, Paystack and invoices, are set in Settings > Pricing.', 'pricing')}
           </>
         )}
 
@@ -2503,7 +2551,7 @@ const CentralAdminApp = () => {
               </section>
             )}
 
-            {renderModulePricing()}
+            {renderSettingsPointer('Module prices, including the offline yearly prices, are set in Settings > Pricing.', 'pricing')}
           </>
         )}
 
@@ -2513,7 +2561,20 @@ const CentralAdminApp = () => {
               <button type='button' className={`ca-detail-tab ${settingsSubTab === 'security' ? 'active' : ''}`} onClick={() => setSettingsSubTab('security')}>Security</button>
               <button type='button' className={`ca-detail-tab ${settingsSubTab === 'plans' ? 'active' : ''}`} onClick={() => setSettingsSubTab('plans')}>Plans</button>
               <button type='button' className={`ca-detail-tab ${settingsSubTab === 'global' ? 'active' : ''}`} onClick={() => setSettingsSubTab('global')}>Global Settings</button>
+              <button type='button' className={`ca-detail-tab ${settingsSubTab === 'pricing' ? 'active' : ''}`} onClick={() => openSettings('pricing')}>Pricing</button>
+              <button type='button' className={`ca-detail-tab ${settingsSubTab === 'company' ? 'active' : ''}`} onClick={() => setSettingsSubTab('company')}>Company &amp; Bank Details</button>
             </div>
+
+            {settingsSubTab === 'pricing' && (
+              <>
+                {renderModulePricing()}
+                {renderEpsilonPricing()}
+              </>
+            )}
+
+            {settingsSubTab === 'company' && (
+              <InvoicesAdminPanel requestAdmin={requestAdmin} setNotice={setNotice} section='company' />
+            )}
 
             {settingsSubTab === 'security' && (
             <section className='ca-grid-two' style={{ marginBottom: 24 }}>
@@ -2742,11 +2803,9 @@ const CentralAdminApp = () => {
                       title="Must be a model that supports thinking:{type:'adaptive'}, which epsilon.js's getCompletion always requests. An older model that only supports thinking via budget_tokens (or none at all) will reject every request outright."
                     />
                   </label>
-                  {/* Epsilon token price lives on the Epsilon AI Usage tab
-                      now, next to the per-seat price it's priced alongside.
-                      editing it here too would be two places for the same
-                      value with no indication either was just changed
-                      elsewhere. */}
+                  {/* The Epsilon token price is under Settings > Pricing,
+                      next to the per-seat price. Editing it here too would
+                      give one value two places to change it. */}
                   <label>
                     <span>Epsilon rate limit (tokens per window)</span>
                     <input
@@ -3245,56 +3304,7 @@ const CentralAdminApp = () => {
                 </div>
               </form>
 
-              <div className='ca-panel'>
-                <div className='ca-panel-head'>
-                  <h3>Epsilon pricing</h3>
-                </div>
-                <div className='ca-panel-content'>
-                  <p className='ca-panel-note'>
-                    What every tenant actually pays for Epsilon. Both figures feed the pricing page and the
-                    in-app purchase flow directly. These were previously only editable from Offline Licenses
-                    (per-seat price) and Admin Settings (token rate); consolidated here since they are both
-                    Epsilon-specific.
-                  </p>
-                  <div className='ca-form-grid'>
-                    <label>
-                      <span>Price per seat, per month (₦)</span>
-                      <input
-                        type='number'
-                        min='0'
-                        value={epsilonSeatPriceDraft}
-                        onChange={(e) => setEpsilonSeatPriceDraft(e.target.value)}
-                      />
-                    </label>
-                    <label>
-                      <span>Token price (₦ per 1,000 tokens)</span>
-                      <input
-                        type='number'
-                        min='0'
-                        value={globalSettingsForm.epsilonTokenPriceNaira}
-                        onChange={(e) => setGlobalSettingsForm({ ...globalSettingsForm, epsilonTokenPriceNaira: Number(e.target.value) })}
-                      />
-                    </label>
-                  </div>
-                  <div className='ca-panel-head-actions'>
-                    <button className='ca-primary-btn' type='button' onClick={handleSaveEpsilonSeatPrice} disabled={isSavingSeatPrice}>
-                      {isSavingSeatPrice ? 'Saving...' : 'Save Seat Price'}
-                    </button>
-                    <button
-                      className='ca-primary-btn'
-                      type='button'
-                      onClick={async () => {
-                        setIsSavingTokenPrice(true)
-                        await handleUpdateGlobalSettings()
-                        setIsSavingTokenPrice(false)
-                      }}
-                      disabled={isSavingTokenPrice}
-                    >
-                      {isSavingTokenPrice ? 'Saving...' : 'Save Token Price'}
-                    </button>
-                  </div>
-                </div>
-              </div>
+              {renderSettingsPointer('The Epsilon seat price and token price are set in Settings > Pricing.', 'pricing')}
 
               <div className='ca-panel'>
                 <div className='ca-panel-head'>
