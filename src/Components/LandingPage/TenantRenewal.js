@@ -10,16 +10,21 @@ import RenewalModulesPicker, { renewalMonthlyNaira } from '../Shared/Billing/Ren
 
 const naira = (n) => `₦${Number(n || 0).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 
-// Public (no-login) self-service renewal page for a suspended/expired tenant.
-// The tenant is resolved server-side from the request's host, exactly like
-// every other request in the app, nothing here is client-supplied. See
-// `public/tenant/renewal/*` in wageserver/UserModule/Billing/billing.js and
-// invoices.js. A workspace that is active has no business here: it renews
-// signed in, from Settings > Billing, so the page sends it to the login and
-// the server refuses these routes for it too.
+// How long to wait for a saved session to finish loading before treating
+// the visitor as signed out.
+const SESSION_WAIT_MS = 8000
+
+// Renewal page for a workspace whose subscription has expired. A user signs
+// in first (anyone else is sent to /login?next=renew and comes back here),
+// so the page uses the same signed-in billing routes as Settings > Billing:
+// the invoice is complete, with the tenant's address and contacts, and can
+// be downloaded or printed. Billing routes stay open to a suspended workspace
+// (wageserver InitializeApp.js). An active workspace has nothing to renew
+// here and goes to the dashboard; it renews from Settings > Billing.
 const TenantRenewal = () => {
-  const { fetchServer, server, storePath } = useContext(ContextProvider)
+  const { fetchServer, server, storePath, companyRecord } = useContext(ContextProvider)
   const navigate = useNavigate()
+  const signedIn = !!companyRecord?.emailid
   const [status, setStatus] = useState({ loading: true, type: 'info', message: 'Loading workspace status...' })
   const [currentStatus, setCurrentStatus] = useState(null)
   const [submitting, setSubmitting] = useState(false)
@@ -27,7 +32,6 @@ const TenantRenewal = () => {
   const [months, setMonths] = useState(1)
   const [quote, setQuote] = useState(null)
   const [selected, setSelected] = useState([])
-  const [transfer, setTransfer] = useState(null)
   const [invoiceLoading, setInvoiceLoading] = useState(false)
   const [invoiceView, setInvoiceView] = useState(null)
   const resolveDisplayLogo = () => companyLogo || applogo
@@ -39,11 +43,21 @@ const TenantRenewal = () => {
       const logoUrl = await fetchPublicCompanyLogo(server);
       if (logoUrl) setCompanyLogo(logoUrl);
     })();
-  }, [storePath])
+  }, [storePath, server])
+
+  // Signed out: to the login, which brings the user back here. A saved
+  // session gets a moment to load first, so a page refresh does not bounce.
+  useEffect(() => {
+    if (signedIn) return undefined
+    const toLogin = () => navigate('/login?next=renew', { replace: true })
+    if (!window.localStorage.getItem('sessn-id')) { toLogin(); return undefined }
+    const timer = setTimeout(toLogin, SESSION_WAIT_MS)
+    return () => clearTimeout(timer)
+  }, [signedIn, navigate])
 
   useEffect(() => {
+    if (!signedIn) return undefined
     let cancelled = false
-    const leaveActive = () => navigate('/login', { replace: true })
     const load = async () => {
       const resp = await fetchServer('POST', {}, 'getActivationDetails', server)
       if (cancelled) return
@@ -51,64 +65,79 @@ const TenantRenewal = () => {
         setStatus({ loading: false, type: 'error', message: resp?.mess || "Could not load this workspace's billing status." })
         return
       }
-      if (resp.isActive && !resp.currentStatus.isSuspended) { leaveActive(); return }
+      if (resp.isActive && !resp.currentStatus.isSuspended) { navigate('/dashboard', { replace: true }); return }
       setCurrentStatus(resp.currentStatus)
-      setStatus({ loading: false, type: 'info', message: '' })
-      const quoted = await fetchServer('POST', {}, 'public/tenant/renewal/quote', server).catch(() => null)
+      const quoted = await fetchServer('POST', {}, 'billing/invoice/quote', server).catch(() => null)
       if (cancelled) return
-      if (quoted?.active) { leaveActive(); return }
       if (quoted?.ok) {
         setQuote(quoted)
         setSelected(quoted.currentModules || [])
+        setStatus({ loading: false, type: 'info', message: '' })
+      } else {
+        setStatus({ loading: false, type: 'error', message: quoted?.mess || 'Could not load the renewal price.' })
       }
     }
     load()
     return () => { cancelled = true }
-  }, [fetchServer, server, navigate])
+  }, [signedIn, fetchServer, server, navigate])
+
+  const planModules = quote?.modules ? { planModules: selected } : {}
 
   const handleRenew = async () => {
     if (submitting) return
     setSubmitting(true)
     setStatus({ loading: false, type: 'info', message: 'Preparing your Paystack checkout...' })
-    try {
-      const resp = await fetchServer('POST', { months, ...(quote?.modules ? { planModules: selected } : {}) }, 'public/tenant/renewal/initialize', server)
-      if (resp?.active) { navigate('/login', { replace: true }); return }
-      if (resp?.err || !resp?.authorizationUrl) {
-        setStatus({ loading: false, type: 'error', message: resp?.error || resp?.mess || 'Could not start the renewal checkout.' })
-        setSubmitting(false)
-        return
-      }
+    const resp = await fetchServer('POST', { months, paymentChannel: 'card', ...planModules }, 'billing/initializeTenantSubscription', server).catch(() => null)
+    if (resp?.authorizationUrl) {
       window.location.href = resp.authorizationUrl
-    } catch (err) {
-      setStatus({ loading: false, type: 'error', message: 'Network error while starting checkout.' })
-      setSubmitting(false)
+      return
     }
+    setStatus({ loading: false, type: 'error', message: resp?.mess || 'Could not start the renewal checkout.' })
+    setSubmitting(false)
   }
 
-  // Paying by bank transfer: the full invoice goes to the billing email on
-  // file; this page shows what is needed to make the transfer and offers a
-  // copy to download, with the contact details masked by the server.
+  // Paying by bank transfer: the invoice is emailed to the billing email on
+  // file and opens here to download or print.
   const handleInvoice = async () => {
     if (invoiceLoading) return
     setInvoiceLoading(true)
-    const resp = await fetchServer('POST', { months, ...(quote?.modules ? { planModules: selected } : {}) }, 'public/tenant/renewal/invoice', server).catch(() => null)
+    const resp = await fetchServer('POST', { months, source: 'tenant-renewal', ...planModules }, 'billing/invoice/create', server).catch(() => null)
     setInvoiceLoading(false)
-    if (resp?.active) { navigate('/login', { replace: true }); return }
     if (!resp?.ok) {
       setStatus({ loading: false, type: 'error', message: resp?.mess || 'Could not prepare the invoice.' })
       return
     }
     setStatus({ loading: false, type: 'info', message: '' })
-    setTransfer({ ...resp.invoice, emailedTo: resp.emailedTo, html: resp.html })
-    if (resp.html) setInvoiceView({ invoice: resp.invoice, html: resp.html, emailedTo: resp.emailedTo })
+    setInvoiceView({ invoice: resp.invoice, html: resp.html, emailedTo: resp.emailedTo || (resp.isNew ? '' : resp.invoice?.customer?.email || '') })
+  }
+  const emailInvoice = async (invoice) => {
+    const resp = await fetchServer('POST', { invoiceNumber: invoice.invoiceNumber }, 'billing/invoice/email', server).catch(() => null)
+    if (!resp?.ok) {
+      setStatus({ loading: false, type: 'error', message: resp?.mess || 'Could not email the invoice.' })
+      return ''
+    }
+    return resp.sentTo
   }
 
   const companyName = currentStatus?.companyName || ''
   const planName = currentStatus?.planName || 'Standard'
-  const amountNaira = Number(renewalMonthlyNaira(quote, selected) ?? currentStatus?.amountNaira ?? 92000)
+  const amountNaira = renewalMonthlyNaira(quote, selected)
   const statusLabel = String(currentStatus?.statusLabel || 'expired').replace(/_/g, ' ')
   const nothingChosen = !!quote?.modules && !selected.length
   const busy = submitting || invoiceLoading || status.loading
+
+  if (!signedIn) {
+    return (
+      <div className="ec-landing">
+        <section className="ec-section">
+          <div className="sp-status-banner info">
+            <strong>Sign in to renew</strong>
+            <p>Taking you to the login. You will come back here once signed in.</p>
+          </div>
+        </section>
+      </div>
+    )
+  }
 
   return (
     <div className="ec-landing">
@@ -118,7 +147,7 @@ const TenantRenewal = () => {
           <div className="ec-hero-kicker">Workspace Renewal</div>
           <h1>Renew your subscription</h1>
           <p>
-            {companyName ? `${companyName}'s` : 'Your'} workspace subscription is currently <strong>{statusLabel}</strong>. Renew below to restore access. No login required.
+            {companyName ? `${companyName}'s` : 'Your'} workspace subscription is currently <strong>{statusLabel}</strong>. Renew below to restore access.
           </p>
         </div>
       </section>
@@ -137,52 +166,28 @@ const TenantRenewal = () => {
           <div className="sp-confirm-card sp-confirm-card-info">
             <div className="sp-confirm-pill-row">
               <span className="sp-confirm-pill">{planName} Plan</span>
-              <span className="sp-confirm-pill">{`${naira(amountNaira)}/month`}</span>
+              {amountNaira != null && <span className="sp-confirm-pill">{`${naira(amountNaira)}/month`}</span>}
             </div>
 
             <div className="sp-confirm-grid">
               <div className="sp-confirm-summary">
                 <h2>Restore access to your workspace</h2>
                 <p>
-                  Choose the modules and how many months to pay for, then pay with Paystack or by bank transfer. Paystack payments open the workspace as soon as they are confirmed. A bank transfer invoice is emailed to the billing address on file and can be downloaded here; the workspace opens once the transfer is confirmed.
+                  Choose the modules and how many months to pay for, then pay with Paystack or by bank transfer. A Paystack payment opens the workspace as soon as it is confirmed. A bank transfer invoice is emailed to the billing address on file and opens here to download or print; the workspace opens once the transfer is confirmed.
                 </p>
-                <RenewalModulesPicker quote={quote} selected={selected} onChange={(next) => { setSelected(next); setTransfer(null) }} disabled={busy} />
+                <RenewalModulesPicker quote={quote} selected={selected} onChange={setSelected} disabled={busy} />
               </div>
 
               <div className="sp-confirm-actions">
-                <MonthsPicker months={months} onChange={(n) => { setMonths(n); setTransfer(null) }} monthlyNaira={amountNaira} vatRatePercent={quote?.vatRatePercent ?? null} maxMonths={quote?.maxMonths || 12} label='Renew for' />
+                <MonthsPicker months={months} onChange={setMonths} monthlyNaira={amountNaira} vatRatePercent={quote?.vatRatePercent ?? null} maxMonths={quote?.maxMonths || 12} label='Renew for' />
                 {nothingChosen && <div className="sp-input-help">Choose at least one module to renew.</div>}
                 <button className="sp-checkout-submit" onClick={handleRenew} disabled={busy || nothingChosen}>
                   {submitting ? 'Redirecting to Paystack...' : 'Renew Now with Paystack'}
                 </button>
-                {!transfer && (
-                  <button className="sp-confirm-secondary-btn" onClick={handleInvoice} disabled={busy || nothingChosen}>
-                    {invoiceLoading ? 'Preparing invoice...' : 'Pay by bank transfer (get invoice)'}
-                  </button>
-                )}
-                {transfer && (
-                  <div className="billing-transfer-summary">
-                    <strong>{`Invoice ${transfer.invoiceNumber}: ${naira(transfer.totalNaira)}`}</strong>
-                    <p>{`${transfer.billingPeriod}. Includes VAT at ${transfer.vatRatePercent}%. Valid until ${new Date(transfer.dueAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}.`}</p>
-                    <dl>
-                      <dt>Bank</dt><dd>{transfer.bank.bankName}</dd>
-                      <dt>Account name</dt><dd>{transfer.bank.accountName}</dd>
-                      <dt>Account number</dt><dd>{transfer.bank.accountNumber}</dd>
-                      <dt>Amount</dt><dd>{naira(transfer.totalNaira)}</dd>
-                      <dt>Narration</dt><dd>{transfer.invoiceNumber}</dd>
-                    </dl>
-                    <p>{transfer.emailedTo ? `The full invoice was emailed to ${transfer.emailedTo}.` : 'The invoice could not be emailed just now; download it below, or use the details above to pay.'} Once the payment is confirmed you will get an automated email and the workspace opens again straight away.</p>
-                    {transfer.html && (
-                      <button className="sp-confirm-secondary-btn" onClick={() => setInvoiceView({ invoice: transfer, html: transfer.html, emailedTo: transfer.emailedTo })}>
-                        View or download the invoice
-                      </button>
-                    )}
-                  </div>
-                )}
-                <div className="sp-input-help">Can sign in? Billing can also be managed from Settings &gt; Billing.</div>
-                <button className="sp-confirm-secondary-btn" onClick={() => navigate('/login')}>
-                  Return to Login
+                <button className="sp-confirm-secondary-btn" onClick={handleInvoice} disabled={busy || nothingChosen}>
+                  {invoiceLoading ? 'Preparing invoice...' : 'Pay by bank transfer (get invoice)'}
                 </button>
+                <div className="sp-input-help">Invoices you have already received are listed in Settings &gt; Billing once the workspace is active again.</div>
               </div>
             </div>
           </div>
@@ -194,7 +199,7 @@ const TenantRenewal = () => {
           invoice={invoiceView.invoice}
           html={invoiceView.html}
           emailedTo={invoiceView.emailedTo}
-          note={invoiceView.emailedTo ? `The full invoice was emailed to ${invoiceView.emailedTo}. This copy hides the contact details. You will get an automated email once the payment is confirmed.` : 'This copy hides the contact details. You will get an automated email once the payment is confirmed.'}
+          onEmail={emailInvoice}
           onClose={() => setInvoiceView(null)}
         />
       )}

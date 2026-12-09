@@ -35,7 +35,9 @@ const Login = () => {
   const emailRef = useRef(null);
   const passwordRef = useRef(null);
   const handoffRedeemRef = useRef('');
-  const requestedNext = new URLSearchParams(location.search).get('next') === 'settings' ? 'settings' : 'dashboard'
+  // 'renew': the renew page sends a signed-out visitor here first, so the
+  // renewal is made by a known user and back on the renew page after login.
+  const requestedNext = ['settings', 'renew'].includes(new URLSearchParams(location.search).get('next')) ? new URLSearchParams(location.search).get('next') : 'dashboard'
   const hostname = window.location.hostname
   const isLocalRootLogin = ['localhost', '127.0.0.1'].includes(hostname)
   const isProductionRootLogin = ['epxcentral.com', 'www.epxcentral.com'].includes(hostname)
