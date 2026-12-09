@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts'
 import MODULE_ICONS from '../../Resources/moduleIcons'
 import BlogAdminPanel from './BlogAdminPanel'
+import InvoicesAdminPanel from './InvoicesAdminPanel'
 import AnalyticsPanel from './AnalyticsPanel'
 
 // Same single source of truth as the tenant app (App.js), REACT_APP_API_URL.
@@ -175,6 +176,8 @@ const CentralAdminApp = () => {
   })
   const [offlineAccounts, setOfflineAccounts] = useState([])
   const [offlineModulePricing, setOfflineModulePricing] = useState([])
+  // Tenant the bank transfer invoices list is narrowed to (InvoicesAdminPanel).
+  const [invoiceTenant, setInvoiceTenant] = useState('')
   const [desktopReleases, setDesktopReleases] = useState([])
   const [deletingReleaseVersion, setDeletingReleaseVersion] = useState(null)
   const [deleteReleaseResults, setDeleteReleaseResults] = useState({})
@@ -1167,6 +1170,34 @@ const CentralAdminApp = () => {
     }
   }
 
+  // Module prices: the online monthly price each module adds to a tenant's
+  // subscription (Paystack and bank transfer invoices), and the offline
+  // yearly price. Shown in Subscriptions & billing and in Offline Licenses.
+  // Only the free core modules are left out, since they are never charged.
+  const renderModulePricing = () => (
+    <section className='ca-panel' style={{ marginTop: 24 }}>
+      <div className='ca-panel-head'><h3>Module pricing</h3></div>
+      <div className='ca-panel-content'>
+        <p className='ca-panel-description'>Each module has its own price. Change a figure and click away to save it. A new price applies to checkouts and invoices from then on, and to each tenant at their next renewal.</p>
+        {offlineModulePricing.filter((m) => m.tier === 'standard').map((m) => (
+          <div key={m.key} style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', padding: '6px 0' }}>
+            <span style={{ flex: 1, minWidth: 180 }}>{m.name}{m.key === 'epsilon' ? ' (per seat/month)' : ''}{!m.priceNaira && m.key !== 'epsilon' ? ' (no price set)' : ''}</span>
+            <span>{m.key === 'epsilon' ? 'Per seat, monthly: ₦' : 'Online monthly: ₦'}</span>
+            <input type='number' min='0' style={{ width: 120 }} defaultValue={m.priceNaira}
+              onBlur={(e) => { const v = Number(e.target.value); if (v !== Number(m.priceNaira)) handleUpdateModulePricing(m.key, v, m.offlineYearlyPriceNaira) }} />
+            {m.key !== 'epsilon' && (
+              <>
+                <span>Offline yearly: ₦</span>
+                <input type='number' min='0' style={{ width: 140 }} defaultValue={m.offlineYearlyPriceNaira}
+                  onBlur={(e) => { const v = Number(e.target.value); if (v !== Number(m.offlineYearlyPriceNaira)) handleUpdateModulePricing(m.key, m.priceNaira, v) }} />
+              </>
+            )}
+          </div>
+        ))}
+      </div>
+    </section>
+  )
+
   const handleUpdateOfflineLicense = async (e) => {
     if (e) e.preventDefault()
     if (!editingLicense?.licenseId) return
@@ -1411,6 +1442,7 @@ const CentralAdminApp = () => {
                 if (key === 'health') loadPlatformHealth();
                 if (key === 'epsilonUsage') { loadEpsilonOverview(); loadOfflineModulePricing(); }
                 if (key === 'offlineLicenses') { loadOfflineLicenses(); loadOfflineModulePricing(); }
+                if (key === 'subscriptions') loadOfflineModulePricing();
                 if (key === 'desktopReleases') loadDesktopReleases();
               }}
             >
@@ -1619,6 +1651,12 @@ const CentralAdminApp = () => {
                           <div className='ca-mini-card'><span>Offline license expires</span><strong>{formatDateTime(tenantDetails.offlineLicenseInfo.expiresAt)}</strong></div>
                         </>
                       )}
+                    </div>
+
+                    <div style={{ margin: '12px 0' }}>
+                      <button type='button' className='ca-inline-btn' onClick={() => { setInvoiceTenant(tenantDetails.companyProfile?.db || selectedTenant); setActiveTab('subscriptions'); loadOfflineModulePricing() }}>
+                        Bank transfer invoices for this tenant
+                      </button>
                     </div>
 
                     <div className='ca-detail-tabs'>
@@ -2211,6 +2249,17 @@ const CentralAdminApp = () => {
                 </div>
               </div>
             </section>
+
+            <InvoicesAdminPanel
+              requestAdmin={requestAdmin}
+              setNotice={setNotice}
+              tenants={snapshot.tenants}
+              database={invoiceTenant}
+              onDatabaseChange={setInvoiceTenant}
+              onPaid={loadSnapshot}
+            />
+
+            {renderModulePricing()}
           </>
         )}
 
@@ -2454,26 +2503,7 @@ const CentralAdminApp = () => {
               </section>
             )}
 
-            <section className='ca-panel'>
-              <div className='ca-panel-head'><h3>Offline yearly module pricing</h3></div>
-              <div className='ca-panel-content'>
-                {offlineModulePricing.map((m) => (
-                  <div key={m.key} style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '6px 0' }}>
-                    <span style={{ flex: 1 }}>{m.name}{m.key === 'epsilon' ? ' (per seat/month)' : ''}</span>
-                    <span>{m.key === 'epsilon' ? 'Per seat, monthly:' : 'Online monthly:'} ₦</span>
-                    <input type='number' style={{ width: 120 }} defaultValue={m.priceNaira}
-                      onBlur={(e) => handleUpdateModulePricing(m.key, Number(e.target.value), m.offlineYearlyPriceNaira)} />
-                    {m.key !== 'epsilon' && (
-                      <>
-                        <input type='number' style={{ width: 140 }} defaultValue={m.offlineYearlyPriceNaira}
-                          onBlur={(e) => handleUpdateModulePricing(m.key, m.priceNaira, Number(e.target.value))} />
-                        <span>/yr</span>
-                      </>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </section>
+            {renderModulePricing()}
           </>
         )}
 

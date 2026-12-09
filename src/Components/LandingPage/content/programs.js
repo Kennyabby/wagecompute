@@ -167,6 +167,7 @@ export const INTEGRATION_GROUPS = [
     name: 'Available today',
     note: 'Shipped and supported.',
     items: [
+      { name: 'Microsoft Dynamics 365 Business Central', category: 'ERP reporting', text: 'Connect an existing Business Central company and report on its live data in Enterprise Compute Central: financial statements, sales, purchases, stock, bank and VAT, plus your own reports and reconciliation against your spreadsheets. Read only, so your ERP stays the system of record.' },
       { name: 'Paystack', category: 'Payments', text: 'Subscription checkout and payment verification for workspace billing, with server-side verification against the tenant order and later reconciliation if a network issue delays confirmation.' },
       { name: 'Spreadsheet import', category: 'Data', text: 'Bulk-load item catalogues, opening stock, rooms and rate plans from downloadable templates rather than keying records individually.' },
       { name: 'Spreadsheet export', category: 'Data', text: 'Export reports, ledgers and operational records to XLSX and CSV for your accountant or your own analysis.' },
@@ -194,6 +195,7 @@ export const INTEGRATION_GROUPS = [
     note: 'Not available yet. Listed so you can plan, and so you can tell us which to prioritise.',
     roadmap: true,
     items: [
+      { name: 'More ERP connectors', category: 'ERP reporting', text: 'Reporting connectors for other ERP platforms, built in the order customers ask for them. Tell us which ERP you run.' },
       { name: 'Public REST API', category: 'Platform', text: 'A documented, authenticated API surface for building your own integrations against workspace data.' },
       { name: 'Webhooks', category: 'Platform', text: 'Outbound notifications on business events so external systems can react without polling.' },
       { name: 'Bank feed import', category: 'Finance', text: 'Statement import and reconciliation against posted receipts and payments.' },

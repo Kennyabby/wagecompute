@@ -12,6 +12,7 @@ import MODULE_ICONS from '../../Resources/moduleIcons'
 import PageShell from './ds/PageShell'
 import { Hero, Section, Container, Accordion, Button, ButtonRow } from './ds/DS'
 import { heroImg } from './ds/landingImages'
+import MonthsPicker from '../Shared/Billing/MonthsPicker'
 
 const PRICING_SECTIONS = [
   { id: 'plans', label: 'Plans' },
@@ -48,7 +49,7 @@ const detectWorkspaceSubdomain = () => {
   return ''
 }
 
-const buildWorkspacePricingUrl = (subdomain, modules = []) => {
+const buildWorkspacePricingUrl = (subdomain, modules = [], months = 1) => {
   if (!subdomain) return ''
   const protocol = window.location.protocol
   const hostname = window.location.hostname
@@ -60,7 +61,8 @@ const buildWorkspacePricingUrl = (subdomain, modules = []) => {
   const modulesParam = Array.isArray(modules) && modules.length
     ? `&modules=${encodeURIComponent(modules.join(','))}`
     : ''
-  const query = `?billing=1&src=public_pricing${modulesParam}`
+  const monthsParam = Number(months) > 1 ? `&months=${Number(months)}` : ''
+  const query = `?billing=1&src=public_pricing${modulesParam}${monthsParam}`
 
   if (hostname === 'localhost' || hostname === '127.0.0.1' || hostname.endsWith('.localhost')) {
     return `${protocol}//${subdomain}.localhost${port}/pricing${query}`
@@ -98,7 +100,8 @@ const PricingPage = () => {
   const navigate = useNavigate()
   // (FAQ open/close state now lives inside the shared Accordion component.)
   const [selectedPlan, setSelectedPlan] = useState('standard')
-  const [billingCycle, setBillingCycle] = useState('monthly')
+  // Months paid for up front, 1 to 12, sent with the checkout.
+  const [months, setMonths] = useState(1)
   const [teamSize, setTeamSize] = useState(8)
   const [checkoutForm, setCheckoutForm] = useState({
     workspaceSubdomain: '',
@@ -280,7 +283,6 @@ const PricingPage = () => {
       return {
         activePlan,
         monthlyTotal: 0,
-        yearlyTotal: 0,
         billedTotal: 0,
         appCount: freeApps.length,
         appsList: freeApps.map(a => a.name),
@@ -298,15 +300,13 @@ const PricingPage = () => {
     const selectedStandardApps = standardApps.filter(a => selectedOptionalApps.includes(a.key))
 
     const monthlyTotal = selectedStandardApps.reduce((sum, app) => sum + (Number(modulePricing[app.key]) || 0), 0)
-    const yearlyTotal = monthlyTotal * 12
-    const billedTotal = billingCycle === 'yearly' ? yearlyTotal : monthlyTotal
+    const billedTotal = monthlyTotal * months
 
     const allSelectedApps = [...coreApps, ...selectedStandardApps]
 
     return {
       activePlan,
       monthlyTotal,
-      yearlyTotal,
       billedTotal,
       appCount: allSelectedApps.length,
       appsList: allSelectedApps.map(a => a.name),
@@ -314,7 +314,7 @@ const PricingPage = () => {
       standardAppCount: standardApps.length,
       selectedStandardCount: selectedStandardApps.length,
     }
-  }, [billingCycle, selectedPlan, selectedOptionalApps, modulePricing, moduleCatalog])
+  }, [months, selectedPlan, selectedOptionalApps, modulePricing, moduleCatalog])
 
   // Title and hash scrolling are both handled by PageShell now, it sets the
   // document title from its `title` prop and eases to any hash in the URL,
@@ -339,6 +339,12 @@ const PricingPage = () => {
   // Re-select whatever module selection was carried across from the public
   // marketing pricing page's redirect (see buildWorkspacePricingUrl), needs
   // the catalog loaded first to validate/resolve against real keys.
+  // The months chosen there come across too, within what checkout allows.
+  useEffect(() => {
+    const carried = Math.floor(Number(new URLSearchParams(window.location.search).get('months')))
+    if (carried >= 1 && carried <= 12) setMonths(carried)
+  }, [])
+
   useEffect(() => {
     if (!moduleCatalog.length) return
     const requested = new URLSearchParams(window.location.search).get('modules')
@@ -466,7 +472,7 @@ const PricingPage = () => {
       const currentHostSubdomain = detectWorkspaceSubdomain()
       if (currentHostSubdomain && currentHostSubdomain === subdomain) {
         const payload = {
-          months: billingCycle === 'yearly' ? 12 : 1,
+          months,
           modules: selectedOptionalApps,
         }
         const initResp = await fetchServer('POST', payload, 'billing/initializeTenantSubscription', server)
@@ -479,7 +485,7 @@ const PricingPage = () => {
       }
 
       // Otherwise, redirect the visitor into the tenant pricing page so the tenant flow can initialize checkout there
-      const targetUrl = buildWorkspacePricingUrl(subdomain, selectedOptionalApps)
+      const targetUrl = buildWorkspacePricingUrl(subdomain, selectedOptionalApps, months)
       setCheckoutState({ loading: true, verifying: false, type: 'info', message: `Workspace located. Redirecting you to ${targetUrl} so subscription checkout happens inside the tenant billing settings.`, reference: '', paystackMode: '' })
       window.location.href = targetUrl
       return
@@ -631,30 +637,18 @@ const PricingPage = () => {
                   </button>
                 </div>
 
-                <div className="sp-billing-toggle-wrapper">
-                  <div className="sp-billing-toggle">
-                    <button 
-                      className={billingCycle === 'monthly' ? 'active' : ''} 
-                      onClick={() => setBillingCycle('monthly')}
-                    >
-                      Monthly
-                    </button>
-                    <button
-                      className={billingCycle === 'yearly' ? 'active' : ''}
-                      onClick={() => setBillingCycle('yearly')}
-                    >
-                      Annually
-                      <span className="sp-save-badge">Prepay 12 months</span>
-                    </button>
+                {selectedPlan === 'standard' && (
+                  <div className="sp-billing-toggle-wrapper">
+                    <MonthsPicker months={months} onChange={setMonths} label='Pay for' />
                   </div>
-                </div>
+                )}
               </div>
 
               <div className="sp-calculator-summary-grid">
                 <div className="sp-calculator-summary-card highlight">
-                  <span>{billingCycle === 'yearly' ? 'Annual total (12x monthly)' : 'Monthly cost'}</span>
+                  <span>{months === 1 ? 'Monthly cost' : `Total for ${months} months`}</span>
                   <strong>{formatCurrency(calculator.billedTotal)}</strong>
-                  <p>{calculator.activePlan === 'free' ? 'No upfront charge during trial.' : (billingCycle === 'yearly' ? '12 months prepaid at the monthly rate shown.' : 'Exact Paystack checkout amount for the modules selected below.')}</p>
+                  <p>{calculator.activePlan === 'free' ? 'No upfront charge during trial.' : (months === 1 ? 'Exact Paystack checkout amount for the modules selected below.' : `${months} months prepaid at ${formatCurrency(calculator.monthlyTotal)} a month.`)}</p>
                 </div>
                 <div className="sp-calculator-summary-card">
                   <span>Selected plan</span>

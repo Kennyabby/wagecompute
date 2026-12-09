@@ -22,4 +22,4 @@ Disallow: /database-not-found
 Disallow: /license-expired
 Disallow: /central-admin
 
-Sitemap: https://www.enterprisecompute.com/sitemap.xml
+Sitemap: https://www.epxcentral.com/sitemap.xml

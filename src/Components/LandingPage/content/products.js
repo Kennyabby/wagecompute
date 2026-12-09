@@ -194,6 +194,48 @@ export const PRODUCTS = [
       { q: 'Is there a desktop option for poor connectivity?', a: 'Yes. Enterprise Compute also ships as a desktop application with a bundled local database for sites where the network is unreliable rather than occasionally down.' },
     ],
   },
+  {
+    // The ERP reporting connector (module key business-central). Reads a
+    // company's existing Business Central data; never writes to it.
+    slug: 'business-central',
+    name: 'Business Central Reports',
+    category: 'platform',
+    tier: 'standard',
+    billable: true,
+    eyebrow: 'ERP reporting connector',
+    title: 'Bring your Microsoft Dynamics 365 Business Central data into Enterprise Compute Central',
+    summary: 'Connect the ERP you already run and get finance, sales, stock and bank reporting on its live data, without replacing it and without exporting spreadsheets.',
+    lede: 'Many businesses keep their books in an ERP they are not going to replace, and still cannot get the reports they need out of it. This module connects Enterprise Compute Central to your Business Central server, reads the company data over its OData web services, and turns it into reports your team can filter, drill into and export. Your ERP stays the system of record; the connector only reads from it.',
+    heroImage: 'financialAnalysis',
+    cardImage: 'realtimeDashboard',
+    capabilities: [
+      { title: 'Financial statements', text: 'Trial balance, detailed trial balance, income statement, balance sheet, net profit by month and VAT, read from your Business Central ledger.' },
+      { title: 'Sales and purchases', text: 'Sales and purchases by item, customer and vendor, open orders, and receivables and payables with their open items.' },
+      { title: 'Stock and stock value', text: 'Item movement, stock value against the general ledger, adjustments and damages, by location and branch.' },
+      { title: 'Bank reporting', text: 'Bank summaries and detail, bank balances against the trial balance, and statement import with matching against posted entries.' },
+      { title: 'Report builder', text: 'Build your own reports from any page Business Central publishes, save them, and pin them to the dashboard.' },
+      { title: 'Reconciliation', text: 'Compare a report with your own spreadsheet and get line by line differences, with the posting that would correct each one.' },
+      { title: 'Several companies', text: 'Connect more than one Business Central company and switch between them, with branch splits wherever your data has them.' },
+      { title: 'Live or stored', text: 'Reports read your ERP live by default. A stored copy, refreshed on a schedule, is available when speed over long periods matters more.' },
+    ],
+    outcomes: [
+      { value: '40+', label: 'Ready reports across finance, trade, stock and bank' },
+      { value: 'Live', label: 'Read from your ERP, not from a monthly export' },
+      { value: 'Read only', label: 'Your ERP stays the system of record' },
+    ],
+    howItWorks: [
+      { step: 'Publish web services', text: 'Business Central publishes the pages the reports read as OData web services, a standard setting.' },
+      { step: 'Connect', text: 'Enter the server address, company and sign-in in the Connection tab. The connector finds the published pages itself.' },
+      { step: 'Report', text: 'Open the dashboard and reports, filter by period and branch, drill into any figure and export it.' },
+    ],
+    worksWith: ['reports', 'dashboard', 'epsilon'],
+    faqs: [
+      { q: 'Which ERP platforms can be connected?', a: 'Microsoft Dynamics 365 Business Central today, including on-premises servers that publish OData web services. Connectors for other ERP platforms are built on request, so tell us which one you run.' },
+      { q: 'Do I have to stop using my ERP?', a: 'No. Keep posting in Business Central as you do now. Enterprise Compute Central reports on what is there.' },
+      { q: 'Does it change anything in Business Central?', a: 'No. The connector reads data; it does not post, edit or delete records in your ERP.' },
+      { q: 'How is it priced?', a: 'Business Central Reports is its own module with its own monthly price, shown on the pricing page, and can be taken on its own or alongside other modules.' },
+    ],
+  },
 
   /* ------------------------------------------------------------- commerce -- */
   {

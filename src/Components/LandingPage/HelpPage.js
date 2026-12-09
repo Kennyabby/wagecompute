@@ -19,6 +19,7 @@ import { img, heroImg } from './ds/landingImages'
 import { PRODUCTS } from './content/products'
 import { RESOURCES } from './content/resources'
 import '../Login/Login.css'
+import ContactDetails from './ContactDetails'
 
 const CATEGORIES = [
   { title: 'Getting started', desc: 'First steps, setup and data loading', image: 'businessTraining', to: '/docs' },
@@ -235,6 +236,9 @@ const HelpPage = () => {
       <Section
         rail id="contact" eyebrow="Ask us" title="Send the support team a message">
         <Container width="narrow">
+          <div style={{ marginBottom: 24 }}>
+            <ContactDetails title="Or reach support directly" compact />
+          </div>
           <form onSubmit={submit}>
             <div className="ds-form-grid">
               <label className="ds-field">

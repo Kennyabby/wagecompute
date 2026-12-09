@@ -1,0 +1,132 @@
+/* Months picker and bank transfer invoice viewer, shared by Settings >
+   Billing, the renewal page, the expired screen and the pricing page. */
+.billing-months {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 12px 18px;
+    margin: 8px 0;
+}
+.billing-months-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 0.85rem;
+    color: inherit;
+}
+.billing-months-field select {
+    min-width: 140px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    border: 1px solid rgba(23, 56, 41, 0.25);
+    background: #fff;
+    color: #173829;
+    font: inherit;
+}
+.billing-months-total {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    max-width: 420px;
+    font-size: 0.85rem;
+}
+.billing-months-total strong {
+    font-size: 1.05rem;
+}
+.billing-btn {
+    padding: 9px 16px;
+    border-radius: 10px;
+    border: none;
+    background: #173829;
+    color: #fff;
+    cursor: pointer;
+    font: inherit;
+}
+.billing-btn.secondary {
+    background: transparent;
+    color: #173829;
+    border: 1px solid rgba(23, 56, 41, 0.3);
+}
+.billing-btn:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+.billing-invoice-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 3000;
+    background: rgba(10, 20, 15, 0.55);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+}
+.billing-invoice-modal {
+    width: min(880px, 100%);
+    height: min(92vh, 1100px);
+    background: #fff;
+    border-radius: 16px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    color: #173829;
+}
+.billing-invoice-bar {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 16px;
+    border-bottom: 1px solid rgba(23, 56, 41, 0.12);
+}
+.billing-invoice-bar > div:first-child {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-size: 0.85rem;
+    max-width: 460px;
+}
+.billing-invoice-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.billing-invoice-frame {
+    flex: 1;
+    width: 100%;
+    border: none;
+    background: #f3f5f4;
+}
+.billing-transfer-summary {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 16px 18px;
+    border-radius: 14px;
+    background: #eff6f1;
+    border: 1px solid #d5e6da;
+    color: #173829;
+    text-align: left;
+}
+.billing-transfer-summary dl {
+    display: grid;
+    grid-template-columns: minmax(120px, auto) 1fr;
+    gap: 4px 12px;
+    margin: 0;
+}
+.billing-transfer-summary dt {
+    color: #5d7164;
+}
+.billing-transfer-summary dd {
+    margin: 0;
+    font-weight: bold;
+    word-break: break-word;
+}
+.billing-transfer-summary p {
+    margin: 0;
+    font-size: 0.9rem;
+}
+.billing-invoice-error {
+    color: #c65353;
+}

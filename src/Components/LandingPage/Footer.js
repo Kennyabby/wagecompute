@@ -7,23 +7,23 @@
    ========================================================================= */
 
 import { useNavigate } from 'react-router-dom'
-import { FaXTwitter, FaLinkedinIn, FaYoutube, FaFacebookF } from 'react-icons/fa6'
 import applogo from '../../Resources/assets/images/enterprisecompute.png'
-import { FOOTER_COLUMNS, FOOTER_LEGAL, SOCIAL_LINKS } from './content/navigation'
+import { FOOTER_COLUMNS, FOOTER_LEGAL } from './content/navigation'
+import { usePlatformCompany, registrationLine } from '../../Resources/platformCompany'
+import { SocialLinks } from './ContactDetails'
+import './ContactDetails.css'
 import { Container, Chevron } from './ds/DS'
 import { smoothScrollToId, smoothScrollToTop } from './ds/motion'
 import './ds/ds.css'
 import './ds/chrome.css'
 
-const SOCIAL_ICONS = {
-  x: FaXTwitter,
-  linkedin: FaLinkedinIn,
-  youtube: FaYoutube,
-  facebook: FaFacebookF,
-}
-
+// Contacts, social pages and registration numbers come from the Central
+// Admin's Company details (Resources/platformCompany.js); only what is set
+// there is shown.
 const Footer = () => {
   const navigate = useNavigate()
+  const company = usePlatformCompany()
+  const registration = registrationLine(company)
 
   const go = (to) => {
     const [, hash] = to.split('#')
@@ -37,25 +37,22 @@ const Footer = () => {
       <Container>
         <div className="ds-footer-grid">
           <div className="ds-footer-brand">
-            <button type="button" className="ds-brand" onClick={() => go('/')} aria-label="Enterprise Compute, home">
+            <button type="button" className="ds-brand" onClick={() => go('/')} aria-label={`${company.platformName}, home`}>
               <img src={applogo} alt="" />
-              <span>Enterprise Compute</span>
+              <span>{company.platformName}</span>
             </button>
             <p>
               One platform for operations, people and accounting, with a real double-entry
               ledger underneath and an assistant that can read it. Unlimited users, priced
               per module, built to keep working offline.
             </p>
-            <div className="ds-footer-social">
-              {SOCIAL_LINKS.map(({ key, label, href }) => {
-                const Icon = SOCIAL_ICONS[key]
-                return (
-                  <a key={key} href={href} aria-label={label} target="_blank" rel="noopener noreferrer">
-                    {Icon && <Icon aria-hidden="true" />}
-                  </a>
-                )
-              })}
+            <div className="ds-footer-contact">
+              {company.supportEmail && <a href={`mailto:${company.supportEmail}`}>{company.supportEmail}</a>}
+              {company.supportPhone && <a href={`tel:${String(company.supportPhone).replace(/[^0-9+]/g, '')}`}>{company.supportPhone}</a>}
+              {company.whatsappLink && <a href={company.whatsappLink} target="_blank" rel="noopener noreferrer">{`WhatsApp ${company.whatsapp}`}</a>}
+              {company.address && <span>{company.address}</span>}
             </div>
+            <SocialLinks company={company} className="ds-footer-social" />
           </div>
 
           {FOOTER_COLUMNS.map((column) => (
@@ -72,7 +69,8 @@ const Footer = () => {
 
         <div className="ds-footer-legal">
           <span className="ds-footer-copy">
-            © {new Date().getFullYear()} Enterprise Compute Central. All rights reserved.
+            {`© ${new Date().getFullYear()} ${company.businessName}. All rights reserved. ${company.platformName} is a product of ${company.businessName}.`}
+            {registration && <span className="ds-footer-reg">{` ${registration}`}</span>}
           </span>
           <div className="ds-footer-legal-links">
             {FOOTER_LEGAL.map((link) => (

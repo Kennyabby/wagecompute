@@ -11,6 +11,7 @@
     "export-to-csv": "^1.4.0",
     "framer-motion": "^11.0.25",
     "heic2any": "^0.0.4",
+    "html2canvas": "^1.4.1",
     "html2pdf.js": "^0.14.0",
     "jspdf": "^4.2.1",
     "jspdf-autotable": "^5.0.9",

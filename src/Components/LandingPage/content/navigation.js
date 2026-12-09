@@ -55,6 +55,7 @@ export const HEADER_NAV = [
           { name: 'Dashboard', desc: 'Live operating picture', to: '/products/dashboard' },
           { name: 'Settings & governance', desc: 'Permissions and approvals', to: '/products/settings' },
           { name: 'Offline & sync', desc: 'Keep trading without a network', to: '/products/offline-sync' },
+          { name: 'ERP reporting connector', desc: 'Report on your Business Central data', to: '/products/business-central' },
           { name: 'Integrations', desc: 'Connect the rest of your stack', to: '/integrations' },
           { name: 'All products', desc: 'Browse the full catalogue', to: '/products' },
         ],
@@ -291,6 +292,7 @@ export const FOOTER_COLUMNS = [
       { name: 'Journals & COA', to: '/products/journals' },
       { name: 'Reports', to: '/products/reports' },
       { name: 'Epsilon AI', to: '/products/epsilon' },
+      { name: 'ERP reporting connector', to: '/products/business-central' },
       { name: 'Integrations', to: '/integrations' },
     ],
   },
@@ -341,11 +343,7 @@ export const FOOTER_LEGAL = [
   { name: 'Trust Center', to: '/trust-center' },
 ]
 
-export const SOCIAL_LINKS = [
-  { key: 'x', label: 'Enterprise Compute on X', href: 'https://x.com' },
-  { key: 'linkedin', label: 'Enterprise Compute on LinkedIn', href: 'https://www.linkedin.com' },
-  { key: 'youtube', label: 'Enterprise Compute on YouTube', href: 'https://www.youtube.com' },
-  { key: 'facebook', label: 'Enterprise Compute on Facebook', href: 'https://www.facebook.com' },
-]
+// Social pages are set in the Central Admin (Company details), see
+// Resources/platformCompany.js.
 
 export default HEADER_NAV

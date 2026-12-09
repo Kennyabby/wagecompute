@@ -17,10 +17,12 @@ import {
 import { img, heroImg } from './ds/landingImages'
 import { CONTACT_ROUTES } from './content/company'
 import '../Login/Login.css'
+import ContactDetails from './ContactDetails'
 
 const SECTIONS = [
   { id: 'routes', label: 'What do you need?' },
   { id: 'form', label: 'Send a message' },
+  { id: 'direct', label: 'Reach us directly' },
   { id: 'other', label: 'Other ways' },
 ]
 
@@ -219,6 +221,13 @@ const ContactPage = () => {
               </div>
             </div>
           </form>
+        </Container>
+      </Section>
+
+      {/* --------------------------------------------------------- direct -- */}
+      <Section id="direct" eyebrow="Reach us directly" title="Email, call or message us" tight>
+        <Container width="narrow">
+          <ContactDetails title="" />
         </Container>
       </Section>
 

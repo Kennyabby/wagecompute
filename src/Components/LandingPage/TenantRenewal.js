@@ -4,6 +4,9 @@ import { useNavigate } from 'react-router-dom'
 import ContextProvider from '../../Resources/ContextProvider'
 import applogo from '../../Resources/assets/images/enterprisecompute.png'
 import { fetchPublicCompanyLogo } from '../../Resources/ClientServerAPIConn/fetchServer'
+import MonthsPicker from '../Shared/Billing/MonthsPicker'
+
+const naira = (n) => `₦${Number(n || 0).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 
 // Public (no-login) self-service renewal page for a suspended/expired tenant.
 // The tenant is resolved server-side from the request's host, exactly like
@@ -16,6 +19,10 @@ const TenantRenewal = () => {
   const [currentStatus, setCurrentStatus] = useState(null)
   const [submitting, setSubmitting] = useState(false)
   const [companyLogo, setCompanyLogo] = useState(null)
+  const [months, setMonths] = useState(1)
+  const [quote, setQuote] = useState(null)
+  const [transfer, setTransfer] = useState(null)
+  const [invoiceLoading, setInvoiceLoading] = useState(false)
   const resolveDisplayLogo = () => companyLogo || applogo
 
   useEffect(() => {
@@ -38,6 +45,8 @@ const TenantRenewal = () => {
       }
       setCurrentStatus(resp.currentStatus)
       setStatus({ loading: false, type: 'info', message: '' })
+      const quoted = await fetchServer('POST', {}, 'public/tenant/renewal/quote', server).catch(() => null)
+      if (!cancelled && quoted?.ok) setQuote(quoted)
     }
     load()
     return () => { cancelled = true }
@@ -48,7 +57,7 @@ const TenantRenewal = () => {
     setSubmitting(true)
     setStatus({ loading: false, type: 'info', message: 'Preparing your Paystack checkout...' })
     try {
-      const resp = await fetchServer('POST', {}, 'public/tenant/renewal/initialize', server)
+      const resp = await fetchServer('POST', { months }, 'public/tenant/renewal/initialize', server)
       if (resp?.err || !resp?.authorizationUrl) {
         setStatus({ loading: false, type: 'error', message: resp?.error || resp?.mess || 'Could not start the renewal checkout.' })
         setSubmitting(false)
@@ -61,9 +70,23 @@ const TenantRenewal = () => {
     }
   }
 
+  // Paying by bank transfer: the invoice goes to the billing email on file,
+  // and this page shows what is needed to make the transfer.
+  const handleInvoice = async () => {
+    if (invoiceLoading) return
+    setInvoiceLoading(true)
+    const resp = await fetchServer('POST', { months }, 'public/tenant/renewal/invoice', server).catch(() => null)
+    setInvoiceLoading(false)
+    if (!resp?.ok) {
+      setStatus({ loading: false, type: 'error', message: resp?.mess || 'Could not prepare the invoice.' })
+      return
+    }
+    setTransfer({ ...resp.invoice, emailedTo: resp.emailedTo })
+  }
+
   const companyName = currentStatus?.companyName || ''
   const planName = currentStatus?.planName || 'Standard'
-  const amountNaira = Number(currentStatus?.amountNaira || 92000)
+  const amountNaira = Number(quote?.monthlyNaira ?? currentStatus?.amountNaira ?? 92000)
   const statusLabel = String(currentStatus?.statusLabel || 'expired').replace(/_/g, ' ')
 
   return (
@@ -105,10 +128,30 @@ const TenantRenewal = () => {
               </div>
 
               <div className="sp-confirm-actions">
+                <MonthsPicker months={months} onChange={(n) => { setMonths(n); setTransfer(null) }} monthlyNaira={amountNaira} vatRatePercent={quote?.bankTransferAvailable ? quote.vatRatePercent : null} maxMonths={quote?.maxMonths || 12} label='Renew for' />
                 <div className="sp-input-help">Already have a working login? You can also manage billing from the full settings panel instead.</div>
                 <button className="sp-checkout-submit" onClick={handleRenew} disabled={submitting || status.loading}>
-                  {submitting ? 'Redirecting to Paystack...' : 'Renew Now'}
+                  {submitting ? 'Redirecting to Paystack...' : 'Renew Now with Paystack'}
                 </button>
+                {quote?.bankTransferAvailable && !transfer && (
+                  <button className="sp-confirm-secondary-btn" onClick={handleInvoice} disabled={invoiceLoading || status.loading}>
+                    {invoiceLoading ? 'Preparing invoice...' : 'Pay by bank transfer instead'}
+                  </button>
+                )}
+                {transfer && (
+                  <div className="billing-transfer-summary">
+                    <strong>{`Invoice ${transfer.invoiceNumber}: ${naira(transfer.totalNaira)}`}</strong>
+                    <p>{`${transfer.billingPeriod}. Includes VAT at ${transfer.vatRatePercent}%. Valid until ${new Date(transfer.dueAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}.`}</p>
+                    <dl>
+                      <dt>Bank</dt><dd>{transfer.bank.bankName}</dd>
+                      <dt>Account name</dt><dd>{transfer.bank.accountName}</dd>
+                      <dt>Account number</dt><dd>{transfer.bank.accountNumber}</dd>
+                      <dt>Amount</dt><dd>{naira(transfer.totalNaira)}</dd>
+                      <dt>Narration</dt><dd>{transfer.invoiceNumber}</dd>
+                    </dl>
+                    <p>{transfer.emailedTo ? `The full invoice was emailed to ${transfer.emailedTo}.` : 'The invoice could not be emailed just now; the details above are all you need to pay.'} Once the payment is confirmed you will get an automated email and the workspace opens again straight away.</p>
+                  </div>
+                )}
                 <button className="sp-confirm-secondary-btn" onClick={() => navigate('/login')}>
                   Return to Login
                 </button>

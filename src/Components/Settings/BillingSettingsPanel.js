@@ -1,4 +1,3 @@
-import { escapeHtml } from '../../utils/escapeHtml'
 import { useContext, useEffect, useState } from 'react'
 import { motion } from 'framer-motion'
 import ContextProvider from '../../Resources/ContextProvider'
@@ -6,6 +5,8 @@ import MODULE_ICONS from '../../Resources/moduleIcons'
 import StatCardGrid from '../Shared/ui/StatCardGrid'
 import StatCard from '../Shared/ui/StatCard'
 import { getAppCache, setAppCache } from '../../Resources/offlineDb'
+import MonthsPicker from '../Shared/Billing/MonthsPicker'
+import InvoiceViewer from '../Shared/Billing/InvoiceViewer'
 
 const BILLING_SNAPSHOT_CACHE_KEY = 'billingSettingsSnapshot'
 // Silent background refresh only, never clears what's already on screen,
@@ -36,51 +37,6 @@ const formatMoney = (value) => currencyFormatter.format(Number(value || 0))
 const formatDate = (value) => (value ? dateFormatter.format(new Date(Number(value))) : '--')
 const formatDateTime = (value) => (value ? dateTimeFormatter.format(new Date(Number(value))) : '--')
 const formatStatus = (value) => String(value || 'unconfigured').replace(/_/g, ' ')
-
-const printHtmlDocument = ({ title, subtitle, rows = [], footer = '' }) => {
-  const printWindow = window.open('', '_blank', 'width=900,height=700')
-  if (!printWindow) return
-
-  const content = `
-    <html>
-      <head>
-        <title>${escapeHtml(title)}</title>
-        <style>
-          body { font-family: Montserrat, Arial, sans-serif; margin: 32px; color: #173829; }
-          h1 { margin: 0 0 8px; font-size: 26px; }
-          p { margin: 0 0 8px; color: #506b5d; }
-          .sheet { border: 1px solid #dbe7df; border-radius: 18px; padding: 28px; }
-          .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 24px; margin-top: 24px; }
-          .row { padding: 12px 0; border-bottom: 1px solid #edf4ef; }
-          .label { font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: #7d9588; }
-          .value { margin-top: 6px; font-size: 15px; font-weight: 700; }
-          .footer { margin-top: 28px; font-size: 12px; color: #6e8679; }
-        </style>
-      </head>
-      <body>
-        <div class="sheet">
-          <h1>${escapeHtml(title)}</h1>
-          <p>${escapeHtml(subtitle)}</p>
-          <div class="grid">
-            ${rows.map((row) => `
-              <div class="row">
-                <div class="label">${escapeHtml(row.label)}</div>
-                <div class="value">${escapeHtml(row.value)}</div>
-              </div>
-            `).join('')}
-          </div>
-          <div class="footer">${escapeHtml(footer)}</div>
-        </div>
-      </body>
-    </html>
-  `
-
-  printWindow.document.open()
-  printWindow.document.write(content)
-  printWindow.document.close()
-  printWindow.focus()
-  printWindow.print()
-}
 
 const BillingSettingsPanel = ({ variants }) => {
   const {
@@ -118,6 +74,12 @@ const BillingSettingsPanel = ({ variants }) => {
   const [dedicatedAccount, setDedicatedAccount] = useState(null)
   const [checkoutReference, setCheckoutReference] = useState('')
   const [cardActionLoading, setCardActionLoading] = useState('')
+  // How many months this payment covers, for Paystack and for an invoice.
+  const [months, setMonths] = useState(1)
+  const [quote, setQuote] = useState(null)
+  const [invoices, setInvoices] = useState([])
+  const [invoiceView, setInvoiceView] = useState(null)
+  const [isInvoiceLoading, setIsInvoiceLoading] = useState(false)
 
   const currentStatus = snapshot.currentStatus || subscriptionState || null
 
@@ -273,9 +235,58 @@ const BillingSettingsPanel = ({ variants }) => {
     }
   }
 
+  const loadInvoices = async () => {
+    const [quoteResp, listResp] = await Promise.all([
+      fetchServer('POST', {}, 'billing/invoice/quote', server).catch(() => null),
+      fetchServer('POST', {}, 'billing/invoice/list', server).catch(() => null),
+    ])
+    if (quoteResp?.ok) setQuote(quoteResp)
+    if (listResp?.ok) setInvoices(listResp.invoices || [])
+  }
+  useEffect(() => {
+    if (company && companyRecord?.emailid) loadInvoices()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [company, companyRecord?.emailid])
+
+  // Paying outside Paystack: an invoice for the months chosen, emailed to the
+  // workspace's billing email and shown here to print.
+  const handleInvoice = async () => {
+    setIsInvoiceLoading(true)
+    const response = await fetchServer('POST', { months }, 'billing/invoice/create', server).catch(() => null)
+    setIsInvoiceLoading(false)
+    if (!response?.ok) {
+      setAlertState('error')
+      setAlert(response?.mess || 'Could not prepare the invoice.')
+      setAlertTimeout(5000)
+      return
+    }
+    setInvoiceView({ invoice: response.invoice, html: response.html, emailedTo: response.emailedTo || (response.isNew ? '' : response.invoice?.customer?.email || '') })
+    loadInvoices()
+  }
+  const viewInvoice = async (invoiceNumber) => {
+    const response = await fetchServer('POST', { invoiceNumber }, 'billing/invoice/view', server).catch(() => null)
+    if (!response?.ok) {
+      setAlertState('error')
+      setAlert(response?.mess || 'Could not open the invoice.')
+      setAlertTimeout(4000)
+      return
+    }
+    setInvoiceView({ invoice: response.invoice, html: response.html, emailedTo: '' })
+  }
+  const emailInvoice = async (invoice) => {
+    const response = await fetchServer('POST', { invoiceNumber: invoice.invoiceNumber }, 'billing/invoice/email', server).catch(() => null)
+    if (!response?.ok) {
+      setAlertState('error')
+      setAlert(response?.mess || 'Could not email the invoice.')
+      setAlertTimeout(5000)
+      return ''
+    }
+    return response.sentTo
+  }
+
   const handleSubscribe = async () => {
     if (disablePaystackPayment) {
-      const msg = 'Paystack automated checkout is temporarily suspended. Contact the Enterprise Compute Central Admin for Manual activation of subscription after proof payment is sent to them.'
+      const msg = 'Paystack checkout is temporarily unavailable. Use "Get bank transfer invoice" to pay by bank transfer instead.'
       setAlertState('error')
       setAlert(msg)
       setAlertTimeout(7000)
@@ -283,7 +294,9 @@ const BillingSettingsPanel = ({ variants }) => {
     }
     setIsCheckoutLoading(true)
     try {
-      const payload = { months: 1, subscriptionMode, paymentChannel }
+      // Auto-renewal charges one month at a time, so it only goes with a
+      // one-month payment (wageserver attaches the Paystack plan only then).
+      const payload = { months, subscriptionMode: subscriptionMode && months === 1, paymentChannel }
       const response = await fetchServer('POST', payload, 'billing/initializeTenantSubscription', server)
       if (response.err || !response.ok || !response.authorizationUrl) {
         // If a dedicated account was created, backend returns dedicatedAccount without authorizationUrl
@@ -373,41 +386,22 @@ const BillingSettingsPanel = ({ variants }) => {
     }
   }
 
-  const printOrder = (order) => {
-    printHtmlDocument({
-      title: `Subscription Order ${order?.orderNumber || ''}`.trim(),
-      subtitle: `${order?.companyName || company || 'Company'} subscription order`,
-      rows: [
-        { label: 'Order Number', value: order?.orderNumber || '--' },
-        { label: 'Invoice Number', value: order?.invoiceNumber || '--' },
-        { label: 'Reference', value: order?.reference || '--' },
-        { label: 'Plan', value: order?.planName || '--' },
-        { label: 'Amount', value: formatMoney(order?.amountNaira) },
-        { label: 'Status', value: formatStatus(order?.status) },
-        { label: 'Created', value: formatDateTime(order?.createdAt) },
-        { label: 'Company', value: order?.companyName || '--' },
-      ],
-      footer: 'Generated from Enterprise Compute settings billing panel.',
-    })
+  // Orders and receipts are the platform's official documents, rendered by
+  // the server in the same design as invoices (wageserver
+  // subscriptionDocuments.js), so what is shown, downloaded and printed here
+  // is the page that was emailed.
+  const [documentView, setDocumentView] = useState(null)
+  const openDocument = async (kind, reference, label) => {
+    const response = await fetchServer('POST', { reference }, `billing/document/${kind}`, server).catch(() => null)
+    if (!response?.ok) {
+      setAlertState('error')
+      setAlert(response?.mess || 'Could not open the document.')
+      setAlertTimeout(4000)
+      return
+    }
+    setDocumentView({ html: response.html, fileName: response.fileName, title: label })
   }
-
-  const printInvoice = (payment) => {
-    printHtmlDocument({
-      title: `Invoice ${payment?.invoiceNumber || ''}`.trim(),
-      subtitle: `${payment?.companyName || company || 'Company'} subscription invoice`,
-      rows: [
-        { label: 'Invoice Number', value: payment?.invoiceNumber || '--' },
-        { label: 'Order Number', value: payment?.orderNumber || '--' },
-        { label: 'Reference', value: payment?.reference || '--' },
-        { label: 'Plan', value: payment?.planName || '--' },
-        { label: 'Amount Paid', value: formatMoney(payment?.amountNaira) },
-        { label: 'Payment Method', value: payment?.paymentMethod || '--' },
-        { label: 'Channel', value: payment?.channel || '--' },
-        { label: 'Paid At', value: formatDateTime(payment?.paidAt || payment?.createdAt) },
-      ],
-      footer: 'Generated from Enterprise Compute settings billing panel.',
-    })
-  }
+  const receiptNumber = (payment) => `RCT-${String(payment?.invoiceNumber || payment?.reference || '').replace(/^INV-/, '')}`
 
   return (
     <motion.div
@@ -442,15 +436,15 @@ const BillingSettingsPanel = ({ variants }) => {
                   type='checkbox'
                   checked={subscriptionMode}
                   onChange={(event) => setSubscriptionMode(event.target.checked)}
-                  disabled={paymentChannel === 'bank'}
+                  disabled={paymentChannel === 'bank' || months > 1}
                 />
-                <span>Save card for monthly auto-renewal</span>
+                <span>{months > 1 ? 'Auto-renewal is available with a one-month payment' : 'Save card for monthly auto-renewal'}</span>
               </label>
             </div>
             {dedicatedAccount ? (
               <div className='settings-billing-transfer-panel'>
                 <div className='settings-billing-transfer-inner'>
-                  <h4>Transfer {formatMoney(snapshot.plan?.amountNaira || 0)}</h4>
+                  <h4>Transfer {formatMoney(quote ? quote.monthlyNaira * months : (snapshot.plan?.amountNaira || 0))}</h4>
                   <div className='transfer-row'>
                     <div><strong>Bank</strong></div>
                     <div>{dedicatedAccount.bank || dedicatedAccount.bank_name || 'Paystack Bank'}</div>
@@ -470,9 +464,15 @@ const BillingSettingsPanel = ({ variants }) => {
                 </div>
               </div>
             ) : null}
+            <MonthsPicker months={months} onChange={setMonths} monthlyNaira={quote?.monthlyNaira ?? null} vatRatePercent={quote?.bankTransferAvailable ? quote.vatRatePercent : null} maxMonths={quote?.maxMonths || 12} />
             <button className='savebtn' onClick={handleSubscribe} disabled={isCheckoutLoading}>
               {isCheckoutLoading ? 'Opening Paystack...' : (currentStatus?.trialActive ? 'Upgrade Before Trial Ends' : 'Subscribe with Paystack')}
             </button>
+            {quote?.bankTransferAvailable && (
+              <button className='settings-billing-secondary-btn' onClick={handleInvoice} disabled={isInvoiceLoading}>
+                {isInvoiceLoading ? 'Preparing invoice...' : 'Get bank transfer invoice'}
+              </button>
+            )}
             <button className='settings-billing-secondary-btn' onClick={() => loadTenantSnapshot()} disabled={isSnapshotLoading}>
               {isSnapshotLoading ? 'Refreshing...' : 'Refresh Snapshot'}
             </button>
@@ -626,7 +626,7 @@ const BillingSettingsPanel = ({ variants }) => {
                       <td><span className={`settings-billing-badge ${String(order.status || '').toLowerCase()}`}>{formatStatus(order.status)}</span></td>
                       <td>{formatDateTime(order.createdAt)}</td>
                       <td>{formatMoney(order.amountNaira)}</td>
-                      <td><button className='settings-billing-inline-btn' onClick={() => printOrder(order)}>Print</button></td>
+                      <td><button className='settings-billing-inline-btn' onClick={() => openDocument('order', order.reference, `Order ${order.orderNumber}`)}>View</button></td>
                     </tr>
                   )) : (
                     <tr>
@@ -641,8 +641,8 @@ const BillingSettingsPanel = ({ variants }) => {
           <section className='settings-billing-panel'>
             <div className='settings-billing-panel-header'>
               <div>
-                <h3>Tenant payments & invoices</h3>
-                <p>Successful subscription payments create invoice-ready records for this company database.</p>
+                <h3>Bank transfer invoices</h3>
+                <p>Invoices for paying by bank transfer. Each one starts the subscription once the payment is confirmed, and you get an automated email when it is.</p>
               </div>
             </div>
             <div className='settings-billing-table-wrap'>
@@ -650,6 +650,45 @@ const BillingSettingsPanel = ({ variants }) => {
                 <thead>
                   <tr>
                     <th>Invoice</th>
+                    <th>Status</th>
+                    <th>Issued</th>
+                    <th>Period</th>
+                    <th>Total</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {invoices.length ? invoices.map((inv) => (
+                    <tr key={inv.invoiceNumber}>
+                      <td><strong>{inv.invoiceNumber}</strong><span>{`Valid until ${formatDate(inv.dueAt)}`}</span></td>
+                      <td><span className={`settings-billing-badge ${inv.status === 'paid' ? 'paid' : inv.status === 'cancelled' ? 'failed' : 'pending'}`}>{inv.status === 'unpaid' && Number(inv.dueAt) < Date.now() ? 'expired' : formatStatus(inv.status)}</span></td>
+                      <td>{formatDateTime(inv.issuedAt)}</td>
+                      <td>{`${inv.months} month${inv.months === 1 ? '' : 's'}`}</td>
+                      <td>{formatMoney(inv.totalNaira)}</td>
+                      <td><button className='settings-billing-inline-btn' onClick={() => viewInvoice(inv.invoiceNumber)}>View</button></td>
+                    </tr>
+                  )) : (
+                    <tr>
+                      <td colSpan='6' className='settings-billing-empty'>No bank transfer invoices yet.</td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section className='settings-billing-panel'>
+            <div className='settings-billing-panel-header'>
+              <div>
+                <h3>Payments and receipts</h3>
+                <p>Every confirmed subscription payment, with its receipt to view, download or print.</p>
+              </div>
+            </div>
+            <div className='settings-billing-table-wrap'>
+              <table className='settings-billing-table'>
+                <thead>
+                  <tr>
+                    <th>Receipt</th>
                     <th>Method</th>
                     <th>Paid</th>
                     <th>Amount</th>
@@ -661,14 +700,14 @@ const BillingSettingsPanel = ({ variants }) => {
                   {snapshot.payments.length ? snapshot.payments.map((payment) => (
                     <tr key={payment.reference}>
                       <td>
-                        <strong>{payment.invoiceNumber || '--'}</strong>
+                        <strong>{receiptNumber(payment)}</strong>
                         <span>{payment.reference || '--'}</span>
                       </td>
                       <td>{payment.paymentMethod || '--'}</td>
                       <td>{formatDateTime(payment.paidAt || payment.createdAt)}</td>
                       <td>{formatMoney(payment.amountNaira)}</td>
                       <td>{payment.channel || '--'}</td>
-                      <td><button className='settings-billing-inline-btn' onClick={() => printInvoice(payment)}>Print</button></td>
+                      <td><button className='settings-billing-inline-btn' onClick={() => openDocument('receipt', payment.reference, `Receipt ${receiptNumber(payment)}`)}>View</button></td>
                     </tr>
                   )) : (
                     <tr>
@@ -681,6 +720,24 @@ const BillingSettingsPanel = ({ variants }) => {
           </section>
         </div>
       </div>
+      {documentView && (
+        <InvoiceViewer
+          html={documentView.html}
+          title={documentView.title}
+          fileName={documentView.fileName}
+          note='The same document that was emailed to you. Download or print it for your records.'
+          onClose={() => setDocumentView(null)}
+        />
+      )}
+      {invoiceView && (
+        <InvoiceViewer
+          invoice={invoiceView.invoice}
+          html={invoiceView.html}
+          emailedTo={invoiceView.emailedTo}
+          onEmail={emailInvoice}
+          onClose={() => setInvoiceView(null)}
+        />
+      )}
     </motion.div>
   )
 }

@@ -19,7 +19,9 @@
 const fs = require('fs')
 const path = require('path')
 
-const ORIGIN = (process.env.SITE_ORIGIN || 'https://www.enterprisecompute.com').replace(/\/+$/, '')
+// The site is served at www.epxcentral.com (epxcentral.com redirects there).
+// Search engines ignore sitemap entries on any other domain.
+const ORIGIN = (process.env.SITE_ORIGIN || 'https://www.epxcentral.com').replace(/\/+$/, '')
 const ROOT = path.join(__dirname, '..')
 const APP = path.join(ROOT, 'src', 'App.js')
 const BLOG_DIR = path.join(ROOT, 'src', 'Components', 'LandingPage', 'content', 'blog')
@@ -60,12 +62,23 @@ const readBlogSlugs = () => {
   return slugs
 }
 
+// Product and industry pages are routed by slug (/products/:slug,
+// /industries/:slug), so they are not in PUBLIC_EXACT; their slugs come from
+// the content files that render them.
+const CONTENT_DIR = path.join(ROOT, 'src', 'Components', 'LandingPage', 'content')
+const readContentSlugs = (file) => {
+  const text = fs.readFileSync(path.join(CONTENT_DIR, file), 'utf8')
+  return [...text.matchAll(/^\s{4}slug:\s*'([^']+)'/gm)].map((m) => m[1])
+}
+
 const build = () => {
   const today = new Date().toISOString().slice(0, 10)
   const routes = new Set(['/'])
 
   readPublicRoutes().forEach((route) => { if (!EXCLUDE.has(route)) routes.add(route) })
   readBlogSlugs().forEach((slug) => routes.add(`/blog/${slug}`))
+  readContentSlugs('products.js').forEach((slug) => routes.add(`/products/${slug}`))
+  readContentSlugs('industries.js').forEach((slug) => routes.add(`/industries/${slug}`))
 
   const urls = [...routes].sort().map((route) => [
     '  <url>',

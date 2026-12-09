@@ -238,3 +238,22 @@
   .error-actions .error-btn-secondary,
   .error-actions .error-btn-back { width: 100%; text-align: center; justify-content: center; }
 }
+
+/* Paying from the expired screen (LicenseExpired.js), signed in only. */
+.license-pay h4 {
+  margin: 0 0 6px;
+}
+.license-pay-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 12px;
+}
+.license-pay-actions button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.license-pay-message {
+  margin: 10px 0 0;
+  color: #c65353;
+}

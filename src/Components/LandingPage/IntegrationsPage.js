@@ -25,13 +25,13 @@ const IntegrationsPage = () => {
 
   useEffect(() => { storePath('integrations') }, [storePath])
 
-  const sections = INTEGRATION_GROUPS.map((group) => ({ id: group.id, label: group.name }))
+  const sections = [{ id: 'erp', label: 'ERP reporting' }, ...INTEGRATION_GROUPS.map((group) => ({ id: group.id, label: group.name }))]
   const availableCount = INTEGRATION_GROUPS.find((g) => g.id === 'available')?.items.length || 0
 
   return (
     <PageShell
-      title="Integrations | Enterprise Compute"
-      description="Payments, data import and export, document output, attendance hardware and receipt printing, plus the platform capabilities you can build against and what is still on the roadmap."
+      title="Integrations and ERP reporting | Enterprise Compute Central"
+      description="Connect Microsoft Dynamics 365 Business Central and other ERP systems to Enterprise Compute Central for easy reporting, plus payments, data import and export, document output, attendance hardware and receipt printing."
       breadcrumbs={[{ name: 'Home', to: '/' }, { name: 'Integrations' }]}
       subnavTitle="Integrations"
       sections={sections}
@@ -40,7 +40,7 @@ const IntegrationsPage = () => {
       <Hero
         eyebrow="Integrations"
         title="What connects today, stated without optimism"
-        lede="Because the platform covers operations, people and accounting in one system, most of what other products call an integration is simply a module here. This page is about the edges, where you need to connect to something outside."
+        lede="Because the platform covers operations, people and accounting in one system, most of what other products call an integration is simply a module here. This page is about the edges: an ERP you already run and want better reporting on, and the other systems you connect to."
         image={heroImg('developerScreens')}
       >
         <ButtonRow>
@@ -83,6 +83,32 @@ const IntegrationsPage = () => {
           <TextLink to="/why-enterprise-compute#vs-point-tools" navigate={navigate}>
             Compare against running separate tools
           </TextLink>
+        </FiftyFifty>
+      </Section>
+
+      {/* ------------------------------------------------ ERP reporting -- */}
+      <Section id="erp" variant="cream" rail>
+        <FiftyFifty
+          eyebrow="ERP reporting"
+          title="Already running an ERP? Report on it here"
+          image={img('financialAnalysis', 'fifty')}
+        >
+          <p className="ds-body">
+            You do not have to replace the ERP you run your books in to get better reporting.
+            Enterprise Compute Central connects to Microsoft Dynamics 365 Business Central,
+            reads the company data over its OData web services, and gives you financial
+            statements, sales, purchases, stock, bank and VAT reports on it, live.
+          </p>
+          <p className="ds-body">
+            You can build your own reports from any page your ERP publishes, reconcile a
+            report against your own spreadsheet, and keep more than one company side by side.
+            The connector only reads, so your ERP stays the system of record. Connectors for
+            other ERP platforms are built on request.
+          </p>
+          <ButtonRow>
+            <Button variant="primary" to="/products/business-central" navigate={navigate}>See the Business Central connector</Button>
+            <Button variant="secondary" to="/contact" navigate={navigate}>Ask about your ERP</Button>
+          </ButtonRow>
         </FiftyFifty>
       </Section>
 
