@@ -87,7 +87,7 @@ const TenantRenewal = () => {
     if (submitting) return
     setSubmitting(true)
     setStatus({ loading: false, type: 'info', message: 'Preparing your Paystack checkout...' })
-    const resp = await fetchServer('POST', { months, paymentChannel: 'card', ...planModules }, 'billing/initializeTenantSubscription', server).catch(() => null)
+    const resp = await fetchServer('POST', { months, ...planModules }, 'billing/initializeTenantSubscription', server).catch(() => null)
     if (resp?.authorizationUrl) {
       window.location.href = resp.authorizationUrl
       return
@@ -173,7 +173,7 @@ const TenantRenewal = () => {
               <div className="sp-confirm-summary">
                 <h2>Restore access to your workspace</h2>
                 <p>
-                  Choose the modules and how many months to pay for, then pay with Paystack or by bank transfer. A Paystack payment opens the workspace as soon as it is confirmed. A bank transfer invoice is emailed to the billing address on file and opens here to download or print; the workspace opens once the transfer is confirmed.
+                  Choose the modules and how many months to pay for, then pay with Paystack or by bank transfer. Paystack checkout takes card, bank transfer, USSD and Pay with OPay. A Paystack payment opens the workspace as soon as it is confirmed. A bank transfer invoice is emailed to the billing address on file and opens here to download or print; the workspace opens once the transfer is confirmed.
                 </p>
                 <RenewalModulesPicker quote={quote} selected={selected} onChange={setSelected} disabled={busy} />
               </div>

@@ -72,7 +72,6 @@ const BillingSettingsPanel = ({ variants }) => {
   const [isCheckoutLoading, setIsCheckoutLoading] = useState(false)
   const [disablePaystackPayment, setDisablePaystackPayment] = useState(false)
   const [subscriptionMode, setSubscriptionMode] = useState(true)
-  const [paymentChannel, setPaymentChannel] = useState('card')
   const [dedicatedAccount, setDedicatedAccount] = useState(null)
   const [checkoutReference, setCheckoutReference] = useState('')
   const [cardActionLoading, setCardActionLoading] = useState('')
@@ -286,8 +285,9 @@ const BillingSettingsPanel = ({ variants }) => {
     setIsCheckoutLoading(true)
     try {
       // Auto-renewal charges one month at a time, so it only goes with a
-      // one-month payment (wageserver attaches the Paystack plan only then).
-      const payload = { months, subscriptionMode: subscriptionMode && months === 1, paymentChannel, ...planModulesBody }
+      // one-month payment. wageserver sets it up after the payment, and only
+      // when the customer paid by card.
+      const payload = { months, subscriptionMode: subscriptionMode && months === 1, ...planModulesBody }
       const response = await fetchServer('POST', payload, 'billing/initializeTenantSubscription', server)
       if (response.err || !response.ok || !response.authorizationUrl) {
         // If a dedicated account was created, backend returns dedicatedAccount without authorizationUrl
@@ -359,10 +359,10 @@ const BillingSettingsPanel = ({ variants }) => {
     }
   }
 
-  const handleRemoveCard = async (authorizationCode = '') => {
+  const handleRemoveCard = async (cardId = '') => {
     setCardActionLoading('remove')
     try {
-      const response = await fetchServer('POST', { authorizationCode }, 'billing/requestCardRemoval', server)
+      const response = await fetchServer('POST', { cardId }, 'billing/requestCardRemoval', server)
       if (response.err || !response.ok) throw new Error(response.mess || 'Unable to remove card.')
       setAlertState('success')
       setAlert('Card removal request has been processed.')
@@ -414,22 +414,17 @@ const BillingSettingsPanel = ({ variants }) => {
           </div>
           <div className='settings-billing-actions'>
             <div className='settings-billing-payment-methods'>
-              <label className='settings-billing-payment-method'>
-                <input type='radio' name='paymentChannel' value='card' checked={paymentChannel === 'card'} onChange={() => { setPaymentChannel('card'); }} />
-                <span>Pay with Card (store card for auto-renewal)</span>
-              </label>
-              <label className='settings-billing-payment-method'>
-                <input type='radio' name='paymentChannel' value='bank' checked={paymentChannel === 'bank'} onChange={() => { setPaymentChannel('bank'); setSubscriptionMode(false); }} />
-                <span>Bank transfer / USSD (no card saved)</span>
-              </label>
+              <p className='settings-billing-payment-method'>
+                Paystack checkout lets you pay by card, bank transfer, USSD or Pay with OPay.
+              </p>
               <label className='settings-billing-autorenew'>
                 <input
                   type='checkbox'
                   checked={subscriptionMode}
                   onChange={(event) => setSubscriptionMode(event.target.checked)}
-                  disabled={paymentChannel === 'bank' || months > 1}
+                  disabled={months > 1}
                 />
-                <span>{months > 1 ? 'Auto-renewal is available with a one-month payment' : 'Save card for monthly auto-renewal'}</span>
+                <span>{months > 1 ? 'Auto-renewal is available with a one-month payment' : 'If I pay by card, save it for monthly auto-renewal'}</span>
               </label>
             </div>
             {dedicatedAccount ? (
@@ -526,12 +521,12 @@ const BillingSettingsPanel = ({ variants }) => {
           </div>
           <div className='settings-billing-card-list'>
             {snapshot.cards?.length ? snapshot.cards.map((card) => (
-              <div className='settings-billing-card-token' key={card.authorizationCode}>
+              <div className='settings-billing-card-token' key={card.cardId}>
                 <div>
                   <strong>{card.bank || 'Paystack Card'} {card.last4 ? `•••• ${card.last4}` : ''}</strong>
                   <span>{card.cardType || 'card'} · {formatStatus(card.status)} · {card.autoRenew ? 'Auto-renewal on' : 'Auto-renewal off'}</span>
                 </div>
-                <button className='settings-billing-inline-btn' onClick={() => handleRemoveCard(card.authorizationCode)} disabled={cardActionLoading === 'remove'}>
+                <button className='settings-billing-inline-btn' onClick={() => handleRemoveCard(card.cardId)} disabled={cardActionLoading === 'remove'}>
                   {cardActionLoading === 'remove' ? 'Removing...' : 'Remove Card'}
                 </button>
               </div>
