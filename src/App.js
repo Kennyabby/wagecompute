@@ -2474,7 +2474,11 @@ function App() {
         // session, no way to log in, nothing to click. '/login' and '/renew'
         // (the public self-service renewal page) must stay reachable while
         // suspended.
-        const isConfirming = ['/payment/confirm', '/login', '/renew'].includes(window.location.pathname)
+        // '/settings' too: the account part of Settings (company profile,
+        // team access, billing) stays open after expiry. Settings.js shows
+        // only those sections while suspended, and the server refuses every
+        // other route (wageserver InitializeApp.js).
+        const isConfirming = ['/payment/confirm', '/login', '/renew', '/settings'].includes(window.location.pathname)
 
         if (workspaceSuspended && !isConfirming) {
           window.localStorage.removeItem('ps-vw')

@@ -12,6 +12,7 @@ import DesktopLicensePanel from './DesktopLicensePanel'
 import { uploadCompanyFile } from '../../Resources/ClientServerAPIConn/API/fileCrudApi'
 import heic2any from 'heic2any'
 import { openablePages } from '../Shared/modulePages'
+import LicenseExpired from '../LandingPage/LicenseExpired'
 
 const isAdminProfile = (profile) => profile?.status === 'admin' || profile?.access === 'admin'
 const sameEmail = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase()
@@ -56,6 +57,10 @@ const AUTO_POST_MODULES = {
     attendance: 'monthly attendance',
 }
 
+// The Settings sections a workspace keeps while its subscription is expired:
+// the account itself, not the business configuration.
+const PAUSED_VIEWS = ['employees', 'billing', 'company', 'about']
+
 const Settings = () => {
     const { storePath, company, companyRecord,
         settings, getSettings, server, fetchServer,
@@ -66,8 +71,11 @@ const Settings = () => {
         profiles, setProfiles, centralCompany,
         employees, getEmployees, dashList, fetchProfiles,
         chartOfAccounts, getChartOfAccounts, enabledModules,
-        setAlert, setAlertState, setAlertTimeout
+        setAlert, setAlertState, setAlertTimeout, subscriptionState
     } = useContext(ContextProvider)
+    // After expiry only the account sections open (PAUSED_VIEWS); the server
+    // refuses the routes behind the others (wageserver InitializeApp.js).
+    const workspacePaused = !!subscriptionState?.isSuspended
 
     const Navigate = useNavigate()
     // Electron desktop build only, the installed app's own version, shown
@@ -743,6 +751,10 @@ const Settings = () => {
     // field and silently hiding the tab for admins missing that one field.
     const isTenantAdmin = companyRecord?.access === 'admin' || companyRecord?.status === 'admin' || companyRecord?.permissions?.includes('all')
     const canConfigureApprovals = isTenantAdmin || companyRecord?.permissions?.includes('configure_approvals')
+
+    useEffect(() => {
+        if (workspacePaused && !PAUSED_VIEWS.includes(currentView)) setCurrentView('company')
+    }, [workspacePaused, currentView])
 
     const saveApprovalConfig = async () => {
         if (!canConfigureApprovals) {
@@ -2974,8 +2986,21 @@ const Settings = () => {
         }
     }
 
+    // Billing and team changes are for an admin; anyone else on an expired
+    // workspace sees the expired screen.
+    if (workspacePaused && !isTenantAdmin) return <LicenseExpired />
+
     return (
         <div className='settings'>
+            {workspacePaused && (
+                <div className='settings-paused-banner' role='status'>
+                    <div>
+                        <strong>Subscription expired</strong>
+                        <span>Only the company profile, team access and billing can be changed until the subscription is renewed.</span>
+                    </div>
+                    <button className='savebtn' onClick={() => Navigate('/renew')}>Renew Subscription</button>
+                </div>
+            )}
             <AnimatePresence>
                 {saveStatus && (
                     <motion.div 
@@ -2994,13 +3019,17 @@ const Settings = () => {
                     <div className={`settings-nav-item ${currentView === 'employees' ? 'active' : ''}`} onClick={() => setCurrentView('employees')}>
                          <IoPerson /> Team Access
                     </div>
-                    <div className={`settings-nav-item ${currentView === 'general' ? 'active' : ''}`} onClick={() => setCurrentView('general')}>
-                        <IoOptions /> General Config
-                    </div>
-                    <div className={`settings-nav-item ${currentView === 'accounting' ? 'active' : ''}`} onClick={() => setCurrentView('accounting')}>
-                        <IoSettings /> Accounting Links
-                    </div>
-                    {canConfigureApprovals && (
+                    {!workspacePaused && (
+                        <div className={`settings-nav-item ${currentView === 'general' ? 'active' : ''}`} onClick={() => setCurrentView('general')}>
+                            <IoOptions /> General Config
+                        </div>
+                    )}
+                    {!workspacePaused && (
+                        <div className={`settings-nav-item ${currentView === 'accounting' ? 'active' : ''}`} onClick={() => setCurrentView('accounting')}>
+                            <IoSettings /> Accounting Links
+                        </div>
+                    )}
+                    {canConfigureApprovals && !workspacePaused && (
                         <div className={`settings-nav-item ${currentView === 'approvals' ? 'active' : ''}`} onClick={() => setCurrentView('approvals')}>
                             <IoSettings /> Approval Rules
                         </div>
@@ -3015,14 +3044,16 @@ const Settings = () => {
                             <IoPerson /> Company Profile
                         </div>
                     )}
-                    {window.electronAPI?.isElectron && isTenantAdmin && (
+                    {window.electronAPI?.isElectron && isTenantAdmin && !workspacePaused && (
                         <div className={`settings-nav-item ${currentView === 'databases' ? 'active' : ''}`} onClick={() => setCurrentView('databases')}>
                             <IoServer /> Databases
                         </div>
                     )}
-                    <div className={`settings-nav-item ${currentView === 'payroll' ? 'active' : ''}`} onClick={() => setCurrentView('payroll')}>
-                        <IoCard /> Payroll Labels
-                    </div>
+                    {!workspacePaused && (
+                        <div className={`settings-nav-item ${currentView === 'payroll' ? 'active' : ''}`} onClick={() => setCurrentView('payroll')}>
+                            <IoCard /> Payroll Labels
+                        </div>
+                    )}
                     <div className={`settings-nav-item ${currentView === 'about' ? 'active' : ''}`} onClick={() => setCurrentView('about')}>
                         <IoInformationCircle /> About
                     </div>

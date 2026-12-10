@@ -10,6 +10,8 @@ const LicenseExpired = () => {
   const navigate = useNavigate();
   const { storePath, companyRecord, fetchServer, server } = useContext(ContextProvider)
   const signedIn = !!companyRecord?.emailid
+  // The same test Settings.js uses for its admin-only sections.
+  const isAdmin = signedIn && (companyRecord?.access === 'admin' || companyRecord?.status === 'admin' || companyRecord?.permissions?.includes('all'))
   const company = usePlatformCompany()
 
   // This screen is for a paused workspace only. Opened by address (or left
@@ -89,6 +91,13 @@ const LicenseExpired = () => {
           <button className="error-btn-primary" onClick={renew}>
             {signedIn ? 'Renew Subscription' : 'Sign In to Renew'}
           </button>
+          {isAdmin && (
+            // The account part of Settings (company profile, team access,
+            // billing) stays open while the subscription is expired.
+            <button className="error-btn-back" onClick={() => navigate('/settings')}>
+              Open Settings
+            </button>
+          )}
           <button className="error-btn-back" onClick={() => navigate('/')}>
             <HiArrowLeft /> Back to Home
           </button>

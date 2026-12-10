@@ -1840,3 +1840,23 @@ input:checked + .slider:before {
 .settings-devices td:nth-child(3) {
     text-align: right;
 }
+
+/* Shown while the subscription is expired: only the account sections open. */
+.settings-paused-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 16px;
+    margin: 0 0 14px;
+    padding: 12px 16px;
+    border-radius: 12px;
+    border: 1px solid rgba(138, 75, 8, 0.35);
+    background: rgba(138, 75, 8, 0.08);
+}
+.settings-paused-banner div {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-size: 0.9rem;
+}
