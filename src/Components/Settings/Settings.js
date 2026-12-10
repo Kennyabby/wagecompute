@@ -160,6 +160,10 @@ const Settings = () => {
     const [backlogHoursDraft, setBacklogHoursDraft] = useState(String(DEFAULT_BACKLOG_HOURS))
     const [propState, setPropState] = useState('new')
     const [curPropSet, setCurPropSet] = useState(null)
+    // Team Access: search and order the logins, and search the permissions.
+    const [teamQuery, setTeamQuery] = useState('')
+    const [teamSort, setTeamSort] = useState('name-asc')
+    const [permissionQuery, setPermissionQuery] = useState('')
     const [currentProfiles, setCurrentProfiles] = useState([])
     const [deleteCount, setDeleteCount] = useState(0)
     const [accountingMappings, setAccountingMappings] = useState(null)
@@ -756,6 +760,27 @@ const Settings = () => {
         if (workspacePaused && !PAUSED_VIEWS.includes(currentView)) setCurrentView('company')
     }, [workspacePaused, currentView])
 
+    // Team Access list: each login with the name shown for it, narrowed by the
+    // search (name or ID) and put in the order chosen. IDs compare as numbers
+    // where they hold numbers, so EMP10 comes after EMP9.
+    const teamRows = (() => {
+        const query = teamQuery.trim().toLowerCase()
+        const rows = (profiles || []).map((profile) => {
+            const employee = (employees || []).find((e) => e.i_d === profile.emailid)
+            const isSuperAdmin = profile.status === 'admin' || profile.access === 'admin'
+            const name = employee ? `${employee.firstName || ''} ${employee.lastName || ''}`.trim() : (isSuperAdmin ? 'Super Admin' : profile.emailid)
+            return { profile, employee, isSuperAdmin, name: String(name || ''), id: String(profile.emailid || '') }
+        }).filter((row) => !query || row.name.toLowerCase().includes(query) || row.id.toLowerCase().includes(query))
+        const [key, direction] = teamSort.split('-')
+        const sign = direction === 'desc' ? -1 : 1
+        return rows.sort((a, b) => sign * a[key].localeCompare(b[key], undefined, { numeric: true, sensitivity: 'base' }))
+    })()
+
+    // Permission search: a group shows only the permissions that match, and a
+    // group with none is left out. It filters the view only; ticked
+    // permissions that are hidden stay ticked.
+    const permissionMatches = (permission) => !permissionQuery.trim() || String(permission).toLowerCase().includes(permissionQuery.trim().toLowerCase())
+
     const saveApprovalConfig = async () => {
         if (!canConfigureApprovals) {
             setAlertState('error')
@@ -954,8 +979,22 @@ const Settings = () => {
             case 'paymentMethods':
                 setCurPropSet(defaultPaymentMethods)
                 break
-            case 'posSettings':
-                setCurPropSet(defaultPosSettings)
+            case 'posSettings': {
+                // POS modes are fixed (Shop, Restaurant) and cannot be created,
+                // so the form opens on the active mode. It used to open on a
+                // blank default that Save ignored, so a change made there (mark-up,
+                // say) looked saved and was lost.
+                const mode = posSettings.find((pos) => pos.active) || posSettings[0]
+                if (mode) {
+                    setPropState('view')
+                    setCurPropSet({ ...mode })
+                } else {
+                    setCurPropSet(defaultPosSettings)
+                }
+                break
+            }
+            default:
+                break
         }
     }
     const handleSettingSelect = (setting) => {
@@ -1207,9 +1246,11 @@ const Settings = () => {
                     const resps = await fetchServer("POST", {
                         prop: [{ name: 'posSettings' }, { ...currentSetting, posSettings: updatedPosSetting }]
                     }, "updateSettings", server)
-                    if (resps.err) {
+                    // updated:false means nothing was written, which used to
+                    // show "Saved" all the same.
+                    if (resps.err || resps.updated === false) {
                         console.log(resps.mess)
-                        setSaveStatus('Error Saving Settings')
+                        setSaveStatus(resps.mess ? `Not saved: ${resps.mess}` : 'Error Saving Settings')
                         setTimeout(() => {
                             setSaveStatus('')
                         }, 3000)
@@ -1220,6 +1261,11 @@ const Settings = () => {
                             setSaveStatus('')
                         }, 3000)
                     }
+                } else {
+                    // Nothing is sent without a mode picked; this used to leave
+                    // "Saving..." on screen with nothing saved.
+                    setSaveStatus('Pick Shop or Restaurant on the left first, then save.')
+                    setTimeout(() => setSaveStatus(''), 4000)
                 }
                 break
             default:
@@ -1893,15 +1939,30 @@ const Settings = () => {
                                     <IoAdd /> Add Profile
                                 </button>
                             </div>
+                            <div className='team-tools'>
+                                <input
+                                    className='forminp'
+                                    type='search'
+                                    placeholder='Search team by name or ID'
+                                    aria-label='Search team by name or ID'
+                                    value={teamQuery}
+                                    onChange={(e) => setTeamQuery(e.target.value)}
+                                />
+                                <select className='forminp' aria-label='Sort team' value={teamSort} onChange={(e) => setTeamSort(e.target.value)}>
+                                    <option value='name-asc'>Name, A to Z</option>
+                                    <option value='name-desc'>Name, Z to A</option>
+                                    <option value='id-asc'>ID, ascending</option>
+                                    <option value='id-desc'>ID, descending</option>
+                                </select>
+                            </div>
                             <div className='profile-list'>
-                                {profiles.map((profile, index) => {
-                                    const employee = employees.find(e => e.i_d === profile.emailid);
-                                    const isSuperAdmin = profile.status === 'admin' || profile.access === 'admin';
+                                {teamRows.length === 0 && <div className='team-empty'>{teamQuery ? 'No one on the team matches that search.' : 'No team members yet.'}</div>}
+                                {teamRows.map(({ profile, employee, isSuperAdmin }, index) => {
                                     return (
                                         <motion.div 
                                             whileHover={{ x: 5 }}
-                                            key={index} 
-                                            className={'profile-item ' + (selectedEmployee?.emailid === profile.emailid ? 'profile-item-active' : '')} 
+                                            key={profile.emailid || index}
+                                            className={'profile-item ' + (selectedEmployee?.emailid === profile.emailid ? 'profile-item-active' : '')}
                                             onClick={() => handleProfileSelect(profile)}
                                         >
                                             <div className="profile-item-info">
@@ -2032,11 +2093,24 @@ const Settings = () => {
 
 
 
+                                    <div className='permission-search'>
+                                        <input
+                                            className='forminp'
+                                            type='search'
+                                            placeholder='Search permissions'
+                                            aria-label='Search permissions'
+                                            value={permissionQuery}
+                                            onChange={(e) => setPermissionQuery(e.target.value)}
+                                        />
+                                        {permissionQuery.trim() && ![modulePermissions, salesPostsPermissions, deliveryPostsPermissions, postingPermissions, approvalPermissions, editDeletePermissions, posAdminPermissions, stockTransferPermissions, importExportPermissions].some((list) => list.some(permissionMatches)) && (
+                                            <small className='settings-hint'>No permission matches that search.</small>
+                                        )}
+                                    </div>
                                     <div className="permissions-container">
-                                        <div className="permission-group">
+                                        <div className="permission-group" style={modulePermissions.some(permissionMatches) ? undefined : { display: 'none' }}>
                                             <div className="group-label">Module Access</div>
                                             <div className='permissions'>
-                                                {modulePermissions.map((p, i) => (
+                                                {modulePermissions.filter(permissionMatches).map((p, i) => (
                                                     <label key={i} className='permission-label'>
                                                         <input type='checkbox' value={p} checked={loginDetails.permissions.includes(p) || loginDetails.permissions.includes('all')} onChange={handlePermissionsChange} />
                                                         <span className='permission-text'>{p}</span>
@@ -2046,10 +2120,10 @@ const Settings = () => {
                                         </div>
 
                                         <div className="permission-grid">
-                                            <div className="permission-group">
+                                            <div className="permission-group" style={salesPostsPermissions.some(permissionMatches) ? undefined : { display: 'none' }}>
                                                 <div className="group-label">Sales Channels</div>
                                                 <div className='permissions'>
-                                                    {salesPostsPermissions.map((p, i) => (
+                                                    {salesPostsPermissions.filter(permissionMatches).map((p, i) => (
                                                         <label key={i} className='permission-label'>
                                                             <input type='checkbox' value={p} checked={loginDetails.permissions.includes(p) || loginDetails.permissions.includes('all')} onChange={handlePermissionsChange} />
                                                             <span className='permission-text'>{p}</span>
@@ -2058,10 +2132,10 @@ const Settings = () => {
                                                 </div>
                                             </div>
 
-                                            <div className="permission-group">
+                                            <div className="permission-group" style={deliveryPostsPermissions.some(permissionMatches) ? undefined : { display: 'none' }}>
                                                 <div className="group-label">Delivery Control</div>
                                                 <div className='permissions'>
-                                                    {deliveryPostsPermissions.map((p, i) => (
+                                                    {deliveryPostsPermissions.filter(permissionMatches).map((p, i) => (
                                                         <label key={i} className='permission-label'>
                                                             <input type='checkbox' value={p} checked={loginDetails.permissions.includes(p) || loginDetails.permissions.includes('all')} onChange={handlePermissionsChange} />
                                                             <span className='permission-text'>{p}</span>
@@ -2072,10 +2146,10 @@ const Settings = () => {
                                         </div>
 
                                         <div className="permission-grid">
-                                            <div className="permission-group">
+                                            <div className="permission-group" style={postingPermissions.some(permissionMatches) ? undefined : { display: 'none' }}>
                                                 <div className="group-label">Operational Posting</div>
                                                 <div className='permissions'>
-                                                    {postingPermissions.map((p, i) => (
+                                                    {postingPermissions.filter(permissionMatches).map((p, i) => (
                                                         <label key={i} className='permission-label'>
                                                             <input type='checkbox' value={p} checked={loginDetails.permissions.includes(p) || loginDetails.permissions.includes('all')} onChange={handlePermissionsChange} />
                                                             <span className='permission-text'>{p}</span>
@@ -2110,10 +2184,10 @@ const Settings = () => {
                                                 })()}
                                             </div>
 
-                                            <div className="permission-group">
+                                            <div className="permission-group" style={approvalPermissions.some(permissionMatches) ? undefined : { display: 'none' }}>
                                                 <div className="group-label">Approval Authority</div>
                                                 <div className='permissions'>
-                                                    {approvalPermissions.map((p, i) => (
+                                                    {approvalPermissions.filter(permissionMatches).map((p, i) => (
                                                         <label key={i} className='permission-label'>
                                                             <input type='checkbox' value={p} checked={loginDetails.permissions.includes(p) || loginDetails.permissions.includes('all')} onChange={handlePermissionsChange} />
                                                             <span className='permission-text'>{p}</span>
@@ -2124,10 +2198,10 @@ const Settings = () => {
                                         </div>
 
                                         <div className="permission-grid">
-                                            <div className="permission-group">
+                                            <div className="permission-group" style={editDeletePermissions.some(permissionMatches) ? undefined : { display: 'none' }}>
                                                 <div className="group-label">System Security</div>
                                                 <div className='permissions'>
-                                                    {editDeletePermissions.map((p, i) => (
+                                                    {editDeletePermissions.filter(permissionMatches).map((p, i) => (
                                                         <label key={i} className='permission-label'>
                                                             <input type='checkbox' value={p} checked={loginDetails.permissions.includes(p) || loginDetails.permissions.includes('all')} onChange={handlePermissionsChange} />
                                                             <span className='permission-text'>{p}</span>
@@ -2136,10 +2210,10 @@ const Settings = () => {
                                                 </div>
                                             </div>
 
-                                            <div className="permission-group">
+                                            <div className="permission-group" style={posAdminPermissions.some(permissionMatches) ? undefined : { display: 'none' }}>
                                                 <div className="group-label">POS Management</div>
                                                 <div className='permissions'>
-                                                    {posAdminPermissions.map((p, i) => (
+                                                    {posAdminPermissions.filter(permissionMatches).map((p, i) => (
                                                         <label key={i} className='permission-label'>
                                                             <input type='checkbox' value={p} checked={loginDetails.permissions.includes(p) || loginDetails.permissions.includes('all')} onChange={handlePermissionsChange} />
                                                             <span className='permission-text'>{p}</span>
@@ -2150,10 +2224,10 @@ const Settings = () => {
                                         </div>
 
                                         <div className="permission-grid">
-                                            <div className="permission-group">
+                                            <div className="permission-group" style={stockTransferPermissions.some(permissionMatches) ? undefined : { display: 'none' }}>
                                                 <div className="group-label">Inventory Logistics</div>
                                                 <div className='permissions'>
-                                                    {stockTransferPermissions.map((p, i) => (
+                                                    {stockTransferPermissions.filter(permissionMatches).map((p, i) => (
                                                         <label key={i} className='permission-label'>
                                                             <input type='checkbox' value={p} checked={loginDetails.permissions.includes(p) || loginDetails.permissions.includes('all')} onChange={handlePermissionsChange} />
                                                             <span className='permission-text'>{p}</span>
@@ -2162,10 +2236,10 @@ const Settings = () => {
                                                 </div>
                                             </div>
 
-                                            <div className="permission-group">
+                                            <div className="permission-group" style={importExportPermissions.some(permissionMatches) ? undefined : { display: 'none' }}>
                                                 <div className="group-label">Data Handling</div>
                                                 <div className='permissions'>
-                                                    {importExportPermissions.map((p, i) => (
+                                                    {importExportPermissions.filter(permissionMatches).map((p, i) => (
                                                         <label key={i} className='permission-label'>
                                                             <input type='checkbox' value={p} checked={loginDetails.permissions.includes(p) || loginDetails.permissions.includes('all')} onChange={handlePermissionsChange} />
                                                             <span className='permission-text'>{p}</span>
@@ -2766,7 +2840,16 @@ const Settings = () => {
                                             <div className="section-divider">Operation & Printing</div>
                                             <div className="toggles-grid">
                                                 <div className='inpcov toggle-row'>
-                                                    <div>Enable Sales Mark-Up</div>
+                                                    <div>
+                                                        Enable Sales Mark-Up
+                                                        {/* Products and Purchase read mark-up from the active POS mode
+                                                            only, so a change on another mode looked like it did nothing. */}
+                                                        {!curPropSet.active && (
+                                                            <div className='settings-toggle-hint'>
+                                                                {`Mark-up only applies to the active POS mode. ${posSettings.find((pos) => pos.active)?.name ? `${posSettings.find((pos) => pos.active).name} is active now, so` : 'No POS mode is active now, so'} the Mark Up field on products and the mark-up on purchases will not show until ${curPropSet.name || 'this mode'} is made active.`}
+                                                            </div>
+                                                        )}
+                                                    </div>
                                                     <label className='toggle-switch'>
                                                         <input type='checkbox' name='useMarkUp' checked={curPropSet.useMarkUp} onChange={handlePropSetChange} />
                                                         <span className='slider'></span>

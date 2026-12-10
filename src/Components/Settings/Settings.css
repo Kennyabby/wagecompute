@@ -1860,3 +1860,27 @@ input:checked + .slider:before {
     gap: 2px;
     font-size: 0.9rem;
 }
+
+/* Team Access: search and sort the team, search the permissions. */
+.team-tools {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 0 0 10px;
+}
+.team-tools .forminp,
+.permission-search .forminp {
+    width: 100%;
+}
+.team-empty {
+    padding: 10px 4px;
+    font-size: 0.85rem;
+    opacity: 0.75;
+}
+.permission-search {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: 6px 0 12px;
+    max-width: 420px;
+}
