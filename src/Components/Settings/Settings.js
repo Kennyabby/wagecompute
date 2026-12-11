@@ -5,8 +5,9 @@ import ContextProvider from '../../Resources/ContextProvider'
 import ReportAddresses from './ReportAddresses'
 import SignInDevices from './SignInDevices'
 import ChangeHistory from './ChangeHistory'
+import TwoStepSettings from './TwoStepSettings'
 import { motion, AnimatePresence } from 'framer-motion'
-import { IoSettings, IoPerson, IoCard, IoOptions, IoAdd, IoTrash, IoSave, IoEye, IoEyeOff, IoInformationCircle, IoServer, IoRefresh, IoTime } from 'react-icons/io5'
+import { IoSettings, IoPerson, IoCard, IoOptions, IoAdd, IoTrash, IoSave, IoEye, IoEyeOff, IoInformationCircle, IoServer, IoRefresh, IoTime, IoShieldCheckmark } from 'react-icons/io5'
 import BillingSettingsPanel from './BillingSettingsPanel'
 import EpsilonBillingCard from './EpsilonBillingCard'
 import DesktopLicensePanel from './DesktopLicensePanel'
@@ -1407,6 +1408,10 @@ const Settings = () => {
     // The owner is the admin who signed the workspace up. The server enforces
     // the same rule; this only greys out a choice it would refuse.
     const isOwnerProfile = (profile) => !!centralCompany?.email && sameEmail(profile?.emailid, centralCompany.email)
+    // The owner, and admins the owner gave manage_two_step (granting it is
+    // the owner's alone). The server decides; this only shows the page.
+    const isWorkspaceOwner = isOwnerProfile(companyRecord)
+    const canManageTwoStep = !window.electronAPI?.isElectron && (isWorkspaceOwner || (isTenantAdmin && (companyRecord?.permissions || []).includes('manage_two_step')))
     // Pages the user being edited could open, following the ticks below as
     // they change, so the first page offered is never one they are refused.
     const landingChoices = openablePages({ permissions: loginDetails.permissions, admin: loginDetails.accessLevel === 'admin' }, enabledModules)
@@ -2326,6 +2331,21 @@ const Settings = () => {
                                                     ))}
                                                 </div>
                                             </div>
+
+                                            {/* Only the owner hands this out, only to admins, and 'all'
+                                                does not include it (the server enforces all three). */}
+                                            {isWorkspaceOwner && !window.electronAPI?.isElectron && !(selectedEmployee && isOwnerProfile(selectedEmployee)) && permissionMatches('manage_two_step') && (
+                                                <div className="permission-group">
+                                                    <div className="group-label">Security (owner only)</div>
+                                                    <div className='permissions'>
+                                                        <label className='permission-label'>
+                                                            <input type='checkbox' value='manage_two_step' checked={loginDetails.permissions.includes('manage_two_step')} disabled={loginDetails.accessLevel !== 'admin'} onChange={handlePermissionsChange} />
+                                                            <span className='permission-text'>manage_two_step</span>
+                                                        </label>
+                                                    </div>
+                                                    <small className='settings-hint'>{loginDetails.accessLevel === 'admin' ? 'Lets this admin turn two-step sign-in on or off for others in Settings.' : 'Only for admins. Make this login an admin to give it.'}</small>
+                                                </div>
+                                            )}
                                         </div>
                                     </div>
 
@@ -3097,6 +3117,17 @@ const Settings = () => {
                         </div>
                     </motion.div>
                 )
+            case 'twostep':
+                return (
+                    <motion.div
+                        className='general-settings'
+                        initial="initial" animate="animate" exit="exit" variants={variants}
+                        transition={{ duration: 0.4 }}
+                    >
+                        <div className='sidebar-title'><IoShieldCheckmark /> Two-step sign-in</div>
+                        <TwoStepSettings fetchServer={fetchServer} server={server} />
+                    </motion.div>
+                )
             case 'history':
                 return (
                     <motion.div
@@ -3225,6 +3256,11 @@ const Settings = () => {
                     {!workspacePaused && (
                         <div className={`settings-nav-item ${currentView === 'payroll' ? 'active' : ''}`} onClick={() => setCurrentView('payroll')}>
                             <IoCard /> Payroll Labels
+                        </div>
+                    )}
+                    {canManageTwoStep && (
+                        <div className={`settings-nav-item ${currentView === 'twostep' ? 'active' : ''}`} onClick={() => setCurrentView('twostep')}>
+                            <IoShieldCheckmark /> Two-step sign-in
                         </div>
                     )}
                     {isTenantAdmin && !window.electronAPI?.isElectron && (

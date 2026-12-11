@@ -4,6 +4,7 @@
    code; requestAdmin shows that prompt. */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import './SecurityPanels.css'
+import FilterBar, { applyFilters, optionsOf } from '../Shared/FilterBar'
 
 // setNotice is a new function on every render of CentralAdminApp; held in a
 // ref so the loaders below do not rerun each time the parent renders.
@@ -39,6 +40,7 @@ const KIND_LABELS = {
   'permissions-changed': 'Permissions changed',
   'login-created': 'Login created',
   'login-deleted': 'Login deleted',
+  'two-step-changed': 'Two-step sign-in rule changed',
 }
 
 const changeDetail = (row) => {
@@ -51,6 +53,7 @@ const changeDetail = (row) => {
     ;(d.fields || []).forEach((f) => parts.push(`${f.field}: ${JSON.stringify(f.from)} to ${JSON.stringify(f.to)}`))
     return parts.join('; ')
   }
+  if (row.kind === 'two-step-changed') return d.mode ? `turned ${d.mode}` : d.role ? `${d.role} ${d.value}` : Object.entries(d).map(([k, v]) => `${k} ${v ? 'on' : 'off'}`).join(', ')
   if (row.kind === 'login-created') return [d.owner ? 'workspace owner' : d.access, d.signup ? 'at sign-up' : ''].filter(Boolean).join(', ')
   if (d.sessionsEnded !== undefined) return `${d.sessionsEnded} session(s) ended`
   return d.method || ''
@@ -67,34 +70,44 @@ export const AuthenticationPanel = ({ requestAdmin, setNotice }) => {
   const [failures, setFailures] = useState([])
   const [changes, setChanges] = useState([])
   const [settingsChanges, setSettingsChanges] = useState([])
-  const [filter, setFilter] = useState('')
+  const [signInFilters, setSignInFilters] = useState({})
+  const [ruleFilters, setRuleFilters] = useState({})
   const [busy, setBusy] = useState('')
+  const [workspaceRules, setWorkspaceRules] = useState([])
 
   const load = useCallback(async () => {
-    const [o, a, f, c, sc] = await Promise.all([
+    const [o, a, f, c, sc, w] = await Promise.all([
       requestAdmin('GET', 'admin/security/overview'),
       requestAdmin('GET', 'admin/security/authenticators'),
       requestAdmin('GET', 'admin/security/failed-signins?limit=200'),
       requestAdmin('GET', 'admin/security/credential-changes?limit=200'),
       requestAdmin('GET', 'admin/security/settings-changes?limit=200'),
+      requestAdmin('GET', 'admin/security/two-step/workspaces'),
     ])
     if (o.ok) setOverview(o)
     if (a.ok) setAuths({ central: a.central || [], workspace: a.workspace || [] })
     if (f.ok) setFailures(f.rows || [])
     if (c.ok) setChanges(c.rows || [])
     if (sc.ok) setSettingsChanges(sc.rows || [])
-    const failed = [o, a, f, c, sc].find((r) => !r.ok)
+    if (w.ok) setWorkspaceRules(w.workspaces || [])
+    const failed = [o, a, f, c, sc, w].find((r) => !r.ok)
     if (failed) notify('error', failed.mess || 'Could not load the Authentication page.')
   }, [requestAdmin, notify])
 
   useEffect(() => { load() }, [load])
 
-  const setStaffPolicy = async (staff) => {
-    setBusy('policy')
-    const res = await requestAdmin('POST', 'admin/security/policy', { staff })
+  const send = async (key, route, body) => {
+    setBusy(key)
+    const res = await requestAdmin('POST', route, body)
     setBusy('')
     notify(res.ok ? 'success' : 'error', res.mess)
     if (res.ok) load()
+  }
+  const setRolePolicy = (role, on) => send('policy', 'admin/security/policy', { [role]: on })
+  const setWorkspaceRule = (db, role, value) => send(`ws|${db}|${role}`, 'admin/security/two-step/workspace-policy', { db, role, value })
+  const setPersonMode = (row, mode) => {
+    if (mode === 'off' && !window.confirm(`Turn two-step sign-in off for ${row.account} in ${row.workspace}? They will sign in with their password only.`)) return
+    send(`${row.db}|${row.account}`, 'admin/security/two-step/user', { db: row.db, account: row.account, mode })
   }
 
   const removeAuthenticator = async (row) => {
@@ -107,11 +120,52 @@ export const AuthenticationPanel = ({ requestAdmin, setNotice }) => {
     if (res.ok) load()
   }
 
-  const q = filter.trim().toLowerCase()
-  const workspaceRows = useMemo(() => auths.workspace
-    .filter((r) => !q || `${r.account} ${r.workspace} ${r.role}`.toLowerCase().includes(q))
-    .sort((a, b) => (a.workspace || '').localeCompare(b.workspace || '') || (a.role === 'staff') - (b.role === 'staff') || a.account.localeCompare(b.account)),
-  [auths.workspace, q])
+  // Filters for the two two-step tables. Each select compares one column;
+  // the search box matches every word typed against email and workspace.
+  const authState = (r) => (r.enrolled ? 'enrolled' : r.pending ? 'setting-up' : 'not-set-up')
+  const setByOf = (r) => (r.source !== 'person' ? 'nobody' : r.modeScope === 'central-admin' ? 'central-admin' : 'workspace')
+  const setUpWhen = (r) => {
+    if (!r.enrolledAt) return 'never'
+    const days = (Date.now() - new Date(r.enrolledAt).getTime()) / 864e5
+    return days <= 7 ? 'week' : days <= 30 ? 'month' : 'older'
+  }
+  const signInFields = useMemo(() => [
+    { key: 'q', label: 'Search', type: 'search', placeholder: 'Email or workspace' },
+    { key: 'workspace', label: 'Workspace', type: 'select', options: optionsOf(auths.workspace, (r) => r.workspace) },
+    { key: 'role', label: 'Role', type: 'select', options: [['owner', 'Owner'], ['admin', 'Admin'], ['staff', 'Staff']] },
+    { key: 'mode', label: 'Setting', type: 'select', options: [['default', 'Follow role'], ['on', 'On'], ['off', 'Off']] },
+    { key: 'asked', label: 'At sign-in', type: 'select', options: [['asked', 'Asked for a code'], ['not-asked', 'Password only']] },
+    { key: 'source', label: 'Because of', type: 'select', options: [['person', 'Their own setting'], ['workspace', 'Workspace rule'], ['platform', 'Platform rule']] },
+    { key: 'setBy', label: 'Own setting made by', type: 'select', options: [['central-admin', 'Central Admin'], ['workspace', 'The workspace'], ['nobody', 'Nobody']] },
+    { key: 'auth', label: 'Authenticator', type: 'select', options: [['enrolled', 'Enrolled'], ['setting-up', 'Setting up'], ['not-set-up', 'Not set up']] },
+    { key: 'setUp', label: 'Set up', type: 'select', options: [['week', 'Last 7 days'], ['month', 'Last 30 days'], ['older', 'Earlier'], ['never', 'Never']] },
+  ], [auths.workspace])
+  const workspaceRows = useMemo(() => applyFilters(auths.workspace, signInFields, signInFilters, {
+    q: (r) => `${r.account} ${r.workspace} ${r.db}`,
+    workspace: (r) => r.workspace,
+    role: (r) => r.role,
+    mode: (r) => r.mode || 'default',
+    asked: (r) => (r.required ? 'asked' : 'not-asked'),
+    source: (r) => r.source,
+    setBy: setByOf,
+    auth: authState,
+    setUp: setUpWhen,
+  }).sort((a, b) => (a.workspace || '').localeCompare(b.workspace || '') || (a.role === 'staff') - (b.role === 'staff') || a.account.localeCompare(b.account)),
+  [auths.workspace, signInFields, signInFilters])
+
+  const ruleValue = (v) => (v === true ? 'on' : v === false ? 'off' : 'default')
+  const ruleFields = useMemo(() => [
+    { key: 'q', label: 'Search', type: 'search', placeholder: 'Workspace' },
+    { key: 'admins', label: 'Admins rule', type: 'select', options: [['default', 'Platform rule'], ['on', 'On'], ['off', 'Off']] },
+    { key: 'staff', label: 'Staff rule', type: 'select', options: [['default', 'Platform rule'], ['on', 'On'], ['off', 'Off']] },
+    { key: 'changedBy', label: 'Last changed by', type: 'select', options: [['central-admin', 'Central Admin'], ['workspace', 'The workspace'], ['nobody', 'Never changed']] },
+  ], [])
+  const shownRules = useMemo(() => applyFilters(workspaceRules, ruleFields, ruleFilters, {
+    q: (w) => `${w.name} ${w.db}`,
+    admins: (w) => ruleValue(w.admins),
+    staff: (w) => ruleValue(w.staff),
+    changedBy: (w) => (!w.updatedBy ? 'nobody' : w.updatedByScope === 'central-admin' ? 'central-admin' : 'workspace'),
+  }), [workspaceRules, ruleFields, ruleFilters])
 
   const policy = overview?.policy || {}
 
@@ -124,19 +178,20 @@ export const AuthenticationPanel = ({ requestAdmin, setNotice }) => {
             <thead><tr><th>Role</th><th>Requirement</th><th /></tr></thead>
             <tbody>
               <tr><td>Central Admin</td><td><span className='ca-badge active'>Required</span></td><td className='sec-muted'>Always</td></tr>
-              <tr><td>Workspace owners and admins</td><td><span className='ca-badge active'>Required</span></td><td className='sec-muted'>Always</td></tr>
-              <tr>
-                <td>Workspace staff</td>
-                <td><span className={`ca-badge ${policy.staff ? 'active' : 'pending'}`}>{policy.staff ? 'Required' : 'Not required'}</span></td>
-                <td>
-                  <button type='button' className='ca-inline-btn' disabled={busy === 'policy' || !overview} onClick={() => setStaffPolicy(!policy.staff)}>
-                    {policy.staff ? 'Make optional' : 'Require for staff'}
-                  </button>
-                </td>
-              </tr>
+              {[['admins', 'Workspace owners and admins'], ['staff', 'Workspace staff']].map(([role, label]) => (
+                <tr key={role}>
+                  <td>{label}</td>
+                  <td><span className={`ca-badge ${policy[role] ? 'active' : 'pending'}`}>{policy[role] ? 'Required' : 'Not required'}</span></td>
+                  <td>
+                    <button type='button' className='ca-inline-btn' disabled={busy === 'policy' || !overview} onClick={() => setRolePolicy(role, !policy[role])}>
+                      {policy[role] ? 'Turn off' : 'Require'}
+                    </button>
+                  </td>
+                </tr>
+              ))}
             </tbody>
           </table>
-          <p className='sec-note'>Anyone who already has an authenticator is asked for it at every sign-in, whatever their role. Desktop installs are not affected.</p>
+          <p className='sec-note'>This is the platform rule. A workspace can set its own rule for its admins and staff below or from its Settings, and a setting for one person comes before both. Owners always follow the platform rule unless you set theirs here. Turning it off keeps an authenticator on file; it is just not asked for. Desktop installs are not affected.</p>
           {overview && (
             <div className='sec-modes'>
               <span>Kill switch: <strong>{overview.modes.lockdown}</strong></span>
@@ -176,19 +231,61 @@ export const AuthenticationPanel = ({ requestAdmin, setNotice }) => {
       </section>
 
       <section className='ca-panel'>
-        <div className='ca-panel-head'>
-          <h3>Workspace sign-ins ({workspaceRows.length})</h3>
-          <input className='sec-filter' placeholder='Filter by email, workspace or role' value={filter} onChange={(e) => setFilter(e.target.value)} />
+        <div className='ca-panel-head'><h3>Workspace rules ({shownRules.length})</h3></div>
+        <div className='ca-panel-content'>
+          <FilterBar fields={ruleFields} values={ruleFilters} onChange={setRuleFilters} shown={shownRules.length} total={workspaceRules.length} />
         </div>
         <div className='ca-table-wrap'>
           <table className='ca-table'>
-            <thead><tr><th>Workspace</th><th>Account</th><th>Role</th><th>Authenticator</th><th>Set up</th><th /></tr></thead>
+            <thead><tr><th>Workspace</th><th>Admins (not the owner)</th><th>Staff</th><th>Last changed by</th></tr></thead>
+            <tbody>
+              {shownRules.map((w) => (
+                <tr key={w.db}>
+                  <td>{w.name}</td>
+                  {['admins', 'staff'].map((role) => (
+                    <td key={role}>
+                      <select className='sec-select' value={w[role] === true ? 'on' : w[role] === false ? 'off' : 'default'} disabled={busy === `ws|${w.db}|${role}`} onChange={(e) => setWorkspaceRule(w.db, role, e.target.value)}>
+                        <option value='default'>Platform rule ({policy[role] ? 'on' : 'off'})</option>
+                        <option value='on'>On</option>
+                        <option value='off'>Off</option>
+                      </select>
+                    </td>
+                  ))}
+                  <td className='sec-muted'>{w.updatedBy ? `${w.updatedBy}${w.updatedByScope === 'central-admin' ? ' (Central Admin)' : ''}` : '--'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section className='ca-panel'>
+        <div className='ca-panel-head'>
+          <h3>Workspace sign-ins ({workspaceRows.length})</h3>
+        </div>
+        <div className='ca-panel-content'>
+          <FilterBar fields={signInFields} values={signInFilters} onChange={setSignInFilters} shown={workspaceRows.length} total={auths.workspace.length} />
+        </div>
+        <div className='ca-table-wrap'>
+          <table className='ca-table'>
+            <thead><tr><th>Workspace</th><th>Account</th><th>Role</th><th>Two-step</th><th>Authenticator</th><th>Set up</th><th /></tr></thead>
             <tbody>
               {workspaceRows.map((row) => (
                 <tr key={`${row.db}|${row.account}`}>
                   <td>{row.workspace}</td>
                   <td>{row.account}</td>
                   <td>{row.role}</td>
+                  <td>
+                    <select className='sec-select' value={row.mode || 'default'} disabled={busy === `${row.db}|${row.account}`} onChange={(e) => setPersonMode(row, e.target.value)}>
+                      <option value='default'>Follow role</option>
+                      <option value='on'>On</option>
+                      <option value='off'>Off</option>
+                    </select>
+                    <div className='sec-muted'>
+                      {row.required ? 'Asked' : 'Not asked'}
+                      {row.source === 'person' ? ` (set by ${row.modeScope === 'central-admin' ? 'Central Admin' : row.modeBy || 'workspace'})` : row.source === 'workspace' ? ' (workspace rule)' : ' (platform rule)'}
+                    </div>
+                  </td>
                   <td>
                     <span className={`ca-badge ${row.enrolled ? 'active' : row.required ? 'expiring' : 'pending'}`}>
                       {row.enrolled ? 'Enrolled' : row.pending ? 'Setting up' : row.required ? 'Due at next sign-in' : 'Not required'}
