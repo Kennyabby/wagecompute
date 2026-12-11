@@ -6,6 +6,8 @@ import { toggleModuleSelection, neededByNote } from '../../Resources/moduleSelec
 import BlogAdminPanel from './BlogAdminPanel'
 import InvoicesAdminPanel from './InvoicesAdminPanel'
 import AnalyticsPanel from './AnalyticsPanel'
+import QRCode from 'qrcode'
+import { passwordProblem } from '../../Resources/passwordRule'
 
 // Same single source of truth as the tenant app (App.js), REACT_APP_API_URL.
 // Previously fell back to the hardcoded "https://api.epxcentral.com", a
@@ -51,7 +53,11 @@ const storeAdminToken = (token = '') => {
   }
 const clearAdminToken = () => window.localStorage.removeItem(ADMIN_TOKEN_KEY)
 
-const requestAdmin = async (method, endpoint, body) => {
+// Set by CentralAdminApp: shows the code prompt and resolves with the code
+// typed, or null when cancelled.
+let askForCode = null
+
+const requestAdmin = async (method, endpoint, body, isRetry = false) => {
   try {
     const token = getStoredAdminToken()
     const response = await fetch(`${SERVER}/${endpoint}`, {
@@ -65,6 +71,13 @@ const requestAdmin = async (method, endpoint, body) => {
     })
     
     const payload = await response.json().catch(() => ({}))
+    // Actions that move money or delete records need a fresh code from the
+    // authenticator app (wageserver centralAdmin.js centralStepUp).
+    if (response.status === 428 && payload.code === 'TOTP_REQUIRED' && askForCode) {
+      const code = await askForCode(isRetry ? payload.mess : (payload.mess || 'Enter the code from your authenticator app.'))
+      if (code) return requestAdmin(method, endpoint, { ...(body || {}), totpCode: code }, true)
+      return { ok: false, status: 428, err: true, mess: 'Action cancelled: no code entered.' }
+    }
     return {
       ok: response.ok,
       status: response.status,
@@ -120,6 +133,26 @@ const CentralAdminApp = () => {
     password: '',
   })
   const [showLoginPassword, setShowLoginPassword] = useState(false)
+  // Two-step sign-in: after the password, a code from the authenticator app.
+  // An admin without one sets it up here first (enrolment).
+  const [loginStep, setLoginStep] = useState({ step: 'password', challenge: '', enrolment: null, qr: '' })
+  const [loginCode, setLoginCode] = useState('')
+  const [codePrompt, setCodePrompt] = useState(null) // { message, resolve }
+  const [codePromptValue, setCodePromptValue] = useState('')
+  // Support resetting a workspace owner's two-step sign-in (lost phone).
+  const [twoStepReset, setTwoStepReset] = useState({ database: '', emailid: '' })
+  useEffect(() => {
+    askForCode = (message) => new Promise((resolve) => {
+      setCodePromptValue('')
+      setCodePrompt({ message, resolve })
+    })
+    return () => { askForCode = null }
+  }, [])
+  const closeCodePrompt = (value) => {
+    if (codePrompt) codePrompt.resolve(value)
+    setCodePrompt(null)
+    setCodePromptValue('')
+  }
   const [migrationTenant, setMigrationTenant] = useState('')
   const [migrationRunAll, setMigrationRunAll] = useState(false)
   const [migrationDropOldIndexes, setMigrationDropOldIndexes] = useState(false)
@@ -471,10 +504,20 @@ const CentralAdminApp = () => {
   useEffect(() => {
     if (!adminUser) return
 
-    const token = getStoredAdminToken()
-    const sse = new EventSource(`${SERVER}/central/support/stream?token=${token}`)
+    let sse = null
+    let closed = false
+    const open = async () => {
+      const resp = await requestAdmin('POST', 'admin/auth/stream-ticket', {})
+      if (closed || !resp.ok || !resp.ticket) return
+      sse = new EventSource(`${SERVER}/central/support/stream?ticket=${encodeURIComponent(resp.ticket)}`)
+      sse.onmessage = onMessage
+      sse.onerror = (err) => {
+        console.error('SSE Connection Error', err)
+        sse.close()
+      }
+    }
 
-    sse.onmessage = (event) => {
+    const onMessage = (event) => {
       try {
         const data = JSON.parse(event.data)
         
@@ -501,12 +544,8 @@ const CentralAdminApp = () => {
       }
     }
 
-    sse.onerror = (err) => {
-      console.error('SSE Connection Error', err)
-      sse.close()
-    }
-
-    return () => sse.close()
+    open()
+    return () => { closed = true; if (sse) sse.close() }
   }, [adminUser])
 
   // Keeps the Epsilon seat-price field showing the live value whenever
@@ -532,6 +571,37 @@ const CentralAdminApp = () => {
       setIsBusy(false)
       return
     }
+    if (response.step === 'totp' || response.step === 'enroll') {
+      let qr = ''
+      if (response.enrolment?.otpauthUrl) {
+        qr = await QRCode.toDataURL(response.enrolment.otpauthUrl, { margin: 1, width: 220 }).catch(() => '')
+      }
+      setLoginStep({ step: response.step, challenge: response.challenge, enrolment: response.enrolment || null, qr })
+      setLoginCode('')
+      setLoginForm((current) => ({ ...current, password: '' }))
+      setIsBusy(false)
+      return
+    }
+    await finishLogin(response)
+  }
+
+  const handleLoginCode = async (event) => {
+    event.preventDefault()
+    setIsBusy(true)
+    setNotice('', '')
+    const response = await requestAdmin('POST', 'admin/auth/totp', { challenge: loginStep.challenge, code: loginCode.trim() })
+    if (response.err || !response.ok) {
+      setNotice('error', response.mess || 'That code was not accepted.')
+      if (response.status === 401 && /too long|again/i.test(response.mess || '')) setLoginStep({ step: 'password', challenge: '', enrolment: null, qr: '' })
+      setIsBusy(false)
+      return
+    }
+    setLoginStep({ step: 'password', challenge: '', enrolment: null, qr: '' })
+    setLoginCode('')
+    await finishLogin(response)
+  }
+
+  const finishLogin = async (response) => {
     if (response.accessToken) {
       storeAdminToken(response.accessToken)
     }
@@ -576,6 +646,11 @@ const CentralAdminApp = () => {
       setNotice('error', 'Current and new passwords are required.')
       return
     }
+    const passwordIssue = passwordProblem(passwordForm.newPassword, { email: adminUser?.username, name: adminUser?.displayName })
+    if (passwordIssue) {
+      setNotice('error', passwordIssue)
+      return
+    }
     if (passwordForm.newPassword !== passwordForm.confirmPassword) {
       setNotice('error', 'New password confirmation does not match.')
       return
@@ -593,6 +668,19 @@ const CentralAdminApp = () => {
     setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' })
     setNotice('success', response.mess || 'Admin password changed successfully.')
     await checkAuth()
+    setIsBusy(false)
+  }
+
+  const handleResetWorkspaceTwoStep = async (event) => {
+    event.preventDefault()
+    if (!twoStepReset.database || !twoStepReset.emailid.trim()) {
+      setNotice('error', 'Choose the workspace and enter the email of the person to reset.')
+      return
+    }
+    setIsBusy(true)
+    const response = await requestAdmin('POST', 'admin/tenant/reset-two-step', { database: twoStepReset.database, emailid: twoStepReset.emailid.trim() })
+    setNotice(response.err || !response.ok ? 'error' : 'success', response.mess || (response.ok ? 'Two-step sign-in reset.' : 'Could not reset two-step sign-in.'))
+    if (response.ok) setTwoStepReset({ database: '', emailid: '' })
     setIsBusy(false)
   }
 
@@ -1405,6 +1493,25 @@ const CentralAdminApp = () => {
           <div className='ca-login-kicker'>Enterprise Compute Central Admin</div>
           <h1>Independent platform control plane</h1>
           {feedback.message ? <div className={`ca-alert ${feedback.type}`}>{feedback.message}</div> : null}
+          {loginStep.step !== 'password' ? (
+            <form className='ca-login-form' onSubmit={handleLoginCode}>
+              {loginStep.step === 'enroll' ? (
+                <div className='ca-enrol'>
+                  <p>Two-step sign-in is required for Central Admin. Scan this with an authenticator app (Google Authenticator, Microsoft Authenticator, 1Password), then enter the 6-digit code it shows.</p>
+                  {loginStep.qr ? <img className='ca-enrol-qr' src={loginStep.qr} alt='Authenticator set-up code' /> : null}
+                  <p className='ca-enrol-key'>Or enter this key by hand: <code>{(loginStep.enrolment?.secret || '').replace(/(.{4})/g, '$1 ').trim()}</code></p>
+                </div>
+              ) : (
+                <p>Enter the 6-digit code from your authenticator app.</p>
+              )}
+              <label>
+                <span>Code</span>
+                <input name='code' inputMode='numeric' autoComplete='one-time-code' maxLength={6} value={loginCode} onChange={(e) => setLoginCode(e.target.value.replace(/\D/g, ''))} autoFocus />
+              </label>
+              <button type='submit' disabled={isBusy || loginCode.length !== 6}>{isBusy ? 'Checking...' : (loginStep.step === 'enroll' ? 'Turn on two-step sign-in' : 'Verify code')}</button>
+              <button type='button' className='ca-link-button' onClick={() => { setLoginStep({ step: 'password', challenge: '', enrolment: null, qr: '' }); setLoginCode('') }}>Start again</button>
+            </form>
+          ) : (
           <form className='ca-login-form' onSubmit={handleLogin}>
             <label>
               <span>Admin username</span>
@@ -1425,6 +1532,7 @@ const CentralAdminApp = () => {
             </label>
             <button type='submit' disabled={isBusy}>{isBusy ? 'Signing in...' : 'Sign in to Central Admin'}</button>
           </form>
+          )}
         </div>
       </div>
     )
@@ -1432,6 +1540,19 @@ const CentralAdminApp = () => {
 
   return (
     <div className={`ca-shell ${isSidebarCollapsed ? 'collapsed' : ''} ${isSidebarOpen ? 'mob-open' : ''}`}>
+      {codePrompt ? (
+        <div className='ca-code-prompt' role='dialog' aria-modal='true' aria-label='Confirm with your authenticator code'>
+          <form className='ca-code-prompt-card' onSubmit={(e) => { e.preventDefault(); if (codePromptValue.length === 6) closeCodePrompt(codePromptValue) }}>
+            <h3>Confirm this action</h3>
+            <p>{codePrompt.message}</p>
+            <input inputMode='numeric' autoComplete='one-time-code' maxLength={6} value={codePromptValue} onChange={(e) => setCodePromptValue(e.target.value.replace(/\D/g, ''))} autoFocus aria-label='Authenticator code' />
+            <div className='ca-code-prompt-actions'>
+              <button type='button' className='ca-link-button' onClick={() => closeCodePrompt(null)}>Cancel</button>
+              <button type='submit' disabled={codePromptValue.length !== 6}>Confirm</button>
+            </div>
+          </form>
+        </div>
+      ) : null}
       <div className='ca-mobile-header'>
         <button className='ca-menu-toggle' onClick={() => setIsSidebarOpen(!isSidebarOpen)}>
           {isSidebarOpen ? '✕' : '☰'}
@@ -2601,6 +2722,29 @@ const CentralAdminApp = () => {
                 </div>
                 <button className='ca-primary-btn' type='submit' disabled={isBusy}>
                   {isBusy ? 'Updating...' : 'Change Password'}
+                </button>
+              </form>
+
+              <form className='ca-panel' onSubmit={handleResetWorkspaceTwoStep}>
+                <div className='ca-panel-head'>
+                  <h3>Reset a workspace two-step sign-in</h3>
+                </div>
+                <p>For an owner or admin who lost their phone, once you have confirmed who they are. They set up a new authenticator at their next sign-in, and their open sessions end.</p>
+                <div className='ca-form-grid'>
+                  <label>
+                    <span>Workspace</span>
+                    <select value={twoStepReset.database} onChange={(e) => setTwoStepReset((c) => ({ ...c, database: e.target.value }))}>
+                      <option value=''>Choose a workspace</option>
+                      {(snapshot.tenants || []).map((t) => <option key={t.database} value={t.database}>{t.companyName || t.database}</option>)}
+                    </select>
+                  </label>
+                  <label>
+                    <span>Their sign-in email</span>
+                    <input type='email' value={twoStepReset.emailid} onChange={(e) => setTwoStepReset((c) => ({ ...c, emailid: e.target.value }))} />
+                  </label>
+                </div>
+                <button className='ca-primary-btn' type='submit' disabled={isBusy}>
+                  {isBusy ? 'Resetting...' : 'Reset two-step sign-in'}
                 </button>
               </form>
 

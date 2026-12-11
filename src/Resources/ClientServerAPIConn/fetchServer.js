@@ -212,6 +212,8 @@ const fetchServer = async (method, rawBody, endpoint, server, signal) => {
         'token',
         'authenticateUser',
         'authenticateTenantAdmin',
+        'authenticateUserTwoStep',
+        'authenticateTenantAdminTwoStep',
         'redeemTenantAdminHandoff',
         'admin/auth/login'
     ].includes(endpoint);

@@ -1884,3 +1884,16 @@ input:checked + .slider:before {
     margin: 6px 0 12px;
     max-width: 420px;
 }
+
+/* Team Access: two-step status and the "confirm with your password" prompt. */
+.two-step-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.two-step-reset-btn { padding: 6px 10px; border-radius: 8px; border: 1px solid #cbd5e1; background: #fff; cursor: pointer; font-size: 0.85rem; }
+.own-password-overlay { position: fixed; inset: 0; z-index: 3000; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(15, 23, 42, 0.55); }
+.own-password-card { width: 100%; max-width: 380px; padding: 20px; border-radius: 12px; background: #fff; color: #0f172a; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25); }
+.own-password-card h3 { margin: 0 0 8px; }
+.own-password-card p { margin: 0 0 12px; line-height: 1.5; }
+.own-password-card input { width: 100%; box-sizing: border-box; padding: 10px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 1rem; }
+.own-password-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 14px; }
+.own-password-actions button { padding: 8px 14px; border-radius: 8px; border: 1px solid #cbd5e1; background: #f8fafc; cursor: pointer; }
+.own-password-actions button[type='submit'] { background: #0f766e; color: #fff; border-color: #0f766e; }
+.own-password-actions button:disabled { opacity: 0.6; cursor: not-allowed; }

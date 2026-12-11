@@ -13,6 +13,7 @@ import { uploadCompanyFile } from '../../Resources/ClientServerAPIConn/API/fileC
 import heic2any from 'heic2any'
 import { openablePages } from '../Shared/modulePages'
 import LicenseExpired from '../LandingPage/LicenseExpired'
+import { passwordProblem, PASSWORD_HINT } from '../../Resources/passwordRule'
 
 const isAdminProfile = (profile) => profile?.status === 'admin' || profile?.access === 'admin'
 const sameEmail = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase()
@@ -64,7 +65,7 @@ const PAUSED_VIEWS = ['employees', 'billing', 'company', 'about']
 const Settings = () => {
     const { storePath, company, companyRecord,
         settings, getSettings, server, fetchServer,
-        setChangingSettings, colSettings, setDBProfiles, fetchDBProfiles,
+        setChangingSettings, colSettings, DBProfiles, setDBProfiles, fetchDBProfiles,
         profiles, centralCompany,
         employees, getEmployees, dashList, fetchProfiles,
         chartOfAccounts, getChartOfAccounts, enabledModules,
@@ -133,6 +134,36 @@ const Settings = () => {
     const [editCol, setEditCol] = useState(null)
     const [showPass, setShowPass] = useState(false)
     const [saveStatus, setSaveStatus] = useState('')
+    // Setting someone's password, making someone an admin or resetting their
+    // two-step sign-in needs your own password, checked on the server. It
+    // answers 428 until it has it; this prompt asks and the call is resent.
+    const [ownPasswordPrompt, setOwnPasswordPrompt] = useState(null) // { message, resolve }
+    const [ownPasswordValue, setOwnPasswordValue] = useState('')
+    const askOwnPassword = (message) => new Promise((resolve) => {
+        setOwnPasswordValue('')
+        setOwnPasswordPrompt({ message, resolve })
+    })
+    const closeOwnPasswordPrompt = (value) => {
+        if (ownPasswordPrompt) ownPasswordPrompt.resolve(value)
+        setOwnPasswordPrompt(null)
+        setOwnPasswordValue('')
+    }
+    const callWithOwnPassword = async (body, endpoint) => {
+        let resp = await fetchServer('POST', body, endpoint, server)
+        for (let tries = 0; tries < 3 && resp?.status === 428 && resp?.code === 'STEP_UP_REQUIRED'; tries += 1) {
+            const actorPassword = await askOwnPassword(resp.mess)
+            if (!actorPassword) return { err: true, mess: 'Not saved: your password is needed to confirm.' }
+            resp = await fetchServer('POST', { ...body, actorPassword }, endpoint, server)
+        }
+        return resp
+    }
+    const resetTwoStepFor = async (emailid) => {
+        setSaveStatus('Resetting two-step sign-in...')
+        const resp = await callWithOwnPassword({ emailid }, 'resetUserTwoStep')
+        setSaveStatus(resp.err ? (resp.mess || 'Could not reset two-step sign-in.') : 'Two-step sign-in reset. They set it up again at their next sign-in.')
+        if (!resp.err) fetchDBProfiles(company, companyRecord, false)
+        setTimeout(() => setSaveStatus(''), 5000)
+    }
     const [currentView, setCurrentView] = useState('employees')
     const [companyProfile, setCompanyProfile] = useState(null)
     const [uoms, setUoms] = useState([])
@@ -1451,10 +1482,15 @@ const Settings = () => {
                 fail(resps.mess)
             } else {
                 if (loginDetails.password) {
-                    const passResp = await fetchServer("POST", {
+                    const rule = passwordProblem(loginDetails.password, { email: selectedEmployee.emailid, name: selectedEmployee.name })
+                    if (rule) {
+                        fail(rule)
+                        return
+                    }
+                    const passResp = await callWithOwnPassword({
                         emailid: selectedEmployee.emailid,
                         password: loginDetails.password
-                    }, "setUserPassword", server)
+                    }, "setUserPassword")
                     if (passResp.err) {
                         fail(passResp.mess)
                         return
@@ -1462,10 +1498,10 @@ const Settings = () => {
                 }
                 const wasLevel = isAdminProfile(selectedEmployee) ? 'admin' : 'user'
                 if (loginDetails.accessLevel && loginDetails.accessLevel !== wasLevel) {
-                    const accessResp = await fetchServer("POST", {
+                    const accessResp = await callWithOwnPassword({
                         emailid: selectedEmployee.emailid,
                         level: loginDetails.accessLevel
-                    }, "setUserAccess", server)
+                    }, "setUserAccess")
                     if (accessResp.err) {
                         fail(accessResp.mess)
                         return
@@ -1517,13 +1553,19 @@ const Settings = () => {
                 // second call could never actually succeed.
                 // The password used to be left out of this request entirely,
                 // so every new login was created without one.
-                const resps = await fetchServer("POST", {
+                const rule = passwordProblem(loginDetails.password, { email: loginDetails.email })
+                if (rule) {
+                    setSaveStatus(rule)
+                    setTimeout(() => setSaveStatus(''), 4000)
+                    return
+                }
+                const resps = await callWithOwnPassword({
                     database: company,
                     collection: "Profile",
                     update: newProfile,
                     password: loginDetails.password,
                     accessLevel: loginDetails.accessLevel
-                }, "postUserDetails", server)
+                }, "postUserDetails")
                 if (resps.err) {
                     console.log(resps.mess)
                     setSaveStatus(resps.mess)
@@ -2060,6 +2102,34 @@ const Settings = () => {
                                                     <span className="pass-toggle-text">Passwords can't be viewed. Type a new one above to replace it.</span>
                                                 </div>
                                             )}
+                                            <div className="pass-display-section">
+                                                <span className="pass-toggle-text">{PASSWORD_HINT}</span>
+                                            </div>
+                                            {selectedEmployee && isAdminProfile(selectedEmployee) && (() => {
+                                                const login = (DBProfiles || []).find((p) => String(p.emailid).toLowerCase() === String(selectedEmployee.emailid).toLowerCase())
+                                                const isSelf = String(selectedEmployee.emailid).toLowerCase() === String(companyRecord?.emailid).toLowerCase()
+                                                return (
+                                                    <div className="pass-display-section two-step-row">
+                                                        <span className="pass-toggle-text">Two-step sign-in: {login?.twoStepEnabled ? 'on' : 'set up at next sign-in'}</span>
+                                                        {login?.twoStepEnabled && !isSelf ? (
+                                                            <button type="button" className="two-step-reset-btn" onClick={() => resetTwoStepFor(selectedEmployee.emailid)}>Reset for a new phone</button>
+                                                        ) : null}
+                                                    </div>
+                                                )
+                                            })()}
+                                            {ownPasswordPrompt ? (
+                                                <div className="own-password-overlay" role="dialog" aria-modal="true" aria-label="Confirm with your password">
+                                                    <form className="own-password-card" onSubmit={(e) => { e.preventDefault(); if (ownPasswordValue) closeOwnPasswordPrompt(ownPasswordValue) }}>
+                                                        <h3>Confirm it is you</h3>
+                                                        <p>{ownPasswordPrompt.message}</p>
+                                                        <input type="password" autoComplete="current-password" value={ownPasswordValue} onChange={(e) => setOwnPasswordValue(e.target.value)} autoFocus aria-label="Your password" />
+                                                        <div className="own-password-actions">
+                                                            <button type="button" onClick={() => closeOwnPasswordPrompt(null)}>Cancel</button>
+                                                            <button type="submit" disabled={!ownPasswordValue}>Confirm</button>
+                                                        </div>
+                                                    </form>
+                                                </div>
+                                            ) : null}
                                          </div>
 
                                         <div className='inpcov'>

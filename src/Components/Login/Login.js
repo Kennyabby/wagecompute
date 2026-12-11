@@ -1,4 +1,5 @@
 import "./Login.css";
+import TwoStepPrompt from './TwoStepPrompt'
 import { useState, useEffect, useContext, useRef, useCallback } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { IoEyeOutline, IoEyeOffOutline, IoFingerPrintOutline } from 'react-icons/io5';
@@ -23,6 +24,10 @@ const Login = () => {
     password: "",
   });
   const [signinStatus, setSigninStatus] = useState("Sign In")
+  // Admins confirm sign-in with an authenticator code (TwoStepPrompt).
+  const [twoStep, setTwoStep] = useState(null) // { step, challenge, enrolment, endpoint }
+  const [twoStepBusy, setTwoStepBusy] = useState(false)
+  const [twoStepMessage, setTwoStepMessage] = useState('')
   const [showpass, SetShowpass] = useState(false);
   const [activeInput, setActiveInput] = useState('emailid');
   const [capsLock, setCapsLock] = useState(false);
@@ -265,40 +270,76 @@ const Login = () => {
         setTimeout(() => {
           setLoginMessage("")
         }, 5000)
-      } else {
-        if (isRootDomainLogin && resp.handoffCode && resp.subdomain) {
-          window.location.href = buildTenantRedirectUrl(resp.subdomain, resp.handoffCode)
-          return
-        }
-        var idVal = resp.id
-        var company = resp.db
-        var now = Date.now()
-        var sess = 0
-        idVal.split('').forEach((chr) => {
-          sess += chr.codePointAt(0)
-        })
-        window.localStorage.setItem('sessn-cmp', company)
-        window.localStorage.setItem('sess-recg-id', now + "-" + sess)
-        window.localStorage.setItem('idt-curr-usr', now + "")
-        window.localStorage.setItem('sessn-id', idVal)
-        // Electron desktop build only: tells main.js it's now safe to show
-        // an update-available prompt, if one was found and held, see
-        // checkForAppUpdates in electron/main.js. No-op on the web build
-        // (window.electronAPI is only ever defined inside the desktop shell).
-        window.electronAPI?.notifyUserLoggedIn?.()
-        // Electron desktop build only: authenticateUser only includes
-        // refreshToken in the body for desktop clients (see the matching
-        // comment server-side), hand it to the main process for encrypted,
-        // per-database safekeeping so Settings > Databases can silently
-        // resume back into this database later without a password.
-        if (resp.refreshToken && company) window.electronAPI?.saveTenantRefreshToken?.(company, resp.refreshToken)
-        setField((field) => {
-          return ({ ...field, emailid: "", password: "" })
-        })
+      } else if (resp.twoStep && resp.challenge) {
+        setTwoStep({ step: resp.step, challenge: resp.challenge, enrolment: resp.enrolment || null, endpoint: `${endpoint}TwoStep` })
+        setTwoStepMessage('')
+        setField((field) => ({ ...field, password: '' }))
         setSigninStatus("Sign In")
-        loadPage(idVal, requestedNext, { fresh: requestedNext === 'dashboard' })
+      } else {
+        finishSignIn(resp)
       }
     }
+  }
+
+  const submitTwoStepCode = async (code) => {
+    if (!twoStep) return
+    setTwoStepBusy(true)
+    setTwoStepMessage('')
+    const resp = await fetchServer("POST", {
+      challenge: twoStep.challenge,
+      code,
+      deviceId: getTerminalId(),
+      device: deviceHints(),
+    }, twoStep.endpoint, server)
+    setTwoStepBusy(false)
+    if (resp.err || resp.mess || !resp.confirmed) {
+      const message = resp.mess || 'That code was not accepted.'
+      // An expired challenge needs the password again.
+      if (/took too long|password again/i.test(message)) {
+        setTwoStep(null)
+        setLoginMessage(message)
+        return
+      }
+      setTwoStepMessage(message)
+      return
+    }
+    setTwoStep(null)
+    finishSignIn(resp)
+  }
+
+  // A completed sign-in, from the password alone or after the code.
+  const finishSignIn = (resp) => {
+    if (isRootDomainLogin && resp.handoffCode && resp.subdomain) {
+      window.location.href = buildTenantRedirectUrl(resp.subdomain, resp.handoffCode)
+      return
+    }
+    var idVal = resp.id
+    var company = resp.db
+    var now = Date.now()
+    var sess = 0
+    idVal.split('').forEach((chr) => {
+      sess += chr.codePointAt(0)
+    })
+    window.localStorage.setItem('sessn-cmp', company)
+    window.localStorage.setItem('sess-recg-id', now + "-" + sess)
+    window.localStorage.setItem('idt-curr-usr', now + "")
+    window.localStorage.setItem('sessn-id', idVal)
+    // Electron desktop build only: tells main.js it's now safe to show
+    // an update-available prompt, if one was found and held, see
+    // checkForAppUpdates in electron/main.js. No-op on the web build
+    // (window.electronAPI is only ever defined inside the desktop shell).
+    window.electronAPI?.notifyUserLoggedIn?.()
+    // Electron desktop build only: authenticateUser only includes
+    // refreshToken in the body for desktop clients (see the matching
+    // comment server-side), hand it to the main process for encrypted,
+    // per-database safekeeping so Settings > Databases can silently
+    // resume back into this database later without a password.
+    if (resp.refreshToken && company) window.electronAPI?.saveTenantRefreshToken?.(company, resp.refreshToken)
+    setField((field) => {
+      return ({ ...field, emailid: "", password: "" })
+    })
+    setSigninStatus("Sign In")
+    loadPage(idVal, requestedNext, { fresh: requestedNext === 'dashboard' })
   }
 
   const getFieldInput = (e) => {
@@ -603,6 +644,16 @@ const Login = () => {
     return (
       <div className="login-wrapper">
         {renderUserView()}
+        {twoStep ? (
+          <TwoStepPrompt
+            step={twoStep.step}
+            enrolment={twoStep.enrolment}
+            busy={twoStepBusy}
+            message={twoStepMessage}
+            onSubmit={submitTwoStepCode}
+            onCancel={() => { setTwoStep(null); setTwoStepMessage('') }}
+          />
+        ) : null}
         <AuthNotify 
           message={loginMessage} 
           type={loginMessage.toLowerCase().includes('success') || loginMessage.toLowerCase().includes('welcome') ? 'success' : 'error'}
@@ -614,6 +665,16 @@ const Login = () => {
 
   return (
     <div className="login-page">
+      {twoStep ? (
+          <TwoStepPrompt
+            step={twoStep.step}
+            enrolment={twoStep.enrolment}
+            busy={twoStepBusy}
+            message={twoStepMessage}
+            onSubmit={submitTwoStepCode}
+            onCancel={() => { setTwoStep(null); setTwoStepMessage('') }}
+          />
+        ) : null}
       <div className="login-container">
         <div className="login-side-form">
           <motion.div

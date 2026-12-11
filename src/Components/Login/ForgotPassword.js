@@ -7,6 +7,7 @@ import { motion } from "framer-motion";
 import applogo from '../../Resources/assets/images/enterprisecompute.png'
 import AuthNotify from '../../Resources/Notify/AuthNotify';
 import { fetchPublicCompanyLogo } from '../../Resources/ClientServerAPIConn/fetchServer';
+import { passwordProblem } from '../../Resources/passwordRule'
 
 const ForgotPassword = () => {
   const { server, storePath } = useContext(ContextProvider)
@@ -54,7 +55,9 @@ const ForgotPassword = () => {
       
       if (response.ok) {
         setStep(2)
-        showMsg("Verification code sent to your email.", 'info')
+        // The server answers the same whether or not a code was sent, so it
+        // never tells a stranger which accounts exist; show its wording.
+        showMsg(data.mess || "If this email belongs to an administrator, a code has been sent.", 'info')
       } else {
         showMsg(data.error || "Failed to send code.", 'error')
       }
@@ -100,8 +103,9 @@ const ForgotPassword = () => {
   }
 
   const handleFinalReset = async () => {
-    if (!newPassword || newPassword.length < 8) {
-      showMsg("Password must be at least 8 characters.", 'error')
+    const passwordIssue = passwordProblem(newPassword, { email: emailid })
+    if (passwordIssue) {
+      showMsg(passwordIssue, 'error')
       return
     }
     if (newPassword !== confirmPassword) {

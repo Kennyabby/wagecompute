@@ -9,6 +9,7 @@ import applogo from '../../Resources/assets/images/enterprisecompute.png'
 import AuthNotify from '../../Resources/Notify/AuthNotify';
 import MODULE_ICONS from '../../Resources/moduleIcons';
 import { toggleModuleSelection, neededByNote } from '../../Resources/moduleSelection';
+import { passwordProblem } from '../../Resources/passwordRule'
 
 const Signup = () => {
   const { server, fetchServer, storePath } = useContext(ContextProvider)
@@ -126,8 +127,9 @@ const Signup = () => {
       showMsg("Please fill in all fields", 'error')
       return
     }
-    if (field.password.length < 8) {
-      showMsg("Password must be at least 8 characters.", 'error')
+    const passwordIssue = passwordProblem(field.password, { email: field.emailid, name: field.fullName, company: field.companyName })
+    if (passwordIssue) {
+      showMsg(passwordIssue, 'error')
       return
     }
     if (!selectedModules.length) {
@@ -232,8 +234,9 @@ const Signup = () => {
       return
     }
 
-    if (field.password.length < 8) {
-      showMsg("Password must be at least 8 characters.", 'error')
+    const passwordIssue = passwordProblem(field.password, { email: field.emailid, name: field.fullName, company: field.companyName })
+    if (passwordIssue) {
+      showMsg(passwordIssue, 'error')
       setTimeout(() => setSignupMessage(""), 5000)
       return
     }

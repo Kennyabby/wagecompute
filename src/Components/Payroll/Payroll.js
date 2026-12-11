@@ -14,7 +14,7 @@ const Payroll = () =>{
         company, companyRecord, centralCompany,
         monthDays,months, years,
         employees, getEmployees, sales,
-        attendance, getAttendance
+        attendance, getAttendance, fileSrc
     } = useContext(ContextProvider)
 
     const [selectedMonth, setSelectedMonth] = useState('')
@@ -217,7 +217,8 @@ const Payroll = () =>{
                                        </div>
                                         <div className='billtoview'>
                                             <div className="billto">
-                                                {curEmployee.profilePhotoUrl && <img src={curEmployee.profilePhotoUrl} alt='Employee profile' className='payroll-employee-photo' />}
+                                                {/* Staff photos are private: shown through the file route, not the old Drive address. */}
+                                                {(curEmployee.profilePhotoId || curEmployee.profilePhotoUrl) && <img src={fileSrc(curEmployee.profilePhotoId) || curEmployee.profilePhotoUrl} alt='Employee profile' className='payroll-employee-photo' />}
                                                 <br />
                                                 <p className='billtoitem'><b>{`Employee ID: `}</b>{curEmployee.i_d}</p>
                                                 <p className='billtoitem'><b>{`Bank Name: `}</b>{curEmployee.bankName}</p>
