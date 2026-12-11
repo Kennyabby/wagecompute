@@ -4,8 +4,9 @@ import { useNavigate } from 'react-router-dom'
 import ContextProvider from '../../Resources/ContextProvider'
 import ReportAddresses from './ReportAddresses'
 import SignInDevices from './SignInDevices'
+import ChangeHistory from './ChangeHistory'
 import { motion, AnimatePresence } from 'framer-motion'
-import { IoSettings, IoPerson, IoCard, IoOptions, IoAdd, IoTrash, IoSave, IoEye, IoEyeOff, IoInformationCircle, IoServer, IoRefresh } from 'react-icons/io5'
+import { IoSettings, IoPerson, IoCard, IoOptions, IoAdd, IoTrash, IoSave, IoEye, IoEyeOff, IoInformationCircle, IoServer, IoRefresh, IoTime } from 'react-icons/io5'
 import BillingSettingsPanel from './BillingSettingsPanel'
 import EpsilonBillingCard from './EpsilonBillingCard'
 import DesktopLicensePanel from './DesktopLicensePanel'
@@ -3096,6 +3097,17 @@ const Settings = () => {
                         </div>
                     </motion.div>
                 )
+            case 'history':
+                return (
+                    <motion.div
+                        className='general-settings'
+                        initial="initial" animate="animate" exit="exit" variants={variants}
+                        transition={{ duration: 0.4 }}
+                    >
+                        <div className='sidebar-title'><IoTime /> Change history</div>
+                        <ChangeHistory fetchServer={fetchServer} server={server} />
+                    </motion.div>
+                )
             case 'about':
                 return (
                     <motion.div
@@ -3213,6 +3225,11 @@ const Settings = () => {
                     {!workspacePaused && (
                         <div className={`settings-nav-item ${currentView === 'payroll' ? 'active' : ''}`} onClick={() => setCurrentView('payroll')}>
                             <IoCard /> Payroll Labels
+                        </div>
+                    )}
+                    {isTenantAdmin && !window.electronAPI?.isElectron && (
+                        <div className={`settings-nav-item ${currentView === 'history' ? 'active' : ''}`} onClick={() => setCurrentView('history')}>
+                            <IoTime /> Change history
                         </div>
                     )}
                     <div className={`settings-nav-item ${currentView === 'about' ? 'active' : ''}`} onClick={() => setCurrentView('about')}>

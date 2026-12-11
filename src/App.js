@@ -83,6 +83,12 @@ import {
 // than a hardcoded port guess, and window.electronAPI only exists when
 // electron/preload.js ran, so the web build's fallback is untouched.
 const SERVER = process.env.REACT_APP_API_URL
+
+// The page to reopen is read back from storage and from the profile. Only a
+// plain in-app path is followed: react-router 6 treats "/\host" as another
+// site (an open redirect fixed only in version 7), so anything else lands
+// on the dashboard instead.
+const safeAppPath = (path) => (/^\/(?!\/)[A-Za-z0-9_\-/]*$/.test(String(path || '')) ? path : '/dashboard')
   || (window.electronAPI?.isElectron ? window.location.origin : "http://localhost:3001")
 // const SERVER = process.env.REACT_APP_API_URL || "https://api.epxcentral.com"
 // POS and Delivery submit their changes through offlineSync, which needs to
@@ -1186,7 +1192,7 @@ function App() {
               window.localStorage.removeItem('lgt-vw')
               const targetPath = '/' + loadedCurPath;
               if (window.location.pathname !== targetPath) {
-                Navigate(targetPath + window.location.search);
+                Navigate(safeAppPath(targetPath) + window.location.search);
               }
               getEmployees(company)
               getAccommodations(company)
@@ -1245,7 +1251,7 @@ function App() {
           // without a default they also pick the page, as they always have.
           const landing = landingPathOf(companyRecord, enabledModules)
           const go = (path) => {
-            if (!landing && window.location.pathname !== path) Navigate(path + window.location.search)
+            if (!landing && window.location.pathname !== path) Navigate(safeAppPath(path) + window.location.search)
           }
           const hasDeliveryAccess = companyRecord?.permissions.includes('delivery')
           const hasPosAccess = companyRecord?.permissions.includes('pos')
@@ -1353,7 +1359,7 @@ function App() {
           }
           if (landing && window.location.pathname !== landing) {
             window.localStorage.removeItem('lgt-vw')
-            Navigate(landing + window.location.search)
+            Navigate(safeAppPath(landing) + window.location.search)
           }
         }
       }
@@ -2440,7 +2446,7 @@ function App() {
         window.location.pathname !== targetPath &&
         window.location.pathname !== '/payment/confirm'
       ) {
-        Navigate(targetPath + window.location.search);
+        Navigate(safeAppPath(targetPath) + window.location.search);
       }
     }
   }

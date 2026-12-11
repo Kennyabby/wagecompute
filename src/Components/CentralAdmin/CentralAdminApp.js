@@ -6,6 +6,7 @@ import { toggleModuleSelection, neededByNote } from '../../Resources/moduleSelec
 import BlogAdminPanel from './BlogAdminPanel'
 import InvoicesAdminPanel from './InvoicesAdminPanel'
 import AnalyticsPanel from './AnalyticsPanel'
+import { AuthenticationPanel, BlockedIpsPanel } from './SecurityPanels'
 import QRCode from 'qrcode'
 import { passwordProblem } from '../../Resources/passwordRule'
 
@@ -1596,6 +1597,8 @@ const CentralAdminApp = () => {
             ['support', 'Help & Support', '💬'],
             ['blog', 'Blog', '📝'],
             ['siteAnalytics', 'Site Analytics', '📈'],
+            ['authentication', 'Authentication', '🔐'],
+            ['blockedIps', 'Blocked IPs', '⛔'],
             ['maintenance', 'Maintenance', '🛠️'],
             ['settings', 'Settings', '⚙️'],
           ].map(([key, label, icon]) => (
@@ -1639,7 +1642,7 @@ const CentralAdminApp = () => {
         <header className='ca-header'>
           <div>
             <div className='ca-page-kicker'>Central admin platform</div>
-            <h2>{activeTab === 'overview' ? 'Global operations view' : activeTab === 'tenants' ? 'Tenant estate' : activeTab === 'subscriptions' ? 'Subscriptions & billing' : activeTab === 'epsilonUsage' ? 'Epsilon AI usage & billing' : activeTab === 'offlineLicenses' ? 'Offline licenses' : activeTab === 'desktopReleases' ? 'Desktop app releases' : activeTab === 'maintenance' ? 'Maintenance & migrations' : activeTab === 'blog' ? 'Blog' : activeTab === 'siteAnalytics' ? 'Public site analytics' : 'Admin settings'}</h2>
+            <h2>{activeTab === 'overview' ? 'Global operations view' : activeTab === 'tenants' ? 'Tenant estate' : activeTab === 'subscriptions' ? 'Subscriptions & billing' : activeTab === 'epsilonUsage' ? 'Epsilon AI usage & billing' : activeTab === 'offlineLicenses' ? 'Offline licenses' : activeTab === 'desktopReleases' ? 'Desktop app releases' : activeTab === 'maintenance' ? 'Maintenance & migrations' : activeTab === 'blog' ? 'Blog' : activeTab === 'siteAnalytics' ? 'Public site analytics' : activeTab === 'authentication' ? 'Authentication' : activeTab === 'blockedIps' ? 'Blocked IPs' : 'Admin settings'}</h2>
             <p>Generated {formatDateTime(snapshot.generatedAt || Date.now())}</p>
           </div>
           <div className='ca-header-actions'>
@@ -2441,6 +2444,12 @@ const CentralAdminApp = () => {
 
         {activeTab === 'siteAnalytics' && (
           <AnalyticsPanel requestAdmin={requestAdmin} setNotice={setNotice} />
+        )}
+        {activeTab === 'authentication' && (
+          <AuthenticationPanel requestAdmin={requestAdmin} setNotice={setNotice} />
+        )}
+        {activeTab === 'blockedIps' && (
+          <BlockedIpsPanel requestAdmin={requestAdmin} setNotice={setNotice} />
         )}
 
         {activeTab === 'maintenance' && (

@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import QRCode from 'qrcode'
 import './TwoStepPrompt.css'
 
-// The second sign-in step for workspace owners and admins (wageserver
+// The second sign-in step for workspace owners and admins, and for staff when
+// Central Admin requires it (wageserver
 // SystemModule/twoStep.js). On first use it shows the set-up QR code for an
 // authenticator app; after that it asks only for the 6-digit code.
 const TwoStepPrompt = ({ step, enrolment, busy, message, onSubmit, onCancel }) => {
@@ -30,7 +31,7 @@ const TwoStepPrompt = ({ step, enrolment, busy, message, onSubmit, onCancel }) =
         <h3 id='two-step-title'>{step === 'enroll' ? 'Set up two-step sign-in' : 'Enter your sign-in code'}</h3>
         {step === 'enroll' ? (
           <>
-            <p>Admins of this workspace confirm each sign-in with a code from an authenticator app (Google Authenticator, Microsoft Authenticator, 1Password). Scan this once, then enter the 6-digit code the app shows.</p>
+            <p>This workspace confirms each sign-in with a code from an authenticator app (Google Authenticator, Microsoft Authenticator, 1Password). Scan this once, then enter the 6-digit code the app shows.</p>
             {qr ? <img className='two-step-qr' src={qr} alt='Authenticator set-up code' /> : null}
             <p className='two-step-key'>Or enter this key by hand: <code>{(enrolment?.secret || '').replace(/(.{4})/g, '$1 ').trim()}</code></p>
           </>
