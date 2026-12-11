@@ -3280,7 +3280,14 @@ function App() {
       // the card falls back to the per-product IT sum (the pre-existing
       // behavior) rather than breaking the report.
       let glSalesValue = null;
-      if (location === 'all' && !productId) {
+      // Only users who may read the ledger ask for it (the server's rule for
+      // GeneralLedgerEntries). This report also refreshes on every stock
+      // change for POS and delivery staff, whose request would be refused
+      // and would fill the permission refusal report.
+      const perms = companyRecord?.permissions || []
+      const canReadLedger = companyRecord?.status === 'admin' || companyRecord?.access === 'admin'
+        || ['all', 'journals', 'reports', 'dashboard', 'inventory'].some((p) => perms.includes(p))
+      if (location === 'all' && !productId && canReadLedger) {
         try {
           const glSalesResp = await fetchServer(
             "POST",
