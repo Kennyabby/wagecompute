@@ -2331,7 +2331,11 @@ const Accommodation = () => {
                                                                 return rec.trim('').toLowerCase() !== 'cash'
                                                             })
                                                             let accRecFiltered = accRecs.filter((fltRec) => {
-                                                                payRecs.forEach((prtRec) => {
+                                                                // An earlier payment at this point already used a higher receipt
+                                                                // number, so this one is out of sequence. The approver sees it as a
+                                                                // void receipt. This used forEach, whose return is thrown away, so
+                                                                // the check never found anything.
+                                                                return payRecs.some((prtRec) => {
                                                                     return (
                                                                         String(fltRec).toLowerCase() !== 'cash' && Number(prtRec) > Number(fltRec)
                                                                         && payrec.paymentPoint === accommodationFields.payPoint && payrec.paymentDate < postingDate
