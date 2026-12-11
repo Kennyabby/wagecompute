@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useContext, useEffect } from 'react';
 import ContextProvider from '../../Resources/ContextProvider';
-import { FaTimes, FaFilter, FaReceipt } from 'react-icons/fa';
+import { FaTimes, FaReceipt } from 'react-icons/fa';
 import { exportReceiptsTableToPDF, exportSummaryMatrixToPDF } from './pdfUtils';
 import { generateExcel } from '../../utils/exportUtils';
 import './PaymentReceiptsModal.css';
@@ -21,7 +21,9 @@ const PaymentReceiptsModal = ({ open, onClose, paymentReceipts: receiptsProp, ti
   const [reconOn, setReconOn] = useState(false);
   const [recon, setRecon] = useState(null);
   const [reconState, setReconState] = useState({ loading: false, error: '' });
-  const paymentReceipts = reconOn ? (recon?.rows || []) : (receiptsProp || []);
+  // Memoised so the empty-list fallback is one array, not a new one each
+  // render that would rerun every useMemo below.
+  const paymentReceipts = useMemo(() => (reconOn ? (recon?.rows || []) : (receiptsProp || [])), [reconOn, recon, receiptsProp]);
   const companyLogoUrl = centralCompany?.logoUrl || companyRecord?.logoUrl || null;
   // Get earliest date boundary
   const earliestDate = useMemo(() => {
@@ -177,7 +179,7 @@ const PaymentReceiptsModal = ({ open, onClose, paymentReceipts: receiptsProp, ti
     const moduleList = Array.from(new Set(data.map(r => r.paymentModule)));
     const matrix = {};
     const rowTotals = {};
-    const colTotals = paypointList.reduce((o, p) => (o[p] = 0, o), {});
+    const colTotals = paypointList.reduce((o, p) => { o[p] = 0; return o }, {});
     let grandTotal = 0;
     moduleList.forEach(m => {
       matrix[m] = {};

@@ -11,7 +11,6 @@ import ApprovalDatesPanel from '../../Resources/ApprovalDatesPanel/ApprovalDates
 
 import html2pdf from 'html2pdf.js';
 import { withReportAddress } from '../../utils/exportAddress';
-import { useScroll } from 'framer-motion'
 import { MdAdd, MdArrowBack } from 'react-icons/md'
 import { FaPlus } from "react-icons/fa";
 import { FaTableCells, FaPrint } from 'react-icons/fa6'
@@ -26,13 +25,10 @@ const Expenses = () => {
     const { storePath,
         server,
         fetchServer, intervalPeriod,
-        companyRecord, centralCompany, paymentMethods,
+        companyRecord, paymentMethods,
         company, getDate,
-        alert, alertState, alertTimeout, actionMessage,
-        setAlert, setAlertState, setAlertTimeout, setActionMessage,
-        expenses, setExpenses, getExpenses, allowBacklogs, getSessionStart,
-        chartOfAccounts, setChartOfAccounts, getChartOfAccounts,
-        attendance, getAttendance, months, monthDays, employees, getEmployees,
+        setAlert, setAlertState, setAlertTimeout, expenses, setExpenses, getExpenses, allowBacklogs, getSessionStart,
+        chartOfAccounts, attendance, getAttendance, months, monthDays, employees, getEmployees,
         approvals, getApprovals, postApprovalUpdate, runApprovalWorkFlow, canApproveSection,
         showApprovalBox, setShowApprovalBox,
         removeApproval, curApproval, setCurApproval, setApprovalStatus, setApprovalMessage,
@@ -67,6 +63,10 @@ const Expenses = () => {
 
     // Runs after every render (no dep array) until the target card's ref
     // shows up, since the list only renders once expenses is loaded.
+    // No dependency list on purpose: it runs after each render until the target
+    // row has been drawn (it may load later than the jump), then clears the
+    // target, which stops it. With a list, a late row would never scroll.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     useEffect(() => {
         if (!glDeepLinkTargetKey) return;
         const el = expenseCardRefs.current[glDeepLinkTargetKey]
@@ -162,6 +162,7 @@ const Expenses = () => {
         }
     }, [chartOfAccounts])
 
+    const storedCompany = window.localStorage.getItem('sessn-cmp')
     useEffect(() => {
         var cmp_val = window.localStorage.getItem('sessn-cmp')
         // getEmployees(cmp_val)
@@ -175,7 +176,7 @@ const Expenses = () => {
             }
         }, intervalPeriod)
         return () => clearInterval(intervalId);
-    }, [window.localStorage.getItem('sessn-cmp')])
+    }, [storedCompany])
 
     // An approval the server posted the moment it was finally approved
     // (Settings > Approval Rules) shows up in the list straight away.
@@ -586,6 +587,7 @@ const Expenses = () => {
                     return ftrexpense
                 }
             }
+            return false
         })
         setReportExpense(filteredReportExpenses)
     }
@@ -662,13 +664,6 @@ const Expenses = () => {
         }
     };
 
-    const approvalExpenseRecords = expenseApprovals.map((approval) => ({
-        ...(approval.data || {}),
-        createdAt: approval.createdAt,
-        postingDate: approval.postingDate || approval.data?.postingDate,
-        approval,
-        isApprovalRequest: true,
-    }))
     const displayExpenses = [...expenseApprovals, ...(salaryDetails || []), ...expenses]
 
     return (
@@ -840,6 +835,7 @@ const Expenses = () => {
                                 return expfltr
                             }
                         }
+                        return false
                     }).sort((a, b) => {
                         const first = new Date(a.postingDate)
                         const second = new Date(b.postingDate)
@@ -1095,6 +1091,7 @@ const Expenses = () => {
                                             </option>
                                         )
                                     }
+                                    return undefined
                                 })}
                             </select>
                         </div>
@@ -1290,6 +1287,7 @@ const AddExpenseAccount = ({
         'Income Statement'
     ]
 
+    const subHeaderCode = accountDetails['sub-header-code']
     useEffect(() => {
         if (accountDetails['sub-header-code']) {
             var allCategoryCodes = allExpenseAccounts.filter((account) => {
@@ -1300,13 +1298,13 @@ const AddExpenseAccount = ({
             if (lastCode) {
                 setDefaultGLCode(Number(lastCode) + 10)
                 setAccountDetails((accountDetails) => {
-                    return { ...accountDetails, ['g/l code']: Number(lastCode) + 10 }
+                    return { ...accountDetails, 'g/l code': Number(lastCode) + 10 }
                 })
             } else {
                 setDefaultGLCode(Number(expenseCode) + 20)
             }
         }
-    }, [accountDetails['sub-header-code']])
+    }, [subHeaderCode])
 
     const handleChange = (e) => {
         const { name, value } = e.target

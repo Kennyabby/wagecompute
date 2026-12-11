@@ -3,7 +3,7 @@ import { useState, useContext, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { HiShieldCheck } from 'react-icons/hi';
 import ContextProvider from '../../Resources/ContextProvider';
-import { motion, AnimatePresence } from "framer-motion";
+import { motion } from "framer-motion";
 import applogo from '../../Resources/assets/images/enterprisecompute.png'
 import AuthNotify from '../../Resources/Notify/AuthNotify';
 import { fetchPublicCompanyLogo } from '../../Resources/ClientServerAPIConn/fetchServer';
@@ -21,7 +21,6 @@ const ForgotPassword = () => {
   const [confirmPassword, setConfirmPassword] = useState("");
   
   const [step, setStep] = useState(1); // 1: Email, 2: OTP, 3: Password
-  const [status, setStatus] = useState("Reset Password")
   const [message, setMessage] = useState("")
   const [messageType, setMessageType] = useState("error") // 'success' | 'info' | 'error'
   const [loading, setLoading] = useState(false)

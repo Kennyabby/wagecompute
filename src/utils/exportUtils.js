@@ -104,13 +104,6 @@ const drawTable = (doc, headers, data, startY, { numeric = [], totalsRow = false
 };
 
 // Helper function to format currency values
-const formatCurrency = (value) => {
-    if (value === undefined || value === null) return '0.00';
-    return parseFloat(value).toLocaleString(undefined, {
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2
-    });
-};
 
 // `options.totalsRow` says the last row of `data` is a totals line, printed in
 // bold. A column may carry `pdfText`, a function that turns its value into

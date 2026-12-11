@@ -101,6 +101,18 @@ const MultiSelectDropdown = ({ label, options, selected, onChange, placeholder =
   );
 };
 
+// Uses nothing from the component, so it lives out here and stays the same
+// function across renders (the useMemo that calls it depends on it).
+const getTransactionType = (tx) => {
+  if (!tx) return 'N/A';
+  if (tx.entryType === 'Sales') return 'Sale';
+  if (tx.documentType === 'Transfer Shipment') return 'Transfer Out';
+  if (tx.documentType === 'Transfer Receipt') return 'Transfer In';
+  if (tx.entryType === 'Positive Entry') return 'Adjustment (+)';
+  if (tx.entryType === 'Nagative Entry') return 'Adjustment (-)';
+  return tx.entryType || tx.documentType || 'Other';
+};
+
 const TransactionHistory = () => {
   const {
     company,
@@ -117,7 +129,6 @@ const TransactionHistory = () => {
     getProductsStockReport,
     approvals,
     updateApproval,
-    removeApproval,
     getApprovals,
     inventoryDateRange,
     setInventoryDateRange,
@@ -125,7 +136,7 @@ const TransactionHistory = () => {
   } = useContext(ContextProvider);
 
   const [transactions, setTransactions] = useState([]);
-  const [totalCount, setTotalCount] = useState(0);
+  const [, setTotalCount] = useState(0);
   const [duplicateCount, setDuplicateCount] = useState(0);
   const [showDuplicatesOnly, setShowDuplicatesOnly] = useState(false);
   const [selectedTransactionIds, setSelectedTransactionIds] = useState([]);
@@ -133,9 +144,6 @@ const TransactionHistory = () => {
   const [deleteCompleted, setDeleteCompleted] = useState(0);
   const [loading, setLoading] = useState(false);
   const [processingApprovalKey, setProcessingApprovalKey] = useState(null);
-  const [exporting, setExporting] = useState(false);
-  const [showColumnManager, setShowColumnManager] = useState(false);
-  const [showFilters, setShowFilters] = useState(true);
   const [currentPage, setCurrentPage] = useState(1);
   const [rowsPerPage, setRowsPerPage] = useState(25);
   const [rowsInputValue, setRowsInputValue] = useState('25');
@@ -487,21 +495,6 @@ const TransactionHistory = () => {
   };
 
   // Helper function to format date string to YYYY-MM-DD format
-  const formatDateForDB = (date) => {
-    if (!date) return '';
-    // If it's already in YYYY-MM-DD format, return as is
-    if (typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date)) {
-      return date;
-    }
-    // If it's a timestamp, convert to YYYY-MM-DD
-    if (typeof date === 'number') {
-      const d = new Date(date);
-      return d.toISOString().split('T')[0];
-    }
-    // For Date objects
-    const d = new Date(date);
-    return d.toISOString().split('T')[0];
-  };
 
   // Helper function to get transaction reference
   const getTransactionReference = (tx) => {
@@ -512,16 +505,6 @@ const TransactionHistory = () => {
   };
 
   // Get transaction type for display with friendly names
-  const getTransactionType = (tx) => {
-    if (!tx) return 'N/A';
-    if (tx.entryType === 'Sales') return 'Sale';
-    if (tx.documentType === 'Transfer Shipment') return 'Transfer Out';
-    if (tx.documentType === 'Transfer Receipt') return 'Transfer In';
-    if (tx.entryType === 'Positive Entry') return 'Adjustment (+)';
-    if (tx.entryType === 'Nagative Entry') return 'Adjustment (-)';
-    return tx.entryType || tx.documentType || 'Other';
-  };
-
   // Per-unit price the sale actually transacted at, derived from the line's
   // own totalSales/baseQuantity rather than the product's current
   // salesPrice/vipPrice, correct regardless of which price list applied
@@ -756,9 +739,6 @@ const TransactionHistory = () => {
         } else {
           // For other types, use the existing transactions with filters
           transactionsToProcess = transactions.filter(tx => {
-            const txDate = new Date(tx.postingStamp || tx.postingDate);
-            const startDate = new Date(filters.startDate);
-            const endDate = new Date(filters.endDate);
 
             // if (!(txDate >= startDate && txDate <= endDate)) {
             //   return false;
@@ -813,7 +793,6 @@ const TransactionHistory = () => {
           //     -Math.abs(Number(tx.totalCost) || 0) :
           //     Math.abs(Number(tx.totalCost) || 0)) :
           //   Number(tx.totalCost || 0);
-          const cost = Number(tx.totalCost || 0)
           const salesValue = -1 * Math.abs(Number(tx.totalSales || 0))
           const location = tx.location || 'Unknown Location';
 
@@ -905,24 +884,6 @@ const TransactionHistory = () => {
   };
 
   // Helper function to split text into multiple lines if needed
-  const splitText = (text, maxWidth, doc) => {
-    const words = text.split(' ');
-    const lines = [];
-    let currentLine = words[0] || '';
-
-    for (let i = 1; i < words.length; i++) {
-      const word = words[i];
-      const width = doc.getTextWidth(currentLine + ' ' + word);
-      if (width < maxWidth) {
-        currentLine += ' ' + word;
-      } else {
-        lines.push(currentLine);
-        currentLine = word;
-      }
-    }
-    lines.push(currentLine);
-    return lines;
-  };
 
   // Export data to PDF without using autoTable
   const exportToPDF = async (title, type, data, summary, startDate, endDate) => {
@@ -972,7 +933,6 @@ const TransactionHistory = () => {
     // Table settings
     const pageWidth = doc.internal.pageSize.getWidth();
     const margin = 15;
-    const tableWidth = pageWidth - 2 * margin;
     // Adjusted column widths to fit all columns properly
     const colWidths = [
       50,   // Product
@@ -1656,7 +1616,7 @@ const TransactionHistory = () => {
     // }
 
     try {
-      const [openingBalance, transactionsData] = await Promise.all([
+      const [, transactionsData] = await Promise.all([
         getOpeningBalance(filters.startDate, filters.location, filters.productId),
         fetchTransactionsData(filters.startDate, filters.endDate, filters)
       ]);
@@ -1757,12 +1717,6 @@ const TransactionHistory = () => {
   // Error handling is done in the main fetchTransactionHistory function
 
   // Handle page change
-  const handlePageChange = useCallback((newPage) => {
-    setFilters(prev => ({
-      ...prev,
-      page: newPage
-    }));
-  }, []);
 
   // Export to Excel
   const exportToExcel = async () => {
@@ -1933,6 +1887,10 @@ const TransactionHistory = () => {
 
   // Runs after every render (no dep array) until the target row's ref shows
   // up, since it only exists once its page is actually rendered.
+  // No dependency list on purpose: it runs after each render until the target
+  // row has been drawn (it may load later than the jump), then clears the
+  // target, which stops it. With a list, a late row would never scroll.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!glDeepLinkScrollTarget) return;
     const el = txRowRefs.current[glDeepLinkScrollTarget];

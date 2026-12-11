@@ -8,7 +8,7 @@ import { syncPendingChanges } from '../../Resources/offlineSync';
 import ContextProvider from '../../Resources/ContextProvider'
 import { currentDayWindow } from '../../Resources/viewWindow'
 import ApprovalDatesPanel from '../../Resources/ApprovalDatesPanel/ApprovalDatesPanel';
-import { FaChevronDown, FaChevronUp, FaReceipt } from "react-icons/fa";
+import { FaReceipt } from "react-icons/fa";
 import AccommodationReceipt from './AccommodationReport/AccommodationReceipt';
 import AccommodationReport from './AccommodationReport/AccommodationReport';
 import ApprovalBox from '../../Resources/ApprovalBox/ApprovalBox';
@@ -16,25 +16,20 @@ import { uploadFile, deleteFile } from '../../Resources/ClientServerAPIConn/API/
 import { FaTableCells } from "react-icons/fa6";
 import Notify from '../../Resources/Notify/Notify';
 import { MdAdd, MdArrowBack } from "react-icons/md";
-import { RxReset } from "react-icons/rx";
-import { MdDelete } from "react-icons/md";
 import { postWithResumability, usePostingOperationProgress } from '../../Resources/postingOperations';
 
 const Accommodation = () => {
     const { storePath,
         fetchServer, paymentMethods,
         server, intervalPeriod,
-        companyRecord, products, getProductsWithStock,
-        company, recoveryVal, allowBacklogs, getSessionStart,
+        companyRecord, products, company, allowBacklogs, getSessionStart,
         employees, getEmployees,
-        accommodations, setAccommodations, getAccommodations, months,
-        customers, setCustomers, getCustomers,
-        getDate, removeComma, showApprovalBox, setShowApprovalBox,
+        accommodations, setAccommodations, getAccommodations, customers, setCustomers, getCustomers,
+        getDate, showApprovalBox, setShowApprovalBox,
         alert, alertState, alertTimeout, actionMessage,
         setAlert, setAlertState, setAlertTimeout, setActionMessage,
         approvals, getApprovals, postApprovalUpdate, runApprovalWorkFlow, canApproveSection, isOwnApproval,
-        paymentReceipts, obtainPaymentReceipts,
-        removeApproval, curApproval, setCurApproval, setApprovalStatus, setApprovalMessage,
+        paymentReceipts, removeApproval, curApproval, setCurApproval, setApprovalStatus, setApprovalMessage,
         fileSrc,
     } = useContext(ContextProvider)
 
@@ -43,7 +38,6 @@ const Accommodation = () => {
     const [showReceiptsModal, setShowReceiptsModal] = useState(false)
     const [mobileDetailOpen, setMobileDetailOpen] = useState(false)
     const [reportSales, setReportSales] = useState(null)
-    const [isMultiple, setIsMultiple] = useState(false)
     const [saleFrom, setSaleFrom] = useState(new Date(new Date().getFullYear(), new Date().getMonth(), 2).toISOString().slice(0, 10))
     const [saleTo, setSaleTo] = useState(new Date(Date.now()).toISOString().slice(0, 10))
     const [accommodationCustomer, setAccommodationCustomer] = useState('')
@@ -96,6 +90,10 @@ const Accommodation = () => {
 
     // Runs after every render (no dep array) until the target card's ref
     // shows up, since the list only renders once accommodations is loaded.
+    // No dependency list on purpose: it runs after each render until the target
+    // row has been drawn (it may load later than the jump), then clears the
+    // target, which stops it. With a list, a late row would never scroll.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     useEffect(() => {
         if (!glDeepLinkTargetKey) return;
         const el = accommodationCardRefs.current[glDeepLinkTargetKey]
@@ -428,6 +426,7 @@ const Accommodation = () => {
         setPayPoints({ ...payPoints, 'Employee': 'EMPLOYEE' })
     }, [paymentMethods])
     
+    const storedCompany = window.localStorage.getItem('sessn-cmp')
     useEffect(() => {
         var cmp_val = window.localStorage.getItem('sessn-cmp')
         getApprovals(cmp_val, companyRecord)
@@ -443,7 +442,7 @@ const Accommodation = () => {
             }
         }, intervalPeriod)
         return () => clearInterval(intervalId);
-    }, [window.localStorage.getItem('sessn-cmp')])
+    }, [storedCompany])
 
     // An approval the server posted the moment it was finally approved
     // (Settings > Approval Rules) shows up on its booking straight away.
@@ -609,7 +608,7 @@ const Accommodation = () => {
 
     const calculateAccommodationSales = () => {
         var salesReportList = []
-        {
+        
             customers.forEach((customer) => {
                 if (!accommodationCustomer) {
                     const salesDoc = {}
@@ -627,6 +626,7 @@ const Accommodation = () => {
                         ) {
                             return ftrsale
                         }
+                        return false
                     }).forEach((accommodation, index) => {
                         if (accommodation.customerId === customer.i_d) {
                             var accommodationDays = 1
@@ -656,6 +656,7 @@ const Accommodation = () => {
                         ) {
                             return ftrsale
                         }
+                        return false
                     }).forEach((accommodation) => {
                         if (accommodation.customerId === customer.i_d && customer.i_d === accommodationCustomer) {
                             const { employeeId, arrivalDate, departureDate, paymentReceipt,
@@ -679,7 +680,7 @@ const Accommodation = () => {
                 }
 
             })
-        }
+        
         setReportSales([...salesReportList])
     }
     const postAccommodation = async () => {
@@ -1053,7 +1054,7 @@ const Accommodation = () => {
                         const roomNo = accommodationFields.roomNo
                         const arrivalDate = new Date(accommodationFields.arrivalDate).getTime()
                         const departureDate = new Date(value).getTime()
-                        var defaultDays = 1
+                        defaultDays = 1
                         const multiple = (departureDate - arrivalDate) / (24 * 60 * 60 * 1000)
                         defaultDays = multiple > 0 ? multiple : defaultDays
                         setAccommodationFields((accommodationFields) => {
@@ -1080,7 +1081,7 @@ const Accommodation = () => {
                         const roomNo = accommodationFields.roomNo
                         const arrivalDate = new Date(value).getTime()
                         const departureDate = new Date(accommodationFields.departureDate).getTime()
-                        var defaultDays = 1
+                        defaultDays = 1
                         const multiple = (departureDate - arrivalDate) / (24 * 60 * 60 * 1000)
                         defaultDays = multiple > 0 ? multiple : defaultDays
                         setAccommodationFields((accommodationFields) => {
@@ -1167,7 +1168,7 @@ const Accommodation = () => {
     const deleteCustomer = async (customer) => {
         if (deleteCount === customer.createdAt) {
             var act = 0
-            accommodations.filter((accommodation) => {
+            accommodations.forEach((accommodation) => {
                 if (accommodation.customerId === customer.i_d) {
                     act++
                 }
@@ -1425,6 +1426,7 @@ const Accommodation = () => {
                                 }
                             }
                         }
+                        return false
                     }).map((accommodation, index) => {
                         const accommodationApproval = accommodationApprovals.find((accappr) => {
                             return accappr.link === accommodation.createdAt
@@ -1473,6 +1475,7 @@ const Accommodation = () => {
                                         if (customerId === customer.i_d) {
                                             return <b>{`${customer.fullName}`}</b>
                                         }
+                                        return undefined
 
                                     })}</div>
                                     <div>Amount: <b>{'₦' + accommodationAmount.toLocaleString()}</b></div>
@@ -1506,7 +1509,7 @@ const Accommodation = () => {
                                     {approval && (isApprover || companyRecord?.permissions.includes('view_all_accommodation')) && <div className='deptdesc' style={{ fontWeight: 'bold', fontSize: '12px' }}>Receipt No: {approval.data.paymentReceipt}</div>}
                                     {approval && isApprover && <div className='deptdesc' style={{ fontSize: '13px', color: 'red' }}>{
                                         approval.data?.voidReceipt &&
-                                        <div onClick={() => { setShowReceiptsModal(true) }}><span style={{ fontWeight: 'bold' }}>Void Receipt Reason:</span> Receipt "{approval.data?.voidReceipt.voidReceipt}" already used on the date {approval.data?.voidReceipt.voidReceiptDate} for {payPoints[approval.data?.voidReceipt.voidReceiptPoint]}. <a>Click to Find Receipt Report</a></div>
+                                        <div onClick={() => { setShowReceiptsModal(true) }}><span style={{ fontWeight: 'bold' }}>Void Receipt Reason:</span> Receipt "{approval.data?.voidReceipt.voidReceipt}" already used on the date {approval.data?.voidReceipt.voidReceiptDate} for {payPoints[approval.data?.voidReceipt.voidReceiptPoint]}. <span>Click to Find Receipt Report</span></div>
                                     }</div>}
                                 </div>
                                 {(companyRecord.status === 'admin') && <div
@@ -1526,7 +1529,7 @@ const Accommodation = () => {
                         )
                     })}
                     {salesOpts1 === 'customers' && customers?.map((customer, index) => {
-                        const { i_d, fullName, email, phoneNo, createdAt, address, localGovernmentArea, stateOfOrigin } = customer
+                        const { i_d, fullName, email, phoneNo, createdAt } = customer
                         return (
                             <div className={'dept' + (curCustomer?.createdAt === createdAt ? ' curview' : '')} key={index}
                                 onClick={(e) => {
@@ -1714,6 +1717,7 @@ const Accommodation = () => {
                                         } else {
                                             return fltemp
                                         }
+                                        return false
 
                                     }).map((employee) => {
                                         return (
@@ -1938,6 +1942,7 @@ const Accommodation = () => {
                                         else if (!['moniepoint1', 'moniepoint3'].includes(payPoint)) {
                                             return <option key={index} value={payPoint}>{payPoints[payPoint]}</option>
                                         }
+                                        return undefined
                                     })}
                                 </select>
                             </div>

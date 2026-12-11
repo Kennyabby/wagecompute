@@ -35,7 +35,7 @@ const Signup = () => {
   const [epsilonSeatsRequested, setEpsilonSeatsRequested] = useState(1)
   const [isCheckingSubdomain, setIsCheckingSubdomain] = useState(false)
   const [subdomainAvailable, setSubdomainAvailable] = useState(null)
-  const [subdomainError, setSubdomainError] = useState("")
+  const [, setSubdomainError] = useState("")
   const [signupStatus, setSignupStatus] = useState("Create Account")
   const [showpass, SetShowpass] = useState(false);
   const [signupMessage, setSignupMessage] = useState("")

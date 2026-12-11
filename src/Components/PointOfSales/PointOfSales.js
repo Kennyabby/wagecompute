@@ -8,12 +8,7 @@ import { MdShoppingBasket } from 'react-icons/md';
 import TransactionReports from '../Shared/TransactionReports/TransactionReports';
 import Notify from '../../Resources/Notify/Notify';
 import {
-    loadPosSnapshot,
-    savePosSnapshot,
     loadPendingChanges,
-    loadAllOrders,
-    loadAllTables,
-    loadAllSessionsLocal,
     putOrder,
     putTable,
     putSession,
@@ -81,21 +76,20 @@ const PointOfSales = () => {
         fetchServer, server, company, companyRecord, sales, getPendingSalesDates,
         setAlert, setAlertState, setAlertTimeout, setActionMessage,
         alert, alertState, alertTimeout, actionMessage,
-        settings, getDate, posWrhAccess, employees,
+        settings, posWrhAccess, employees,
         profiles, fetchProfiles, getSessionEnd, getSessionStart, formatDateToDefault,
-        products, getProducts, setProducts, getEmployeeName,
-        fetchSessions, fetchAllSessions, sessions, setSessions, posOrders,
+        products, getProducts, getEmployeeName,
+        fetchAllSessions, sessions, setSessions, posOrders,
         fetchSessionManagers, sessionManagers, setSessionManagers, sessionManagerRequired,
         getLastActiveSessions, lastActiveSessions, 
         fetchSessionsByRange, fetchOrdersByRange,
         isLive, setIsLive, liveErrorMessages, setLiveErrorMessages,
         allSessions, setAllSessions, tables, setTables, fetchTables,
-        salesSessions, allSalesSessions, setSalesSessions, setAllSalesSessions,
-        paymentReceipts, getPosOrders, getAllSessions, mergeAndPersistOrders, mergeAndPersistSessions
+        salesSessions, allSalesSessions, setAllSalesSessions,
+        paymentReceipts, getPosOrders, mergeAndPersistOrders, mergeAndPersistSessions
     } = useContext(ContextProvider);
 
     // Core States
-    const Navigate = useNavigate()
     const [loading, setLoading] = useState(false);
     const [isSyncing, setIsSyncing] = useState(false);
 
@@ -171,10 +165,6 @@ const PointOfSales = () => {
     }, [])
     const posContainerRef = useRef(null)
     const orderControllerRef = useRef(null)
-    const sessionControllerRef = useRef(null)
-    const tableControllerRef = useRef(null)
-    const productControllerRef = useRef(null)
-    const [tableFetchCount, setTableFetchCount] = useState(0)
     const [hasPosAgentPermissions, setHasPosAgentPermissions] = useState(false)
     const [curPosHandler, setCurPosHandler] = useState('')
     // A change the server would not apply as sent (a second payment on a
@@ -202,14 +192,13 @@ const PointOfSales = () => {
 
     // Order States
     const [currentOrder, setCurrentOrder] = useState(null);
-    const [posCurrentOrder, setPosCurrentOrder] = useState(null);
+    const [, setPosCurrentOrder] = useState(null);
     const [allSessionOrders, setAllSessionOrders] = useState([])
     const [allOrders, setAllOrders] = useState([]);
     const [tableOrders, setTableOrders] = useState([]);
-    const [orderType, setOrderType] = useState('dine-in');
-    const [postCount, setPostCount] = useState(0);
-    const [cancelling, setCancelling] = useState(false);
-    const [deliveryCompleted, setDeliveryCompleted] = useState(false);
+    const [, setPostCount] = useState(0);
+    const [, setCancelling] = useState(false);
+    const [, setDeliveryCompleted] = useState(false);
 
     // Product States
     const [selectedProduct, setSelectedProduct] = useState(null);
@@ -223,7 +212,6 @@ const PointOfSales = () => {
     const [showNewTableModal, setShowNewTableModal] = useState(false);
     const [showOrdersModal, setShowOrdersModal] = useState(false);
     const [showPaymentModal, setShowPaymentModal] = useState(false);
-    const [editingTable, setEditingTable] = useState(null);
 
     // Form States
     const [newTableData, setNewTableData] = useState({
@@ -231,15 +219,10 @@ const PointOfSales = () => {
         capacity: '',
         status: 'available'
     });
-    const [customerInfo, setCustomerInfo] = useState({
-        name: '',
-        phone: ''
-    });
     const [placingOrder, setPlacingOrder] = useState(false)
     const [makingPayment, setMakingPayment] = useState(false)
     const [amount, setAmount] = useState('');
     const [method, setMethod] = useState('cash');
-    const [change, setChange] = useState(0);
     const paymentDetail = {
         amount: '',
         change: '',
@@ -248,7 +231,7 @@ const PointOfSales = () => {
     const paymentDetailClone = structuredClone({ paymentDetail })
     // Only payment methods assigned to Product Sales in Settings are offered
     // here as checkout payment points.
-    const [payPoints, setPayPoints] = useState(paymentMethods.filter((method) => !Array.isArray(method.modules) || method.modules.includes('productSales')).reduce((acc, method) => {
+    const [payPoints] = useState(paymentMethods.filter((method) => !Array.isArray(method.modules) || method.modules.includes('productSales')).reduce((acc, method) => {
         acc[method.name] = { ...paymentDetailClone.paymentDetail };
         return acc;
     }, {}));
@@ -391,6 +374,7 @@ const PointOfSales = () => {
     //     })();
     // }, [company, companyRecord?.emailid]);
 
+    const storedBackToPos = window.localStorage.getItem('back-to-pos')
     useEffect(()=>{
         if (window.localStorage.getItem('back-to-pos')){
             setWrh(curSession?.wrh || Object.keys(posWrhAccess)[0])                
@@ -403,7 +387,7 @@ const PointOfSales = () => {
                 if (sessionManagerRequired) requestSessionManagerStart()
             },1500)
         }
-    },[window.localStorage.getItem('back-to-pos')])
+    },[storedBackToPos])
 
     useEffect(() => {
         if (company && companyRecord) {
@@ -523,6 +507,7 @@ const PointOfSales = () => {
         }
     }, [tables, sessions, companyRecord])
 
+    const storedCompany = window.localStorage.getItem('sessn-cmp')
     useEffect(() => {
         var cmp_val = window.localStorage.getItem('sessn-cmp')
         fetchTables(cmp_val)
@@ -531,17 +516,16 @@ const PointOfSales = () => {
         // run once
         // refreshPOSData();
         return () => clearInterval(intervalId);
-    }, [window.localStorage.getItem('sessn-cmp')])
+    }, [storedCompany])
 
     useEffect(() => {
-        var cmp_val = window.localStorage.getItem('sessn-cmp')
         // loadInitialData()
         // getPosOrders({company, companyRecord})
         const intervalId = setInterval(() => { refreshPOSData2(); }, intervalPeriod)
         // run once
         // refreshPOSData2();
         return () => clearInterval(intervalId);
-    }, [window.localStorage.getItem('sessn-cmp')])
+    }, [storedCompany])
 
     useEffect(() => {
         if (Array.isArray(posOrders) && companyRecord?.emailid) {
@@ -619,6 +603,7 @@ const PointOfSales = () => {
                 if (getSessionEnd(new Date(order.createdAt).getTime()) === getSessionEnd(curSession.start)) {
                     return order
                 }
+                return false
             }) 
             // console.log(allSessionOrders, fltOrders, curSession.start)
             setAllOrders(fltOrders)
@@ -1600,21 +1585,6 @@ const PointOfSales = () => {
     const loadInitialData = async () => {
         if (!company || !companyRecord?.emailid) return;
 
-        // 1) Load from local IndexedDB first (local-first UX)
-        let localOrders = [];
-        try {
-            localOrders = await loadAllOrders(company, companyRecord.emailid);
-            // if (Array.isArray(localOrders) && localOrders.length) {
-            //     setAllSessionOrders(localOrders);
-            //     if (curSession) {
-            //         setAllOrders(localOrders.filter((order) => {
-            //             return (getSessionEnd(new Date(order.createdAt).getTime()) === getSessionEnd(curSession.start) && order.handlerId === (curPosHandler || companyRecord.emailid));
-            //         }));
-            //     }
-            // }
-        } catch (e) {
-            console.warn('POS: loadAllOrders failed', e);
-        }
         //abort previous request if it exists
         if (orderControllerRef.current) {
             // orderControllerRef.current.abort();            
@@ -1721,6 +1691,7 @@ const PointOfSales = () => {
                                         // Check if the order is from the current session
                                         return getSessionEnd(new Date(orderDate).getTime()) === getSessionEnd(curSession.start)
                                     }
+                                    return false
                                 }))
                             } else {
                                 const myTableOrders = ordersUpdate.filter(order =>
@@ -2008,10 +1979,6 @@ const PointOfSales = () => {
         setShowNewTableModal(false)
     };
 
-    const handleEditTable = (table) => {
-        setEditingTable(table);
-        setShowNewTableModal(true);
-    };
 
 
     const getNextTableNumber = () => {
@@ -2077,7 +2044,6 @@ const PointOfSales = () => {
                 return;
             }
 
-            const product = products.find((prd) => prd.i_d === item.i_d);
             
             let itemWrh = wrh;
             const isKitchenitem = wrhCategories['kitchen']?.includes(item.category)
@@ -2086,16 +2052,7 @@ const PointOfSales = () => {
             }
 
 
-            const purchaseWrh = wrhs.find((warehouse) => {
-                return warehouse.purchase;
-            });
-            const { cost, quantity } =
-                product.locationStock?.[purchaseWrh?.name] || { cost: 0, quantity: 0 };
 
-            let cummulativeUnitCostPrice = 0;
-            cummulativeUnitCostPrice = quantity
-                ? parseFloat(Math.abs(Number(cost / quantity))).toFixed(2)
-                : 0;
 
             const depletedItem = {
                 productId: item.i_d,
@@ -2277,9 +2234,6 @@ const PointOfSales = () => {
         let kitchenItemsToDeplete = []
 
         edittedOrderItems.forEach((item) => {
-            const previousItemState = pendingOrderItems.find((itm) => {
-                return itm.i_d === item.i_d;
-            });
 
             if (wrhCategories[wrh]?.includes(item.category) && wrh !== 'kitchen') {
                 if (item.delivery !== 'completed') {
@@ -2313,7 +2267,7 @@ const PointOfSales = () => {
             if (product) {
                 // console.log(product, product.locationStock)
                 let countBaseQuantity = 0;
-                const { cost, quantity } =
+                const { quantity } =
                     product.locationStock?.[wrh] || { cost: 0, quantity: 0 };
                 countBaseQuantity = Number(quantity || 0);
                 // console.log(countBaseQuantity, Number(entry.depletedQuantity))
@@ -2332,7 +2286,7 @@ const PointOfSales = () => {
                 if (product) {
                     // console.log(product, product.locationStock)
                     let countBaseQuantity = 0;
-                    const { cost, quantity } =
+                    const { quantity } =
                         product.locationStock?.['kitchen'] || { cost: 0, quantity: 0 };
                     countBaseQuantity = Number(quantity || 0);
                     // console.log(countBaseQuantity, Number(entry.depletedQuantity))
@@ -2949,7 +2903,7 @@ const PointOfSales = () => {
                     if (curPosSettings?.type === 'shop') {
                         var totalItems = 0
                         var deliveredQuantity = 0
-                        const deliveredItems = placedOrder.items.filter((item) => {
+                        placedOrder.items.forEach((item) => {
                             if (wrhCategories[wrh]?.includes(item.category)) {
                                 totalItems += Number(item.quantity)
                                 deliveredQuantity += Number(item?.deliveredQuantity || 0)
@@ -3111,7 +3065,7 @@ const PointOfSales = () => {
                     if (curPosSettings?.type === 'shop') {
                         var totalItems = 0
                         var deliveredQuantity = 0
-                        const deliveredItems = placedOrder.items.filter((item) => {
+                        placedOrder.items.forEach((item) => {
                             if (wrhCategories[wrh]?.includes(item.category)) {
                                 totalItems += Number(item.quantity)
                                 deliveredQuantity += Number(item?.deliveredQuantity || 0)
@@ -3200,9 +3154,6 @@ const PointOfSales = () => {
         });
     };
 
-    const handleSwitchOrder = (order) => {
-        setCurrentOrder(order);
-    };
 
     const calculateTotal = (items) => {
         if (wrh === 'vip') {
@@ -3287,13 +3238,11 @@ const PointOfSales = () => {
         setMakingPayment(true);
 
         let totalPayment = 0;
-        let totalChange = 0;
         const receipts = {};
         const salesPosts = {};
 
         Object.keys(paymentDetails).forEach((payPoint) => {
             totalPayment += Number(paymentDetails[payPoint].amount || 0);
-            totalChange += Number(paymentDetails[payPoint].change || 0);
             receipts[payPoint] = paymentDetails[payPoint].receipt;
             salesPosts[payPoint] = paymentDetails[payPoint].salesPost;
         });
@@ -3441,7 +3390,7 @@ const PointOfSales = () => {
                         var totalItems = 0
                         var kitchenItems = 0
                         var deliveredQuantity = 0
-                        const deliveredItems = newOrder.items.filter((item) => {
+                        newOrder.items.forEach((item) => {
                             if (wrhCategories[wrh]?.includes(item.category) && wrh !== 'kitchen') {
                                 totalItems += Number(item.quantity)
                                 deliveredQuantity += Number(item?.deliveredQuantity || 0)
@@ -3758,9 +3707,6 @@ const PointOfSales = () => {
         }
     };
 
-    const handleCategoryClick = (category) => {
-        setActiveCategory(category.code);
-    };
 
     const handleCategoryFilter = () => {
         if (activeCategory && activeChar) {
@@ -4298,13 +4244,14 @@ const PointOfSales = () => {
                         if (wrhCategories[wrh]?.includes(item.category)) {
                             return Number(item?.deliveredQuantity || 0) > 0
                         }
+                        return false
                     }).length < currentOrder.items.reduce((sum, item) => { return sum + Number(item.quantity) }, 0)
                 ) && <button
                     className="place-order-btn"
                     onClick={() => {
                         var totalItems = 0
                         var deliveredQuantity = 0
-                        const deliveredItems = currentOrder.items.filter((item) => {
+                        currentOrder.items.forEach((item) => {
                             if (wrhCategories[wrh]?.includes(item.category)) {
                                 totalItems += Number(item.quantity)
                                 deliveredQuantity += Number(item?.deliveredQuantity || 0)
@@ -4462,6 +4409,7 @@ const PointOfSales = () => {
                                     if (!wh.purchase && wh.productCategories.length && (curSession?.wrh === wh.name || companyRecord?.status === 'admin' || companyRecord?.permissions.includes('access_pos_sessions'))) {
                                         return (posWrhAccess[wh.name] && <div key={id} className={'slprwh ' + (wrh === wh.name ? 'slprwh-clicked' : '')} name={wh.name}>{wh.name}</div>)
                                     }
+                                    return undefined
                                 })
                             }
 
@@ -4521,6 +4469,7 @@ const PointOfSales = () => {
                                                     </option>
                                                 )
                                             }
+                                            return undefined
                                         })}
                                     </select>
                                 </div>
@@ -4870,7 +4819,6 @@ const PaymentModal = ({
 
     const confirmReceiptsAvailable = (receipts) => {
         let voidReceipts = []
-        var postingDate = new Date(currentOrder.createdAt).toISOString().split('T')[0]
         const maximumPayHours = (companyRecord?.permissions?.includes('override_pos_receipts') || companyRecord?.status === 'admin') ? 1 : 0.1 // 1 hour for admin, 6 minutes for others
         Object.keys(receipts).forEach((payPoint) => {
             const queryReceiptDetails = paymentReceipts.find((payrec) => {
@@ -5032,7 +4980,7 @@ const PaymentModal = ({
         if (name === 'amount') {
             setPaymentDetails((paymentDetails) => {
                 return {
-                    ...paymentDetails, [method]: { ...paymentDetails[method], ['salesPost']: suggestSalesPoint() }
+                    ...paymentDetails, [method]: { ...paymentDetails[method], salesPost: suggestSalesPoint() }
                 }
             })
         }
@@ -5082,6 +5030,7 @@ const PaymentModal = ({
                                 </button>
                             )
                         }
+                        return undefined
                     })}
                 </div>
                 <div className="form-group">
@@ -5174,11 +5123,9 @@ const OrdersModal = ({
 }) => {
     const {
         companyRecord,
-        fetchServer,
         setAlert,
         setAlertState,
         setAlertTimeout,
-        server,
         company,
         getProducts,
         getPosOrders,
@@ -5339,17 +5286,13 @@ const OrdersModal = ({
                                     <button
                                         className="edit-order-btn"
                                         onClick={() => {
-                                            var totalItems = 0
-                                            var kitchenItems = 0
                                             var deliveredQuantity = 0
-                                            const deliveredItems = order.items.filter((item) => {
+                                            order.items.forEach((item) => {
                                                 if (wrhCategories[wrh]?.includes(item.category) && wrh !=='kitchen') {
-                                                    totalItems += Number(item.quantity)
                                                     deliveredQuantity += Number(item?.deliveredQuantity || 0)
                                                     return Number(item?.deliveredQuantity || 0) > 0
                                                 }
                                                 if (wrhCategories["kitchen"]?.includes(item.category) && curPosSettings?.automateKitchenDelivery) {
-                                                    kitchenItems += Number(item.quantity)
                                                     deliveredQuantity += Number(item?.deliveredQuantity || 0)
                                                     return Number(item?.deliveredQuantity || 0) > 0
                                                 }
@@ -5489,10 +5432,6 @@ const POSDashboard = ({
     const [filteredSessions, setFilteredSessions] = useState(null);
     const [sessionsState, setSessionsState] = useState('general');
 
-    const [showPendingModal, setShowPendingModal] = useState(false);
-    const [pendingChanges, setPendingChanges] = useState([]);
-    const [pendingLoading, setPendingLoading] = useState(false);
-    const [pendingError, setPendingError] = useState(null);
     const Navigate = useNavigate()
 
     // glDeepLink is detected up in the outer PointOfSales component (it has
@@ -5675,19 +5614,6 @@ const POSDashboard = ({
         checkEarlierUncleared()
     }
 
-    const loadPendingOfflineChanges = async () => {
-        if (!company || !companyRecord?.emailid) return;
-        setPendingLoading(true);
-        setPendingError(null);
-        try {
-            const list = await loadPendingChanges(company, companyRecord.emailid);
-            setPendingChanges(list);
-        } catch (e) {
-            setPendingError('Could not load offline changes');
-        } finally {
-            setPendingLoading(false);
-        }
-    };
 
     const showPendingSessionAlert = () => {
         setAlertState('error')
@@ -6112,6 +6038,7 @@ const POSDashboard = ({
                                     )
                                 }
                             }
+                            return undefined
                         })}
                     </div>
                 </div>

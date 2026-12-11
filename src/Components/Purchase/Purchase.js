@@ -5,7 +5,6 @@ import ContextProvider from '../../Resources/ContextProvider'
 import { currentDayWindow } from '../../Resources/viewWindow'
 import { syncPendingChanges } from '../../Resources/offlineSync';
 import { exportPurchaseDocumentToPDF } from '../DashView/pdfUtils';
-import { useScroll } from 'framer-motion'
 import { MdAdd, MdArrowBack } from 'react-icons/md'
 import { FaTableCells } from 'react-icons/fa6'
 import ApprovalBox from '../../Resources/ApprovalBox/ApprovalBox';
@@ -21,14 +20,12 @@ const Purchase = () => {
         server, intervalPeriod,
         fetchServer, posSettings,
         companyRecord, allowBacklogs, getSessionStart,
-        company, getDate, products, getProducts, setProducts, getProductsWithStock,
-        employees, getEmployees, months, getPurchase, setPurchase, purchase,
-        settings, setAlert, setAlertState, setAlertTimeout, setActionMessage,
-        showApprovalBox, setShowApprovalBox,
+        company, getDate, products, getProducts, getProductsWithStock,
+        employees, getEmployees, getPurchase, setPurchase, purchase,
+        settings, setAlert, setAlertState, setAlertTimeout, showApprovalBox, setShowApprovalBox,
         curApproval, setCurApproval,
         approvals, getApprovals, postApprovalUpdate, runApprovalWorkFlow, removeApproval, canApproveSection, isOwnApproval,
-        setApprovalStatus, setApprovalMessage, getProductsStockReport,
-        paymentMethods,
+        setApprovalStatus, setApprovalMessage, paymentMethods,
         fileSrc,
     } = useContext(ContextProvider)
 
@@ -46,13 +43,12 @@ const Purchase = () => {
     const [showReport, setShowReport] = useState(false)
     const [mobileDetailOpen, setMobileDetailOpen] = useState(false)
     const [purchaseEntries, setPurchaseEntries] = useState([])
-    const [postCount, setPostCount] = useState(0)
+    const [, setPostCount] = useState(0)
     const [uoms, setUoms] = useState([])
     const [categories, setCategories] = useState([])
     const [wrhs, setWrhs] = useState([])
     const [vendors, setVendors] = useState([])
-    const [postAction, setPostAction] = useState('postpurchase')
-    const [productPurchased, setProductPurchased] = useState([])
+    const [postAction] = useState('postpurchase')
     const [isSyncing, setIsSyncing] = useState(false);
     // const [purchaseWrh, setPurchaseWrh] = useState('')
     const [saleFrom, setSaleFrom] = useState(new Date(new Date().getFullYear(), new Date().getMonth(), 2).toISOString().slice(0, 10))
@@ -347,13 +343,13 @@ const Purchase = () => {
         } catch (e) { }
     }
 
+    const storedCompany = window.localStorage.getItem('sessn-cmp')
     useEffect(() => {
-        var cmp_val = window.localStorage.getItem('sessn-cmp')
         const intervalId = setInterval(() => { refreshPurchaseData(); }, intervalPeriod)
         // run once
         refreshPurchaseData();
         return () => clearInterval(intervalId);
-    }, [window.localStorage.getItem('sessn-cmp')])
+    }, [storedCompany])
 
     useEffect(() => {
         var cmp_val = window.localStorage.getItem('sessn-cmp')
@@ -583,6 +579,7 @@ const Purchase = () => {
                 if (baseQuantity && totalCost) {
                     return entry
                 }
+                return false
             })
 
             if (curApproval !== null) {
@@ -768,7 +765,7 @@ const Purchase = () => {
         if (fields.purchaseUOM !== 'units') {
             var totalQuantity = 0
             var totalAmount = 0
-            purchaseEntries.filter((entry) => {
+            purchaseEntries.forEach((entry) => {
                 const { baseQuantity, totalCost } = entry
                 if (baseQuantity && totalCost) {
                     totalQuantity += Number(baseQuantity)
@@ -949,6 +946,7 @@ const Purchase = () => {
             ) {
                 return ftrpurchase
             }
+            return false
         }).sort((a, b) => {
             const first = new Date(a.postingDate)
             const second = new Date(b.postingDate)
@@ -1312,6 +1310,7 @@ const Purchase = () => {
                         if (purfltr.postingDate >= saleFrom && purfltr.postingDate <= saleTo) {
                             return purfltr
                         }
+                        return false
                     }).sort((a, b) => {
                         const first = new Date(a.postingDate)
                         const second = new Date(b.postingDate)
@@ -1575,6 +1574,7 @@ const Purchase = () => {
                                             </option>
                                         )
                                     }
+                                    return undefined
                                 })}
                             </select>
                         </div>
@@ -2103,6 +2103,7 @@ const AddProduct = ({
                                         return purflt
                                     } else return (purflt.name.toLowerCase().includes(productSearch.toLowerCase()) || purflt.productId.toLowerCase().includes(productSearch.toLowerCase()))
                                 }
+                                return false
                             }).map((entry, index) => {
                                 let currProduct = (products.find((p) => { return p.i_d === entry.productId }))
                                 let currentStock = currProduct?.stockSummary?.closingQty 

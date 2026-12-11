@@ -99,6 +99,10 @@ const ReconciliationReview = ({
     // Runs after every render (no dep array), the target row's ref only
     // exists once the location card is expanded and re-rendered, which
     // happens a render or two after the effect above fires.
+    // No dependency list on purpose: it runs after each render until the target
+    // row has been drawn (it may load later than the jump), then clears the
+    // target, which stops it. With a list, a late row would never scroll.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     useEffect(() => {
         if (!glDeepLinkTarget) return;
         const el = shortageRowRefs.current[glDeepLinkTarget] || locationCardRefs.current[glDeepLinkTarget.split('::')[0]]

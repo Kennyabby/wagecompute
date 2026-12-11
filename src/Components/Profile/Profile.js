@@ -1,9 +1,9 @@
 import './Profile.css'
-import { useEffect, useState, useContext } from 'react'
+import { useEffect, useContext } from 'react'
 import ContextProvider from '../../Resources/ContextProvider';
 
 const Profile = ()=>{
-    const { server, fetchServer, storePath, loadPage} = useContext(ContextProvider)
+    const { storePath} = useContext(ContextProvider)
     
     
     useEffect(()=>{

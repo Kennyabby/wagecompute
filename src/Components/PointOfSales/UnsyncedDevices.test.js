@@ -23,6 +23,9 @@ test('collapsed to one line that says how much is waiting', () => {
 
 test('lists each order with what is waiting, the device kind, and when it went offline', () => {
     const { container } = render(<UnsyncedDevices tills={[offlineTill]} refused={[]} canClear={false} onClear={() => {}} />)
+    // The list sits inside a closed <details>; jsdom gives no user action
+    // that opens one, so the test opens it directly.
+    // eslint-disable-next-line testing-library/no-container, testing-library/no-node-access
     container.querySelector('details').open = true
     expect(screen.getByText(/32's mobile phone \(Android, Chrome\), device 37639666/)).toBeTruthy()
     expect(screen.getByText(/Offline since .* \(8 days ago\)/)).toBeTruthy()

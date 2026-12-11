@@ -1,3 +1,6 @@
+// These tests read the printed page's nodes directly (data attributes, the
+// text node swapped in and back), because that is what the export reads.
+/* eslint-disable testing-library/no-node-access */
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
 import ContextProvider from '../Resources/ContextProvider'
 import ExportAddressPrompt from '../Components/Shared/ExportAddressPrompt'

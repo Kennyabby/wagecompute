@@ -1,4 +1,4 @@
-import {useState, useEffect, useRef, useContext} from 'react'
+import {useContext} from 'react'
 import ContextProvider from '../ContextProvider'
 
 const ApprovalBox = ({ 

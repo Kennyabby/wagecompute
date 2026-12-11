@@ -1,11 +1,9 @@
-import { escapeHtml } from '../../utils/escapeHtml'
 import './Delivery.css'
 
 import React, { useState, useEffect, useContext, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import ContextProvider from '../../Resources/ContextProvider';
 import '../PointOfSales/PointOfSales.css'
-import { MdShoppingBasket } from 'react-icons/md';
 import TransactionReports from '../Shared/TransactionReports/TransactionReports';
 import {
     loadDeliverySnapshot,
@@ -37,15 +35,11 @@ const Delivery = () => {
     const {
         storePath, intervalPeriod, posSettings, paymentMethods,
         fetchServer, server, company, companyRecord,
-        setAlert, setAlertState, setAlertTimeout, setActionMessage,
-        alert, alertState, alertTimeout, actionMessage,
-        settings, getDate, deliveryWrhAccess, employees,
+        setAlert, setAlertState, setAlertTimeout, settings, deliveryWrhAccess, employees,
         profiles, fetchProfiles, getProductsWithStock,
         products, setProducts, getProducts, getEmployeeName,
-        fetchTables, tables, setTables, setCached, setPosOrders,
-        fetchSessions, fetchAllSessions, posOrders, getPosOrders,
-        getSessionEnd, getSessionStart, allSessions, setAllSessions, getAllSessions,
-        isLive, setIsLive, liveErrorMessages, setLiveErrorMessages,
+        fetchTables, tables, setTables, fetchSessions, fetchAllSessions, posOrders, getPosOrders,
+        getSessionEnd, getSessionStart, allSessions, setAllSessions, isLive, setIsLive, liveErrorMessages, setLiveErrorMessages,
         deliverySessions, allDeliverySessions, setAllDeliverySessions, setDeliverySessions,
         mergeAndPersistOrders, mergeAndPersistSessions,
     } = useContext(ContextProvider);
@@ -57,9 +51,9 @@ const Delivery = () => {
     const [orderTables, setOrderTables] = useState([]);
     const [currentTable, setCurrentTable] = useState(null)
     const [categories, setCategories] = useState([]);
-    const [openingCash, setOpeningCash] = useState(0);
-    const [countedSales, setCountedSales] = useState({})
-    const [posSalesDifference, setPosSalesDifference] = useState({})
+    const [, setOpeningCash] = useState(0);
+    const [, setCountedSales] = useState({})
+    const [, setPosSalesDifference] = useState({})
     const [countedStockList, setCountedStockList] = useState([])
     const [productAdd, setProductAdd] = useState(false)
     const [reviewOpen, setReviewOpen] = useState(false)
@@ -98,10 +92,6 @@ const Delivery = () => {
     const [loadSession, setLoadSession] = useState(true);
     const posContainerRef = useRef(null)
     const orderControllerRef = useRef(null)
-    const sessionControllerRef = useRef(null)
-    const tableControllerRef = useRef(null)
-    const productControllerRef = useRef(null)
-    const [tableFetchCount, setTableFetchCount] = useState(0)
     useEffect(() => {
         storePath('delivery')
         document.title = 'Delivery | Enterprise Compute Central' 
@@ -117,22 +107,18 @@ const Delivery = () => {
     const [allSessionOrders, setAllSessionOrders] = useState([])
     const [allOrders, setAllOrders] = useState([]);
     const [tableOrders, setTableOrders] = useState([]);
-    const [orderType, setOrderType] = useState('dine-in');
     const [cancelling, setCancelling] = useState(false)
-    const [deliveryCompleted, setDeliveryCompleted] = useState(false)
+    const [, setDeliveryCompleted] = useState(false)
 
     // Product States
     const [selectedProduct, setSelectedProduct] = useState(null);
-    const [activeCategory, setActiveCategory] = useState(null);
-    const [filteredProducts, setFilteredProducts] = useState([]);
+    const [activeCategory] = useState(null);
+    const [, setFilteredProducts] = useState([]);
     const [quantity, setQuantity] = useState('');
-    const [postCount, setPostCount] = useState(0)
+    const [, setPostCount] = useState(0)
 
     // Modal States
     const [showNewTableModal, setShowNewTableModal] = useState(false);
-    const [showOrdersModal, setShowOrdersModal] = useState(false);
-    const [showPaymentModal, setShowPaymentModal] = useState(false);
-    const [editingTable, setEditingTable] = useState(null);
 
     // Form States
     const [newTableData, setNewTableData] = useState({
@@ -140,15 +126,8 @@ const Delivery = () => {
         capacity: '',
         status: 'available'
     });
-    const [customerInfo, setCustomerInfo] = useState({
-        name: '',
-        phone: ''
-    });
     const [placingOrder, setPlacingOrder] = useState(false)
     const [makingPayment, setMakingPayment] = useState(false)
-    const [amount, setAmount] = useState('');
-    const [method, setMethod] = useState('cash');
-    const [change, setChange] = useState(0);
     const paymentDetail = {
         amount: '',
         change: '',
@@ -158,11 +137,11 @@ const Delivery = () => {
     // Only payment methods assigned to Product Sales in Settings are offered
     // here as checkout payment points (this is the delivery-terminal
     // counterpart of PointOfSales.js's checkout, same category).
-    const [payPoints, setPayPoints] = useState(paymentMethods.filter((method) => !Array.isArray(method.modules) || method.modules.includes('productSales')).reduce((acc, method) => {
+    const [payPoints] = useState(paymentMethods.filter((method) => !Array.isArray(method.modules) || method.modules.includes('productSales')).reduce((acc, method) => {
         acc[method.name] = { ...paymentDetailClone.paymentDetail };
         return acc;
     }, {}));
-    const [paymentDetails, setPaymentDetails] = useState({ ...structuredClone({ payPoints }).payPoints });
+    const [paymentDetails] = useState({ ...structuredClone({ payPoints }).payPoints });
 
     // Settings States
     const [uoms, setUoms] = useState([]);
@@ -357,12 +336,13 @@ const Delivery = () => {
         } catch (e) { }
     }
 
+    const storedCompany = window.localStorage.getItem('sessn-cmp')
     useEffect(() => {
         var cmp_val = window.localStorage.getItem('sessn-cmp')
         fetchTables(cmp_val)
         const intervalId = setInterval(() => { refreshDeliveryTables(); }, 300000)
         return () => clearInterval(intervalId);
-    }, [window.localStorage.getItem('sessn-cmp')])
+    }, [storedCompany])
 
     const refreshDeliveryData = async () => {
         const cmp_val = window.localStorage.getItem('sessn-cmp')
@@ -377,14 +357,13 @@ const Delivery = () => {
     }
 
     useEffect(() => {
-        var cmp_val = window.localStorage.getItem('sessn-cmp')
         // loadInitialData()
         // getPosOrders({company, companyRecord})
         const intervalId = setInterval(() => { refreshDeliveryData(); }, intervalPeriod)
         // run once
         // refreshDeliveryData();
         return () => clearInterval(intervalId);
-    }, [window.localStorage.getItem('sessn-cmp')])
+    }, [storedCompany])
 
     useEffect(() => {
         if (Array.isArray(posOrders) && posOrders.length) {
@@ -437,6 +416,7 @@ const Delivery = () => {
                     }
                     return order
                 }
+                return false
             }))
         }
     }, [allSessionOrders, curSession])
@@ -945,6 +925,7 @@ const Delivery = () => {
                                 ) {
                                     return getSessionEnd(new Date(orderDate).getTime()) === getSessionEnd(curSession.start)
                                 }
+                                return false
                             }))
                         } else {
                             const myTableOrders = ordersUpdate.filter((order) => {
@@ -1185,28 +1166,9 @@ const Delivery = () => {
         setShowNewTableModal(false)
     };
 
-    const handleEditTable = (table) => {
-        setEditingTable(table);
-        setShowNewTableModal(true);
-    };
 
 
-    const getNextTableNumber = () => {
-        const tableNumbers = orderTables
-            .map(table => parseInt(table.name.replace(/[^0-9]/g, '')))
-            .filter(num => !isNaN(num));
-        const maxNumber = Math.max(0, ...tableNumbers);
-        return `Table ${maxNumber + 1}`;
-    };
 
-    const handleAddTableClick = () => {
-        setNewTableData({
-            name: getNextTableNumber(),
-            capacity: 5,
-            status: 'available'
-        });
-        setShowNewTableModal(true);
-    };
 
     // =========================================
     // 5. Order Management
@@ -1258,16 +1220,7 @@ const Delivery = () => {
         setSelectedProduct(null)
     };
 
-    const handleSwitchOrder = (order) => {
-        setCurrentOrder(order);
-    };
 
-    const calculateTotal = (items) => {
-        if (wrh === 'vip') {
-            return items.reduce((sum, item) => sum + ((item.vipPrice || item.salesPrice) * item.quantity), 0);
-        }
-        return items.reduce((sum, item) => sum + (item.salesPrice * item.quantity), 0);
-    };
 
     const handleOrderSelect = (order) => {
         const orderClone = structuredClone({ order });
@@ -1318,19 +1271,9 @@ const Delivery = () => {
                 return;
             }
 
-            const product = products.find((prd) => prd.i_d === item.i_d);
             const itemWrh = wrh;
 
-            const purchaseWrh = wrhs.find((warehouse) => {
-                return warehouse.purchase;
-            });
-            const { cost, quantity } =
-                product.locationStock?.[purchaseWrh?.name] || { cost: 0, quantity: 0 };
 
-            let cummulativeUnitCostPrice = 0;
-            cummulativeUnitCostPrice = quantity
-                ? parseFloat(Math.abs(Number(cost / quantity))).toFixed(2)
-                : 0;
 
             const depletedItem = {
                 productId: item.i_d,
@@ -1460,7 +1403,7 @@ const Delivery = () => {
             for (const order of tableOrders) {
                 let totalItems = 0;
                 let deliveredQuantity = 0;
-                const deliveredItems = order.items.filter((item) => {
+                order.items.forEach((item) => {
                     if (wrhCategories[wrh].includes(item.category)) {
                         totalItems += Number(item.quantity);
                         deliveredQuantity += Number(
@@ -1561,7 +1504,7 @@ const Delivery = () => {
             const product = products.find((p) => p.i_d === entry.i_d);
             if (product) {
                 let countBaseQuantity = 0;
-                const { cost, quantity } =
+                const { quantity } =
                     product.locationStock?.[wrh] || { cost: 0, quantity: 0 };
                 countBaseQuantity = Number(quantity || 0);
                 if (countBaseQuantity < Number(entry.depletedQuantity)) {
@@ -1755,47 +1698,6 @@ const Delivery = () => {
         }
     };
 
-    const printReceipt = (orderData) => {
-        const receiptContent = `
-            <div class="receipt">
-                <h2>${escapeHtml(company)}</h2>
-                <p>Order #${escapeHtml(orderData.orderNumber)}</p>
-                <p>Date: ${new Date().toLocaleString()}</p>
-                <hr/>
-                ${orderData.items.map(item => `
-                    <div class="receipt-item">
-                        <span>${escapeHtml(item.name)} x ${escapeHtml(item.quantity)}</span>
-                        <span>₦${wrh === 'vip' ? ((item.vipPrice || item.salesPrice) * item.quantity).toFixed(2) : (item.salesPrice * item.quantity).toFixed(2)}</span>
-                    </div>
-                `).join('')}
-                <hr/>
-                <div class="receipt-total">
-                    <p>Subtotal: ₦${orderData.totalSales.toFixed(2)}</p>
-                    <p>Tax: ₦${(orderData.totalSales * 0.075).toFixed(2)}</p>
-                    <p>Total: ₦${(orderData.totalSales * 1.075).toFixed(2)}</p>
-                    <p>Paid: ₦${escapeHtml(orderData.totalPayment)}</p>
-                    <p>Change: ₦${escapeHtml(orderData.cashChange)}</p>
-                </div>
-                <p>Thank you for your business!</p>
-            </div>
-        `;
-
-        const printWindow = window.open('', '', 'width=300,height=600');
-        printWindow.document.write(`
-            <html>
-                <head>
-                    <style>
-                        .receipt { font-family: monospace; width: 300px; padding: 20px; }
-                        .receipt-item { display: flex; justify-content: space-between; }
-                        .receipt-total { margin-top: 20px; }
-                    </style>
-                </head>
-                <body>${receiptContent}</body>
-            </html>
-        `);
-        printWindow.print();
-        printWindow.close();
-    };
 
 
     // =========================================
@@ -1821,9 +1723,6 @@ const Delivery = () => {
         }
     };
 
-    const handleCategoryClick = (category) => {
-        setActiveCategory(category.code);
-    };
 
     const handleCategoryFilter = () => {
         if (activeCategory) {
@@ -1835,10 +1734,6 @@ const Delivery = () => {
     };
 
     // Update the click handler in the products grid to only select the product
-    const handleProductClick = (product) => {
-        setSelectedProduct(product);
-        setQuantity(''); // Reset quantity when new product is selected
-    };
 
     // =========================================
     // 8. UI Rendering Functions
@@ -1866,9 +1761,6 @@ const Delivery = () => {
     const handleEndSession = async (salesShortages) => {
         if (sessionUser !== null) {
             if (allSessionOrders.length) {
-                const allUserOrders = allSessionOrders.filter((order) => {
-                    return ((order.sessionId === (sessionUser.curSession).i_d) && (order.handlerId === (sessionUser.profile).emailid))
-                })
                 setLoading(true);
                 await stopSession(sessionUser.curSession, salesShortages);
                 setPosSalesDifference({})
@@ -2114,7 +2006,7 @@ const Delivery = () => {
                         onClick={() => {
                             var totalItems = 0
                             var deliveredQuantity = 0
-                            const deliveredItems = currentOrder.items.filter((item) => {
+                            currentOrder.items.forEach((item) => {
                                 if (wrhCategories[wrh].includes(item.category)) {
                                     totalItems += Number(item.quantity)
                                     deliveredQuantity += Number(item?.deliveredQuantity || 0)
@@ -2191,6 +2083,7 @@ const Delivery = () => {
                                     if (!wh.purchase && wh?.productCategories?.length && (curSession?.wrh === wh.name || companyRecord?.status === 'admin' || companyRecord?.permissions.includes('access_pos_sessions'))) {
                                         return (deliveryWrhAccess[wh.name] && <div key={id} className={'slprwh ' + (wrh === wh.name ? 'slprwh-clicked' : '')} name={wh.name}>{wh.name}</div>)
                                     }
+                                    return undefined
                                 })
                             }
 
@@ -2660,7 +2553,7 @@ const OrdersModal = ({ tableOrders, wrh, wrhCategories, handleOrderSelect,
                 {tableOrders?.map((order) => {
                     let totalItems = 0;
                     let deliveredQuantity = 0;
-                    const deliveredItems = order.items.filter((item) => {
+                    order.items.forEach((item) => {
                         if (wrhCategories[wrh].includes(item.category)) {
                             totalItems += Number(item.quantity);
                             deliveredQuantity += Number(
@@ -3107,6 +3000,7 @@ const AddProduct = ({
                                     return flent.category === category
                                 }
                             }
+                            return false
                         }).sort((a, b) => {
                             const numA = parseInt(a.productId.replace("PD", ""), 10);
                             const numB = parseInt(b.productId.replace("PD", ""), 10);
@@ -3377,6 +3271,7 @@ const DeliveryDashboard = ({
                                     )
                                 }
                             }
+                            return undefined
                         })}
                     </div>
                 </div>

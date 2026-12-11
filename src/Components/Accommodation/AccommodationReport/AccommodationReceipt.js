@@ -1,7 +1,6 @@
 import './AccommodationReport.css'
-import {useState, useContext, useRef, useEffect} from 'react'
+import {useContext, useRef} from 'react'
 import ContextProvider from '../../../Resources/ContextProvider'
-import generatePDF, { Resolution, Margin } from 'react-to-pdf';
 import html2pdf from 'html2pdf.js';
 import { withReportAddress } from '../../../utils/exportAddress';
 
@@ -9,66 +8,22 @@ const AccommodationReceipt = ({
     curAccommodation,    
     setShowReceipt,
 })=>{
-    const [InvoiceNumber, setInvoiceNumber] = useState('')    
     const targetRef = useRef(null)
-    const {storePath,
-        getDate,
-        company, companyRecord, centralCompany,
+    const {getDate,
+        companyRecord, centralCompany,
         customers,
     } = useContext(ContextProvider)
    
-    const getInvoiceNumber = () =>{
-        const invdate = Date.now()
-        return "INV_"+company+invdate
-    }
     const {customerId, createdAt, arrivalDate, departureDate, arrivalTime, departureTime,
         accommodationAmount, postingDate, roomNo
     } = curAccommodation
-    const {i_d, fullName, address, email, phoneNo, stateOfOrigin, localGovernmentArea,
+    const {fullName, address, email, phoneNo, stateOfOrigin, localGovernmentArea,
     } = customers?.filter((customer)=>{
         if (customer.i_d === customerId){
             return customer
         }
+        return false
     })[0]
-    const options = {
-        // default is `save`
-        // method: 'open',
-        method: 'save',
-        // default is Resolution.MEDIUM = 3, which should be enough, higher values
-        // increases the image quality but also the size of the PDF, so be careful
-        // using values higher than 10 when having multiple pages generated, it
-        // might cause the page to crash or hang.
-        // resolution: Resolution.HIGH,
-        resoluton: Resolution.MEDIUM = 5,
-        page: {
-           // margin is in MM, default is Margin.NONE = 0
-        //    margin: Margin.SMALL,
-           margin: Margin.SMALL,
-           // default is 'A4'
-           format: 'A4',
-           // default is 'portrait'
-           orientation: 'landscape',
-        },
-        canvas: {
-           // default is 'image/jpeg' for better size performance
-           mimeType: 'image/jpeg',
-           qualityRatio: 1
-        },
-        // Customize any value passed to the jsPDF instance and html2canvas
-        // function. You probably will not need this and things can break, 
-        // so use with caution.
-        overrides: {
-           // see https://artskydj.github.io/jsPDF/docs/jsPDF.html for more options
-           pdf: {
-              compress: true
-           },
-           // see https://html2canvas.hertzen.com/configuration for more options
-           canvas: {
-              useCORS: true
-           }
-        },
-        filename: `ACCOMMODATION RECEIPT ${createdAt} - FOR CUSTOMER ${fullName.toUpperCase()}.pdf`
-    };
 
     const printToPDF = () => {
         const element = targetRef.current;

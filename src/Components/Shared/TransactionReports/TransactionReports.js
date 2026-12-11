@@ -37,11 +37,11 @@ const TransactionReports = ({
     initialDateHint = null,
 }) => {
     const {
-        company, server, fetchServer, user, companyRecord, centralCompany, allowBacklogs,
+        company, server, fetchServer, companyRecord, centralCompany, allowBacklogs,
         paymentReceipts, getPosOrders, fetchSessions, paymentMethods,
         setAlert, setAlertState, setAlertTimeout, getSessionStart
     } = useContext(ContextProvider);
-    const [loading, setLoading] = useState(false);
+    const [loading] = useState(false);
     const [showFilters, setShowFilters] = useState(false);
     const [expandedSessions, setExpandedSessions] = useState({});
     const [showReceiptsModal, setShowReceiptsModal] = useState(false)
@@ -288,7 +288,6 @@ const TransactionReports = ({
             let dct = 0
             for (const elem of toDelete) {
                 dct++
-                const filter = {}
                 const resp = await fetchServer(
                     'POST',
                     {
@@ -531,6 +530,10 @@ const TransactionReports = ({
     // (or a few, given nested expand state) after glDeepLinkScrollTarget is
     // set above; polling on every render until the ref shows up is simpler
     // and more robust here than trying to predict exactly which render.
+    // No dependency list on purpose: it runs after each render until the target
+    // row has been drawn (it may load later than the jump), then clears the
+    // target, which stops it. With a list, a late row would never scroll.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     useEffect(() => {
         if (!glDeepLinkScrollTarget) return;
         const el = orderCardRefs.current[glDeepLinkScrollTarget] || sessionCardRefs.current[glDeepLinkScrollTarget];
@@ -587,64 +590,6 @@ const TransactionReports = ({
     };
 
     // Render order items with details
-    const renderOrderItems = (order) => {
-        if (!order.items || order.items.length === 0) {
-            return <div className="no-items">No items found</div>;
-        }
-
-        return (
-            <div className="order-items-details">
-                <div className="items-header">
-                    <div className="item-name">Item</div>
-                    <div className="item-category">Category</div>
-                    <div className="item-quantity">Qty</div>
-                    <div className="item-price">Price</div>
-                    <div className="item-total">Total</div>
-                    <div className="item-status">Status</div>
-                </div>
-                {order.items.map((item, index) => (
-                    <div key={`${item._id}-${index}`} className="order-item">
-                        <div className="item-name">
-                            <div className="item-name-text">{item.name}</div>
-                            <div className="item-id">ID: {item.i_d}</div>
-                        </div>
-                        <div className="item-category">{item.category}</div>
-                        <div className="item-quantity">
-                            {item.quantity} {item.salesUom}
-                        </div>
-                        <div className="item-price">
-                            {formatCurrency(parseFloat(item.salesPrice) || 0)}
-                        </div>
-                        <div className="item-total">
-                            {formatCurrency((parseFloat(item.salesPrice) || 0) * (parseInt(item.quantity) || 1))}
-                        </div>
-                        <div className="item-status">
-                            <span className={`status-badge ${item.delivery || 'pending'}`}>
-                                {item.delivery || 'Pending'}
-                            </span>
-                        </div>
-                        {item.deliveredQuantity !== undefined && (
-                            <div className="item-delivery-details">
-                                <div className="delivered-quantity">
-                                    Delivered: {item.deliveredQuantity} {item.salesUom}
-                                </div>
-                                {item.lastDeliveredBy && (
-                                    <div className="delivered-by">
-                                        By: {item.lastDeliveredBy}
-                                    </div>
-                                )}
-                                {item.lastDeliveredAt && (
-                                    <div className="delivered-time">
-                                        At: {formatDate(item.lastDeliveredAt)}
-                                    </div>
-                                )}
-                            </div>
-                        )}
-                    </div>
-                ))}
-            </div>
-        );
-    };
 
     // Helper function to get payment method from order
     const getPaymentMethod = (order) => {
@@ -922,8 +867,6 @@ const TransactionReports = ({
             // Calculate session totals
             const sessionTotal = session.orders.filter(order => order.status !== 'cancelled')?.reduce((sum, order) => sum + (parseFloat(order.totalSales) || 0), 0) || 0;
             const totalItems = session.orders.filter(order => order.status !== 'cancelled')?.reduce((sum, order) => sum + ((order.items || []).length || 0), 0) || 0;
-            const isExpanded = expandedSessions[session.i_d];
-            const { duplicates, count } = getDuplicates(session.orders, 'orderNumber')
 
             return (
                 <div key={session.i_d} className="session-card" ref={(el) => { if (el) sessionCardRefs.current[session.i_d] = el; }}>
@@ -1328,11 +1271,6 @@ const TransactionReports = ({
     };
 
     // Get table name by ID
-    const getTableName = (tableId) => {
-        if (!tableId) return 'N/A';
-        const table = tables.find(t => t._id === tableId);
-        return table ? table.name || `Table ${tableId}` : 'Unknown';
-    };
 
     // Format currency
     const formatCurrency = (amount) => {

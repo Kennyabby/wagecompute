@@ -10,7 +10,6 @@ import React, { useState } from 'react'
 
 // Fixed, finite set, never arbitrary CSS/colors from model text. Anything
 // outside this set is left as plain text rather than guessed at.
-const CALLOUT_TYPES = new Set(['success', 'warning', 'error', 'info'])
 
 const CodeBlock = ({ code, lang }) => {
     const [copied, setCopied] = useState(false)
@@ -102,12 +101,13 @@ const renderMarkdownLite = (text) => {
             }
             if (i < lines.length) i += 1 // consume the closing :::
             blockIndex += 1
+            const bi = blockIndex
             blocks.push(
                 <div key={`callout-${blockIndex}`} className={`epsilon-callout epsilon-callout-${type}`}>
                     {bodyLines.map((l, idx) => (
                         <React.Fragment key={idx}>
                             {idx > 0 && <br />}
-                            {renderInline(l, `callout-${blockIndex}-${idx}`)}
+                            {renderInline(l, `callout-${bi}-${idx}`)}
                         </React.Fragment>
                     ))}
                 </div>
@@ -126,15 +126,16 @@ const renderMarkdownLite = (text) => {
                 i += 1
             }
             blockIndex += 1
+            const bi = blockIndex
             blocks.push(
                 <div className="epsilon-md-table-wrap" key={`table-${blockIndex}`}>
                     <table className="epsilon-md-table">
                         <thead>
-                            <tr>{headerCells.map((cell, idx) => <th key={idx}>{renderInline(cell, `th-${blockIndex}-${idx}`)}</th>)}</tr>
+                            <tr>{headerCells.map((cell, idx) => <th key={idx}>{renderInline(cell, `th-${bi}-${idx}`)}</th>)}</tr>
                         </thead>
                         <tbody>
                             {rows.map((row, rIdx) => (
-                                <tr key={rIdx}>{row.map((cell, cIdx) => <td key={cIdx}>{renderInline(cell, `td-${blockIndex}-${rIdx}-${cIdx}`)}</td>)}</tr>
+                                <tr key={rIdx}>{row.map((cell, cIdx) => <td key={cIdx}>{renderInline(cell, `td-${bi}-${rIdx}-${cIdx}`)}</td>)}</tr>
                             ))}
                         </tbody>
                     </table>
@@ -150,9 +151,10 @@ const renderMarkdownLite = (text) => {
                 i += 1
             }
             blockIndex += 1
+            const bi = blockIndex
             blocks.push(
                 <ul key={`ul-${blockIndex}`} className="epsilon-md-list">
-                    {items.map((item, idx) => <li key={idx}>{renderInline(item, `ul-${blockIndex}-${idx}`)}</li>)}
+                    {items.map((item, idx) => <li key={idx}>{renderInline(item, `ul-${bi}-${idx}`)}</li>)}
                 </ul>
             )
             continue
@@ -165,9 +167,10 @@ const renderMarkdownLite = (text) => {
                 i += 1
             }
             blockIndex += 1
+            const bi = blockIndex
             blocks.push(
                 <ol key={`ol-${blockIndex}`} className="epsilon-md-list">
-                    {items.map((item, idx) => <li key={idx}>{renderInline(item, `ol-${blockIndex}-${idx}`)}</li>)}
+                    {items.map((item, idx) => <li key={idx}>{renderInline(item, `ol-${bi}-${idx}`)}</li>)}
                 </ol>
             )
             continue
@@ -189,12 +192,13 @@ const renderMarkdownLite = (text) => {
             i += 1
         }
         blockIndex += 1
+        const bi = blockIndex
         blocks.push(
             <p key={`p-${blockIndex}`} className="epsilon-md-p">
                 {paraLines.map((l, idx) => (
                     <React.Fragment key={idx}>
                         {idx > 0 && <br />}
-                        {renderInline(l, `p-${blockIndex}-${idx}`)}
+                        {renderInline(l, `p-${bi}-${idx}`)}
                     </React.Fragment>
                 ))}
             </p>

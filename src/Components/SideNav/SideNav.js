@@ -77,6 +77,7 @@ const SideNav = () => {
                     !appr.approved && !appr.message
                 )
             }
+            return false
         }))
         setSalesApprovals(approvals.filter((appr) => {
             return (

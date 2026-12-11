@@ -74,20 +74,6 @@ const buildWorkspacePricingUrl = (subdomain, modules = [], months = 1) => {
   return `${protocol}//${subdomain}.${rootDomain}/pricing${query}`
 }
 
-const buildTenantBaseUrl = (subdomain) => {
-  if (!subdomain) return ''
-  const protocol = window.location.protocol
-  const hostname = window.location.hostname
-  const port = window.location.port ? `:${window.location.port}` : ''
-
-  if (hostname === 'localhost' || hostname === '127.0.0.1' || hostname.endsWith('.localhost')) {
-    return `${protocol}//${subdomain}.localhost${port}`
-  }
-
-  const hostParts = hostname.split('.').filter(Boolean)
-  const rootDomain = hostParts.length >= 2 ? hostParts.slice(-2).join('.') : hostname
-  return `${protocol}//${subdomain}.${rootDomain}`
-}
 
 const getAppInitials = (name) => {
   if (!name) return ''
@@ -97,7 +83,7 @@ const getAppInitials = (name) => {
 }
 
 const PricingPage = () => {
-  const { storePath, fetchServer, server, setAlert, setAlertState, setAlertTimeout } = useContext(ContextProvider)
+  const { storePath, fetchServer, server } = useContext(ContextProvider)
   const navigate = useNavigate()
   // (FAQ open/close state now lives inside the shared Accordion component.)
   const [selectedPlan, setSelectedPlan] = useState('standard')

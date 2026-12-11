@@ -1,7 +1,5 @@
 import React, { useState, useEffect, useRef, useContext, useMemo } from 'react';
-import { format, startOfMonth, parseISO, endOfDay, isEqual, format as formatDate } from 'date-fns';
 import { generatePDF, generateExcel } from '../../../utils/exportUtils';
-import DatePicker from 'react-datepicker';
 import 'react-datepicker/dist/react-datepicker.css';
 import ContextProvider from '../../../Resources/ContextProvider';
 import { currentDayWindow } from '../../../Resources/viewWindow'
@@ -22,9 +20,9 @@ const Stock = ({
 }) => {
 
     const {
-        server, fetchServer, getProducts, getProductsWithStock, getProductsStockReport,
+        server, fetchServer, getProductsStockReport,
         setAlert, setAlertState, setAlertTimeout, intervalPeriod,
-        products, setProducts, settings, company, companyRecord, centralCompany,
+        products, settings, company, companyRecord, centralCompany,
           runApprovalWorkFlow, approvals, isOwnApproval, getApprovals, allowBacklogs,
         inventoryDateRange, setInventoryDateRange, getSessionStart
     } = useContext(ContextProvider);
@@ -239,6 +237,7 @@ const Stock = ({
     // Periodic background refresh, re-fetches on whatever date range was
     // last actually Applied, not the live draft in the date inputs, so
     // typing/picking a new date doesn't itself trigger a server call.
+    const storedCompany = window.localStorage.getItem('sessn-cmp')
     useEffect(() => {
         const cmp_val = window.localStorage.getItem('sessn-cmp');
         if (!isTransferClicked) {
@@ -267,7 +266,7 @@ const Stock = ({
                 clearInterval(intervalRef.current);
             }
         }
-    }, [window.localStorage.getItem('sessn-cmp'), isTransferClicked, inventoryDateRange]);
+    }, [storedCompany, isTransferClicked, inventoryDateRange]);
 
     // Clamp dateRange/inventoryDateRange for non-admin users on mount
     useEffect(() => {
@@ -432,7 +431,7 @@ const Stock = ({
                 const product = products.find(p => p.i_d === productId);
                 if (product) {
                     let countBaseQuantity = 0;
-                    const { closingCost, closingQty } = product.locationStockDetails?.[fromWarehouse] || { closingCost: 0, closingQty: 0 }
+                    const { closingQty } = product.locationStockDetails?.[fromWarehouse] || { closingCost: 0, closingQty: 0 }
                     countBaseQuantity = Number(closingQty || 0);
                     if (countBaseQuantity < Number(quantityToTransfer)) {
                         insufficientProducts.push(productId);

@@ -2,7 +2,6 @@ import './Products.css'
 
 import { useState, useEffect, useRef, useContext } from "react";
 import ContextProvider from '../../../Resources/ContextProvider';
-import { syncPendingChanges } from '../../../Resources/offlineSync';
 import heic2any from "heic2any";
 import { uploadFile, deleteFile } from '../../../Resources/ClientServerAPIConn/API/fileCrudApi';
 
@@ -25,12 +24,11 @@ const Products = ({
     const loadRef = useRef(null)
     const intervalRef = useRef(null)
     const productsRef = useRef(products)
-    const [isSyncing, setIsSyncing] = useState(false)
     const [wrhs, setWrhs] = useState([])
     const [uoms, setUoms] = useState([])
     const [categories, setCategories] = useState([])
     const [curPosSettings, setCurPosSettings] = useState([])
-    const [purchaseWrh, setPurchaseWrh] = useState('')
+    const [, setPurchaseWrh] = useState('')
     const [defaultProductType, setDefaultProductType] = useState('goods')
     const [selectedProducts, setSelectedProducts] = useState([])
     const [deleteCount, setDeleteCount] = useState(0)
@@ -40,7 +38,6 @@ const Products = ({
     const [loadPivot, setLoadPivot] = useState(0)
     const [startRow, setStartRow] = useState(null)
     const [importCount, setImportCount] = useState(null)
-    const [defaultBuyTo, setDefaultBuyTo] = useState('central warehouse')
     const [defaultProductFields, setDefaultProductFields] = useState({
         i_d: generateSeries('PD', products, 'i_d'),
         name: '',
@@ -178,6 +175,7 @@ const Products = ({
         const curPosSet = posSettings?.posSettings?.find((sett) => sett.active)
         setCurPosSettings(curPosSet)
     }, [posSettings])
+    const storedCompany = window.localStorage.getItem('sessn-cmp')
     useEffect(() => {
         const cmp_val = window.localStorage.getItem('sessn-cmp')
         if (cmp_val) getProducts(cmp_val)
@@ -191,43 +189,8 @@ const Products = ({
                 clearInterval(intervalRef.current)
             }
         }
-    }, [window.localStorage.getItem('sessn-cmp'), curProduct])
+    }, [storedCompany, curProduct])
 
-    const handleSyncOfflineProducts = async () => {
-        if (!company || !companyRecord?.emailid) return;
-        setIsSyncing(true);
-        setAlertState('info');
-        setAlert('Syncing offline Products changes...');
-        setAlertTimeout(10000);
-        try {
-            const results = await syncPendingChanges(company, companyRecord.emailid, fetchServer, server);
-            // reuse periodic refresh function
-            await getProducts(window.localStorage.getItem('sessn-cmp'))
-            await refreshProductsData();
-            if (Array.isArray(results)) {
-                const failed = results.filter(r => r.status === 'error');
-                if (failed.length) {
-                    setAlertState('error');
-                    setAlert(`${failed.length} change(s) failed to sync; retry later.`);
-                    setAlertTimeout(5000);
-                } else {
-                    setAlertState('success');
-                    setAlert('Offline Products Sync complete');
-                    setAlertTimeout(1000);
-                }
-            } else {
-                setAlertState('success');
-                setAlert('Offline Products Sync complete');
-                setAlertTimeout(1000);
-            }
-        } catch (e) {
-            setAlertState('error');
-            setAlert('Offline Products Sync failed. Please try again.');
-            setAlertTimeout(3000);
-        } finally {
-            setIsSyncing(false);
-        }
-    }
 
     useEffect(() => {
         if (!isProductView && delCount === null) {
@@ -263,14 +226,6 @@ const Products = ({
 
     useEffect(() => {
         if (curProduct) {
-            const purchaseWrh = wrhs.find((warehouse) => {
-                return warehouse.purchase
-            })
-            const purchaseWrhStock = curProduct.locationStockDetails?.[purchaseWrh?.name] || { closingCost: 0, closingQty: 0 }
-            const cost = purchaseWrhStock.closingCost
-            const quantity = purchaseWrhStock.closingQty
-            let cummulativeUnitCostPrice = 0
-            cummulativeUnitCostPrice = quantity ? parseFloat(Math.abs(Number(cost / quantity))).toFixed(2) : 0
             // console.log(curProduct)
             setProductFields({
                 // imgId: '',

@@ -1,7 +1,6 @@
 import './Inventory.css'
 
 import { useState, useEffect, useContext, useRef } from "react";
-import generatePDF, { Resolution, Margin } from 'react-to-pdf';
 import html2pdf from 'html2pdf.js';
 import { withReportAddress } from '../../utils/exportAddress';
 import ContextProvider from "../../Resources/ContextProvider";
@@ -15,17 +14,13 @@ import { PiCards } from "react-icons/pi";
 import { FaThList } from "react-icons/fa";
 import Stock from './Stock/Stock';
 import { FaCloudArrowUp } from "react-icons/fa6";
-import { IoIosSettings, IoMdTime } from "react-icons/io";
+import { IoIosSettings } from "react-icons/io";
 
 const Inventory = ()=>{
     
     const {storePath,
-        server, fetchServer,
-        getDate,
-        company, companyRecord, centralCompany,
-        monthDays,months, years,
-        employees, getEmployees, sales,
-        products, setProducts, getProducts, canApproveSection
+        companyRecord, centralCompany,
+        products, canApproveSection
     } = useContext(ContextProvider)
 
     const targetRef = useRef(null)
@@ -36,7 +31,6 @@ const Inventory = ()=>{
     const [isOnView, setIsOnView] = useState(false)
     const [clickedLabel, setClickedLabel] = useState('Overview')
     const [isSaveValue, setIsSaveValue] = useState(false)
-    const [curProductIndex, setCurProductIndex] = useState(0)
     const [isDeleteValue, setIsDeleteValue] = useState(false)
     const [isImportValue, setIsImportValue] = useState(false)
     const [isTransferValue, setIsTransferValue] = useState(false)

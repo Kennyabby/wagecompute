@@ -32,6 +32,7 @@ const Positions = () => {
         document.title = 'Positions | Enterprise Compute Central'
     }, [storePath])
 
+    const storedCompany = window.localStorage.getItem('sessn-cmp')
     useEffect(() => {
         var cmp_val = window.localStorage.getItem('sessn-cmp')
         getEmployees(cmp_val)
@@ -43,7 +44,7 @@ const Positions = () => {
             }
         }, intervalPeriod)
         return () => clearInterval(intervalId);
-    }, [window.localStorage.getItem('sessn-cmp')])
+    }, [storedCompany])
 
     useEffect(() => {
         var postns = [...positions]

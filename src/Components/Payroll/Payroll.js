@@ -44,6 +44,7 @@ const Payroll = () =>{
             } else if (!ftremp.dismissalDate) {
                 return ftremp
             }
+            return false
         })
     }, [employees, months, selectedMonth, selectedYear])
 
@@ -58,6 +59,7 @@ const Payroll = () =>{
         }
     }, [curEmployee])
 
+    const storedCompany = window.localStorage.getItem('sessn-cmp')
     useEffect(()=>{
         var cmp_val = window.localStorage.getItem('sessn-cmp')
         getEmployees(cmp_val)
@@ -68,7 +70,7 @@ const Payroll = () =>{
           }
         },intervalPeriod)
         return () => clearInterval(intervalId);
-    },[window.localStorage.getItem('sessn-cmp')])
+    },[storedCompany])
 
     useEffect(()=>{
         setInvoiceNumber(getInvoiceNumber())
@@ -120,7 +122,7 @@ const Payroll = () =>{
               useCORS: true
            }
         },
-        filename: curEmployee? (`${curEmployee.firstName} ${curEmployee.otherName} ${curEmployee.lastName} - PaySlip (${curAtt?.month},${curAtt?.year})`+'.pdf'): 'Payslip.pdf'
+        filename: curEmployee? (`${curEmployee.firstName} ${curEmployee.otherName} ${curEmployee.lastName} - PaySlip (${curAtt?.month},${curAtt?.year}).pdf`): 'Payslip.pdf'
     };
 
     const handleViewClick = (e,index,employee)=>{
@@ -251,6 +253,7 @@ const Payroll = () =>{
                                                                         <label key={index}>{payee['Total Days']}</label>                                                                    
                                                                 )
                                                             }
+                                                            return undefined
                                                         }):null
                                                     }</h5></th>
                                                     <th><h5>Absent Days: {
@@ -261,6 +264,7 @@ const Payroll = () =>{
                                                                         <label key={index}>{Number((curEmployee.expectedWorkDays?curEmployee.expectedWorkDays:monthDays[curAtt.month]))-Number(payee['Total Days'])}</label>
                                                                 )
                                                             }
+                                                            return undefined
                                                         }):null
                                                     }</h5></th>
                                                 </tr>
@@ -293,6 +297,7 @@ const Payroll = () =>{
                                                                 </tr>
                                                             )
                                                         }
+                                                        return undefined
                                                     }):null
                                                 }
                                                 <tr>
@@ -716,6 +721,7 @@ const PayAttendance = ({att, prevAtt, curAtt, setPrevDebt, setDebtDue, setShorta
                                 Employee Not Present in This Attendance
                             </div>
                         }
+                        return undefined
                     })}
                 </div>
                 <div className='deptetr'>

@@ -1,7 +1,6 @@
 import './SalesReport.css'
 import { useState, useContext, useRef, useEffect } from 'react'
 import ContextProvider from '../../../Resources/ContextProvider'
-import generatePDF, { Resolution, Margin } from 'react-to-pdf';
 import html2pdf from 'html2pdf.js';
 import { withReportAddress } from '../../../utils/exportAddress';
 
@@ -12,15 +11,12 @@ const SalesReport = ({
     saleEmployee,
     setShowReport,
 }) => {
-    const { storePath,
-        getDate, paymentMethods,
-        company, companyRecord, centralCompany,
-        monthDays, wrhs,
-        employees,
-        attendance
+    const { getDate, paymentMethods,
+        companyRecord, centralCompany,
+        wrhs,
+        employees
     } = useContext(ContextProvider)
 
-    const [InvoiceNumber, setInvoiceNumber] = useState('')
 
     const targetRef = useRef(null)
     const [payPoints, setPayPoints] = useState({})
@@ -32,10 +28,6 @@ const SalesReport = ({
     const [reportAllSalesUnits, setReportAllSalesUnits] = useState({})
     const [reportAllSalesDebts, setReportAllSalesDebts] = useState({})
 
-    const getInvoiceNumber = () => {
-        const invdate = Date.now()
-        return "INV_" + company + invdate
-    }
 
     useEffect(() => {
         const payAccounts = paymentMethods.reduce((obj, method) => {
@@ -75,21 +67,11 @@ const SalesReport = ({
         })
 
         employees.forEach((emp) => {
-            var sumBankSales = 0
-            var sumCashSales = 0
-            var sumDebt = 0
-            var sumShortage = 0
-            var sumDebtRecovered = 0
             var allDebt = 0
             var allSales = 0
             var allDebtRecovered = 0
             reportSales.record.forEach((sale) => {
                 if (emp.i_d === sale.employeeId) {
-                    sumBankSales += Number(sale.bankSales)
-                    sumCashSales += Number(sale.cashSales)
-                    sumDebt += Number(sale.debt)
-                    sumShortage += Number(sale.shortage)
-                    sumDebtRecovered += Number(sale.debtRecovered ? sale.debtRecovered : 0)
                     allSales += Number(sale.bankSales) + Number(sale.cashSales) + Number(sale.debt) + Number(sale.shortage)
                     allDebt += Number(sale.debt) + Number(sale.shortage)
                     allDebtRecovered += Number(sale.debtRecovered ? sale.debtRecovered : 0)
@@ -166,45 +148,6 @@ const SalesReport = ({
         setReportAllSalesDebts(newDebtUnits)
     }, [reportSales, payPoints, salesUnits])
 
-    const options = {
-        // default is `save`
-        // method: 'open',
-        method: 'save',
-        // default is Resolution.MEDIUM = 3, which should be enough, higher values
-        // increases the image quality but also the size of the PDF, so be careful
-        // using values higher than 10 when having multiple pages generated, it
-        // might cause the page to crash or hang.
-        // resolution: Resolution.HIGH,
-        resoluton: Resolution.MEDIUM = 5,
-        page: {
-            // margin is in MM, default is Margin.NONE = 0
-            //    margin: Margin.SMALL,
-            margin: Margin.SMALL,
-            // default is 'A4'
-            format: 'A4',
-            // default is 'portrait'
-            orientation: 'landscape',
-        },
-        canvas: {
-            // default is 'image/jpeg' for better size performance
-            mimeType: 'image/jpeg',
-            qualityRatio: 1
-        },
-        // Customize any value passed to the jsPDF instance and html2canvas
-        // function. You probably will not need this and things can break, 
-        // so use with caution.
-        overrides: {
-            // see https://artskydj.github.io/jsPDF/docs/jsPDF.html for more options
-            pdf: {
-                compress: true
-            },
-            // see https://html2canvas.hertzen.com/configuration for more options
-            canvas: {
-                useCORS: true
-            }
-        },
-        filename: `SALES REPORT - FROM ${getDate(fromDate)} TO ${getDate(toDate)}.pdf`
-    };
 
     const printToPDF = () => {
         const element = targetRef.current;
@@ -383,8 +326,6 @@ const SalesReport = ({
                                                     </tr>
                                                     {Object.keys(salesUnits).map((salesunit) => {
                                                         var totalSaleUnitAmount = 0
-                                                        var cursaleunits = []
-                                                        var cursaleunits1 = []
                                                         return (
                                                             <tr>
                                                                 <td className='prr-ttrow'>{salesunit.toUpperCase()}</td>

@@ -31,6 +31,7 @@ const Departments = () => {
         storePath('departments')
     }, [storePath])
 
+    const storedCompany = window.localStorage.getItem('sessn-cmp')
     useEffect(() => {
         var cmp_val = window.localStorage.getItem('sessn-cmp')
         getEmployees(cmp_val)
@@ -42,7 +43,7 @@ const Departments = () => {
             }
         }, intervalPeriod)
         return () => clearInterval(intervalId);
-    }, [window.localStorage.getItem('sessn-cmp')])
+    }, [storedCompany])
 
     useEffect(() => {
         var depts = [...departments]

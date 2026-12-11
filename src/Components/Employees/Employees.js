@@ -12,20 +12,16 @@ const Employees = () => {
         fetchServer,
         server, intervalPeriod,
         company, companyRecord,
-        departments, centralCompany,
-        positions, editAccess,
+        departments, positions, editAccess,
         employees, setEmployees, getEmployees,
         sales, purchase, expenses, accommodations,
-        alert, alertState, alertTimeout, actionMessage,
         setAlert, setAlertState, setAlertTimeout, setActionMessage, fileSrc
     } = useContext(ContextProvider)
     const [selform, setSelform] = useState("Basic")
     const [writeStatus, setWriteStatus] = useState('New')
     const [isView, setIsView] = useState(false)
     const [employeeType, setEmployeeType] = useState('current')
-    const [edit, setEdit] = useState(false)
     const [curEmployee, setCurEmployee] = useState(null)
-    const [editId, setEditId] = useState(null)
     const [editIndex, setEditIndex] = useState(null)
     const [searchTerm, setSearchTerm] = useState('')
     const [mobileDetailOpen, setMobileDetailOpen] = useState(false)
@@ -77,6 +73,7 @@ const Employees = () => {
         storePath('employees')
         document.title = 'Employees | Enterprise Compute Central'   
     }, [storePath])
+    const storedCompany = window.localStorage.getItem('sessn-cmp')
     useEffect(() => {
         var cmp_val = window.localStorage.getItem('sessn-cmp')       
         getEmployees(cmp_val)
@@ -86,7 +83,7 @@ const Employees = () => {
             }
         }, intervalPeriod)
         return () => clearInterval(intervalId);
-    }, [window.localStorage.getItem('sessn-cmp')])
+    }, [storedCompany])
     useEffect(() => {
         if (!editAccess.employees && companyRecord.status !== 'admin') {
             setIsView(true)
@@ -317,7 +314,7 @@ const Employees = () => {
 
     const deleteEmployee = async () => {
         var act = 0
-        accommodations.filter((accommodation) => {
+        accommodations.forEach((accommodation) => {
             if (accommodation.employeeId === curEmployee.i_d) {
                 act++
             }
@@ -326,8 +323,8 @@ const Employees = () => {
             }
         })
         if (!act) {
-            sales.map((sale) => {
-                sale.record.filter((record) => {
+            sales.forEach((sale) => {
+                sale.record.forEach((record) => {
                     if (record.employeeId === curEmployee.i_d) {
                         act++
                     }
@@ -338,7 +335,7 @@ const Employees = () => {
             })
         }
         if (!act) {
-            purchase.filter((purchase) => {
+            purchase.forEach((purchase) => {
                 if (purchase.purchaseHandler === curEmployee.i_d) {
                     act++
                 }
@@ -348,7 +345,7 @@ const Employees = () => {
             })
         }
         if (!act) {
-            expenses.filter((expense) => {
+            expenses.forEach((expense) => {
                 if (expense.expenseHandler === curEmployee.i_d) {
                     act++
                 }
@@ -535,7 +532,7 @@ const Employees = () => {
         const signatureUrl = centralCompany?.signatureUrl || companyRecord?.signatureUrl
         const signHtml = type === 'details'
             ? `<div class="sign"><div class="line">Employee Signature / Date</div><div class="line">${signatureUrl ? `<div class="line">Authorized Signature / Date</div><img src="${safeUrl(signatureUrl)}" style="max-width:220px;max-height:100px;object-fit:contain;" />` : ''}</div></div>`
-            : `<div class="sign"><div class="line">Employee Signature / Date</div><div class="line">${(signatureUrl) ? `<div style="display:flex;flex-direction:column;gap:6px;align-items:flex-start;"><div class="line">Authorized Signature / Date</div><img src=\"${safeUrl(signatureUrl)}\" style=\"max-width:220px;max-height:100px;object-fit:contain;\" />` : 'Authorized Signature / Date'}</div></div>`
+            : `<div class="sign"><div class="line">Employee Signature / Date</div><div class="line">${(signatureUrl) ? `<div style="display:flex;flex-direction:column;gap:6px;align-items:flex-start;"><div class="line">Authorized Signature / Date</div><img src="${safeUrl(signatureUrl)}" style="max-width:220px;max-height:100px;object-fit:contain;" />` : 'Authorized Signature / Date'}</div></div>`
         printWindow.document.write(`
             <html>
                 <head>

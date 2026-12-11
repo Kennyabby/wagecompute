@@ -4,21 +4,18 @@ import { useEffect, useState, useContext, useRef } from 'react'
 import ContextProvider from '../../Resources/ContextProvider'
 import ApprovalDatesPanel from '../../Resources/ApprovalDatesPanel/ApprovalDatesPanel';
 import ApprovalBox from '../../Resources/ApprovalBox/ApprovalBox';
-import { mkConfig, generateCsv, asString } from "export-to-csv";
 
 import * as XLSX from 'xlsx';
 
-const csvConfig = mkConfig({ useKeysAsHeaders: true });
 
 const Attendance = () => {
     const { storePath,
         server, fetchServer, intervalPeriod,
         months, monthDays, years,
         company, companyRecord, getDate,
-        attendance, setAttendance, getAttendance, getEmployees,
+        attendance, getAttendance, getEmployees,
         employees, settings, runApprovalWorkFlow, approvals, getApprovals, removeApproval, canApproveSection,
-        curApproval, setCurApproval, postApprovalUpdate, showApprovalBox, setShowApprovalBox,
-        setApprovalStatus, setApprovalMessage, setAlert, setAlertState, setAlertTimeout
+        curApproval, setCurApproval, postApprovalUpdate, showApprovalBox, setAlert, setAlertState, setAlertTimeout
     } = useContext(ContextProvider)
     const fileInputRef = useRef(null);
     const [iCols, setICols] = useState([])
@@ -56,6 +53,7 @@ const Attendance = () => {
         storePath('attendance')
         document.title = 'Attendance | Enterprise Compute Central'
     }, [storePath])
+    const storedCompany = window.localStorage.getItem('sessn-cmp')
     useEffect(() => {
         var cmp_val = window.localStorage.getItem('sessn-cmp')
         getApprovals(cmp_val, companyRecord)
@@ -69,7 +67,7 @@ const Attendance = () => {
             }
         }, intervalPeriod)
         return () => clearInterval(intervalId);
-    }, [window.localStorage.getItem('sessn-cmp')])
+    }, [storedCompany])
 
     // An attendance the server posted the moment it was finally approved
     // (Settings > Approval Rules) shows up in the list straight away.
@@ -451,7 +449,7 @@ const Attendance = () => {
                     {[...attendanceApprovals, ...attendance].map((att, id) => {
                         if (att.isApproval) {
                             const { createdAt, postingDate, message, handlerId, approved, data, approvers } = att
-                            const { no, month, year, payees } = data
+                            const { no, month, year } = data
                             var textColor = 'red'
                             if (approved) {
                                 textColor = 'green'
@@ -571,7 +569,7 @@ const Attendance = () => {
                                         String((new Date()).getFullYear()) === String(year)) ||
                                         (String((new Date()).getFullYear()) === String(year) &&
                                             months[(new Date()).getMonth() - 1] === month &&
-                                            [1, 2, 3, 4, 5, 6, 8, 9, 10].includes((new Date).getDate()))) &&
+                                            [1, 2, 3, 4, 5, 6, 8, 9, 10].includes((new Date()).getDate()))) &&
                                         <div
                                             className='edit'
                                             onClick={() => {
@@ -787,6 +785,7 @@ const Attendance = () => {
                                             })}
                                         </div>
                                     }
+                                    return undefined
                                 })
                             }
                         </div>}

@@ -64,11 +64,8 @@ const PAUSED_VIEWS = ['employees', 'billing', 'company', 'about']
 const Settings = () => {
     const { storePath, company, companyRecord,
         settings, getSettings, server, fetchServer,
-        recoveryVal, setRecoveryVal, changingSettings,
-        setChangingSettings, colSettings, setColSettings,
-        enableBlockVal, setEnableBlockVal,
-        setDBProfiles, fetchDBProfiles,
-        profiles, setProfiles, centralCompany,
+        setChangingSettings, colSettings, setDBProfiles, fetchDBProfiles,
+        profiles, centralCompany,
         employees, getEmployees, dashList, fetchProfiles,
         chartOfAccounts, getChartOfAccounts, enabledModules,
         setAlert, setAlertState, setAlertTimeout, subscriptionState
@@ -349,6 +346,7 @@ const Settings = () => {
                             return setting.desc
                     }
                 }
+                return false
             })
             setSettingGroups(groups)
 
@@ -1358,6 +1356,9 @@ const Settings = () => {
                 setAlertState('error')
                 setAlert("Can't Delete POS Settings, You can always pick one, activate it and post changes by using the Save Button.")
                 setAlertTimeout(3000)
+                break
+            default:
+                break
         }
     }
 

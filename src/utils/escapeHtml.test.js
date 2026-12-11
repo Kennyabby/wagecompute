@@ -1,3 +1,5 @@
+// javascript: links are fed in on purpose, to check they never get through.
+/* eslint-disable no-script-url */
 import { escapeHtml, safeUrl } from './escapeHtml'
 import { isSafeHref, renderInline } from '../Components/LandingPage/ds/blogMarkup'
 
@@ -24,6 +26,8 @@ test('blog links keep web, mail, on-page and on-site targets only', () => {
 })
 
 test('a javascript: link in a post shows as plain text', () => {
+    // renderInline is the blog's own renderer, not Testing Library's render.
+    // eslint-disable-next-line testing-library/render-result-naming-convention
     const out = renderInline('see [this](javascript:alert(1)) now')
     const html = JSON.stringify(out)
     expect(html).not.toMatch(/javascript:/)

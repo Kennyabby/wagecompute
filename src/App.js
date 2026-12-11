@@ -56,7 +56,6 @@ import RoiCalculatorPage from './Components/LandingPage/RoiCalculatorPage';
 import ContactPage from './Components/LandingPage/ContactPage';
 
 import { read, utils, writeFileXLSX } from 'xlsx';
-import { AnimatePresence, motion } from 'framer-motion';
 import fetchServer, { setConnectivityStatus, callDesktop } from './Resources/ClientServerAPIConn/fetchServer'
 import createSSE from './Resources/ClientServerAPIConn/sseClient'
 import { syncPendingChanges, setSyncTransport, startBackgroundSync, reportDeviceClosed } from './Resources/offlineSync';
@@ -66,13 +65,8 @@ import { useConnectionStatus } from './Resources/useConnectionStatus';
 import {
   getAppCache,
   setAppCache,
-  clearAppCache,
-  loadPosSnapshot,
-  savePosSnapshot,
-  queuePendingChange,
   loadPendingChanges,
   loadAllOrders,
-  loadAllTables,
   putOrder,
   putTable,
   putSession,
@@ -151,10 +145,6 @@ const DEFAULT_APPROVAL_CONFIG = {
 // App-level cache helpers now backed by IndexedDB (appCache store)
 const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minute TTL, used opt-in via getCached's ttlMs param
 
-const makeCacheKey = (company, resource) => {
-  const db = company || 'global';
-  return `wc-cache:${db}:${resource}`;
-};
 
 // getCached returns a Promise resolving to cached data or null.
 // ttlMs is opt-in: omitted (the ~20 existing call sites), this behaves
@@ -178,9 +168,6 @@ const setCached = (companyKey, resource, data, emailid) => {
   setAppCache(companyKey, emailid, resource, data);
 };
 
-const clearCache = (companyKey, resource, emailid) => {
-  clearAppCache(companyKey, emailid, resource);
-};
 
 const getCollectionItemKey = (item = {}) =>
   item?._id ||
@@ -390,7 +377,7 @@ function App() {
   const [action, setAction] = useState('')
   const location = useLocation();
   const isAuthPage = ['/login', '/signup', '/forgot-password'].includes(location.pathname);
-  const [cancel, setCancel] = useState('')
+  const [cancel] = useState('')
 
   const [sessId, setSessID] = useState(null)
   const [companyRecord, setCompanyRecord] = useState(null)
@@ -466,9 +453,8 @@ function App() {
   const [rentals, setRentals] = useState([])
   const [company, setCompany] = useState(null)
   const [loadedCurPath, setLoadedCurPath] = useState('')
-  const [loadingState, setLoadingState] = useState(true)
   const [path, setPath] = useState('')
-  const [isHydrated, setIsHydrated] = useState(false)
+  const [, setIsHydrated] = useState(false)
   const [isSSEConnected, setIsSSEConnected] = useState(false)
   const [isInitialSyncDone, setIsInitialSyncDone] = useState(false)
   const [isProduction, setIsProduction] = useState(false)
@@ -1072,6 +1058,7 @@ function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [company, companyRecord?.emailid])
 
+  const storedCompany = window.localStorage.getItem('sessn-cmp')
   useEffect(() => {    
     getViewAccess()
     var cmp_val = window.localStorage.getItem('sessn-cmp')    
@@ -1086,7 +1073,7 @@ function App() {
       }, intervalPeriod)
       return () => clearInterval(intervalId);
     }
-  }, [window.localStorage.getItem('sessn-cmp')])
+  }, [storedCompany])
 
   // Local IndexedDB housekeeping only, clears stale cached entries older than
   // the app-cache TTL. Never touches the server/live database.
@@ -1096,6 +1083,7 @@ function App() {
     }
   }, [company, companyRecord?.emailid])
 
+  const storedSessionId = window.localStorage.getItem('sessn-id')
   useEffect(() => {
     if (settings?.length && window.localStorage.getItem('sessn-id')) {
       const updateThisUserState = async () => {
@@ -1146,7 +1134,7 @@ function App() {
       setWrhs(wrhSetFilt[0]?.name ? [...wrhSetFilt[0].warehouses] : [])
 
     }
-  }, [settings, changingSettings, window.localStorage.getItem('sessn-id')])
+  }, [settings, changingSettings, storedSessionId])
 
   useEffect(() => {
     if (wrhs.length && companyRecord?.emailid) {
@@ -1249,12 +1237,7 @@ function App() {
           }
           const hasDeliveryAccess = companyRecord?.permissions.includes('delivery')
           const hasPosAccess = companyRecord?.permissions.includes('pos')
-          const hasEmployeeAccess = companyRecord?.permissions.includes('employees')
-          const hasSalesAccess = companyRecord?.permissions.includes('sales')
           const hasAccomAccess = companyRecord?.permissions.includes('accommodations')
-          const hasAttendanceAccess = companyRecord?.permissions.includes('attendance')
-          const hasPurchaseAccess = companyRecord?.permissions.includes('purchase')
-          const hasExpensesAccess = companyRecord?.permissions.includes('expenses')
           const hasInventoryAccess = companyRecord?.permissions.includes('inventory')
           const hasAssetsAccess = companyRecord?.permissions.includes('assets')
           if (companyRecord?.permissions.includes('employees')) {
@@ -1377,9 +1360,10 @@ function App() {
     }
   }, [pauseView, companyRecord, viewAccess])
 
+  const storedPauseView = window.localStorage.getItem('ps-vw')
   useEffect(() => {
     setPauseView(!window.localStorage.getItem('ps-vw'))
-  }, [window.localStorage.getItem('ps-vw')])
+  }, [storedPauseView])
 
   const logout = async () => {
     // A last try at sending what this device holds. Whatever is still
@@ -1498,7 +1482,6 @@ function App() {
       const salesDates = sales.map((sale)=>{return sale.postingDate})
       const now = new Date()
       const today = new Date(now)
-      const currDay = today.getDate()
       for (let i=0; i<=10; i++){     
           today.setDate(today.getDate() - 1)
           const dateDay = today
@@ -1543,7 +1526,7 @@ function App() {
       randomIndex,
       temporaryValue
     while (0 !== currentIndex) {
-      var randomIndex = Math.floor(Math.random() * currentIndex)
+      randomIndex = Math.floor(Math.random() * currentIndex)
       currentIndex -= 1
       temporaryValue = array[currentIndex]
       array[currentIndex] = array[randomIndex]
@@ -1773,7 +1756,7 @@ function App() {
   }
 
   const runApprovalWorkFlow = async (postingDate, curApproval, module, section, data, runApproval, link) => {
-    const { isApprover, approverLevel, finalLevel } = getApprovalConfig(module, section, companyRecord?.emailid)
+    const { isApprover } = getApprovalConfig(module, section, companyRecord?.emailid)
     const canPostWithoutApproval = isApprover
     const executePostAction = async () => {
       await runApproval()
@@ -2876,8 +2859,6 @@ function App() {
       const sessionEnd = getSessionEnd(filterDate)
       const isPosAdmin = companyRecord?.status === 'admin' ||
         companyRecord?.permissions.includes('access_pos_sessions')
-      const isDeliveryAdmin = companyRecord?.status === 'admin' ||
-        companyRecord?.permissions.includes('access_delivery_sessions')
       switch (option) {
         case 'tableOrders':
           prop = {
@@ -2887,6 +2868,9 @@ function App() {
             ...((filter.type === 'sales' || (filter.type === 'delivery' && filter.wrh !== 'kitchen')) && { wrh: filter.wrh }),
             ...(((isPosAdmin && filter.type === 'sales') || filter.type === 'delivery') && { createdAt: { $gte: sessionStart, $lte: sessionEnd } })
           }
+          break
+        default:
+            break
       }
       if (option) {
         // console.log('fetching pos orders with...', prop)
@@ -4096,10 +4080,6 @@ function App() {
     }
     const rentalDays = 365 * 24 * 60 * 60 * 1000
     const allowedFromDays = Date.now() - rentalDays
-    const body = {
-      database: company,
-      collection: "Sales",
-    }
     const resp = await fetchServer("POST", {
       database: company,
       collection: "Rentals",

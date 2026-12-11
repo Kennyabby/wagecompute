@@ -11,13 +11,10 @@ import {
     FaStore, 
     FaTruck, 
     FaBell, 
-    FaChartLine, 
-    FaShoppingCart, 
-    FaBoxes, 
-    FaHistory 
+    FaChartLine 
 } from 'react-icons/fa';
 // Charts (install: npm i recharts)
-import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid, Legend, BarChart, Bar, PieChart, Pie, Cell, LabelList } from 'recharts'
+import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid, Legend, BarChart, Bar, PieChart, Pie, Cell } from 'recharts'
 import { getAppCache, setAppCache } from '../../Resources/offlineDb';
 import { clampToCurrentDay } from '../../Resources/viewWindow';
 
@@ -36,14 +33,9 @@ const DashView = () =>{
     const {
         storePath,
         fetchServer, server, company, companyRecord,
-        products, getProducts, getProductsStockReport,
-        sales, getSales, saleFrom, saleTo,
-        purchase, getPurchase,
-        expenses, getExpenses,
-        accommodations, getAccommodations,
-        rentals, getRentals,
-        employees, getEmployees, getSessionEnd,
-        salesSessions, lastActiveSessions, sessionManagers, sessionManagerRequired,
+        products, sales, saleFrom, saleTo,
+        purchase, expenses, accommodations, rentals, employees, getSessionEnd,
+        salesSessions, lastActiveSessions, sessionManagerRequired,
         setAlert, setAlertState, setAlertTimeout,
         allowBacklogs, getSessionStart
     } = useContext(ContextProvider)
@@ -185,7 +177,7 @@ const DashView = () =>{
         lastDeliverySessions: []
     })
     const [dashboardReceipts, setDashboardReceipts] = useState([])
-    const [dashboardSummaryKey, setDashboardSummaryKey] = useState('')
+    const [, setDashboardSummaryKey] = useState('')
     const [dashboardMeta, setDashboardMeta] = useState({
         productCatalog: [],
         employeeCatalog: [],
@@ -425,10 +417,7 @@ const DashView = () =>{
             //     }, 'getDocsDetails', server)
             // ]);
 
-            const productIds = products
-                .filter(product => product.salesPrice || product.vipPrice )
-                .map(product => product.i_d);
-            let salesAmount=0, salesQty=0, purchasesAmount=0, purchasesQty=0
+            let salesQty=0, purchasesAmount=0, purchasesQty=0
             let cogs=0 // cost of goods sold for sales
             const byProduct = new Map()
             const byLocation = new Map()
@@ -453,7 +442,6 @@ const DashView = () =>{
 
                     if (type === 'sale' || type === 'sales'){
                         salesQty += qty
-                        salesAmount += (totSales || (totCost))
                         cogs += totCost 
                         byProduct.set(pid, (byProduct.get(pid)||0) + qty)
                         byLocation.set(loc, (byLocation.get(loc)||0) + (totSales || totCost))
@@ -650,8 +638,8 @@ const DashView = () =>{
             setRevenueMix(revenueMixData)
             // Get the year from the selected date range
             const selectedYear = new Date(fromDate).getFullYear()
-            const yearStart = new Date(selectedYear, 0, 1) // Jan 1 of selected year
-            const yearEnd = new Date(selectedYear, 11, 31, 23, 59, 59) // Last millisecond of Dec 31
+             // Jan 1 of selected year
+             // Last millisecond of Dec 31
             
             const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']
             const monthAgg = new Map()
@@ -674,7 +662,6 @@ const DashView = () =>{
                     return
                 }
                 
-                let processedCount = 0
                 data.forEach(item => {
                     if (!item.postingDate && !item.paymentDate) return
                     const dt = new Date(item.postingDate || item.paymentDate)                    
@@ -707,8 +694,9 @@ const DashView = () =>{
                             amount = Math.abs(Number(item.rentalAmount || item.amount || 0))
                             current.rentals += amount
                             break
+                        default:
+                            break
                     }
-                    if (amount > 0) processedCount++
                 })
             }
             

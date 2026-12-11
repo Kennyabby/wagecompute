@@ -132,6 +132,10 @@ const Assets = () => {
 
     // Runs after every render (no dep array) until the target row's ref
     // shows up, since the table only renders once snapshot.assets is loaded.
+    // No dependency list on purpose: it runs after each render until the target
+    // row has been drawn (it may load later than the jump), then clears the
+    // target, which stops it. With a list, a late row would never scroll.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     useEffect(() => {
         if (!glDeepLinkTargetId) return;
         const el = assetRowRefs.current[glDeepLinkTargetId]

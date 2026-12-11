@@ -1,13 +1,11 @@
-import {useState, useEffect, useContext, useRef, useCallback} from 'react'
+import {useContext, useRef, useCallback} from 'react'
 import ContextProvider from '../../../Resources/ContextProvider';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import Barcode from 'react-barcode';
 import { loadPdfImage, fitImageBox } from '../../../utils/pdfLogo';
 import { letterheadFor } from '../../../utils/exportAddress';
 
 const Payee = ({setViewPayee, selectedMonth, selectedYear})=>{
-    const [InvoiceNumber, setInvoiceNumber] = useState('')
     var totalGrossSalaryPerAnnum = 0
     var totalGrossSalaryPerMonth = 0
     var totalActualGrossSalary = 0
@@ -15,9 +13,8 @@ const Payee = ({setViewPayee, selectedMonth, selectedYear})=>{
     var totalNetPay = 0
 
     const targetRef = useRef(null)
-    const {storePath,
-        getDate,
-        company, companyRecord, centralCompany,
+    const {getDate,
+        companyRecord, centralCompany,
         months,
         monthDays,
         employees,
@@ -26,10 +23,6 @@ const Payee = ({setViewPayee, selectedMonth, selectedYear})=>{
         setAlertState
     } = useContext(ContextProvider)
 
-    const getInvoiceNumber = () =>{
-        const invdate = Date.now()
-        return "INV_"+company+invdate
-    }
     const formatNumberForPDF = (value) => {
         if (value === null || value === undefined) {
             console.warn('Null or undefined value provided to formatNumberForPDF');
@@ -391,6 +384,7 @@ const Payee = ({setViewPayee, selectedMonth, selectedYear})=>{
                                                                                 return att
                                                                             }
                                                                         }
+                                                                        return false
                                                                     })
                                                                     var payees = []
                                                                     if (attd.length){
@@ -400,6 +394,7 @@ const Payee = ({setViewPayee, selectedMonth, selectedYear})=>{
                                                                             ){
                                                                                 return payee
                                                                             }
+                                                                            return false
                                                                         })
                                                                     }
                                                                     if (payees.length){
@@ -460,6 +455,7 @@ const Payee = ({setViewPayee, selectedMonth, selectedYear})=>{
                                                                             </>
                                                                         )
                                                                     }
+                                                                    return undefined
                                                                 })
                                                             )
                                                         })

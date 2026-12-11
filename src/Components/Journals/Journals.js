@@ -86,7 +86,7 @@ const Journals = () => {
     const [activeTab, setActiveTab] = useState('COA') // 'COA', 'JOURNALS', or 'REPORTS'
     
     // COA State, coaData is the context chartOfAccounts (always fresh via SSE + cache)
-    const coaData = chartOfAccounts || []
+    const coaData = useMemo(() => chartOfAccounts || [], [chartOfAccounts])
     const [searchTerm, setSearchTerm]   = useState('')
     const [filterCategory, setFilterCategory] = useState('All')
     const [filterType, setFilterType]   = useState('All')

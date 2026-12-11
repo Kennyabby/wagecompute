@@ -12,7 +12,6 @@ const Measures = ({ setPopModal }) => {
     const [uoms, setUoms] = useState([])
     const [bases, setBases] = useState([])
     const [newEntry, setNewEntry] = useState(false)
-    const [saveEntry, setSaveEntry] = useState(false)
     const defaultFields = {
         type: 'conversion',
         code: '',

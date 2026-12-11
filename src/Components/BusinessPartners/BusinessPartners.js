@@ -78,6 +78,10 @@ const BusinessPartners = () => {
     // Runs after every render (no dep array) until the target row's ref
     // shows up, since it only exists once the right tab is active and the
     // snapshot has loaded.
+    // No dependency list on purpose: it runs after each render until the target
+    // row has been drawn (it may load later than the jump), then clears the
+    // target, which stops it. With a list, a late row would never scroll.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     useEffect(() => {
         if (!glDeepLinkTargetId) return;
         const el = bpRowRefs.current[glDeepLinkTargetId]

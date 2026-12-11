@@ -8,7 +8,6 @@ import ContextProvider from '../../Resources/ContextProvider'
 import ApprovalBox from '../../Resources/ApprovalBox/ApprovalBox';
 import { FaChevronDown, FaChevronUp, FaReceipt } from "react-icons/fa";
 import { FaTableCells } from "react-icons/fa6";
-import generatePDF, { Resolution, Margin } from 'react-to-pdf';
 import html2pdf from 'html2pdf.js';
 import { withReportAddress } from '../../utils/exportAddress';
 import SalesReport from './SalesReport/SalesReport';
@@ -16,11 +15,9 @@ import RentalReceipt from './RentalReceipt/RentalReceipt';
 import { uploadFile, deleteFile } from '../../Resources/ClientServerAPIConn/API/fileCrudApi';
 import DebtReport from './DebtReport/DebtReport';
 import Notify from '../../Resources/Notify/Notify';
-import { syncPendingChanges } from '../../Resources/offlineSync';
 import { MdAdd, MdArrowBack } from "react-icons/md";
 import { RxReset } from "react-icons/rx";
 import { MdDelete } from "react-icons/md";
-import { BsPass } from 'react-icons/bs';
 import { postWithResumability, usePostingOperationProgress } from '../../Resources/postingOperations';
 import ApprovalDatesPanel from '../../Resources/ApprovalDatesPanel/ApprovalDatesPanel';
 
@@ -30,25 +27,22 @@ const Sales = () => {
         server, intervalPeriod,
         companyRecord, centralCompany, posSettings,
         company, recoveryVal, allowBacklogs, getSessionStart,
-        employees, setEmployees, getEmployees, getPendingSalesDates,
+        employees, getEmployees, getPendingSalesDates,
         sales, setSales, getSales, months, years, initialYear,
-        allSessions, getAllSessions, getSessionEnd, fetchAllSessions,
-        fetchSessionManagers, sessionManagers, sessionManagerRequired,
+        allSessions, getSessionEnd, fetchAllSessions,
+        sessionManagers, sessionManagerRequired,
         accommodations, getAccommodations,
         rentals, setRentals, getRentals,
-        products, setProducts, getProducts, getProductsWithStock,
-        getDate, removeComma, settings, isSameDate, formatDateToDefault,
+        products, getProductsWithStock,
+        getDate, removeComma, settings, formatDateToDefault,
         saleFrom, saleTo,
         setSaleFrom, setSaleTo,
-        nextSales, setNextSales,
-        setSalesLoadCount, salesLoadCount,
-        alert, alertState, alertTimeout, actionMessage,
+        nextSales, alert, alertState, alertTimeout, actionMessage,
         setAlert, setAlertState, setAlertTimeout, setActionMessage,
         curApproval, setCurApproval, showApprovalBox, setShowApprovalBox,
         approvals, getApprovals, postApprovalUpdate, runApprovalWorkFlow, removeApproval, canApproveSection, isOwnApproval,
         setApprovalStatus, setApprovalMessage,
-        paymentReceipts, obtainPaymentReceipts,
-        fileSrc,
+        paymentReceipts, fileSrc,
     } = useContext(ContextProvider)
 
     // The dates a user without backlog access sees (Resources/viewWindow.js):
@@ -125,14 +119,13 @@ const Sales = () => {
 
     const [isDebtSales, setIsDebtSales] = useState(false)
     const [debtCalculated, setDebtCalculated] = useState(false)
-    let debtCalcInterval = null
 
     const [recoveryEmployeeId, setRecoveryEmployeeId] = useState('')
     const [isProductView, setIsProductView] = useState(false)
     const [productAdd, setProductAdd] = useState(false)
     const [addingProducts, setAddingProducts] = useState(false)
     const [postedProducts, setPostedProducts] = useState([])
-    const [postCount, setPostCount] = useState(0)
+    const [, setPostCount] = useState(0)
     const [uoms, setUoms] = useState([])
     const [categories, setCategories] = useState([])
     const [wrhs, setWrhs] = useState([])
@@ -206,6 +199,10 @@ const Sales = () => {
 
     // Runs after every render (no dep array) until the target card's ref
     // shows up, since these lists only render once rentals/sales are loaded.
+    // No dependency list on purpose: it runs after each render until the target
+    // row has been drawn (it may load later than the jump), then clears the
+    // target, which stops it. With a list, a late row would never scroll.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     useEffect(() => {
         if (!glDeepLinkTargetKey) return;
         const [kind, createdAt] = glDeepLinkTargetKey.split(':')
@@ -238,9 +235,8 @@ const Sales = () => {
     const [rentalsApproved, setRentalsApproved] = useState([])
     const [recoveryApproved, setRecoveryApproved] = useState([])
 
-    const [curSaleDate, setCurSaleDate] = useState(null)
+    const [, setCurSaleDate] = useState(null)
     const [activeSessions, setActiveSessions] = useState([])
-    const [activeSessionManager, setActiveSessionManager] = useState(null)
     const [pendingSales, setPendingSales] = useState([])
     const scrollRef = useRef(null)
     const loadRef = useRef(null)
@@ -321,7 +317,6 @@ const Sales = () => {
     const [isSyncing, setIsSyncing] = useState(false)
     const [autoPostSales, setAutoPostSales] = useState(false)
     const [pendingSalesDates, setPendingSalesDates] = useState([])
-    const [proceedToNextAutomation, setProceedToNextAutomation] = useState(false)
     const [autoPostLog, setAutoPostLog] = useState([])
     const [autoPostRunning, setAutoPostRunning] = useState(false)
     const autoPostRunningRef = useRef(false)
@@ -368,6 +363,7 @@ const Sales = () => {
         document.title = 'Sales | Enterprise Compute Central'
     }, [storePath])
 
+    const storedAutoSales = window.localStorage.getItem('auto-sales')
     useEffect(()=>{
         const pendingDays = getPendingSalesDates()
         setPendingSalesDates(pendingDays)
@@ -388,13 +384,14 @@ const Sales = () => {
                 setAutoPostSales(true)
             }, 2000)
         }
-    },[window.localStorage.getItem('auto-sales')])
+    },[storedAutoSales])
 
+    const storedCompany = window.localStorage.getItem('sessn-cmp')
     useEffect(() => {
         refreshSalesData();
         const intervalId = setInterval(() => { refreshSalesData(); }, intervalPeriod)
         return () => clearInterval(intervalId);
-    }, [window.localStorage.getItem('sessn-cmp')])
+    }, [storedCompany])
 
     useEffect(() => {
         const payAccounts = paymentMethods.reduce((obj, method) => {
@@ -848,7 +845,6 @@ const Sales = () => {
             })
             // console.log(multSessions)
             setActiveSessions(activeSessions)
-            let mct = 0
             // A session's inventory shortage is its own, once, however many
             // rows (employees and sales points) its orders are spread over.
             const shortageCounted = new Set()
@@ -1000,7 +996,7 @@ const Sales = () => {
 
                                     totalWrhTransactions[wh].totalSales += (tbankSales + tcashSales)
                                     if (index === wrhSessionOrders.length - 1) {
-                                        const { totalSalesAmount, debtDue, unAccountedSales, inventoryShortageDue } = session
+                                        const { debtDue, unAccountedSales, inventoryShortageDue } = session
                                         totalWrhTransactions[wh].debt += Number(debtDue)
                                         totalWrhTransactions[wh].unAccountedSales += Number(unAccountedSales)
                                         if (!shortageCounted.has(session.start)) {
@@ -1249,7 +1245,6 @@ const Sales = () => {
                 }
             })
 
-            let mct = 0
             // console.log('session employees with sales for posting date:', postingDate, sessionEmployees)
             
             // A session's inventory shortage is its own, once, however many
@@ -1395,7 +1390,7 @@ const Sales = () => {
 
                                     totalWrhTransactions[wh].totalSales += (tbankSales + tcashSales)
                                     if (index === wrhSessionOrders.length - 1) {
-                                        const { totalSalesAmount, debtDue, unAccountedSales, inventoryShortageDue } = session
+                                        const { debtDue, unAccountedSales, inventoryShortageDue } = session
                                         totalWrhTransactions[wh].debt += Number(debtDue)
                                         totalWrhTransactions[wh].unAccountedSales += Number(unAccountedSales)
                                         if (!shortageCounted.has(session.start)) {
@@ -2041,8 +2036,6 @@ const Sales = () => {
         const isSplit = name.split('-').includes('Kitchen')
         const category = e.target.getAttribute('category')
         const value = e.target.value
-        const spNameList = name.split('-')
-        const isKitchenCash = spNameList.includes('Kitchen') && category === 'cash'
         setFields((fields) => {
             if (category && category !== 'cash') {
                 var ct = 0
@@ -2084,7 +2077,7 @@ const Sales = () => {
                     }
                 }
             } else if (category && category === 'cash') {
-                var ct = 0
+                ct = 0
                 Object.keys(salesUnits).forEach((salesUnit) => {
                     var ct1 = 0
                     Object.keys(fields[index][salesUnit]).forEach((payPoint) => {
@@ -2095,7 +2088,7 @@ const Sales = () => {
                     ct += Number(ct1)
                 })
 
-                var kct = 0
+                kct = 0
                 Object.keys(salesUnits).forEach((salesUnit) => {
                     const salesUnit1 = `Kitchen-${salesUnit}`
                     var kct1 = 0
@@ -2166,6 +2159,8 @@ const Sales = () => {
                                     setAlert('You are not allowed to enter KITCHEN Sales!')
                                     setAlertTimeout(5000)
                                 }
+                                break
+                            default:
                                 break
                         }
 
@@ -2273,7 +2268,7 @@ const Sales = () => {
                 const product = products.find(p => p.i_d === entry.productId);
                 if (product) {
                     let countBaseQuantity = 0;
-                    const { cost, quantity } = product.locationStock?.[entryWrh] || { cost: 0, quantity: 0 }
+                    const { quantity } = product.locationStock?.[entryWrh] || { cost: 0, quantity: 0 }
                     countBaseQuantity = Number(quantity || 0);
                     if (countBaseQuantity < Math.abs(Number(entry.baseQuantity))) {
                         insufficientProducts.push(`[${entry.productId}] ${entry.name} (${countBaseQuantity.toLocaleString()}) in ${entryWrh}`);
@@ -2347,8 +2342,8 @@ const Sales = () => {
             })
         })
         if (curSale !== null) {
-            const { createdAt, postingDate, totalCashSales, totalDebt, record,
-                totalShortage, totalDebtRecovered, totalBankSales, recoveryList, productsRef
+            const { totalCashSales, totalDebt, record,
+                totalShortage, totalBankSales
             } = curSale
             var accommodationAmount = 0
             var sessionSalesAmount = 0
@@ -2398,34 +2393,11 @@ const Sales = () => {
         }
     }
 
-    const checkDuplicateTransaction = async (company, transaction) => {
-        const response = await fetchServer("POST", {
-            database: company,
-            collection: "InventoryTransactions",
-            prop: {
-                productId: transaction.productId, // Use productId or i_d
-                location: transaction.location,
-                postingDate: transaction.postingDate,
-                // createdAt: transaction.createdAt,
-                entryType: transaction.entryType,
-                documentType: transaction.documentType,
-                quantity: Number(transaction.quantity) * -1,
-                baseQuantity: Number(transaction.baseQuantity) * -1,
-                totalSales: Number(transaction.totalSales) * -1,
-                totalCost: Number(transaction.costPrice) * Number(transaction.baseQuantity) * -1
-            }
-        }, "getDocsDetails", server); // plural version that returns an array
-        if (response.err) {
-            return false
-        }
-        return Array.isArray(response.record) && response.record.length > 0;
-    };
 
     const postProductsSales = async (entryWrh, validEntries, timestamp, entriesLength) => {
         const createdAt = timestamp;
 
         // console.log(entryWrh, 'validEntries: ', validEntries.length)
-        var ctentries = 0
         validEntries.forEach(async (entry, index) => {
 
             if (!postedProducts.includes(`${entry.productId} ${entryWrh}`)) {
@@ -2958,6 +2930,7 @@ const Sales = () => {
             ) {
                 return ftrsale
             }
+            return false
         }).forEach((sale) => {
             if (!saleEmployee) {
                 filteredReportSales['totalCashSales'] += sale['totalCashSales'] ? sale['totalCashSales'] : 0
@@ -2997,7 +2970,7 @@ const Sales = () => {
     }
     const calculateDebtReport = () => {
         var debtReportList = []
-        {
+        
             employees.forEach((employee) => {
                 if (!employee.dismissalDate) {
                     if (!recoveryEmployeeId) {
@@ -3005,7 +2978,7 @@ const Sales = () => {
                         debtDoc.i_d = employee.i_d
                         var totalDebt = 0
                         var totalDebtRecovered = 0
-                        {
+                        
                             sales.forEach((sale) => {
                                 if (
                                     months[new Date(sale.postingDate).getMonth()] === recoveryMonth &&
@@ -3019,7 +2992,7 @@ const Sales = () => {
                                     })
                                 }
                             })
-                        }
+                        
                         employee.employeeDebtList?.forEach((empDebt, index) => {
                             if (
                                 months[new Date(empDebt.postingDate).getMonth()] === recoveryMonth &&
@@ -3034,7 +3007,7 @@ const Sales = () => {
                         debtDoc.totalOutstanding = totalDebt - totalDebtRecovered
                         debtReportList = debtReportList.concat(debtDoc)
                     } else {
-                        {
+                        
                             sales.forEach((sale) => {
                                 if (
                                     months[new Date(sale.postingDate).getMonth()] === recoveryMonth &&
@@ -3053,7 +3026,7 @@ const Sales = () => {
                                     })
                                 }
                             })
-                        }
+                        
                         if (employee.i_d === recoveryEmployeeId) {
                             employee.employeeDebtList?.sort((a, b) => { return b.postingDate - a.postingDate }).forEach((empDebt, index) => {
                                 if (
@@ -3073,7 +3046,7 @@ const Sales = () => {
                     }
                 }
             })
-        }
+        
         return debtReportList
     }
     const handleRentalFieldChange = (e) => {
@@ -3665,6 +3638,7 @@ const Sales = () => {
                                 } else {
                                     return fltemp
                                 }
+                                return false
                             }).map((employee) => {
                                 return (
                                     <option
@@ -3693,6 +3667,7 @@ const Sales = () => {
                         ) {
                             return ftrsale
                         }
+                        return false
                     }).sort((a, b) => (new Date(b.postingDate).getTime()) - (new Date(a.postingDate)).getTime()).map((sale, index) => {
                         if (sale.isApproval) {
                             const { createdAt, postingDate, message, handlerId, approved, approvers } = sale
@@ -3767,7 +3742,7 @@ const Sales = () => {
                                 sale.approval = productApproval
                             }
                             const { createdAt, postingDate, totalCashSales, totalDebt, totalSalesDebt, record,
-                                totalShortage, totalDebtRecovered, totalBankSales, recoveryList, productsRef,
+                                totalShortage, totalDebtRecovered, totalBankSales, productsRef,
                                 totalInventoryShortageDue, approval
                             } = sale
 
@@ -3788,7 +3763,7 @@ const Sales = () => {
                                 sale.productsRef = 'auto-generated'
                             }
 
-                            var textColor = 'red'
+                            textColor = 'red'
                             if (approval?.approved) {
                                 textColor = 'green'
                             }
@@ -3882,6 +3857,7 @@ const Sales = () => {
                         ) {
                             return ftrrent
                         }
+                        return false
                     }).map((rent, index) => {
                         if (rent.isApproval) {
                             const { createdAt, postingDate, message, handlerId, approved } = rent
@@ -3975,6 +3951,7 @@ const Sales = () => {
                         ) {
                             return ftrrent
                         }
+                        return false
                     }).map((recovery, index) => {
                         if (recovery.isApproval) {
                             const { createdAt, postingDate, message, handlerId, approved, data } = recovery
@@ -4003,7 +3980,7 @@ const Sales = () => {
                                         {isApprover && <div className='deptdesc' style={{ fontSize: '13px', color: 'red' }}>
                                             {foundDebtReasons.length > 0 && <div onClick={() => { setShowReceiptsModal(true) }}><span style={{ fontWeight: 'bold' }}>Void Receipt Reason:</span> {recoveryReasons[Number(foundDebtReasons[0]) - 1].value}</div>}
                                             {data?.voidReceipt &&
-                                                <div onClick={() => { setShowReceiptsModal(true) }}><span style={{ fontWeight: 'bold' }}>Void Receipt Reason:</span> Receipt "{data?.voidReceipt.voidReceipt}" already used on {data?.voidReceipt.voidReceiptDate} in {data?.voidReceipt.voidReceiptPoint.toUpperCase()}. <a>Click to Find Receipt Report</a></div>}
+                                                <div onClick={() => { setShowReceiptsModal(true) }}><span style={{ fontWeight: 'bold' }}>Void Receipt Reason:</span> Receipt "{data?.voidReceipt.voidReceipt}" already used on {data?.voidReceipt.voidReceiptDate} in {data?.voidReceipt.voidReceiptPoint.toUpperCase()}. <span>Click to Find Receipt Report</span></div>}
                                         </div>}
                                     </div>
                                     {(companyRecord.status === 'admin' && !saleEmployee) && <div
@@ -4035,6 +4012,7 @@ const Sales = () => {
                             )
 
                         }
+                        return undefined
                     })}
                     {/* {(nextSales === null || salesLoadCount) ? <div ref={loadRef} className='scrollLoad'>
                     Loading...
@@ -4213,6 +4191,7 @@ const Sales = () => {
                                                 return fltemp
                                             }
                                         }
+                                        return false
                                     }).map((employee) => {
                                         return (employee.department === 'KITCHEN' &&
                                             <option
@@ -4256,6 +4235,7 @@ const Sales = () => {
                                                 return fltemp
                                             }
                                         }
+                                        return false
                                     }).map((employee) => {
                                         return (
                                             <option
@@ -4350,6 +4330,7 @@ const Sales = () => {
                                                 </option>
                                             )
                                         }
+                                        return undefined
                                     })}
                                 </select>
                             </div>
@@ -4554,9 +4535,11 @@ const Sales = () => {
                                                                     )
 
                                                                 }
+                                                                return undefined
                                                             })
                                                         )
                                                     }
+                                                    return undefined
                                                 })}
                                                 {employees.map((employee) => {
                                                     if (employee.i_d === recoveryEmployeeId) {
@@ -4570,9 +4553,11 @@ const Sales = () => {
                                                                         <option key={index} value={`${recoveryEmployeeId}-${index}`}>{`${empDebt.postingDate} - ${Number(empDebt.debtRecovered || 0) > 0 ? 'Remaining Debt' : 'Debt'}: ${'₦' + (Number(empDebt.debtAmount) - Number(empDebt.debtRecovered ? empDebt.debtRecovered : 0)).toLocaleString()}`}</option>
                                                                     )
                                                                 }
+                                                                return undefined
                                                             })
                                                         )
                                                     }
+                                                    return undefined
                                                 })}
                                             </select>
                                         </div>
@@ -4681,6 +4666,7 @@ const Sales = () => {
                                                                 </option>
                                                             )
                                                         }
+                                                        return undefined
                                                     })}
                                                 </select>
                                             </div>
@@ -4873,6 +4859,7 @@ const Sales = () => {
                                         else if (!['moniepoint1', 'moniepoint3'].includes(payPoint)) {
                                             return <option key={index} value={payPoint}>{payPointAccounts[payPoint]}</option>
                                         }
+                                        return undefined
                                     })}
                                 </select>
                             </div>
@@ -5028,6 +5015,7 @@ const Sales = () => {
                                             if (employee.i_d === field.employeeId) {
                                                 return employee
                                             }
+                                            return false
                                         }).map((emp, idt) => {
                                             return (
                                                 <div key={idt}>
@@ -5197,6 +5185,7 @@ const Sales = () => {
                                                     />
                                                 )
                                             }
+                                            return undefined
                                         })}
 
                                     </div>}
@@ -5385,12 +5374,11 @@ const Sales = () => {
                                     var ct2 = 0
                                     var ct3 = 0
                                     var ct4 = 0
-                                    var ct5 = 0
                                     var ct6 = 0
                                     var foundDebtReasons = []
                                     var requiredNo = recoveryFields.length
                                     recoveryFields.forEach((recoveryField) => {
-                                        const { recoveryReason, recoveryReceipt, recoveryAmount, recoveryDate, recoveryPoint, recoveryLocation, imgId } = recoveryField
+                                        const { recoveryReason, recoveryReceipt, recoveryAmount, recoveryDate, recoveryPoint, recoveryLocation } = recoveryField
                                         if (recoveryReceipt) {
                                             ct++
                                         }
@@ -5409,9 +5397,6 @@ const Sales = () => {
                                                 foundDebtReasons.push(recoveryReason)
                                             }
                                         }
-                                        if (imgId) {
-                                            ct5++
-                                        }
                                         if (recoveryLocation) {
                                             ct6++
                                         }
@@ -5424,7 +5409,6 @@ const Sales = () => {
                                             recoveryYear
                                         }
 
-                                        let foundVoidReceipt = false
                                         let voidReceiptDetails = {}
                                         let voidReceipts = []
                                         const recoveryPoints = []
@@ -5458,7 +5442,6 @@ const Sales = () => {
                                         })
 
                                         if (voidReceipts.length) {
-                                            foundVoidReceipt = true
                                             voidReceiptDetails = {
                                                 voidReceipt: voidReceipts[0]?.paymentReceipt,
                                                 voidReceiptDate: voidReceipts[0]?.paymentDate,
@@ -5508,7 +5491,6 @@ const Sales = () => {
                                                 }
                                             })
                                             if (voidReceipts1.length) {
-                                                foundVoidReceipt = true
                                                 voidReceiptDetails = {
                                                     voidReceipt: voidReceipts1[0]?.paymentReceipt,
                                                     voidReceiptDate: voidReceipts1[0]?.paymentDate,
@@ -5594,6 +5576,8 @@ const SalesEntry = ({ salesUnits, salesUnit, payPointAccounts, field, index, han
     const [open, setOpen] = useState(false)
     const [salesAmount, setSalesAmount] = useState(0)
     const [kitchenSalesAmount, setKitchenSalesAmount] = useState(0)
+    const unitSalesValue = field[salesUnit]
+    const kitchenUnitSalesValue = field?.[`Kitchen-${salesUnit}`]
     useEffect(() => {
         var sum = 0
         Object.keys(field[salesUnit]).forEach((payPoint) => {
@@ -5608,7 +5592,7 @@ const SalesEntry = ({ salesUnits, salesUnit, payPointAccounts, field, index, han
             })
             setKitchenSalesAmount(kitchenSum)
         }
-    }, [field[salesUnit], field?.[`Kitchen-${salesUnit}`]])
+    }, [unitSalesValue, kitchenUnitSalesValue])
     return (
         <div className='salesunit'>
             <div className='salesunittag'>
@@ -5721,12 +5705,6 @@ const AddProduct = ({
                 return uom.code === product.purchaseUom
             })
 
-            const purchaseWrh = wrhs.find((warehouse) => {
-                return warehouse.purchase
-            })
-            const { cost, quantity } = product.locationStock?.[purchaseWrh?.name] || { cost: 0, quantity: 0 }
-            let cummulativeUnitCostPrice = 0
-            cummulativeUnitCostPrice = quantity ? parseFloat(Math.abs(Number(cost / quantity))).toFixed(2) : 0
 
             return {
                 productId: product.i_d,
@@ -5763,12 +5741,6 @@ const AddProduct = ({
                 return uom.code === product.purchaseUom
             })
 
-            const purchaseWrh = wrhs.find((warehouse) => {
-                return warehouse.purchase
-            })
-            const { cost, quantity } = product.locationStock?.[purchaseWrh?.name] || { cost: 0, quantity: 0 }
-            let cummulativeUnitCostPrice = 0
-            cummulativeUnitCostPrice = quantity ? parseFloat(Math.abs(Number(cost / quantity))).toFixed(2) : 0
 
             return {
                 productId: product.i_d,
@@ -5840,8 +5812,8 @@ const AddProduct = ({
         })
         setTotalAmount(totalAmount)
         if (curSale !== null) {
-            const { createdAt, postingDate, totalCashSales, totalDebt, record,
-                totalShortage, totalDebtRecovered, totalBankSales, recoveryList, productsRef
+            const { totalCashSales, totalDebt, record,
+                totalShortage, totalBankSales
             } = (curSale || {})
             var accommodationAmount = 0
             let sessionSalesAmount = 0
@@ -5904,7 +5876,7 @@ const AddProduct = ({
                 setSalesEntries({ ...(originalEntries.salesEntries), [wrh]: updatedWrh })
             } else {
                 const originalEntries = structuredClone({ salesEntries })
-                var updatedWrh = [...salesEntries[wrh]]
+                updatedWrh = [...salesEntries[wrh]]
                 updatedWrh[index][name] = Number(value)
                 setSalesEntries({ ...(originalEntries.salesEntries), [wrh]: updatedWrh })
             }
@@ -5933,6 +5905,7 @@ const AddProduct = ({
                                         return <div key={id} className={'slprwh ' + (wrh === wh.name ? 'slprwh-clicked' : '')} name={wh.name}>{wh.name}</div>
                                     }
                                 }
+                                return undefined
                             })
                         }
                         <div className='slprwh-cover-txt'>{`Remaining (${(Number(totalSalesAmount) - Math.abs(Number(totalAmount))).toLocaleString()}) Out Of ${(Number(totalSalesAmount)).toLocaleString()}`}</div>
@@ -6020,6 +5993,7 @@ const AddProduct = ({
                                     return flent.category === category
                                 }
                             }
+                            return false
                         }).sort((a, b) => {
                             const numA = parseInt(a.productId.replace("PD", ""), 10);
                             const numB = parseInt(b.productId.replace("PD", ""), 10);

@@ -3,7 +3,6 @@ import './Adjustments.css'
 import { useState, useEffect, useRef, useContext } from "react";
 import ContextProvider from '../../../../Resources/ContextProvider';
 import { syncPendingChanges } from '../../../../Resources/offlineSync';
-import { PiPackage } from 'react-icons/pi';
 
 const Adjustments = ({
     setIsOnView, isNewEntry, setIsNewView,
@@ -14,11 +13,9 @@ const Adjustments = ({
 }) => {
 
     const {
-        server, fetchServer, generateSeries, intervalPeriod,
+        server, fetchServer, intervalPeriod,
         setAlert, setAlertState, setAlertTimeout, getProductsStockReport,
-        products, company, companyRecord, setProducts, getProducts,
-        settings, exportFile, importFile,
-        inventoryDateRange, setInventoryDateRange,
+        products, company, companyRecord, settings, inventoryDateRange, setInventoryDateRange,
     } = useContext(ContextProvider)
     const intervalRef = useRef(null);
     const productsRef = useRef(products);
@@ -26,8 +23,7 @@ const Adjustments = ({
     const [categories, setCategories] = useState([])
     const [curWarehouse, setCurWarehouse] = useState('all')
     const [curCategory, setCurCategory] = useState('all')
-    const [headers, setHeaders] = useState([])
-    const [adjustmentPostCount, setAdjustmentPostCount] = useState(0)
+    const [, setAdjustmentPostCount] = useState(0)
     const defaultColumns = [
         { name: 'Product ID', reference: 'i_d', show: true },
         { name: 'Product Name', reference: 'name', show: true },
@@ -100,7 +96,6 @@ const Adjustments = ({
     }, [products])
 
     useEffect(() => {
-        const cmp_val = window.localStorage.getItem('sessn-cmp');
         if (products.length) {
             if (!products[0]?.stockSummary) {
                 refreshAdjustmentsData()
@@ -112,6 +107,7 @@ const Adjustments = ({
         }
     }, [products])
 
+    const storedCompany = window.localStorage.getItem('sessn-cmp')
     useEffect(() => {
         const cmp_val = window.localStorage.getItem('sessn-cmp');
         if (!isNewEntry) {
@@ -142,7 +138,7 @@ const Adjustments = ({
                 }
             }
         }
-    }, [window.localStorage.getItem('sessn-cmp'), isNewEntry, inventoryDateRange]);
+    }, [storedCompany, isNewEntry, inventoryDateRange]);
 
     // Auto-clear the Apply Filters success/error status after a few seconds.
     useEffect(() => {
@@ -237,7 +233,6 @@ const Adjustments = ({
     useEffect(() => {
         if (isSaveClicked) {
             const adjustments = [...adjustmentEntries]
-            var entct = 0
             const fltAdjustments = adjustments.filter((entFlt) => {
                 return Math.abs(Number(entFlt.difference)) > 0
             })
@@ -251,7 +246,6 @@ const Adjustments = ({
             fltAdjustments.forEach((entry) => {
                 let absVal = Math.abs(Number(entry.difference))
                 let val = Number(entry.difference) / absVal
-                let entryIndex = entry.index
                 entry.baseQuantity = Number(entry.difference)
                 entry.quantity = Math.abs(Number(entry.difference))
                 entry.entryType = (val === -1 ? 'Nagative Entry' : 'Positive Entry')
@@ -265,7 +259,6 @@ const Adjustments = ({
                 entry.warehouse = curWarehouse
                 delete entry.index
                 // const adjustedProduct = [...products[entryIndex][curWarehouse], {...entry}]                
-                entct++
                 setAdjustmentPostCount((adjustmentPostCount) => {
                     var newCount = adjustmentPostCount + 1
                     postAdjustments(entry, entry.i_d, fltAdjustments.length, newCount)

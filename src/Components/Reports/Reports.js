@@ -5,18 +5,17 @@ import { syncPendingChanges } from '../../Resources/offlineSync';
 import ContextProvider from '../../Resources/ContextProvider'
 import html2pdf from 'html2pdf.js';
 import { withReportAddress } from '../../utils/exportAddress';
-import { MdFullscreen, MdFullscreenExit, MdDownload, MdClose } from 'react-icons/md';
+import { MdFullscreen, MdDownload, MdClose } from 'react-icons/md';
 
 const Reports = () => {
     const { storePath,
         server, intervalPeriod,
         fetchServer,
         companyRecord, centralCompany,
-        company, getDate, years, monthDays,
-        employees, months, expenses, sales, rentals, purchase, attendance,
+        company, monthDays,
+        months, expenses, sales, rentals, purchase, attendance,
         getSales, getRentals, getPurchase, getExpenses,
-        alert, alertState, alertTimeout, actionMessage,
-        setAlert, setAlertState, setAlertTimeout, setActionMessage
+        setAlert, setAlertState, setAlertTimeout
     } = useContext(ContextProvider)
 
     const [cogsMap, setCogsMap] = useState({}) // { 'YYYY-MM-DD': amount }
@@ -24,14 +23,13 @@ const Reports = () => {
     const [cogsError, setCogsError] = useState(null)
     const [filterFrom, setFilterFrom] = useState(new Date(new Date().getFullYear(), 0, 2).toISOString().slice(0, 10))
     const [filterTo, setFilterTo] = useState(new Date(Date.now()).toISOString().slice(0, 10))
-    const [pendingFrom, setPendingFrom] = useState(filterFrom)
-    const [pendingTo, setPendingTo] = useState(filterTo)
     const [isFullScreen, setIsFullScreen] = useState(false)
 
     useEffect(() => {
         storePath('reports')
     }, [storePath])
 
+    const storedCompany = window.localStorage.getItem('sessn-cmp')
     useEffect(() => {
         // fetch COGS mapping for current overall range
         (async () => {
@@ -99,7 +97,7 @@ const Reports = () => {
             }
         }, intervalPeriod)
         return () => clearInterval(intervalId);
-    }, [window.localStorage.getItem('sessn-cmp')])
+    }, [storedCompany])
     const [isSyncing, setIsSyncing] = useState(false)
     const reports = ['PROFIT OR LOSS', 'TRIAL BALANCE', 'BALANCE SHEET']
     const [curReport, setCurReport] = useState({
@@ -246,7 +244,7 @@ const Reports = () => {
         var saledata = []
         sales.forEach((sale) => {
             const { postingDate, totalCashSales, totalBankSales,
-                totalDebt, totalShortage, totalDebtRecovered } = sale
+                totalDebt, totalShortage } = sale
             if (filterFrom <= postingDate && filterTo >= postingDate) {
                 var reportSale = {}
                 reportSale.postingDate = postingDate
@@ -309,7 +307,6 @@ const Reports = () => {
             }
         })
 
-        var payrollData = []
         attendance.forEach((att) => {
             const { year, month, payees } = att
             payees.forEach((payee) => {
@@ -408,15 +405,13 @@ const Reports = () => {
         var sumSalesAmount = 0
         var sumRentalAmount = 0
         var sumPurchaseAmount = 0
-        var sumCogsAmount = 0
         var sumExpenseAmount = 0
         data.forEach((record) => {
-            const { salesAmount, rentalAmount, purchaseAmount, cogsAmount, expenseAmount, salaryAmount } = record
+            const { salesAmount, rentalAmount, purchaseAmount, expenseAmount, salaryAmount } = record
             if (months.indexOf(record.month) <= months.indexOf(month)) {
                 sumSalesAmount += salesAmount
                 sumRentalAmount += rentalAmount
                 sumPurchaseAmount += purchaseAmount
-                sumCogsAmount += cogsAmount
                 sumExpenseAmount += (expenseAmount || salaryAmount || 0)
             }
         })
