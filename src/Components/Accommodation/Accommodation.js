@@ -35,6 +35,7 @@ const Accommodation = () => {
         approvals, getApprovals, postApprovalUpdate, runApprovalWorkFlow, canApproveSection, isOwnApproval,
         paymentReceipts, obtainPaymentReceipts,
         removeApproval, curApproval, setCurApproval, setApprovalStatus, setApprovalMessage,
+        fileSrc,
     } = useContext(ContextProvider)
 
     const [showReport, setShowReport] = useState(false)
@@ -1974,8 +1975,8 @@ const Accommodation = () => {
 
                                 {(accommodationFields.imgId || imageUpload) &&
 
-                                    <a href={accommodationFields?.viewLink || ''} target="_blank" rel="noopener noreferrer">
-                                        <img className='imgtag' src={(accommodationFields?.imgId ? `https://drive.google.com/thumbnail?id=${accommodationFields.imgId}&sz=w1000` : '') || (imageUpload ? (URL.createObjectURL(imageUpload)) : '')}
+                                    <a href={(accommodationFields?.imgId && fileSrc(accommodationFields.imgId)) || accommodationFields?.viewLink || ''} target="_blank" rel="noopener noreferrer">
+                                        <img className='imgtag' src={(accommodationFields?.imgId ? fileSrc(accommodationFields.imgId) : '') || (imageUpload ? (URL.createObjectURL(imageUpload)) : '')}
                                             alt='receipt'
                                         />
                                     </a>

@@ -48,6 +48,7 @@ const Sales = () => {
         approvals, getApprovals, postApprovalUpdate, runApprovalWorkFlow, removeApproval, canApproveSection, isOwnApproval,
         setApprovalStatus, setApprovalMessage,
         paymentReceipts, obtainPaymentReceipts,
+        fileSrc,
     } = useContext(ContextProvider)
 
     // The dates a user without backlog access sees (Resources/viewWindow.js):
@@ -4463,8 +4464,8 @@ const Sales = () => {
                                             {field.recoveryPoint && <section className='imgview'>
                                                 <div className='acpymdt'>Upload Recovery Receipt</div>
                                                 {(field.imgId || imageUpload) &&
-                                                    <a href={field?.viewLink || ''} target="_blank" rel="noopener noreferrer">
-                                                        <img className='imgtag' src={(field?.imgId ? `https://drive.google.com/thumbnail?id=${field.imgId}&sz=w1000` : '') || (imageUpload ? (URL.createObjectURL(imageUpload)) : '')}
+                                                    <a href={(field?.imgId && fileSrc(field.imgId)) || field?.viewLink || ''} target="_blank" rel="noopener noreferrer">
+                                                        <img className='imgtag' src={(field?.imgId ? fileSrc(field.imgId) : '') || (imageUpload ? (URL.createObjectURL(imageUpload)) : '')}
                                                             alt='receipt'
                                                         />
                                                     </a>
@@ -4703,8 +4704,8 @@ const Sales = () => {
                                             <div className='acpymdt'>Upload Payment Receipt</div>
 
                                             {(field.imgId || imageUpload) &&
-                                                <a href={field?.viewLink || ''} target="_blank" rel="noopener noreferrer">
-                                                    <img className='imgtag' src={(field?.imgId ? `https://drive.google.com/thumbnail?id=${field.imgId}&sz=w1000` : '') || (imageUpload ? (URL.createObjectURL(imageUpload)) : '')}
+                                                <a href={(field?.imgId && fileSrc(field.imgId)) || field?.viewLink || ''} target="_blank" rel="noopener noreferrer">
+                                                    <img className='imgtag' src={(field?.imgId ? fileSrc(field.imgId) : '') || (imageUpload ? (URL.createObjectURL(imageUpload)) : '')}
                                                         alt='receipt'
                                                     />
                                                 </a>
@@ -4942,10 +4943,10 @@ const Sales = () => {
                                 <div className='acpymdt'>Upload Rental Receipt</div>
 
                                 {(rentalFields.imgId || rentalReceiptUpload) &&
-                                    <a href={rentalFields?.viewLink || ''} target="_blank" rel="noopener noreferrer">
+                                    <a href={(rentalFields?.imgId && fileSrc(rentalFields.imgId)) || rentalFields?.viewLink || ''} target="_blank" rel="noopener noreferrer">
                                         <img
                                             className='imgtag'
-                                            src={(rentalFields?.imgId ? `https://drive.google.com/thumbnail?id=${rentalFields?.imgId}&sz=w1000` : '') || (rentalReceiptUpload ? (URL.createObjectURL(rentalReceiptUpload)) : '')}
+                                            src={(rentalFields?.imgId ? fileSrc(rentalFields?.imgId) : '') || (rentalReceiptUpload ? (URL.createObjectURL(rentalReceiptUpload)) : '')}
                                             alt='Rental receipt'
                                         />
                                     </a>

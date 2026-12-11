@@ -67,7 +67,7 @@ const Settings = () => {
         recoveryVal, setRecoveryVal, changingSettings,
         setChangingSettings, colSettings, setColSettings,
         enableBlockVal, setEnableBlockVal,
-        DBProfiles, setDBProfiles, fetchDBProfiles,
+        setDBProfiles, fetchDBProfiles,
         profiles, setProfiles, centralCompany,
         employees, getEmployees, dashList, fetchProfiles,
         chartOfAccounts, getChartOfAccounts, enabledModules,
@@ -2043,13 +2043,10 @@ const Settings = () => {
                                                 )}
                                             </div>
                                             {selectedEmployee && (
-                                                <div className="pass-display-section" onClick={() => setShowPass(!showPass)}>
-                                                    <span className="pass-toggle-text">{showPass ? 'Hide Password' : 'View Current Password'}</span>
-                                                    {showPass && <span className="actual-pass"> : {(() => {
-                                                        const stored = DBProfiles.find(p => p.emailid === selectedEmployee.emailid)?.password
-                                                        if (!stored) return 'Not found in database'
-                                                        return String(stored).startsWith('pbkdf2') ? 'Stored encrypted. Type a new one above to replace it.' : stored
-                                                    })()}</span>}
+                                                // Passwords are stored hashed and can't be shown. A
+                                                // forgotten one is replaced by typing a new one.
+                                                <div className="pass-display-section">
+                                                    <span className="pass-toggle-text">Passwords can't be viewed. Type a new one above to replace it.</span>
                                                 </div>
                                             )}
                                          </div>

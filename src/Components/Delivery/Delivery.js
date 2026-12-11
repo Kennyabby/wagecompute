@@ -2734,7 +2734,7 @@ const AddProduct = ({
     companyRecord, addingProducts, setAddingProducts,
     setAlertState, setAlert, setAlertTimeout,
 }) => {
-    const { fetchServer, server, company, centralCompany, allowBacklogs, settings } = useContext(ContextProvider)
+    const { fetchServer, server, company, centralCompany, allowBacklogs, settings, fileSrc } = useContext(ContextProvider)
     const isAdmin = companyRecord?.status === 'admin'
     const canBacklog = isAdmin || allowBacklogs
     const todayStr = new Date().toISOString().slice(0, 10)
@@ -3029,7 +3029,7 @@ const AddProduct = ({
                     <div className='reconcile-image-section'>
                         <div className='reconcile-image-list'>
                             {savedImages.map((img, idx) => (
-                                <a key={`saved-${idx}`} href={img.viewLink || img.downloadLink} target='_blank' rel='noreferrer' className='reconcile-image-thumb saved'>{img.fileName || 'Photo'}</a>
+                                <a key={`saved-${idx}`} href={(img.imgId && fileSrc(img.imgId)) || img.viewLink || img.downloadLink} target='_blank' rel='noreferrer' className='reconcile-image-thumb saved'>{img.fileName || 'Photo'}</a>
                             ))}
                             {pendingImagesForLoc.map((img, idx) => (
                                 <span key={`pending-${idx}`} className='reconcile-image-thumb pending'>{img.fileName || 'Photo'} (unsaved)</span>

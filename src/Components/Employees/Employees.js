@@ -17,7 +17,7 @@ const Employees = () => {
         employees, setEmployees, getEmployees,
         sales, purchase, expenses, accommodations,
         alert, alertState, alertTimeout, actionMessage,
-        setAlert, setAlertState, setAlertTimeout, setActionMessage
+        setAlert, setAlertState, setAlertTimeout, setActionMessage, fileSrc
     } = useContext(ContextProvider)
     const [selform, setSelform] = useState("Basic")
     const [writeStatus, setWriteStatus] = useState('New')
@@ -411,7 +411,9 @@ const Employees = () => {
             }
         })
     }
-    const getDriveThumbnailUrl = (imgId) => imgId ? `https://drive.google.com/thumbnail?id=${imgId}&sz=w1000` : ''
+    // For showing a photo: our /files route with the session's file pass.
+    // Never stored, since the pass expires.
+    const getDriveThumbnailUrl = (imgId) => imgId ? fileSrc(imgId) : ''
 
     const uploadEmployeePhotos = async (employee) => {
         let nextEmployee = { ...employee }
@@ -427,7 +429,9 @@ const Employees = () => {
                 throw err
             }
             const fileId = res?.imgId || res?.fileId || res?.id || res?.imageId || res?.data?.id || res?.data?.imgId || ''
-            const fileUrl = getDriveThumbnailUrl(fileId) || res?.downloadLink || res?.viewLink || res?.webViewLink || res?.webContentLink || res?.data?.downloadLink || res?.data?.viewLink || ''
+            // Stored on the record, so the plain Drive address, never one carrying
+            // the file pass. Screens show the photo through fileSrc instead.
+            const fileUrl = (fileId ? `https://drive.google.com/thumbnail?id=${fileId}&sz=w1000` : '') || res?.downloadLink || res?.viewLink || res?.webViewLink || res?.webContentLink || res?.data?.downloadLink || res?.data?.viewLink || ''
             if (fileId) {
                 setEmployeeUploadStatus(`${kind === 'profile' ? 'Employee profile photo' : 'Guarantor photo'} uploaded successfully.`)
                 nextEmployee = {
@@ -523,8 +527,10 @@ const Employees = () => {
         `
         const printWindow = window.open('', '_blank', 'width=950,height=760')
         if (!printWindow) return
-        const photo = employee.profilePhotoUrl ? `<img class="photo" src="${safeUrl(employee.profilePhotoUrl)}" alt="Employee" />` : ''
-        const guarantorPhoto = employee.guarantorPhotoUrl ? `<img class="photo" src="${safeUrl(employee.guarantorPhotoUrl)}" alt="Guarantor" />` : ''
+        const profilePhotoSrc = getDriveThumbnailUrl(employee.profilePhotoId) || employee.profilePhotoUrl
+        const guarantorPhotoSrc = getDriveThumbnailUrl(employee.guarantorPhotoId) || employee.guarantorPhotoUrl
+        const photo = profilePhotoSrc ? `<img class="photo" src="${safeUrl(profilePhotoSrc)}" alt="Employee" />` : ''
+        const guarantorPhoto = guarantorPhotoSrc ? `<img class="photo" src="${safeUrl(guarantorPhotoSrc)}" alt="Guarantor" />` : ''
         const table = (list) => list.map(([label, value]) => `<tr><th>${escapeHtml(label)}</th><td>${safeText(value)}</td></tr>`).join('')
         const signatureUrl = centralCompany?.signatureUrl || companyRecord?.signatureUrl
         const signHtml = type === 'details'

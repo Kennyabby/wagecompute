@@ -29,6 +29,7 @@ const Purchase = () => {
         approvals, getApprovals, postApprovalUpdate, runApprovalWorkFlow, removeApproval, canApproveSection, isOwnApproval,
         setApprovalStatus, setApprovalMessage, getProductsStockReport,
         paymentMethods,
+        fileSrc,
     } = useContext(ContextProvider)
 
     const getEntriesController = useRef(null)
@@ -1688,10 +1689,10 @@ const Purchase = () => {
                             <div className='acpymdt'>Upload Waybill</div>
 
                             {(fields.waybillImgId || waybillUpload) &&
-                                <a href={fields?.waybillViewLink || ''} target="_blank" rel="noopener noreferrer">
+                                <a href={(fields?.waybillImgId && fileSrc(fields.waybillImgId)) || fields?.waybillViewLink || ''} target="_blank" rel="noopener noreferrer">
                                     <img
                                         className='imgtag'
-                                        src={(fields?.waybillImgId ? `https://drive.google.com/thumbnail?id=${fields.waybillImgId}&sz=w1000` : '') || (waybillUpload ? (URL.createObjectURL(waybillUpload)) : '')}
+                                        src={(fields?.waybillImgId ? fileSrc(fields.waybillImgId) : '') || (waybillUpload ? (URL.createObjectURL(waybillUpload)) : '')}
                                         alt='waybill'
                                     />
                                 </a>

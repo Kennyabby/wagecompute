@@ -473,6 +473,36 @@ function App() {
   const [isInitialSyncDone, setIsInitialSyncDone] = useState(false)
   const [isProduction, setIsProduction] = useState(false)
   const [subscriptionState, setSubscriptionState] = useState(null)
+  // Receipts, waybills, payment proofs and staff photos are no longer public
+  // Drive links. The server hands a signed-in user a short-lived pass, and
+  // fileSrc() builds the address that loads one of this workspace's files
+  // with it (wageserver UserModule/Users/imgpostget.js, /files).
+  const [filePass, setFilePass] = useState(null)
+  const signedInEmail = companyRecord?.emailid || ''
+  useEffect(() => {
+    if (!signedInEmail) { setFilePass(null); return undefined }
+    let cancelled = false
+    let timer = null
+    const load = async () => {
+      const resp = await fetchServer('POST', {}, 'files/pass', SERVER).catch(() => null)
+      if (cancelled) return
+      if (resp?.pass) {
+        setFilePass(resp)
+        // Renewed an hour before it lapses.
+        const wait = Math.max(60 * 1000, Number(resp.expiresAt || 0) - Date.now() - 60 * 60 * 1000)
+        timer = setTimeout(load, wait)
+      } else {
+        timer = setTimeout(load, 5 * 60 * 1000)
+      }
+    }
+    load()
+    return () => { cancelled = true; if (timer) clearTimeout(timer) }
+  }, [signedInEmail])
+  const fileSrc = useCallback((fileId) => (
+    fileId && filePass?.pass
+      ? `${SERVER}/files/${encodeURIComponent(fileId)}?fp=${encodeURIComponent(filePass.pass)}`
+      : ''
+  ), [filePass])
   // isBrowserOnline (real OS-level internet, navigator.onLine) is exposed
   // separately from isFullyConnected, the desktop build's sidebar indicator
   // wants the former specifically (see SideNav.js): its own server is always
@@ -4231,7 +4261,7 @@ function App() {
         chartOfAccountsLoadState,
         accountingLiveBalances, setAccountingLiveBalances,
         showSubscriptionBanner, setShowSubscriptionBanner,
-        subscriptionState, setSubscriptionState, refreshSubscriptionState,
+        subscriptionState, setSubscriptionState, refreshSubscriptionState, fileSrc,
         isSSEConnected, isFullyConnected, isBrowserOnline,
         profiles, setProfiles, fetchProfiles,
         DBProfiles, setDBProfiles, fetchDBProfiles,
