@@ -1890,17 +1890,8 @@ function App() {
       }
     }, "createDoc", SERVER)
     if (!resp.err) {
-      const adminEmail = companyRecord?.email || companyRecord?.companyEmail || companyRecord?.contactEmail || ''
-      if (adminEmail) {
-        fetchServer("POST", {
-          details: {
-            to: adminEmail,
-            subject: `Approval request: ${module} / ${section}`,
-            type: 'html',
-            message: `<p>A new approval request has been submitted in ${company}.</p><p><b>Module:</b> ${module}</p><p><b>Section:</b> ${section}</p><p><b>Requested by:</b> ${companyRecord?.emailid || ''}</p>`
-          }
-        }, "mailUser", SERVER).catch(() => { })
-      }
+      // The server emails the workspace admin address itself
+      // (wageserver UserModule/Approvals/approvalNotice.js).
       return { completed: resp.isDelivered, mess: resp.mess }
     } else {
       return { completed: false, mess: resp.mess }
