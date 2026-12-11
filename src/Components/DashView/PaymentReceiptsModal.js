@@ -86,6 +86,9 @@ const PaymentReceiptsModal = ({ open, onClose, paymentReceipts: receiptsProp, ti
         to: ''
       }));
     }
+    // Lists fixedRange.from and fixedRange.to. The fixedRange object itself is
+    // new on every render and setFilter here would then loop.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [companyRecord, earliestDate, isNonAdmin, fixedRange?.from, fixedRange?.to, reconOn]);
 
   // Reads the reconciliation of the chosen business days. A month at most:
@@ -165,7 +168,10 @@ const PaymentReceiptsModal = ({ open, onClose, paymentReceipts: receiptsProp, ti
       });
     }
     return data;
-  }, [paymentReceipts, filter, sortConfig]);
+    // getViewDays is remade on every render, so listing it would rerun this each
+    // render. The listed values are the real triggers.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [paymentReceipts, filter, sortConfig, isNonAdmin, multiHandler, multiModule, multiPaypoint]);
 
   // Unique values for filters
   const paypoints = useMemo(() => Array.from(new Set(paymentReceipts.map(r => r.paymentPoint))), [paymentReceipts]);

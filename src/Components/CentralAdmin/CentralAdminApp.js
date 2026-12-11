@@ -463,6 +463,9 @@ const CentralAdminApp = () => {
 
   useEffect(() => {
     checkAuth()
+    // checkAuth is remade on every render, so listing it would rerun this each
+    // render. The listed values are the real triggers.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   useEffect(() => {

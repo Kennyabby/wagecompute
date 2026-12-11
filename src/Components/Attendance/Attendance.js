@@ -67,7 +67,11 @@ const Attendance = () => {
             }
         }, intervalPeriod)
         return () => clearInterval(intervalId);
-    }, [storedCompany])
+        // Starts its refresh loop when the workspace changes. The record and helpers
+        // it reads are taken as they are then; listing them would restart the loop
+        // and reload everything on every profile refresh.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [storedCompany, intervalPeriod])
 
     // An attendance the server posted the moment it was finally approved
     // (Settings > Approval Rules) shows up in the list straight away.
@@ -80,7 +84,10 @@ const Attendance = () => {
         }
         window.addEventListener('wc:approval-auto-posted', refresh)
         return () => window.removeEventListener('wc:approval-auto-posted', refresh)
-    }, [companyRecord])
+        // getAttendance is remade on every render, so listing it would rerun this
+        // each render. The listed values are the real triggers.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [companyRecord, setCurApproval])
 
     const [columns, setColumns] = useState([])
     const [selectedCols, setSelectedCols] = useState([])

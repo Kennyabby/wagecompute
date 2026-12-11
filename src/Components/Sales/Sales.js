@@ -384,14 +384,20 @@ const Sales = () => {
                 setAutoPostSales(true)
             }, 2000)
         }
-    },[storedAutoSales])
+        // Reacts to a one-off flag in local storage; the values it reads are only
+        // needed at that moment.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    },[storedAutoSales, sessionManagerRequired, setAlert, setAlertState, setAlertTimeout])
 
     const storedCompany = window.localStorage.getItem('sessn-cmp')
     useEffect(() => {
         refreshSalesData();
         const intervalId = setInterval(() => { refreshSalesData(); }, intervalPeriod)
         return () => clearInterval(intervalId);
-    }, [storedCompany])
+        // refreshSalesData is remade on every render, so listing it would rerun this
+        // each render. The listed values are the real triggers.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [storedCompany, intervalPeriod])
 
     useEffect(() => {
         const payAccounts = paymentMethods.reduce((obj, method) => {
@@ -499,10 +505,16 @@ const Sales = () => {
 
     useEffect(() => {
         calculateAccommodationSales(accommodations, postingDate, isView, saleEmployee)
+        // calculateAccommodationSales is remade on every render, so listing it would
+        // rerun this each render. The listed values are the real triggers.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [accommodations, postingDate, isView, saleEmployee])
 
     useEffect(() => {
         calculatePOSSessionSales(allSessions, postingDate, isView, saleEmployee)
+        // calculatePOSSessionSales is remade on every render, so listing it would
+        // rerun this each render. The listed values are the real triggers.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [allSessions, postingDate, isView, saleEmployee])
 
     useEffect(() => {
@@ -517,7 +529,10 @@ const Sales = () => {
             if (!sessionManagerRequired) { setAutoPostSales(false); return }
             runAutomaticSalesPosting()            
         }
-    }, [autoPostRunning, autoPostSales, payPoints, salesUnits])
+        // runAutomaticSalesPosting is remade on every render, so listing it would
+        // rerun this each render. The listed values are the real triggers.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [autoPostRunning, autoPostSales, payPoints, salesUnits, sessionManagerRequired, setAlert, setAlertState, setAlertTimeout])
 
     const calculateAccommodationSales = (accommodations, postingDate, isView, saleEmployee)=>{
         var accommodationRecord = []
@@ -1816,6 +1831,10 @@ const Sales = () => {
                 setKitchenRecords(kitchenRecords1)
             }
         }
+        // Rebuilds the kitchen records when the fields change. payPoints and
+        // salesUnits can be new objects on every render, and this sets state, so
+        // listing them could loop.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [fields])
 
     useEffect(() => {
@@ -1879,7 +1898,10 @@ const Sales = () => {
             setRentalFields({ ...defaultRentalFields })
             setRecoveryFields([])
         }
-    }, [salesOpts])
+        // defaultRentalFields is remade on every render, so listing it would rerun
+        // this each render. The listed values are the real triggers.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [salesOpts, setCurApproval])
 
     useEffect(() => {
         if (isView || curApproval || curSale || curRent) {
@@ -1976,6 +1998,10 @@ const Sales = () => {
                 })
             }
         }
+        // Brings forward the previous month's balance when the space or month
+        // changes. Listing rentals would overwrite a debt the user edited whenever
+        // rentals refresh.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [rentalFields.rentalSpace, rentalFields.paymentMonth])
 
     useEffect(() => {
@@ -1996,7 +2022,10 @@ const Sales = () => {
         if (companyRecord?.permissions.includes('approve_postsales') || companyRecord?.status === 'admin') {
             setIsApprover(true)
         }
-    }, [companyRecord, allowBacklogs])
+        // getViewDays is remade on every render, so listing it would rerun this each
+        // render. The listed values are the real triggers.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [companyRecord, allowBacklogs, setSaleFrom, setSaleTo])
 
     useEffect(() => {
         setCurApproval(null)
@@ -2011,12 +2040,18 @@ const Sales = () => {
             setCurSale(null)
             setIsView(false)
         }
-    }, [saleEmployee])
+        // calculateReportSales is remade on every render, so listing it would rerun
+        // this each render. The listed values are the real triggers.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [saleEmployee, setCurApproval])
 
     useEffect(() => {
         if (reportSales) {
             handleViewClick(reportSales)
         }
+        // handleViewClick is remade on every render, so listing it would rerun this
+        // each render. The listed values are the real triggers.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [reportSales])
 
     const handleFieldChange = (prop) => {
@@ -5580,8 +5615,6 @@ const SalesEntry = ({ salesUnits, salesUnit, payPointAccounts, field, index, han
     const [open, setOpen] = useState(false)
     const [salesAmount, setSalesAmount] = useState(0)
     const [kitchenSalesAmount, setKitchenSalesAmount] = useState(0)
-    const unitSalesValue = field[salesUnit]
-    const kitchenUnitSalesValue = field?.[`Kitchen-${salesUnit}`]
     useEffect(() => {
         var sum = 0
         Object.keys(field[salesUnit]).forEach((payPoint) => {
@@ -5596,7 +5629,7 @@ const SalesEntry = ({ salesUnits, salesUnit, payPointAccounts, field, index, han
             })
             setKitchenSalesAmount(kitchenSum)
         }
-    }, [unitSalesValue, kitchenUnitSalesValue])
+    }, [field, salesUnit])
     return (
         <div className='salesunit'>
             <div className='salesunittag'>
@@ -5803,6 +5836,9 @@ const AddProduct = ({
                 }
             }
         }
+        // Runs once when the screen opens; the helpers it calls are remade on every
+        // render.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [])
 
     useEffect(() => {
@@ -5854,6 +5890,9 @@ const AddProduct = ({
         if (isProductView) {
             setWrh(Object.keys(salesEntries)[0])
         }
+        // Recomputes the totals from the entries. It sets state that the other
+        // values it reads come from, so listing them could loop.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [salesEntries])
 
     const handleSalesUdpate = (e, index) => {

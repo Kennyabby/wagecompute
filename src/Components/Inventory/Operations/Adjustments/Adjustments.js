@@ -105,6 +105,9 @@ const Adjustments = ({
         } else {
             setHasLoadedAdjustments(true)
         }
+        // refreshAdjustmentsData is remade on every render, so listing it would
+        // rerun this each render. The listed values are the real triggers.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [products])
 
     const storedCompany = window.localStorage.getItem('sessn-cmp')
@@ -138,7 +141,10 @@ const Adjustments = ({
                 }
             }
         }
-    }, [storedCompany, isNewEntry, inventoryDateRange]);
+        // refreshAdjustmentsData is remade on every render, so listing it would
+        // rerun this each render. The listed values are the real triggers.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [storedCompany, isNewEntry, inventoryDateRange, intervalPeriod, products.length]);
 
     // Auto-clear the Apply Filters success/error status after a few seconds.
     useEffect(() => {
@@ -227,6 +233,9 @@ const Adjustments = ({
                 return [...columns]
             })
         }
+        // defaultColumns, resetCount are remade on every render, so listing them
+        // would rerun this each render. The listed values are the real triggers.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [products, isNewEntry, curWarehouse])
 
 
@@ -268,7 +277,10 @@ const Adjustments = ({
             })
 
         }
-    }, [isSaveClicked])
+        // Runs once per button press (the listed flag). Listing the values it reads
+        // would run the save again on every edit while the flag is set.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [isSaveClicked, setAlert, setAlertState, setAlertTimeout])
 
     const handleInputChange = ({ e, availableQty, productId }) => {
         const { name, value } = e.target

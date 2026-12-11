@@ -317,6 +317,9 @@ const Journals = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     useEffect(() => {
         if (company) loadLastClosing()
+        // loadLastClosing is remade on every render, so listing it would rerun this
+        // each render. The listed values are the real triggers.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [company, fromDate])
 
     const monthEndFor = (dateStr) => {
@@ -1200,6 +1203,9 @@ const Journals = () => {
         if (company && activeTab === 'COA') {
             loadCOA()
         }
+        // loadCOA is remade on every render, so listing it would rerun this each
+        // render. The listed values are the real triggers.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [company, activeTab])
 
     // Reload balances whenever accounting views or dates change, force refresh to avoid stale stored summaries
@@ -1213,6 +1219,9 @@ const Journals = () => {
             })
 
         }
+        // reportRangeKey is only a guard against reloading a range already loaded;
+        // the load sets it, so listing it would load twice.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [company, activeTab, fromDate, toDate])
 
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -3602,6 +3611,9 @@ const Journals = () => {
         if (company && activeTab === 'JOURNALS') {
             loadGeneralLedger(0)
         }
+        // loadGeneralLedger is remade on every render, so listing it would rerun
+        // this each render. The listed values are the real triggers.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [company, activeTab, glPageSize])
 
     const handleGoToSource = (row) => {

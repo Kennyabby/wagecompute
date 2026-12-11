@@ -83,12 +83,15 @@ const Employees = () => {
             }
         }, intervalPeriod)
         return () => clearInterval(intervalId);
-    }, [storedCompany])
+        // getEmployees is remade on every render, so listing it would rerun this
+        // each render. The listed values are the real triggers.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [storedCompany, intervalPeriod])
     useEffect(() => {
         if (!editAccess.employees && companyRecord.status !== 'admin') {
             setIsView(true)
         }
-    }, [editAccess])
+    }, [editAccess, companyRecord?.status])
     
     useEffect(() => {
         if (isView || curEmployee) {

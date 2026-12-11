@@ -1073,6 +1073,10 @@ function App() {
       }, intervalPeriod)
       return () => clearInterval(intervalId);
     }
+    // Starts its refresh loop when the workspace changes. The record and helpers
+    // it reads are taken as they are then; listing them would restart the loop
+    // and reload everything on every profile refresh.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [storedCompany])
 
   // Local IndexedDB housekeeping only, clears stale cached entries older than
@@ -1134,7 +1138,7 @@ function App() {
       setWrhs(wrhSetFilt[0]?.name ? [...wrhSetFilt[0].warehouses] : [])
 
     }
-  }, [settings, changingSettings, storedSessionId])
+  }, [settings, changingSettings, storedSessionId, companyRecord?.status])
 
   useEffect(() => {
     if (wrhs.length && companyRecord?.emailid) {
@@ -1220,7 +1224,15 @@ function App() {
         }
       })()
     }
-  }, [company, companyRecord, loadedCurPath])
+    // fetchAllSessions, fetchProfiles, fetchTables, getAccommodations,
+    // getAttendance, getChartOfAccounts, getCustomers, getDepartments,
+    // getEmployees, getExpenses, getLastActiveSessions, getPosOrders,
+    // getPositions, getProducts, getPurchase, getRentals, getSales,
+    // mergeAndPersistOrders, mergeAndPersistSessions are remade on every render,
+    // so listing them would rerun this each render. The listed values are the
+    // real triggers.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [company, companyRecord, loadedCurPath, Navigate])
 
   useEffect(() => {
     if (companyRecord?.status !== 'admin' && window.location.pathname !== '/payment/confirm') {
@@ -1346,10 +1358,16 @@ function App() {
         }
       }
     }
-  }, [enableBlockVal, reloadCount, companyRecord, company])
+    // enabledModules and the loaders are rebuilt on every App render; listing
+    // them would rerun the redirects and reloads on every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [enableBlockVal, reloadCount, companyRecord, company, Navigate])
 
   useEffect(() => {
     obtainPaymentReceipts()
+    // obtainPaymentReceipts is remade on every render, so listing it would rerun
+    // this each render. The listed values are the real triggers.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [posOrders, sales, accommodations, allSessions])
 
   useEffect(() => {
@@ -1358,6 +1376,9 @@ function App() {
         logout()
       }
     }
+    // logout is remade on every render, so listing it would rerun this each
+    // render. The listed values are the real triggers.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pauseView, companyRecord, viewAccess])
 
   const storedPauseView = window.localStorage.getItem('ps-vw')
@@ -4204,6 +4225,10 @@ function App() {
     } else {
       removeSessions()
     }
+    // loadPage, pathList, removeSessions are remade on every render, so listing
+    // them would rerun this each render. The listed values are the real
+    // triggers.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessId])
 
   useEffect(()=>{

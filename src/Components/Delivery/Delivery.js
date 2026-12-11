@@ -153,6 +153,9 @@ const Delivery = () => {
     // =========================================
     useEffect(() => {
         handleSettingsUpdate();
+        // handleSettingsUpdate is remade on every render, so listing it would rerun
+        // this each render. The listed values are the real triggers.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [settings]);
 
     useEffect(() => {
@@ -225,7 +228,10 @@ const Delivery = () => {
         return () => {
             cancelled = true;
         };
-    }, [company, companyRecord?.emailid]);
+        // Restores the saved snapshot once per user and workspace; products.length
+        // only stops it overwriting a list that already loaded.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [company, companyRecord?.emailid, setProducts]);
 
     // Hydrate orders, sessions, and tables from IndexedDB on mount
     useEffect(() => {
@@ -262,7 +268,7 @@ const Delivery = () => {
                 console.warn('POS hydrateFromIndexedDb failed', e);
             }
         })();
-    }, [company, companyRecord?.emailid]);
+    }, [company, companyRecord?.emailid, setAllDeliverySessions, setAllSessions, setDeliverySessions, setTables]);
 
     useEffect(() => {
         loadTableData()
@@ -273,10 +279,17 @@ const Delivery = () => {
                 setWrh(curSession.wrh || Object.keys(deliveryWrhAccess)[0])
             }
         }
+        // Loads when the values listed change. The helpers and records it passes
+        // along are remade or refreshed often; listing them would repeat the load
+        // each time.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [curSession])
 
     useEffect(() => {
         handleCategoryFilter();
+        // handleCategoryFilter is remade on every render, so listing it would rerun
+        // this each render. The listed values are the real triggers.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [activeCategory, products]);
 
     useEffect(() => {
@@ -312,7 +325,7 @@ const Delivery = () => {
             }
             syncToIndexDB()
         }
-    }, [deliverySessions])
+    }, [deliverySessions, company, companyRecord?.emailid])
 
     useEffect(() => {
         if (tables?.length && sessions !== null && companyRecord?.emailid) {
@@ -326,7 +339,10 @@ const Delivery = () => {
                 setStartSession(true)
             }
         }
-    }, [tables, sessions, companyRecord])
+        // UpdateSessionState is remade on every render, so listing it would rerun
+        // this each render. The listed values are the real triggers.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [tables, sessions, companyRecord, setIsLive])
 
     const refreshDeliveryTables = async () => {
         const cmp_val = window.localStorage.getItem('sessn-cmp')
@@ -342,6 +358,10 @@ const Delivery = () => {
         fetchTables(cmp_val)
         const intervalId = setInterval(() => { refreshDeliveryTables(); }, 300000)
         return () => clearInterval(intervalId);
+        // fetchTables, refreshDeliveryTables are remade on every render, so listing
+        // them would rerun this each render. The listed values are the real
+        // triggers.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [storedCompany])
 
     const refreshDeliveryData = async () => {
@@ -363,7 +383,10 @@ const Delivery = () => {
         // run once
         // refreshDeliveryData();
         return () => clearInterval(intervalId);
-    }, [storedCompany])
+        // refreshDeliveryData is remade on every render, so listing it would rerun
+        // this each render. The listed values are the real triggers.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [storedCompany, intervalPeriod])
 
     useEffect(() => {
         if (Array.isArray(posOrders) && posOrders.length) {
@@ -393,6 +416,10 @@ const Delivery = () => {
 
         // Fetch All sessions
         fetchAllSessions({ company, companyRecord })
+        // Loads when the values listed change. The helpers and records it passes
+        // along are remade or refreshed often; listing them would repeat the load
+        // each time.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [settings])
 
 
@@ -419,6 +446,9 @@ const Delivery = () => {
                 return false
             }))
         }
+        // getSessionEnd is remade on every render, so listing it would rerun this
+        // each render. The listed values are the real triggers.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [allSessionOrders, curSession])
 
     // useEffect(()=>{        
@@ -514,7 +544,11 @@ const Delivery = () => {
                 return [...orderTables]
             })
         }
-    }, [tables, curSession, wrh, employees, allOrders])
+        // getSessionEnd, wrhCategories, wrhs are remade on every render, so listing
+        // them would rerun this each render. The listed values are the real
+        // triggers.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [tables, curSession, wrh, employees, allOrders, company, companyRecord?.emailid])
 
     useEffect(() => {
         if (!company || !companyRecord?.emailid) return;
@@ -809,6 +843,9 @@ const Delivery = () => {
             // console.log('line 825, on Mount:',sessions.find(session=>session.active))
             UpdateSessionState(sessions, loadSession)
         }
+        // UpdateSessionState is remade on every render, so listing it would rerun
+        // this each render. The listed values are the real triggers.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [loadSession, sessions])
 
     // =========================================
@@ -3064,6 +3101,9 @@ const DeliveryDashboard = ({
             )
         })
         setPendingSessions(pendingSessions)
+        // getSessionEnd is remade on every render, so listing it would rerun this
+        // each render. The listed values are the real triggers.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [allDeliverySessions])
 
     useEffect(() => {
@@ -3084,7 +3124,10 @@ const DeliveryDashboard = ({
             }
         }
         getSessionsData()
-    }, [])
+        // Runs once when the screen opens; the helpers it calls are remade on every
+        // render.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [server])
 
     const showPendingSessionAlert = () => {
         setAlertState('error')

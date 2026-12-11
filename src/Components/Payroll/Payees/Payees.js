@@ -317,7 +317,10 @@ const Payee = ({setViewPayee, selectedMonth, selectedYear})=>{
             setAlertState('error');
             setAlert('Error generating PDF. Please check console for details.');
         }
-    }, [employees, attendance, selectedMonth, selectedYear, companyRecord, centralCompany, monthDays]);
+        // getDate is remade on every render, so listing it would rerun this each
+        // render. The listed values are the real triggers.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [employees, attendance, selectedMonth, selectedYear, companyRecord, centralCompany, monthDays, setAlert, setAlertState]);
 
     
 

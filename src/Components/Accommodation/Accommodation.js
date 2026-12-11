@@ -442,7 +442,11 @@ const Accommodation = () => {
             }
         }, intervalPeriod)
         return () => clearInterval(intervalId);
-    }, [storedCompany])
+        // Starts its refresh loop when the workspace changes. The record and helpers
+        // it reads are taken as they are then; listing them would restart the loop
+        // and reload everything on every profile refresh.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [storedCompany, intervalPeriod])
 
     // An approval the server posted the moment it was finally approved
     // (Settings > Approval Rules) shows up on its booking straight away.
@@ -450,7 +454,10 @@ const Accommodation = () => {
         const refresh = (event) => { if (event.detail?.module === 'accommodation' && company) getAccommodations(company, companyRecord) }
         window.addEventListener('wc:approval-auto-posted', refresh)
         return () => window.removeEventListener('wc:approval-auto-posted', refresh)
-    }, [company])
+        // getAccommodations is remade on every render, so listing it would rerun
+        // this each render. The listed values are the real triggers.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [company, companyRecord])
 
     useEffect(() => {
         setAccommodationApprovals(approvals.filter((appr) => {
@@ -575,6 +582,9 @@ const Accommodation = () => {
         if (companyRecord?.permissions.includes('approve_postaccommodation') || companyRecord?.status === 'admin') {
             setIsApprover(true)
         }
+        // Sets the default date range when the user or backlog access changes.
+        // Listing the dates would reset a non-admin's range each time it is set.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [companyRecord, allowBacklogs])
     useEffect(() => {
         if (accommodationCustomer) {
@@ -582,12 +592,18 @@ const Accommodation = () => {
         } else {
             setReportSales(null)
         }
+        // calculateAccommodationSales is remade on every render, so listing it would
+        // rerun this each render. The listed values are the real triggers.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [accommodationCustomer])
 
     useEffect(() => {
         if (reportSales) {
             handleAccommodationViewClick(reportSales)
         }
+        // handleAccommodationViewClick is remade on every render, so listing it
+        // would rerun this each render. The listed values are the real triggers.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [reportSales])
 
     useEffect(() => {
@@ -604,7 +620,10 @@ const Accommodation = () => {
             })
             setFillMode('')
         }
-    }, [salesOpts])
+        // Resets the form when the listed value changes. Listing the values it reads
+        // for defaults would wipe what the user is typing whenever they change.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [salesOpts, setCurApproval])
 
     const calculateAccommodationSales = () => {
         var salesReportList = []

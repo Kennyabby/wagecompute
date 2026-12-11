@@ -181,7 +181,7 @@ const Login = () => {
       const logoUrl = await fetchPublicCompanyLogo(server);
       if (logoUrl) setLoginLogo(logoUrl);
     })();
-  }, [storePath])
+  }, [storePath, server, location.search])
 
   useEffect(() => {
     if (loginMessage) {

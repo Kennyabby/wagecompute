@@ -220,6 +220,9 @@ const TransactionReports = ({
         fetchSessionsByRange(dateRange)
         fetchOrdersByRange(dateRange)
 
+      // Fetches when the date range changes; the fetch helpers come from the
+      // parent and are remade on every render.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
     },[filters.startDate, filters.endDate])
     // Detect Duplicate Orders
     const getDuplicates = (array, prop) => {
@@ -463,7 +466,11 @@ const TransactionReports = ({
 
         setFilteredSessions(result)
         return result;
-    }, [sessions, orders, filters]);
+        // getNonAdminDateBounds, setFilteredSessions are remade on every render, so
+        // listing them would rerun this each render. The listed values are the real
+        // triggers.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [sessions, orders, filters, isNonAdmin]);
 
     // Auto-expand the session/order a GL table "Go to source" link pointed
     // at, once its data has actually loaded (widening the date filter above
@@ -1227,7 +1234,7 @@ const TransactionReports = ({
         result.sessionDuplicates = sessionDuplicates
 
         return result;
-    }, [processedData]);
+    }, [processedData, sessions, wrhCategories]);
 
     // Render export controls
     const renderExportControls = () => (

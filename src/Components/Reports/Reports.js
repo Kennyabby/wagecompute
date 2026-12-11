@@ -97,7 +97,11 @@ const Reports = () => {
             }
         }, intervalPeriod)
         return () => clearInterval(intervalId);
-    }, [storedCompany])
+        // fetchServer, getExpenses, getPurchase, getRentals, getSales are remade on
+        // every render, so listing them would rerun this each render. The listed
+        // values are the real triggers.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [storedCompany, intervalPeriod, server, filterFrom, filterTo])
     const [isSyncing, setIsSyncing] = useState(false)
     const reports = ['PROFIT OR LOSS', 'TRIAL BALANCE', 'BALANCE SHEET']
     const [curReport, setCurReport] = useState({
@@ -149,10 +153,17 @@ const Reports = () => {
                 return { ...curReport, data: getBalanceSheet(filterFrom, filterTo) }
             })
         }
-    }, [filterFrom, filterTo, expenses, sales, rentals, purchase, cogsMap])
+        // getBalanceSheet, getPandLdata, getTrialBalance are remade on every render,
+        // so listing them would rerun this each render. The listed values are the
+        // real triggers.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [filterFrom, filterTo, expenses, sales, rentals, purchase, cogsMap, curReport.title])
 
     useEffect(() => {
         fetchCogsForRange(filterFrom, filterTo)
+        // fetchCogsForRange is remade on every render, so listing it would rerun
+        // this each render. The listed values are the real triggers.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [filterFrom, filterTo])
 
     const getBalanceSheet = (filterFrom, filterTo) => {

@@ -249,6 +249,9 @@ const PointOfSales = () => {
     // =========================================
     useEffect(() => {
         handleSettingsUpdate();
+        // handleSettingsUpdate is remade on every render, so listing it would rerun
+        // this each render. The listed values are the real triggers.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [settings]);
 
 
@@ -387,7 +390,10 @@ const PointOfSales = () => {
                 if (sessionManagerRequired) requestSessionManagerStart()
             },1500)
         }
-    },[storedBackToPos])
+        // Reacts to a one-off flag in local storage; the values it reads are only
+        // needed at that moment.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    },[storedBackToPos, sessionManagerRequired])
 
     useEffect(() => {
         if (company && companyRecord) {
@@ -402,6 +408,10 @@ const PointOfSales = () => {
                 fetchSessionManagers(company, companyRecord)
             }
         }
+        // fetchSessionManagers, getLastActiveSessions are remade on every render, so
+        // listing them would rerun this each render. The listed values are the real
+        // triggers.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [company, companyRecord, sessionManagerRequired])
 
     useEffect(()=>{
@@ -414,6 +424,9 @@ const PointOfSales = () => {
                 setCanUpdateSession(false)
             }
         }
+        // getPendingSalesDates is remade on every render, so listing it would rerun
+        // this each render. The listed values are the real triggers.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     },[sales])
 
     useEffect(() => {
@@ -431,10 +444,17 @@ const PointOfSales = () => {
                 fetchSessionsByRange(company, companyRecord, dateRange)                
             }
         }
+        // Loads when the values listed change. The helpers and records it passes
+        // along are remade or refreshed often; listing them would repeat the load
+        // each time.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [curSession, curPosSettings])
 
     useEffect(() => {
         handleCategoryFilter();
+        // handleCategoryFilter is remade on every render, so listing it would rerun
+        // this each render. The listed values are the real triggers.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [activeCategory, activeChar, productSearch, products]);
 
 
@@ -471,7 +491,7 @@ const PointOfSales = () => {
             }
             syncToIndexDB()
         }
-    }, [salesSessions])
+    }, [salesSessions, setSessions, company, companyRecord?.emailid])
 
     // useEffect(()=>{
     //     console.log('all sales sessions',allSalesSessions)
@@ -505,7 +525,10 @@ const PointOfSales = () => {
                 setStartSession(true)
             }
         }
-    }, [tables, sessions, companyRecord])
+        // UpdateSessionState is remade on every render, so listing it would rerun
+        // this each render. The listed values are the real triggers.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [tables, sessions, companyRecord, setIsLive])
 
     const storedCompany = window.localStorage.getItem('sessn-cmp')
     useEffect(() => {
@@ -516,6 +539,9 @@ const PointOfSales = () => {
         // run once
         // refreshPOSData();
         return () => clearInterval(intervalId);
+        // fetchTables, refreshPOSData are remade on every render, so listing them
+        // would rerun this each render. The listed values are the real triggers.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [storedCompany])
 
     useEffect(() => {
@@ -525,7 +551,10 @@ const PointOfSales = () => {
         // run once
         // refreshPOSData2();
         return () => clearInterval(intervalId);
-    }, [storedCompany])
+        // refreshPOSData2 is remade on every render, so listing it would rerun this
+        // each render. The listed values are the real triggers.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [storedCompany, intervalPeriod])
 
     useEffect(() => {
         if (Array.isArray(posOrders) && companyRecord?.emailid) {
@@ -584,6 +613,10 @@ const PointOfSales = () => {
         fetchAllSessions({ company, companyRecord })
 
         getPosOrders({ company, companyRecord })
+        // Loads when the values listed change. The helpers and records it passes
+        // along are remade or refreshed often; listing them would repeat the load
+        // each time.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [settings])
 
     useEffect(() => {
@@ -608,6 +641,9 @@ const PointOfSales = () => {
             // console.log(allSessionOrders, fltOrders, curSession.start)
             setAllOrders(fltOrders)
         }
+        // getSessionEnd is remade on every render, so listing it would rerun this
+        // each render. The listed values are the real triggers.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [allSessionOrders, curSession])
 
     useEffect(() => {
@@ -685,7 +721,10 @@ const PointOfSales = () => {
                 return [...orderTables]
             })
         }
-    }, [tables, curSession, wrh, employees, curPosHandler])
+        // getSessionEnd, wrhs are remade on every render, so listing them would
+        // rerun this each render. The listed values are the real triggers.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [tables, curSession, wrh, employees, curPosHandler, company, companyRecord?.emailid])
 
     // useEffect(() => {
     //     if (!company || !companyRecord?.emailid) return;
@@ -742,7 +781,10 @@ const PointOfSales = () => {
                 setAlertTimeout(6000)
             }
         }
-    },[currSessionManager, lastActiveSessions])
+        // Shows its alerts when the session manager state changes. Listing the
+        // profile fields would repeat the alerts on every profile refresh.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    },[currSessionManager, lastActiveSessions, sessionManagerRequired, setAlert, setAlertState, setAlertTimeout])
 
     const getSessionSales = (orders) => {
         const payPointList = Object.keys(payPoints)
@@ -1530,11 +1572,17 @@ const PointOfSales = () => {
 
     useEffect(() => {
         UpdateSessionState(sessions, loadSession)
+        // UpdateSessionState is remade on every render, so listing it would rerun
+        // this each render. The listed values are the real triggers.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [loadSession, sessions, companyRecord])
     useEffect(() =>{
         if (companyRecord?.status === 'admin' || companyRecord?.permissions?.includes('access_pos_sessions') || companyRecord?.permissions?.includes('manage_session_manager')){
             UpdateSessionManagerState(sessionManagers)
         }
+        // Recomputes the session manager state when the managers change; listing the
+        // profile fields would rerun it on every profile refresh.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [sessionManagers])
 
     // Helper to derive a product image URL (same pattern as Products/Accommodation)
@@ -5459,7 +5507,10 @@ const POSDashboard = ({
         } else {
             setPendingSessions([])
         }
-    }, [stableSalesSessions, filteredSessions])
+        // getSessionEnd is remade on every render, so listing it would rerun this
+        // each render. The listed values are the real triggers.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [stableSalesSessions, filteredSessions, allSessions, companyRecord?.access, companyRecord?.emailid])
 
     
     useEffect(() => {
@@ -5506,6 +5557,10 @@ const POSDashboard = ({
                 setAlertTimeout(8000)
             }
         }
+        // getSessionEnd, setAlert, setAlertState, setAlertTimeout are remade on
+        // every render, so listing them would rerun this each render. The listed
+        // values are the real triggers.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     },[lastActiveSessions, companyRecord, sessionManagerRequired])
 
     useEffect(() => {
@@ -5527,7 +5582,10 @@ const POSDashboard = ({
                 mergeAndPersistSessions(sessionsResponse.record)
             }
         })()
-    }, [])
+        // Runs once when the screen opens; the helpers it calls are remade on every
+        // render.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [server])
 
     // Dry-run first: fetches what WOULD move (method, debit/credit account
     // code+name, amount) without posting anything, so the admin can see

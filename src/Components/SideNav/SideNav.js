@@ -158,6 +158,9 @@ const SideNav = () => {
             refreshOfflinePendingCount()
         }, 30000);
         return () => clearInterval(id);
+        // refreshOfflinePendingCount is remade on every render, so listing it would
+        // rerun this each render. The listed values are the real triggers.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [company, companyRecord?.emailid])
 
     const handleNav = (e) => {

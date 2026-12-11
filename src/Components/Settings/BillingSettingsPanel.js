@@ -148,6 +148,9 @@ const BillingSettingsPanel = ({ variants }) => {
       if (!cancelled) loadTenantSnapshot(true)
     })()
     return () => { cancelled = true }
+    // loadTenantSnapshot is remade on every render, so listing it would rerun
+    // this each render. The listed values are the real triggers.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [company, companyRecord?.emailid])
 
   // Periodic silent auto-refresh, keeps the snapshot from going stale
@@ -157,6 +160,9 @@ const BillingSettingsPanel = ({ variants }) => {
     if (!company || !companyRecord?.emailid) return
     const intervalId = setInterval(() => loadTenantSnapshot(false), BILLING_AUTO_REFRESH_MS)
     return () => clearInterval(intervalId)
+    // loadTenantSnapshot is remade on every render, so listing it would rerun
+    // this each render. The listed values are the real triggers.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [company, companyRecord?.emailid])
 
   useEffect(() => {

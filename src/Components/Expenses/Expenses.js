@@ -176,7 +176,11 @@ const Expenses = () => {
             }
         }, intervalPeriod)
         return () => clearInterval(intervalId);
-    }, [storedCompany])
+        // getAttendance, getEmployees, getExpenses are remade on every render, so
+        // listing them would rerun this each render. The listed values are the real
+        // triggers.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [storedCompany, intervalPeriod])
 
     // An approval the server posted the moment it was finally approved
     // (Settings > Approval Rules) shows up in the list straight away.
@@ -184,6 +188,9 @@ const Expenses = () => {
         const refresh = (event) => { if (event.detail?.module === 'expense' && company) getExpenses(company) }
         window.addEventListener('wc:approval-auto-posted', refresh)
         return () => window.removeEventListener('wc:approval-auto-posted', refresh)
+        // getExpenses is remade on every render, so listing it would rerun this each
+        // render. The listed values are the real triggers.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [company])
 
     useEffect(() => {
@@ -263,6 +270,9 @@ const Expenses = () => {
             if (!expenseFrom) setExpenseFrom(new Date(new Date().getFullYear(), new Date().getMonth(), 2).toISOString().slice(0, 10))
             if (!expenseTo) setExpenseTo(today)
         }
+        // Sets the default date range when the user or backlog access changes.
+        // Listing the dates would reset a non-admin's range each time it is set.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [companyRecord, allowBacklogs])
 
     useEffect(() => {
@@ -324,6 +334,9 @@ const Expenses = () => {
             details.push(detail)
         })
         setSalaryDetails(details)
+        // monthDays, months are remade on every render, so listing them would rerun
+        // this each render. The listed values are the real triggers.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [attendance, expenseFrom, expenseTo, expenseAccount])
 
     const handleExpensesEntry = (e) => {
@@ -1304,6 +1317,9 @@ const AddExpenseAccount = ({
                 setDefaultGLCode(Number(expenseCode) + 20)
             }
         }
+        // It sets the value it reads, so listing that value would make it run
+        // forever.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [subHeaderCode])
 
     const handleChange = (e) => {

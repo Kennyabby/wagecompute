@@ -349,13 +349,19 @@ const Purchase = () => {
         // run once
         refreshPurchaseData();
         return () => clearInterval(intervalId);
-    }, [storedCompany])
+        // refreshPurchaseData is remade on every render, so listing it would rerun
+        // this each render. The listed values are the real triggers.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [storedCompany, intervalPeriod])
 
     useEffect(() => {
         var cmp_val = window.localStorage.getItem('sessn-cmp')
         if (!products.length) {
             getProducts(cmp_val)
         }
+        // getProducts is remade on every render, so listing it would rerun this each
+        // render. The listed values are the real triggers.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [products])
 
     const handleSyncOfflinePurchase = async () => {
@@ -452,6 +458,9 @@ const Purchase = () => {
         const refresh = (event) => { if (event.detail?.module === 'purchase' && company) getPurchase(company) }
         window.addEventListener('wc:approval-auto-posted', refresh)
         return () => window.removeEventListener('wc:approval-auto-posted', refresh)
+        // getPurchase is remade on every render, so listing it would rerun this each
+        // render. The listed values are the real triggers.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [company])
 
     useEffect(() => {
@@ -1904,6 +1913,9 @@ const AddProduct = ({
         } else if (curPurchase?.stage === 'receipt') {
             setPurchaseEntries(curPurchase?.data?.validEntries || [])
         }
+        // Fills the entry list once when the purchase opens; listing what it reads
+        // would refill it while the user edits.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [])
 
     useEffect(() => {
@@ -1932,6 +1944,9 @@ const AddProduct = ({
                 return {...fields, salesAmount: fieldsSalesAmount}
             })
         }
+        // Totals are recomputed from the entries. It sets the fields it would
+        // otherwise list, so listing them would recompute in a loop.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [purchaseEntries])
 
     const handlePurchaseUdpate = (e, index) => {

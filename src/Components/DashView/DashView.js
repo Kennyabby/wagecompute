@@ -938,7 +938,10 @@ const DashView = () =>{
                 setAlertTimeout(8000)
             }
         }
-    },[salesSessions, lastActiveSessions, companyRecord, sessionManagerRequired])
+        // getSessionEnd is remade on every render, so listing it would rerun this
+        // each render. The listed values are the real triggers.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    },[salesSessions, lastActiveSessions, companyRecord, sessionManagerRequired, setAlert, setAlertState, setAlertTimeout])
 
     useEffect(() => {
         loadDashData();        
@@ -958,6 +961,10 @@ const DashView = () =>{
 
         window.addEventListener('wc:dashboard-summary-update', handleDashboardSummaryUpdate)
         return () => window.removeEventListener('wc:dashboard-summary-update', handleDashboardSummaryUpdate)
+        // isUsableDashboardSnapshot, makeDashSummaryKey are remade on every render,
+        // so listing them would rerun this each render. The listed values are the
+        // real triggers.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [company, fromDate, toDate, locationFilter, productFilter, employeeFilter, seasonFilter])
 
     // Single source of truth for low stock, see the state declarations

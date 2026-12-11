@@ -407,6 +407,10 @@ const Settings = () => {
             setBacklogHours(savedHours)
             setBacklogHoursDraft(String(savedHours))
         }
+        // Reads the saved settings into the form when they change. Listing
+        // currentSetting would reset the drafts each time the user opens another
+        // setting.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [settings])
 
     useEffect(() => {
@@ -625,6 +629,9 @@ const Settings = () => {
             refreshSettingsData(window.localStorage.getItem('sessn-cmp'), false)
         }, 5 * 60 * 1000)
         return () => clearInterval(intervalId)
+        // refreshSettingsData is remade on every render, so listing it would rerun
+        // this each render. The listed values are the real triggers.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [])
 
     useEffect(() => {
@@ -668,6 +675,9 @@ const Settings = () => {
         if (currentView === 'accounting' && company && chartOfAccounts?.length) {
             loadAccountingMappings()
         }
+        // loadAccountingMappings is remade on every render, so listing it would
+        // rerun this each render. The listed values are the real triggers.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [currentView, company, chartOfAccounts?.length])
 
     const loadAccountingMappings = async () => {

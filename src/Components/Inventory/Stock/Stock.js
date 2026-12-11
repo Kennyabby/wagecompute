@@ -238,8 +238,14 @@ const Stock = ({
     // last actually Applied, not the live draft in the date inputs, so
     // typing/picking a new date doesn't itself trigger a server call.
     const storedCompany = window.localStorage.getItem('sessn-cmp')
+    // The report writes stock figures back into products, so the effect
+    // cannot depend on the list itself without looping. It starts once the
+    // list has loaded (products.length) and reads the latest list from here.
+    const productsRef = useRef(products)
+    productsRef.current = products
     useEffect(() => {
         const cmp_val = window.localStorage.getItem('sessn-cmp');
+        const products = productsRef.current;
         if (!isTransferClicked) {
             if (intervalRef.current) {
                 clearInterval(intervalRef.current);
@@ -250,7 +256,7 @@ const Stock = ({
                     endDate: inventoryDateRange.endDate
                 });
                 intervalRef.current = setInterval(() => {
-                    getProductsStockReport(cmp_val, products, {
+                    getProductsStockReport(cmp_val, productsRef.current, {
                         startDate: inventoryDateRange.startDate,
                         endDate: inventoryDateRange.endDate
                     });
@@ -266,7 +272,10 @@ const Stock = ({
                 clearInterval(intervalRef.current);
             }
         }
-    }, [storedCompany, isTransferClicked, inventoryDateRange]);
+        // getProductsStockReport is remade on every render, so listing it would
+        // rerun this each render. The listed values are the real triggers.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [storedCompany, isTransferClicked, inventoryDateRange, products.length, intervalPeriod]);
 
     // Clamp dateRange/inventoryDateRange for non-admin users on mount
     useEffect(() => {
@@ -275,7 +284,10 @@ const Stock = ({
             setDateRange(prev => ({ ...prev, startDate: bounds.start, endDate: bounds.end }));
             setInventoryDateRange(prev => ({ ...prev, startDate: bounds.start, endDate: bounds.end }));
         }
-    }, [companyRecord, allowBacklogs]);
+        // getNonAdminDateBounds is remade on every render, so listing it would rerun
+        // this each render. The listed values are the real triggers.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [companyRecord, allowBacklogs, setInventoryDateRange, isNonAdmin]);
 
     // Auto-clear the Apply Filters success/error status after a few seconds;
     // 'loading' clears itself when the request settles, not on a timer.
@@ -351,12 +363,18 @@ const Stock = ({
                 return columns;
             })
         }
+        // resetCount is remade on every render, so listing it would rerun this each
+        // render. The listed values are the real triggers.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [isTransferClicked]);
 
     useEffect(() => {
         if (isSaveClicked) {
             handleTransfer();
         }
+        // handleTransfer is remade on every render, so listing it would rerun this
+        // each render. The listed values are the real triggers.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [isSaveClicked])
 
     useEffect(() => {

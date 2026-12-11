@@ -126,12 +126,18 @@ const BusinessPartners = () => {
 
     useEffect(() => {
         if (company && companyRecord?.emailid) loadSnapshot()
+        // loadSnapshot is remade on every render, so listing it would rerun this
+        // each render. The listed values are the real triggers.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [company, companyRecord?.emailid])
 
     useEffect(() => {
         if (company && !products?.length) {
             getProducts(company)
         }
+        // getProducts is remade on every render, so listing it would rerun this each
+        // render. The listed values are the real triggers.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [company, products?.length])
 
     const warehouses = useMemo(() => {
@@ -231,6 +237,9 @@ const BusinessPartners = () => {
         vendors: snapshot.vendors.length,
         receivables: snapshot.customers.reduce((sum, customer) => sum + Number(customerTotals(customer._id)?.balance || 0), 0),
         payables: snapshot.vendors.reduce((sum, vendor) => sum + Number(vendorTotals(vendor._id)?.balance || 0), 0),
+        // customerTotals, vendorTotals are remade on every render, so listing them
+        // would rerun this each render. The listed values are the real triggers.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }), [snapshot])
 
     const savePartner = async (kind) => {

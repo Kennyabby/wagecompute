@@ -2,7 +2,6 @@ import './FormPage.css'
 import { useEffect, useState, useRef, useCallback, useContext} from "react";
 import { read, utils, writeFileXLSX } from 'xlsx';
 import { IoIosArrowDown, IoIosArrowUp, IoIosClose } from "react-icons/io";
-import { IoClose } from 'react-icons/io5';
 import ContextProvider from '../../Resources/ContextProvider';
 import { useNavigate } from 'react-router-dom';
 
@@ -99,9 +98,6 @@ const FormPage = ()=>{
         const month = months[date.getMonth()];
         const dayOfMonth = date.getDate();
         const year = date.getFullYear();
-        const hours = date.getHours().toString().padStart(2, '0');
-        const minutes = date.getMinutes().toString().padStart(2, '0');
-        const seconds = date.getSeconds().toString().padStart(2, '0');
     
         return `${day}, ${month} ${dayOfMonth}, ${year}`;
     }
@@ -123,6 +119,7 @@ const FormPage = ()=>{
                 if(employee['Employee ID'] === employeeID){
                     return employee
                 }
+                return false
             })
             if (empSalary!==undefined){
                 employeeSalary = Number(empSalary[0]?.['Salary']) || 0
@@ -146,15 +143,12 @@ const FormPage = ()=>{
             toexport.push({...employee})
             const employeeFirst = employee['First Name']
             const employeeLast = employee['Last Name']
-            const shift = employee['Shift']
             employeeWorkedDays[employeeID] = []
             sundayWorkedDays[employeeID] = []
             holidayWorkedDays[employeeID] = []
             let asumTime = 0
-            let ssumTime = 0
             let hsumTime = 0
             let act = 0
-            let sct = 0
             let hct = 0
             let msh = 0
             let nsh = 0
@@ -190,8 +184,6 @@ const FormPage = ()=>{
                     }
                     if(newworkdate.getDay()===0){
                         if (timeObject['First Punch']!=='00:00' && timeObject['Last Punch']!=='00:00'){
-                            ssumTime += Number(timeObject['Total Hours']) 
-                            sct++
                             setSundayWorkedDays((sundayWorkedDays)=>{
                                 sundayWorkedDays[employeeID] = sundayWorkedDays[employeeID].concat([details])
                                 return sundayWorkedDays
@@ -231,8 +223,6 @@ const FormPage = ()=>{
             const salaryPerHour = (employeeSalary/expectedWorkDays)/workHours
             const auctualWorkHours = parseFloat((asumTime).toFixed(2))
             const expectedWorkSalary = parseFloat((expectedWorkHours*salaryPerHour).toFixed(2))
-            const employeeWorkSalary = parseFloat((auctualWorkHours*salaryPerHour).toFixed(2)) 
-            const sundaysWorkHours = parseFloat(ssumTime.toFixed(2))
             const holidaysWorkHours = parseFloat(hsumTime.toFixed(2))
             const holidayWorkSalary = parseFloat((holidaysWorkHours*salaryPerHour*2).toFixed(2))
             const wovertime = parseFloat((auctualWorkHours - expectedWorkHours).toFixed(2))
@@ -348,7 +338,7 @@ const FormPage = ()=>{
             const employeeDept = punch['Department']
             const employeeFpunch = punch['First Punch']
             const employeeLpunch = punch['Last Punch']
-            const employeeShift = punch ['Shift']
+            const employeeShift = punch['Shift']
             var totalHoursPunched = punch['Total Hours']
             const punchDate = punch['Date']
             if (!datesPunched.includes(punchDate)){
@@ -392,9 +382,7 @@ const FormPage = ()=>{
             const ftime = fHour + fMinutes/60
             const ltime = lHour + lMinutes/60
             const [nfHour, nfMinutes] = nFPunch.split(':').map(punch => Number(punch) )
-            const [nlHour, nlMinutes] = nLPunch.split(':').map(punch => Number(punch) )
             const nftime = nfHour + nfMinutes/60
-            const nltime = nlHour + nlMinutes/60
             // console.log((fHour === lHour) && fHour > 19)
             if ((ftime === ltime) && ftime >= 18){
                 if(nftime < 8){
@@ -439,8 +427,8 @@ const FormPage = ()=>{
         if (clockOut !== null){
             var clockInlength = clockIn.split(':').length
             var clockOutlength = clockOut.split(':').length
-            const clockInTime = new Date(`1970-01-01T${clockIn}${clockInlength==2?':00':''}`);
-            let clockOutTime = new Date(`1970-01-01T${clockOut}${clockOutlength==2?':00':''}`);
+            const clockInTime = new Date(`1970-01-01T${clockIn}${clockInlength===2?':00':''}`);
+            let clockOutTime = new Date(`1970-01-01T${clockOut}${clockOutlength===2?':00':''}`);
             if (clockOutTime < clockInTime) {
                 clockOutTime.setDate(clockOutTime.getDate() + 1); // Adjust for crossing midnight
             }
@@ -461,7 +449,6 @@ const FormPage = ()=>{
 
     useEffect(()=>{
         // make changes to the rawdata here.
-        const nightShiftData = [];
         const analyzedEmployees = []
         const analyzedData = []
         const adjustedData = []
@@ -476,7 +463,6 @@ const FormPage = ()=>{
             let employeeFpunch = punch['First Punch'];
             let employeeLpunch = punch['Last Punch'];
             punch['Date'] = getDate(excelDateToTimestamp(punch['Date']))
-            const punchDate = punch['Date'];
             var nextPunch = null;
             if (index < expdata.length - 1) {
                 nextPunch = expdata[index + 1];
@@ -624,6 +610,9 @@ const FormPage = ()=>{
         })
         setBpres(adjustedData.filter((data)=>{return data['Shift']!=='NA'}))
         setPres(adjustedData.filter((data)=>{return data['Shift']!=='NA'}))
+        // excelDateToTimestamp and getDate are remade on every render, so listing
+        // them would rerun this each render. rawdata is the real trigger.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     },[rawdata])
 
     useEffect(()=>{
@@ -634,6 +623,9 @@ const FormPage = ()=>{
     },[pres])
     useEffect(()=>{
         computeMonthlyHours(totalTimeObject)
+        // computeMonthlyHours is remade on every render, so listing it would rerun
+        // this each render. totalTimeObject is the real trigger.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     },[totalTimeObject])
     useEffect(()=>{
 

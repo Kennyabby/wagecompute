@@ -113,6 +113,41 @@ const getTransactionType = (tx) => {
   return tx.entryType || tx.documentType || 'Other';
 };
 
+// Pure helpers for sorting the table, kept out of the component so the
+// list below is not recomputed on every render.
+// Per-unit price the sale actually transacted at, derived from the line's
+// own totalSales/baseQuantity rather than the product's current
+// salesPrice/vipPrice, correct regardless of which price list applied
+// (VIP vs regular) and immune to later price changes. null for non-Sales
+// rows and for the (rare) shortage-recovery style docs with no baseQuantity.
+const getUnitSalesPrice = (tx) => {
+  if (!tx || tx.entryType !== 'Sales') return null;
+  const qty = Number(tx.baseQuantity);
+  const sales = Number(tx.totalSales);
+  if (!qty || !Number.isFinite(sales)) return null;
+  return Math.round(Math.abs(sales / qty));
+};
+
+const NUMERIC_SORT_KEYS = new Set(['runningBalance', 'baseQuantity', 'costPrice', 'salesPrice', 'totalCost', 'totalSales']);
+
+const getSortValue = (tx, key) => {
+  switch (key) {
+    case 'date': return tx.postingDate || '';
+    case 'type': return getTransactionType(tx) || '';
+    case 'documentNumber': return tx.referenceNo || tx.orderNumber || '';
+    case 'product': return tx.name || tx.productId || '';
+    case 'location': return tx.location || '';
+    case 'runningBalance': return Number(tx.runningBalance) || 0;
+    case 'baseQuantity': return Number(tx.baseQuantity) || 0;
+    case 'costPrice': return Number(tx.costPrice) || 0;
+    case 'salesPrice': return getUnitSalesPrice(tx) || 0;
+    case 'totalCost': return Number(tx.totalCost) || 0;
+    case 'totalSales': return Number(tx.totalSales) || 0;
+    case 'reference': return tx.referenceNo || tx.orderNumber || tx.documentType || '';
+    default: return '';
+  }
+};
+
 const TransactionHistory = () => {
   const {
     company,
@@ -225,7 +260,10 @@ const TransactionHistory = () => {
       const { minDate, maxDate } = getNonAdminDateBounds();
       setFilters(prev => ({ ...prev, startDate: minDate, endDate: maxDate }));
     }
-  }, [companyRecord, allowBacklogs]);
+    // getNonAdminDateBounds is remade on every render, so listing it would rerun
+    // this each render. The listed values are the real triggers.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [companyRecord, allowBacklogs, isNonAdmin]);
 
   const [locations, setLocations] = useState([]);
   const pendingTransferApprovals = useMemo(() => {
@@ -505,19 +543,6 @@ const TransactionHistory = () => {
   };
 
   // Get transaction type for display with friendly names
-  // Per-unit price the sale actually transacted at, derived from the line's
-  // own totalSales/baseQuantity rather than the product's current
-  // salesPrice/vipPrice, correct regardless of which price list applied
-  // (VIP vs regular) and immune to later price changes. null for non-Sales
-  // rows and for the (rare) shortage-recovery style docs with no baseQuantity.
-  const getUnitSalesPrice = (tx) => {
-    if (!tx || tx.entryType !== 'Sales') return null;
-    const qty = Number(tx.baseQuantity);
-    const sales = Number(tx.totalSales);
-    if (!qty || !Number.isFinite(sales)) return null;
-    return Math.round(Math.abs(sales / qty));
-  };
-
   // Helper function to fetch stock data
   const fetchStockData = async (type, startDate, endDate) => {
     try {
@@ -1281,7 +1306,7 @@ const TransactionHistory = () => {
       setAlertTimeout(5000)
       return { openingStock: 0, openingStockCost: 0, openingStockForSales: 0, openingPurchaseCost: 0 };
     }
-  }, [company, fetchServer]);
+  }, [company, fetchServer, server, setAlert, setAlertState, setAlertTimeout, products]);
 
   // Helper function to fetch transactions data
   const fetchTransactionsData = useCallback(async (startDate, endDate, filters) => {
@@ -1426,7 +1451,7 @@ const TransactionHistory = () => {
       console.log('failed to load transactions error:', error);
       throw error;
     }
-  }, [company, fetchServer, products]);
+  }, [company, fetchServer, products, server, companyRecord?.emailid]);
 
   const fetchTransactionHistory = useCallback(async () => {
     if (!company) return;
@@ -1710,7 +1735,7 @@ const TransactionHistory = () => {
     getTxCached,
     setTxCached,
     applyTxSnapshot,
-    summary,
+    summary, setAlert, setAlertState, setAlertTimeout, products,
   ]);
 
 
@@ -1767,8 +1792,6 @@ const TransactionHistory = () => {
     ));
   };
 
-  const NUMERIC_SORT_KEYS = new Set(['runningBalance', 'baseQuantity', 'costPrice', 'salesPrice', 'totalCost', 'totalSales']);
-
   const renderSortableHeader = (label, sortKey) => (
     <th key={sortKey} className="sortable-th" onClick={() => handleSort(sortKey)}>
       <span className="sortable-th-inner">
@@ -1779,24 +1802,6 @@ const TransactionHistory = () => {
       </span>
     </th>
   );
-
-  const getSortValue = (tx, key) => {
-    switch (key) {
-      case 'date': return tx.postingDate || '';
-      case 'type': return getTransactionType(tx) || '';
-      case 'documentNumber': return tx.referenceNo || tx.orderNumber || '';
-      case 'product': return tx.name || tx.productId || '';
-      case 'location': return tx.location || '';
-      case 'runningBalance': return Number(tx.runningBalance) || 0;
-      case 'baseQuantity': return Number(tx.baseQuantity) || 0;
-      case 'costPrice': return Number(tx.costPrice) || 0;
-      case 'salesPrice': return getUnitSalesPrice(tx) || 0;
-      case 'totalCost': return Number(tx.totalCost) || 0;
-      case 'totalSales': return Number(tx.totalSales) || 0;
-      case 'reference': return tx.referenceNo || tx.orderNumber || tx.documentType || '';
-      default: return '';
-    }
-  };
 
   // Prepare CSV data
   // Instant client-side filtering of whatever's already loaded, location/
@@ -1938,7 +1943,7 @@ const TransactionHistory = () => {
       'Total Sales': tx.totalSales ? Math.abs(Number(tx.totalSales)) : 0,
       'Reference': tx.referenceNo || tx.orderNumber || tx.documentType || 'N/A',
     }));
-  }, [displayedTransactions, getTransactionType]);
+  }, [displayedTransactions]);
 
   const isAdmin = companyRecord?.status === 'admin' || companyRecord?.permissions.includes('export_inventory_report');
 
@@ -2040,6 +2045,10 @@ const TransactionHistory = () => {
     } else {
       fetchTransactionHistory()
     }
+    // Loads when the workspace or products change. Listing the fetch helpers,
+    // which change with every filter edit, would reload on each edit instead of
+    // on Apply.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [company, products]);
 
   const handleFilterChange = (e) => {

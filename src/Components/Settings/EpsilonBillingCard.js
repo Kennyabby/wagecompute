@@ -135,6 +135,9 @@ const EpsilonBillingCard = ({ variants }) => {
       if (!cancelled) loadSeatInfo(true)
     })()
     return () => { cancelled = true }
+    // loadSeatInfo is remade on every render, so listing it would rerun this
+    // each render. The listed values are the real triggers.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [company, companyRecord?.emailid])
 
   // Periodic silent auto-refresh, keeps seat/token info from going stale
@@ -144,6 +147,9 @@ const EpsilonBillingCard = ({ variants }) => {
     if (!company || !companyRecord?.emailid) return
     const intervalId = setInterval(() => loadSeatInfo(false), EPSILON_BILLING_AUTO_REFRESH_MS)
     return () => clearInterval(intervalId)
+    // loadSeatInfo is remade on every render, so listing it would rerun this
+    // each render. The listed values are the real triggers.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [company, companyRecord?.emailid])
 
   // Tenant-wide default, applies to every user at this workspace, distinct

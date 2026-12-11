@@ -46,6 +46,9 @@ const Payroll = () =>{
             }
             return false
         })
+        // monthDays is remade on every render, so listing it would rerun this each
+        // render. The listed values are the real triggers.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [employees, months, selectedMonth, selectedYear])
 
     useEffect(()=>{
@@ -70,10 +73,16 @@ const Payroll = () =>{
           }
         },intervalPeriod)
         return () => clearInterval(intervalId);
-    },[storedCompany])
+        // getEmployees is remade on every render, so listing it would rerun this
+        // each render. The listed values are the real triggers.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    },[storedCompany, intervalPeriod])
 
     useEffect(()=>{
         setInvoiceNumber(getInvoiceNumber())
+        // getInvoiceNumber is remade on every render, so listing it would rerun this
+        // each render. The listed values are the real triggers.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     },[company])
 
     useEffect(()=>{
@@ -699,7 +708,10 @@ const PayAttendance = ({att, prevAtt, curAtt, setPrevDebt, setDebtDue, setShorta
             setSubPrevDebt(Math.abs(totalPrevDebt))            
         }
         
-    },[att, prevAtt, curEmployee])
+      // monthDays, months are remade on every render, so listing them would rerun
+      // this each render. The listed values are the real triggers.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    },[att, prevAtt, curEmployee, sales])
     
     return (
         <>

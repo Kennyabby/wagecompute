@@ -189,7 +189,11 @@ const Products = ({
                 clearInterval(intervalRef.current)
             }
         }
-    }, [storedCompany, curProduct])
+        // getProducts, refreshProductsData are remade on every render, so listing
+        // them would rerun this each render. The listed values are the real
+        // triggers.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [storedCompany, curProduct, intervalPeriod])
 
 
     useEffect(() => {
@@ -198,6 +202,9 @@ const Products = ({
                 return { ...productFields, i_d: generateSeries('PD', products, 'i_d') }
             })
         }
+        // Resets the form when the listed value changes. Listing the values it reads
+        // for defaults would wipe what the user is typing whenever they change.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [products, isProductView])
 
     useEffect(() => {
@@ -240,6 +247,9 @@ const Products = ({
     // Refresh monthly totals when product or month changes
     useEffect(() => {
         loadMonthlyTotals()
+        // loadMonthlyTotals is remade on every render, so listing it would rerun
+        // this each render. The listed values are the real triggers.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [productFields?.i_d, selectedMonth, company])
 
     useEffect(() => {
@@ -268,6 +278,9 @@ const Products = ({
             delete catSetFilt[0]?._id;
             setCategories(catSetFilt[0].name ? [...catSetFilt[0].categories] : []);
         }
+        // It sets the value it reads, so listing that value would make it run
+        // forever.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [settings])
 
     useEffect(() => {
@@ -293,6 +306,9 @@ const Products = ({
         }else{            
             setFilteredProducts(products)            
         }
+        // Resets the form when the listed value changes. Listing the values it reads
+        // for defaults would wipe what the user is typing whenever they change.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [isNewProduct])
 
     useEffect(() => {
@@ -301,12 +317,18 @@ const Products = ({
             // (see the note on the effect above).
             setProductFields({ ...defaultProductFields, i_d: generateSeries('PD', products, 'i_d') })
         }
+        // Resets the form when the listed value changes. Listing the values it reads
+        // for defaults would wipe what the user is typing whenever they change.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [isProductView])
 
     useEffect(() => {
         if (isSaveClicked) {
             addProduct(productFields)
         }
+        // Runs once per button press (the listed flag). Listing the values it reads
+        // would run the save again on every edit while the flag is set.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [isSaveClicked])
 
     useEffect(() => {
@@ -333,7 +355,10 @@ const Products = ({
                 deleteProduct(productFields.i_d, productFields.createdAt)
             }
         }
-    }, [isDeleteClicked, isProductView, selectedProducts, productFields, delCount])
+        // Runs once per button press (the listed flag). Listing the values it reads
+        // would run the save again on every edit while the flag is set.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [isDeleteClicked, isProductView, selectedProducts, productFields, delCount, setAlert, setAlertState, setAlertTimeout])
 
     useEffect(() => {
         if (importCount !== null) {
@@ -378,7 +403,10 @@ const Products = ({
                 setImportCount(null)
             }
         }
-    }, [importCount])
+        // Steps through an import one row per change of importCount; listing the
+        // data it reads would restart the import.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [importCount, setAlert, setAlertState, setAlertTimeout])
 
     const handleProductFieldChange = (e) => {
         const { name, value } = e.target

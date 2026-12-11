@@ -37,6 +37,9 @@ const Notify = ({
         return () => {
             if (timeoutRef.current) clearTimeout(timeoutRef.current);
         };
+        // closeToast is remade on every render, so listing it would rerun this each
+        // render. The listed values are the real triggers.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [notifyMessage, timeout]);
 
     const handleAction = () => {

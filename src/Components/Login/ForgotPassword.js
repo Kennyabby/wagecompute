@@ -139,7 +139,7 @@ const ForgotPassword = () => {
       const logoUrl = await fetchPublicCompanyLogo(server);
       if (logoUrl) setCompanyLogo(logoUrl);
     })();
-  }, [storePath])
+  }, [storePath, server])
   
   return (
     <div className="login-page">

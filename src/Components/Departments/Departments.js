@@ -43,7 +43,10 @@ const Departments = () => {
             }
         }, intervalPeriod)
         return () => clearInterval(intervalId);
-    }, [storedCompany])
+        // getDepartments, getEmployees are remade on every render, so listing them
+        // would rerun this each render. The listed values are the real triggers.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [storedCompany, intervalPeriod])
 
     useEffect(() => {
         var depts = [...departments]
@@ -54,7 +57,10 @@ const Departments = () => {
             depts[index].employees = deptEmps
             setDepartments(depts)
         });
-    }, [employees])
+        // It sets the value it reads, so listing that value would make it run
+        // forever.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [employees, setDepartments])
 
     useEffect(() => {
         if (viewName || addBlock) {

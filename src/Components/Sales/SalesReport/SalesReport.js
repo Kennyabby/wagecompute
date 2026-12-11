@@ -146,7 +146,7 @@ const SalesReport = ({
             })
         })
         setReportAllSalesDebts(newDebtUnits)
-    }, [reportSales, payPoints, salesUnits])
+    }, [reportSales, payPoints, salesUnits, employees])
 
 
     const printToPDF = () => {
