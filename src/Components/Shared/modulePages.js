@@ -50,3 +50,31 @@ export const landingPathOf = (record, enabledModules) => {
     const reachable = openablePages({ permissions: record.permissions || [], admin: isAdminRecord(record) }, enabledModules)
     return reachable.some((page) => page.key === key) ? `/${key}` : null
 }
+
+// Where someone without a default module starts: the first of these they
+// hold, then any other page they can open.
+const FIRST_PAGES = ['sales', 'accommodations', 'pos', 'delivery', 'inventory', 'assets', 'expenses', 'purchase', 'attendance', 'employees']
+
+const keyOfPath = (path) => {
+    const key = String(path || '').replace(/^\/+/, '').split(/[/?#]/)[0]
+    // Journals also answers to /reports (Dashboard.js).
+    return key === 'reports' ? 'journals' : key
+}
+
+/** Whether this address is one of the workspace modules, '/sales' or 'sales'. */
+export const isModulePath = (path) => MODULE_PAGES.some((page) => page.key === keyOfPath(path))
+
+/** Whether this record's permissions open the module at this address. */
+export const canOpenPath = (record, path) => (
+    openablePages({ permissions: record?.permissions || [], admin: isAdminRecord(record) })
+        .some((page) => page.key === keyOfPath(path))
+)
+
+/** The path to open at sign-in. Null when the record can open nothing. */
+export const homePathOf = (record, enabledModules) => {
+    const chosen = landingPathOf(record, enabledModules)
+    if (chosen) return chosen
+    const keys = openablePages({ permissions: record?.permissions || [], admin: isAdminRecord(record) }, enabledModules).map((page) => page.key)
+    const first = FIRST_PAGES.find((key) => keys.includes(key)) || keys[0]
+    return first ? `/${first}` : null
+}

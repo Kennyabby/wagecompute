@@ -11,7 +11,7 @@ import ExportAddressPrompt from './Components/Shared/ExportAddressPrompt';
 import PricingPage from './Components/LandingPage/PricingPage';
 import CommunityPage from './Components/LandingPage/CommunityPage';
 import PaymentConfirmPage from './Components/LandingPage/PaymentConfirmPage';
-import { landingPathOf } from './Components/Shared/modulePages';
+import { landingPathOf, homePathOf, canOpenPath, isModulePath } from './Components/Shared/modulePages';
 import HelpPage from './Components/LandingPage/HelpPage';
 import Login from './Components/Login/Login';
 import Signup from './Components/Login/Signup';
@@ -83,14 +83,14 @@ import {
 // than a hardcoded port guess, and window.electronAPI only exists when
 // electron/preload.js ran, so the web build's fallback is untouched.
 const SERVER = process.env.REACT_APP_API_URL
+  || (window.electronAPI?.isElectron ? window.location.origin : "http://localhost:3001")
+// const SERVER = process.env.REACT_APP_API_URL || "https://api.epxcentral.com"
 
 // The page to reopen is read back from storage and from the profile. Only a
 // plain in-app path is followed: react-router 6 treats "/\host" as another
 // site (an open redirect fixed only in version 7), so anything else lands
 // on the dashboard instead.
 const safeAppPath = (path) => (/^\/(?!\/)[A-Za-z0-9_\-/]*$/.test(String(path || '')) ? path : '/dashboard')
-  || (window.electronAPI?.isElectron ? window.location.origin : "http://localhost:3001")
-// const SERVER = process.env.REACT_APP_API_URL || "https://api.epxcentral.com"
 // POS and Delivery submit their changes through offlineSync, which needs to
 // know how to reach the server.
 setSyncTransport(fetchServer, SERVER)
@@ -1237,8 +1237,10 @@ function App() {
     // mergeAndPersistOrders, mergeAndPersistSessions are remade on every render,
     // so listing them would rerun this each render. The listed values are the
     // real triggers.
+    // Navigate is left out too: the router makes a new one on every page
+    // change, so listing it refetched everything on each click.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [company, companyRecord, loadedCurPath, Navigate])
+  }, [company, companyRecord, loadedCurPath])
 
   useEffect(() => {
     if (companyRecord?.status !== 'admin' && window.location.pathname !== '/payment/confirm') {
@@ -1246,53 +1248,36 @@ function App() {
         logout()
       } else {
         if (!reloadCount) {
-          // A default module chosen for this user in Settings is where they
-          // land. The blocks below still load each permitted module's data;
-          // without a default they also pick the page, as they always have.
-          const landing = landingPathOf(companyRecord, enabledModules)
-          const go = (path) => {
-            if (!landing && window.location.pathname !== path) Navigate(safeAppPath(path) + window.location.search)
-          }
-          const hasDeliveryAccess = companyRecord?.permissions.includes('delivery')
-          const hasPosAccess = companyRecord?.permissions.includes('pos')
-          const hasAccomAccess = companyRecord?.permissions.includes('accommodations')
-          const hasInventoryAccess = companyRecord?.permissions.includes('inventory')
-          const hasAssetsAccess = companyRecord?.permissions.includes('assets')
-          if (companyRecord?.permissions.includes('employees')) {
+          // Loads what each permitted module needs. It does not choose the
+          // page: loadPage does that once, at sign-in. Choosing it here sent
+          // people back to their first module whenever this ran again.
+          const can = (permission) => !!companyRecord?.permissions?.some((held) => held === permission || held === 'all')
+          const hasDeliveryAccess = can('delivery')
+          const hasPosAccess = can('pos')
+          const hasAccomAccess = can('accommodations')
+          if (can('employees')) {
             getEmployees(company)
             getDepartments(company)
             getPositions(company)
-            window.localStorage.removeItem('lgt-vw')
-            go('/employees')
           }
-          if (companyRecord?.permissions.includes('attendance')) {
+          // Payroll is worked out from the attendance batches.
+          if (can('attendance') || can('payroll')) {
             getAttendance(company)
-            window.localStorage.removeItem('lgt-vw')
-            go('/attendance')
           }
-          if (companyRecord?.permissions.includes('purchase')) {
+          if (can('purchase')) {
             getPurchase(company)
-            window.localStorage.removeItem('lgt-vw')
-            go('/purchase')
           }
-          if (companyRecord?.permissions.includes('expenses')) {
+          if (can('expenses')) {
             getExpenses(company)
-            window.localStorage.removeItem('lgt-vw')
-            go('/expenses')
           }
-          if (companyRecord?.permissions.includes('inventory') ||
-            companyRecord?.permissions.includes('pos') ||
-            companyRecord?.permissions.includes('delivery')
+          if (can('inventory') ||
+            can('pos') ||
+            can('delivery')
           ) {
             getProducts(company)
-            go('/inventory')
           }
-          if (hasAssetsAccess && !hasInventoryAccess && !hasPosAccess && !hasDeliveryAccess) {
-            window.localStorage.removeItem('lgt-vw')
-            go('/assets')
-          }
-          if (companyRecord?.permissions.includes('delivery')) {
-            if (companyRecord?.permissions.includes('access_delivery_sessions') || companyRecord?.permissions.includes('manage_session_manager')) {
+          if (can('delivery')) {
+            if (can('access_delivery_sessions') || can('manage_session_manager')) {
               fetchAllSessions({ company, companyRecord })
               getPosOrders({ company: company, companyRecord: companyRecord })
               getLastActiveSessions(company, companyRecord)
@@ -1301,10 +1286,9 @@ function App() {
             fetchProfiles(company)
             fetchSessions(company, "delivery", companyRecord)
             fetchTables(company)
-            go('/delivery')
           }
-          if (companyRecord?.permissions.includes('pos')) {
-            if (companyRecord?.permissions.includes('access_pos_sessions') || companyRecord?.permissions.includes('manage_session_manager')) {
+          if (can('pos')) {
+            if (can('access_pos_sessions') || can('manage_session_manager')) {
               fetchAllSessions({ company, companyRecord })
               getPosOrders({ company: company, companyRecord: companyRecord })
               getLastActiveSessions(company, companyRecord)
@@ -1315,14 +1299,12 @@ function App() {
               fetchTables(company)
             }
             fetchSessions(company, "sales", companyRecord)
-            go('/pos')
           }
-          if (companyRecord?.permissions.includes('accommodations')) {
+          if (can('accommodations')) {
             getCustomers(company)
             getAccommodations(company)
-            go('/accommodations')
           }
-          if (companyRecord?.permissions.includes('sales')) {
+          if (can('sales')) {
             if (!hasAccomAccess) {
               getAccommodations(company)
             }
@@ -1337,8 +1319,6 @@ function App() {
               fetchSessions(company, "delivery", companyRecord)
             }
             // getSales(company, 'first', saleFrom, saleTo, 10)
-            window.localStorage.removeItem('lgt-vw')
-            go('/sales')
           }
           // Session Manager's "post pending sales before starting today's
           // session" check (PointOfSales.js's canUpdateSession) reads the
@@ -1354,20 +1334,25 @@ function App() {
           // block above, that also navigates to /sales and loads
           // rentals/accommodations, none of which this narrower permission
           // should pull in on its own.
-          if (!companyRecord?.permissions.includes('sales') && companyRecord?.permissions.includes('manage_session_manager')) {
+          if (!can('sales') && can('manage_session_manager')) {
             getSales(company)
           }
-          if (landing && window.location.pathname !== landing) {
-            window.localStorage.removeItem('lgt-vw')
-            Navigate(safeAppPath(landing) + window.location.search)
+          if (companyRecord?.emailid) window.localStorage.removeItem('lgt-vw')
+          // Only someone standing on a page they may no longer open is moved:
+          // the permission was taken away while they were on it.
+          const here = window.location.pathname
+          const home = homePathOf(companyRecord, enabledModules)
+          if (home && home !== here && isModulePath(here) && !canOpenPath(companyRecord, here)) {
+            Navigate(safeAppPath(home))
           }
         }
       }
     }
-    // enabledModules and the loaders are rebuilt on every App render; listing
-    // them would rerun the redirects and reloads on every render.
+    // The loaders are rebuilt on every App render, and Navigate on every page
+    // change (the router keeps the current address inside it). Listing either
+    // would rerun all of this on each click.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enableBlockVal, reloadCount, companyRecord, company, Navigate])
+  }, [enableBlockVal, reloadCount, companyRecord, company])
 
   useEffect(() => {
     obtainPaymentReceipts()
@@ -2412,8 +2397,8 @@ function App() {
 
   // `fresh` is a sign-in that did not ask for a particular page. Only then
   // does an admin's default module apply, so a refresh keeps the page in use.
-  // Users who are not admins are placed by the permission effect above,
-  // which applies their default module itself.
+  // Everyone else lands on their default module, or the first one they hold,
+  // and is moved off an address they have no permission for.
   const loadPage = async (propVal, currPath, { fresh = false } = {}) => {
     // Removed destructive Navigate('/') that was stripping paths on refresh
     var cmp_val = window.localStorage.getItem('sessn-cmp')
@@ -2437,7 +2422,10 @@ function App() {
         setRecoveryVal(resp.record?.enableDebtRecovery)
         setEnableBlockVal(!resp.record?.enableLogin)
       }
-      const landing = fresh ? landingPathOf(resp.record, enabledModules) : null
+      const needsHome = resp.record.status !== 'admin' && (fresh || (isModulePath(currPath) && !canOpenPath(resp.record, currPath)))
+      const landing = needsHome
+        ? homePathOf(resp.record, enabledModules)
+        : (fresh ? landingPathOf(resp.record, enabledModules) : null)
       if (landing) currPath = landing.slice(1)
       setLoadedCurPath(currPath)
       const targetPath = '/' + (currPath || 'dashboard');

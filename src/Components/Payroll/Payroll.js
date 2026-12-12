@@ -569,7 +569,7 @@ const PayAttendance = ({att, prevAtt, curAtt, setPrevDebt, setDebtDue, setShorta
     setPenalties, setBonus, setAdjustment, curEmployee, setViewSlip, setCurAtt,
     setTotalPay, handlePayeeUpdate, monthDays, viewSlipStatus, months
 })=>{
-    const { server, fetchServer } = useContext(ContextProvider)
+    const { server, fetchServer, setAlert, setAlertState, setAlertTimeout } = useContext(ContextProvider)
     const [subPrevDebt, setSubPrevDebt] = useState('')
     const [subDebtDue, setSubDebtDue] = useState('')
     const [subShortages, setSubShortages] = useState('')
@@ -599,17 +599,28 @@ const PayAttendance = ({att, prevAtt, curAtt, setPrevDebt, setDebtDue, setShorta
         return () => { cancelled = true }
     }, [curEmployee.i_d, fetchServer, server])
 
-    const applyOutstandingShortage = () => {
-        if (!outstandingInventoryShortage) return
-        setSubShortages((prev) => (Number(prev || 0) + outstandingInventoryShortage).toFixed(2))
-        setAppliedInventoryShortage(outstandingInventoryShortage)
+    const [applyingShortage, setApplyingShortage] = useState(false)
+    const applyOutstandingShortage = async () => {
+        if (!outstandingInventoryShortage || applyingShortage) return
+        setApplyingShortage(true)
         // Marked recovered immediately on Apply rather than after the payroll
         // batch actually posts (that save is a fire-and-forget click handler
         // below with no reliable success callback to hook into), the
         // acceptable tradeoff for a minimal settlement surface: if this
         // payslip is never actually saved, re-open the reconciliation to
         // re-charge, which is rare.
-        fetchServer('POST', { employee_id: curEmployee.i_d, amountRecovered: outstandingInventoryShortage, recoveryPoint: 'employee' }, 'inventoryReconciliation/postShortageRecovery', server)
+        // The deduction is added only once the server has settled it. Adding
+        // it first hid a refusal, and the same shortage was offered again.
+        const response = await fetchServer('POST', { employee_id: curEmployee.i_d, amountRecovered: outstandingInventoryShortage, recoveryPoint: 'employee' }, 'inventoryReconciliation/postShortageRecovery', server)
+        setApplyingShortage(false)
+        if (response?.err || !response?.ok) {
+            setAlertState('error')
+            setAlert(response?.mess || 'The shortage was not applied. Please try again.')
+            setAlertTimeout(5000)
+            return
+        }
+        setSubShortages((prev) => (Number(prev || 0) + outstandingInventoryShortage).toFixed(2))
+        setAppliedInventoryShortage(outstandingInventoryShortage)
         setOutstandingInventoryShortage(0)
     }
     useEffect(()=>{

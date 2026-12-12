@@ -1,4 +1,4 @@
-import { landingPathOf, openablePages } from './modulePages'
+import { canOpenPath, homePathOf, isModulePath, landingPathOf, openablePages } from './modulePages'
 
 describe('default module after sign-in', () => {
     const enabled = ['dashboard', 'settings', 'inventory', 'business-central', 'journals']
@@ -29,5 +29,33 @@ describe('default module after sign-in', () => {
 
     test('an unknown workspace module list leaves permissions to decide', () => {
         expect(openablePages({ permissions: ['sales'] }).map((page) => page.key)).toEqual(['sales'])
+    })
+})
+
+describe('where a user is placed', () => {
+    const enabled = ['dashboard', 'sales', 'pos', 'inventory', 'payroll']
+    const staff = { status: 'user', permissions: ['dashboard', 'inventory', 'pos', 'sales', 'payroll'] }
+
+    test('sign-in opens the default module, or the first one held', () => {
+        expect(homePathOf({ ...staff, defaultModule: 'payroll' }, enabled)).toBe('/payroll')
+        expect(homePathOf(staff, enabled)).toBe('/sales')
+    })
+
+    test('a user whose only module is not a usual first page still lands on it', () => {
+        expect(homePathOf({ permissions: ['payroll'] }, enabled)).toBe('/payroll')
+        expect(homePathOf({ permissions: [] }, enabled)).toBeNull()
+        expect(homePathOf(null, enabled)).toBeNull()
+    })
+
+    test('every module held can be opened and the others cannot', () => {
+        staff.permissions.forEach((key) => expect(canOpenPath(staff, `/${key}`)).toBe(true))
+        expect(canOpenPath(staff, '/settings')).toBe(false)
+        expect(canOpenPath({ permissions: ['reports'] }, '/reports')).toBe(true)
+    })
+
+    test('only module addresses count as modules', () => {
+        expect(isModulePath('/sales?view=1')).toBe(true)
+        expect(isModulePath('/profile')).toBe(false)
+        expect(isModulePath('/')).toBe(false)
     })
 })

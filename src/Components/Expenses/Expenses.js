@@ -616,13 +616,13 @@ const Expenses = () => {
         }, "updateOneDoc", server)
         if (resp.err) {
             setAlertState('error')
-            setAlert('Could not create new category. No internet connection!')
-            setAlertTimeout(10)
+            setAlert(resp.mess || 'Could not create new category. No internet connection!')
+            setAlertTimeout(5000)
             return
         } else {
             setAlertState('success')
             setAlert('New Expense Account Has Been Added!')
-            setAlertTimeout(10)
+            setAlertTimeout(3000)
             return
         }
     }

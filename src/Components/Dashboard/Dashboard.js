@@ -431,6 +431,9 @@ const Dashboard = ()=>{
                 )
                 return
             }
+            // The same test SideNav uses for its menu, so a link it shows opens.
+            const may = (permission) => companyRecord?.status === 'admin'
+                || !!companyRecord?.permissions?.some((held) => held === permission || held === 'all')
             const guardPage = (page, element) => {
                 const setupStatus = getLedgerSetupStatus(page, settings, chartOfAccounts, {
                     settingsLoaded: settingsLoadState?.loaded || settings?.length > 0,
@@ -446,52 +449,50 @@ const Dashboard = ()=>{
                     />
                 )
             }
-            if (path === 'dashboard' && (companyRecord?.status === 'admin' || companyRecord?.permissions?.includes('dashboard'))){
+            if (path === 'dashboard' && may('dashboard')){
                 setView(guardPage(path, <DashView/>))
-            }else if (path === 'employees' && (companyRecord?.status === 'admin' || companyRecord?.permissions?.includes('employees'))){
+            }else if (path === 'employees' && may('employees')){
                 setView(<Employees/>)
-            }else if (path === 'departments' && (companyRecord?.status === 'admin' || companyRecord?.permissions?.includes('departments'))){
+            }else if (path === 'departments' && may('departments')){
                 setView(<Departments/>)
             }
-            else if (path === 'positions' && (companyRecord?.status === 'admin' || companyRecord?.permissions?.includes('positions'))){
+            else if (path === 'positions' && may('positions')){
                 setView(<Positions/>)
             }
-            else if (path === 'attendance' && (companyRecord?.status === 'admin' || companyRecord?.permissions?.includes('attendance'))){
+            else if (path === 'attendance' && may('attendance')){
                 setView(guardPage(path, <Attendance/>))
             }
-            else if (path === 'payroll' && (companyRecord?.status === 'admin' || companyRecord?.permissions?.includes('payroll'))){
+            else if (path === 'payroll' && may('payroll')){
                 setView(guardPage(path, <Payroll/>))
-            }else if (path === 'pos' && (companyRecord?.status === 'admin' || companyRecord?.permissions?.includes('pos'))){
+            }else if (path === 'pos' && may('pos')){
                 setView(guardPage(path, <PointOfSales/>))
-            }else if (path === 'delivery' && (companyRecord?.status === 'admin' || companyRecord?.permissions?.includes('delivery'))){
+            }else if (path === 'delivery' && may('delivery')){
                 setView(guardPage(path, <Delivery/>))
-            }else if (path === 'sales' && (companyRecord?.status === 'admin' || companyRecord?.permissions?.includes('sales'))){
+            }else if (path === 'sales' && may('sales')){
                 setView(guardPage(path, <Sales/>))
-            }else if (path === 'business-partners' && (companyRecord?.status === 'admin' || companyRecord?.permissions?.includes('business-partners'))){
+            }else if (path === 'business-partners' && may('business-partners')){
                 setView(guardPage(path, <BusinessPartners/>))
-            }else if (path === 'inventory' && (companyRecord?.status === 'admin' || companyRecord?.permissions?.includes('inventory'))){
+            }else if (path === 'inventory' && may('inventory')){
                 setView(guardPage(path, <Inventory/>))
-            }else if (path === 'assets' && (companyRecord?.status === 'admin' || companyRecord?.permissions?.includes('assets'))){
+            }else if (path === 'assets' && may('assets')){
                 setView(guardPage(path, <Assets/>))
-            }else if (path === 'accommodations' && (companyRecord?.status === 'admin' || companyRecord?.permissions?.includes('accommodations'))){
+            }else if (path === 'accommodations' && may('accommodations')){
                 setView(guardPage(path, <Accommodation/>))
-            }else if (path === 'purchase' && (companyRecord?.status === 'admin' || companyRecord?.permissions?.includes('purchase'))){
+            }else if (path === 'purchase' && may('purchase')){
                 setView(guardPage(path, <Purchase/>))
-            }else if (path === 'expenses' && (companyRecord?.status === 'admin' || companyRecord?.permissions?.includes('expenses'))){
+            }else if (path === 'expenses' && may('expenses')){
                 setView(guardPage(path, <Expenses/>))
             }else if ((path === 'journals' || path === 'reports') && (
-                companyRecord?.status === 'admin'
-                || companyRecord?.permissions?.includes('journals')
-                || companyRecord?.permissions?.includes('reports')
+                may('journals') || may('reports')
             )){
                 setView(<Journals/>)
-            }else if (path === 'business-central' && (companyRecord?.status === 'admin' || companyRecord?.permissions?.includes('business-central'))){
+            }else if (path === 'business-central' && may('business-central')){
                 // Not wrapped in guardPage: this module reads from the
                 // tenant's Business Central server and needs none of the
                 // warehouse, category or chart of accounts setup the native
                 // modules wait for.
                 setView(<BusinessCentral/>)
-            }else if (path === 'settings' && (companyRecord?.status === 'admin' || companyRecord?.permissions?.includes('settings'))){
+            }else if (path === 'settings' && may('settings')){
                 setView(<Settings/>)
             }else{
                 setView('')
