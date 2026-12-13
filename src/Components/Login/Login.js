@@ -281,13 +281,14 @@ const Login = () => {
     }
   }
 
-  const submitTwoStepCode = async (code) => {
+  const submitTwoStepCode = async (code, authenticatorName = '') => {
     if (!twoStep) return
     setTwoStepBusy(true)
     setTwoStepMessage('')
     const resp = await fetchServer("POST", {
       challenge: twoStep.challenge,
       code,
+      authenticatorName,
       deviceId: getTerminalId(),
       device: deviceHints(),
     }, twoStep.endpoint, server)

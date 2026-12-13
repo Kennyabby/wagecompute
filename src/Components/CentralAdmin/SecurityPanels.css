@@ -3,6 +3,7 @@
 .sec-muted { color: #64748b; font-size: 0.85rem; }
 .sec-note { margin: 10px 0 0; color: #475569; font-size: 0.85rem; line-height: 1.5; }
 .sec-detail { max-width: 360px; word-break: break-word; font-size: 0.85rem; }
+.sec-device { min-width: 220px; line-height: 1.45; }
 .sec-where { font-size: 0.85rem; }
 .sec-base { margin-left: 8px; background: #1e3a8a; color: #fff; }
 .sec-filter { min-width: 240px; padding: 7px 10px; border: 1px solid #cbd5e1; border-radius: 8px; }

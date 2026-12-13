@@ -35,6 +35,19 @@
   background: #fff;
 }
 
+.two-step-device { display: block; margin: 0 0 12px; font-size: 0.9rem; font-weight: 600; }
+.two-step-device input {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 5px;
+  padding: 10px 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  font-size: 1rem;
+  font-weight: 400;
+}
+
 .two-step-key code { word-break: break-all; letter-spacing: 0.04em; }
 
 .two-step-input {

@@ -24,6 +24,21 @@ const Where = ({ location }) => (location
   ? <span className='sec-where' title={location.asn || ''}>{location.countryCode ? `${location.countryCode} ` : ''}{location.network || location.country || ''}</span>
   : <span className='sec-muted'>--</span>)
 
+// The phone holding someone's sign-in codes. Its name is what they typed at
+// set-up; the server cannot see the phone itself, only where it was set up
+// and where its last code was used.
+const EnrolledDevice = ({ row }) => {
+  if (!row.enrolled) return <span className='sec-muted'>--</span>
+  const d = row.device || {}
+  return (
+    <div className='sec-device'>
+      <strong>{d.name || 'Not named'}</strong>
+      <div className='sec-muted'>Set up {when(row.enrolledAt)}{d.browser ? ` using ${d.browser}` : ''}{d.ip ? ` (${d.ip})` : ''}</div>
+      <div className='sec-muted'>Last code used {when(d.lastUsedAt)}{d.lastUsedFrom?.browser ? ` on ${d.lastUsedFrom.browser} (${d.lastUsedFrom.ip})` : ''}</div>
+    </div>
+  )
+}
+
 const showValue = (value) => {
   if (value === null || value === undefined) return '(none)'
   if (typeof value === 'object') return value.truncated ? `${value.preview}...` : JSON.stringify(value)
@@ -55,6 +70,9 @@ const changeDetail = (row) => {
   }
   if (row.kind === 'two-step-changed') return d.mode ? `turned ${d.mode}` : d.role ? `${d.role} ${d.value}` : Object.entries(d).map(([k, v]) => `${k} ${v ? 'on' : 'off'}`).join(', ')
   if (row.kind === 'login-created') return [d.owner ? 'workspace owner' : d.access, d.signup ? 'at sign-up' : ''].filter(Boolean).join(', ')
+  if (row.kind.startsWith('two-step-') && (d.device || d.sessionsEnded !== undefined)) {
+    return [d.device ? `device: ${d.device}` : '', d.sessionsEnded !== undefined ? `${d.sessionsEnded} session(s) ended` : ''].filter(Boolean).join(', ')
+  }
   if (d.sessionsEnded !== undefined) return `${d.sessionsEnded} session(s) ended`
   return d.method || ''
 }
@@ -112,7 +130,8 @@ export const AuthenticationPanel = ({ requestAdmin, setNotice }) => {
 
   const removeAuthenticator = async (row) => {
     const who = row.scope === 'central-admin' ? `Central Admin ${row.account}` : `${row.account} in ${row.workspace}`
-    if (!window.confirm(`Remove the authenticator for ${who}? Their open sessions end and they set up a new one at their next sign-in.`)) return
+    const name = row.device?.name
+    if (!window.confirm(`Remove ${name ? `the device "${name}"` : 'the enrolled device'} for ${who}?\n\nConfirm who they are first. Codes from that device stop working and their open sessions end. At their next sign-in they enter their password and scan a new QR code with another device.`)) return
     setBusy(`${row.scope}|${row.db || ''}|${row.account}`)
     const res = await requestAdmin('POST', 'admin/security/authenticators/remove', { scope: row.scope, db: row.db, account: row.account })
     setBusy('')
@@ -130,7 +149,7 @@ export const AuthenticationPanel = ({ requestAdmin, setNotice }) => {
     return days <= 7 ? 'week' : days <= 30 ? 'month' : 'older'
   }
   const signInFields = useMemo(() => [
-    { key: 'q', label: 'Search', type: 'search', placeholder: 'Email or workspace' },
+    { key: 'q', label: 'Search', type: 'search', placeholder: 'Email, workspace or device' },
     { key: 'workspace', label: 'Workspace', type: 'select', options: optionsOf(auths.workspace, (r) => r.workspace) },
     { key: 'role', label: 'Role', type: 'select', options: [['owner', 'Owner'], ['admin', 'Admin'], ['staff', 'Staff']] },
     { key: 'mode', label: 'Setting', type: 'select', options: [['default', 'Follow role'], ['on', 'On'], ['off', 'Off']] },
@@ -141,7 +160,7 @@ export const AuthenticationPanel = ({ requestAdmin, setNotice }) => {
     { key: 'setUp', label: 'Set up', type: 'select', options: [['week', 'Last 7 days'], ['month', 'Last 30 days'], ['older', 'Earlier'], ['never', 'Never']] },
   ], [auths.workspace])
   const workspaceRows = useMemo(() => applyFilters(auths.workspace, signInFields, signInFilters, {
-    q: (r) => `${r.account} ${r.workspace} ${r.db}`,
+    q: (r) => `${r.account} ${r.workspace} ${r.db} ${r.device?.name || ''} ${r.device?.browser || ''}`,
     workspace: (r) => r.workspace,
     role: (r) => r.role,
     mode: (r) => r.mode || 'default',
@@ -208,19 +227,19 @@ export const AuthenticationPanel = ({ requestAdmin, setNotice }) => {
         <div className='ca-panel-head'><h3>Central Admin accounts</h3></div>
         <div className='ca-table-wrap'>
           <table className='ca-table'>
-            <thead><tr><th>Account</th><th>Authenticator</th><th>Set up</th><th>Last sign-in</th><th /></tr></thead>
+            <thead><tr><th>Account</th><th>Authenticator</th><th>Enrolled device</th><th>Last sign-in</th><th /></tr></thead>
             <tbody>
               {auths.central.map((row) => (
                 <tr key={row.account}>
                   <td>{row.account}{row.name ? <span className='sec-muted'> ({row.name})</span> : null}{row.base ? <span className='ca-badge sec-base'>Base super admin</span> : null}</td>
                   <td><span className={`ca-badge ${row.enrolled ? 'active' : 'pending'}`}>{row.enrolled ? 'Enrolled' : row.pending ? 'Setting up' : 'Not set up'}</span></td>
-                  <td>{when(row.enrolledAt)}</td>
+                  <td><EnrolledDevice row={row} /></td>
                   <td>{when(row.lastLoginAt)}</td>
                   <td>
                     {row.base
                       ? <span className='sec-muted'>Protected</span>
                       : row.enrolled && (
-                        <button type='button' className='ca-inline-btn danger' disabled={!!busy} onClick={() => removeAuthenticator(row)}>Remove</button>
+                        <button type='button' className='ca-inline-btn danger' disabled={!!busy} onClick={() => removeAuthenticator(row)}>Remove device</button>
                       )}
                   </td>
                 </tr>
@@ -264,11 +283,12 @@ export const AuthenticationPanel = ({ requestAdmin, setNotice }) => {
           <h3>Workspace sign-ins ({workspaceRows.length})</h3>
         </div>
         <div className='ca-panel-content'>
+          <p className='sec-note'>To let someone use another phone, choose Remove device. An authenticator app does not tell us which phone it is on, so the name is the one the person typed when they set it up; people who set up before names were asked for show as Not named.</p>
           <FilterBar fields={signInFields} values={signInFilters} onChange={setSignInFilters} shown={workspaceRows.length} total={auths.workspace.length} />
         </div>
         <div className='ca-table-wrap'>
           <table className='ca-table'>
-            <thead><tr><th>Workspace</th><th>Account</th><th>Role</th><th>Two-step</th><th>Authenticator</th><th>Set up</th><th /></tr></thead>
+            <thead><tr><th>Workspace</th><th>Account</th><th>Role</th><th>Two-step</th><th>Authenticator</th><th>Enrolled device</th><th /></tr></thead>
             <tbody>
               {workspaceRows.map((row) => (
                 <tr key={`${row.db}|${row.account}`}>
@@ -291,10 +311,10 @@ export const AuthenticationPanel = ({ requestAdmin, setNotice }) => {
                       {row.enrolled ? 'Enrolled' : row.pending ? 'Setting up' : row.required ? 'Due at next sign-in' : 'Not required'}
                     </span>
                   </td>
-                  <td>{when(row.enrolledAt)}</td>
+                  <td><EnrolledDevice row={row} /></td>
                   <td>
                     {row.enrolled && (
-                      <button type='button' className='ca-inline-btn danger' disabled={!!busy} onClick={() => removeAuthenticator(row)}>Remove</button>
+                      <button type='button' className='ca-inline-btn danger' disabled={!!busy} onClick={() => removeAuthenticator(row)}>Remove device</button>
                     )}
                   </td>
                 </tr>

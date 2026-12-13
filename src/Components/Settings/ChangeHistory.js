@@ -32,6 +32,7 @@ const credentialDetail = (row) => {
   const d = row.detail || {}
   if (row.kind === 'access-changed') return `${d.from} to ${d.to}`
   if (row.kind === 'two-step-changed') return d.mode ? `turned ${d.mode}` : d.role ? `${d.role}: ${d.value}` : ''
+  if (row.kind.startsWith('two-step-') && d.device) return `device: ${d.device}`
   if (row.kind === 'permissions-changed') {
     const parts = []
     if (d.added?.length) parts.push(`added ${d.added.join(', ')}`)

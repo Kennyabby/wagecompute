@@ -138,6 +138,7 @@ const CentralAdminApp = () => {
   // An admin without one sets it up here first (enrolment).
   const [loginStep, setLoginStep] = useState({ step: 'password', challenge: '', enrolment: null, qr: '' })
   const [loginCode, setLoginCode] = useState('')
+  const [loginDeviceName, setLoginDeviceName] = useState('')
   const [codePrompt, setCodePrompt] = useState(null) // { message, resolve }
   const [codePromptValue, setCodePromptValue] = useState('')
   // Support resetting a workspace owner's two-step sign-in (lost phone).
@@ -590,7 +591,7 @@ const CentralAdminApp = () => {
     event.preventDefault()
     setIsBusy(true)
     setNotice('', '')
-    const response = await requestAdmin('POST', 'admin/auth/totp', { challenge: loginStep.challenge, code: loginCode.trim() })
+    const response = await requestAdmin('POST', 'admin/auth/totp', { challenge: loginStep.challenge, code: loginCode.trim(), authenticatorName: loginDeviceName.trim() })
     if (response.err || !response.ok) {
       setNotice('error', response.mess || 'That code was not accepted.')
       if (response.status === 401 && /too long|again/i.test(response.mess || '')) setLoginStep({ step: 'password', challenge: '', enrolment: null, qr: '' })
@@ -1505,11 +1506,17 @@ const CentralAdminApp = () => {
               ) : (
                 <p>Enter the 6-digit code from your authenticator app.</p>
               )}
+              {loginStep.step === 'enroll' ? (
+                <label>
+                  <span>Name the phone you scanned it with</span>
+                  <input name='deviceName' maxLength={60} value={loginDeviceName} placeholder='For example: Work iPhone' onChange={(e) => setLoginDeviceName(e.target.value)} />
+                </label>
+              ) : null}
               <label>
                 <span>Code</span>
                 <input name='code' inputMode='numeric' autoComplete='one-time-code' maxLength={6} value={loginCode} onChange={(e) => setLoginCode(e.target.value.replace(/\D/g, ''))} autoFocus />
               </label>
-              <button type='submit' disabled={isBusy || loginCode.length !== 6}>{isBusy ? 'Checking...' : (loginStep.step === 'enroll' ? 'Turn on two-step sign-in' : 'Verify code')}</button>
+              <button type='submit' disabled={isBusy || loginCode.length !== 6 || (loginStep.step === 'enroll' && !loginDeviceName.trim())}>{isBusy ? 'Checking...' : (loginStep.step === 'enroll' ? 'Turn on two-step sign-in' : 'Verify code')}</button>
               <button type='button' className='ca-link-button' onClick={() => { setLoginStep({ step: 'password', challenge: '', enrolment: null, qr: '' }); setLoginCode('') }}>Start again</button>
             </form>
           ) : (
