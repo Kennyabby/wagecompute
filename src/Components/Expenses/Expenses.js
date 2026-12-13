@@ -2,6 +2,7 @@ import './Expenses.css'
 import { useEffect, useContext, useState, useRef } from 'react'
 import { useLocation } from 'react-router-dom'
 import { syncPendingChanges } from '../../Resources/offlineSync';
+import useOpenApproval from '../../Resources/useOpenApproval'
 import ContextProvider from '../../Resources/ContextProvider'
 import { currentDayWindow } from '../../Resources/viewWindow'
 import ApprovalDatesPanel from '../../Resources/ApprovalDatesPanel/ApprovalDatesPanel';
@@ -439,6 +440,7 @@ const Expenses = () => {
             setExpensesDate(curApproval.postingDate)               
         }
     }, [curApproval])
+    useOpenApproval('expense', setCurApproval)
 
     const postExpense = async () => {
         setExpensesStatus('Posting Expenses...')

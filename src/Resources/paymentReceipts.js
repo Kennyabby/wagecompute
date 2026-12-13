@@ -100,6 +100,8 @@ export const buildPaymentReceipts = ({ sales = [], accommodations = [], orders =
         paymentHandler: order.handlerId,
         paymentModuleRef: order.createdAt,
         paymentApprover: session?.endedby || 'Active Session',
+        sessionId: order.sessionId,
+        sessionNo: session?.i_d,
         // null when the session is not among those loaded.
         sessionOpen: session ? !session.end : null
       })
@@ -171,6 +173,8 @@ export const buildDebtRows = ({ sessions = [], accommodations = [], reconciliati
       paymentHandler: session.employee_id,
       paymentModuleRef: session.start,
       paymentApprover: session.endedby || '',
+      sessionId: session.start,
+      sessionNo: session.i_d,
     }, recovered))
   })
 
@@ -194,6 +198,8 @@ export const buildDebtRows = ({ sessions = [], accommodations = [], reconciliati
           paymentHandler: posting.employee_id,
           paymentModuleRef: posting.sessionStart,
           paymentApprover: posting.postedBy || '',
+          sessionId: posting.sessionStart,
+          sessionNo: session?.i_d,
         }, Number(charge?.recoveredAmount || 0)))
       })
     })

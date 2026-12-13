@@ -495,7 +495,7 @@ const TransactionReports = ({
         let matchedOrder = null;
         let matchedSession = null;
         if (initialOrderId) {
-            matchedOrder = (orders || []).find((o) => String(o._id) === String(initialOrderId));
+            matchedOrder = (orders || []).find((o) => [o._id, o.orderNumber].some((id) => String(id) === String(initialOrderId)));
             if (matchedOrder) {
                 setExpandedSessions((prev) => ({
                     ...prev,
@@ -561,7 +561,7 @@ const TransactionReports = ({
         setGlDeepLinkScrollTarget(null);
     });
 
-    // Separate, once-only on-screen alert, fires 5s after mount (giving the
+    // Separate, once-only on-screen alert, fires 15s after mount (giving the
     // fetch a chance to land) if still no match, so there's a visible signal
     // even if nobody happens to have devtools open, without spamming a toast
     // on every one of the console-logged attempts above.
@@ -581,11 +581,10 @@ const TransactionReports = ({
         if (!initialOrderId && !initialSessionSourceId) return;
         const timer = setTimeout(() => {
             if (glDeepLinkAppliedRef.current) return;
-            const targetId = initialOrderId || initialSessionSourceId;
-            setAlertState('error')
-            setAlert(`Could not auto-locate the linked ${initialOrderId ? 'order' : 'session'} (id ${targetId}) among ${orders?.length || 0} loaded orders / ${sessions?.length || 0} loaded sessions. See browser console for the [GL deep-link] logs.`)
+            setAlertState('info')
+            setAlert(`${initialOrderId ? 'Order' : 'Session'} ${initialOrderId || initialSessionSourceId} was not found around this date. Widen the dates in the filters to look further.`)
             setAlertTimeout(8000)
-        }, 5000)
+        }, 15000)
         return () => clearTimeout(timer)
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [])

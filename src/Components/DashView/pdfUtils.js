@@ -57,6 +57,7 @@ export async function exportReceiptsTableToPDF({ payPointAccounts, dbName, filte
     marginLeft,
     marginTop + 16
   );
+  doc.text(`Approved by: ${formatFilter(filter.approver)} | Order no.: ${filter.order || 'Any'} | Session ID: ${filter.session || 'Any'}`, marginLeft, marginTop + 20);
   doc.text(`Total Results: ${resultCount} | Total Amount: ${totalAmount.toLocaleString()}`, marginLeft, marginTop + 24);
 
   // Table header

@@ -1,21 +1,25 @@
-import './Settings.css'
 import { useEffect, useState, useContext } from 'react'
 import { useNavigate } from 'react-router-dom'
 import ContextProvider from '../../Resources/ContextProvider'
-import ReportAddresses from './ReportAddresses'
-import SignInDevices from './SignInDevices'
-import ChangeHistory from './ChangeHistory'
-import TwoStepSettings from './TwoStepSettings'
-import { motion, AnimatePresence } from 'framer-motion'
-import { IoSettings, IoPerson, IoCard, IoOptions, IoAdd, IoTrash, IoSave, IoEye, IoEyeOff, IoInformationCircle, IoServer, IoRefresh, IoTime, IoShieldCheckmark } from 'react-icons/io5'
+import { IoBusiness, IoCard, IoCheckmarkDone, IoInformationCircle, IoLink, IoOptions, IoPeople, IoPricetags, IoRefresh, IoServer, IoShieldCheckmark, IoTime, IoTrash } from 'react-icons/io5'
+import { Button, Card, ConfirmPassword, Dialog, Empty, Field, Notice, Paged, SectionHead, Tabs, Toast } from '../Shared/ui/kit'
+import AccountingLinks from './AccountingLinks'
+import ApprovalRules from './ApprovalRules'
 import BillingSettingsPanel from './BillingSettingsPanel'
-import EpsilonBillingCard from './EpsilonBillingCard'
+import ChangeHistory from './ChangeHistory'
+import CompanyProfile from './CompanyProfile'
 import DesktopLicensePanel from './DesktopLicensePanel'
+import EpsilonBillingCard from './EpsilonBillingCard'
+import GeneralConfig from './GeneralConfig'
+import { ProfilePanel, TeamList } from './TeamAccess'
+import TwoStepSettings from './TwoStepSettings'
 import { uploadCompanyFile } from '../../Resources/ClientServerAPIConn/API/fileCrudApi'
 import heic2any from 'heic2any'
-import { openablePages } from '../Shared/modulePages'
+import { MODULE_PAGES, openablePages } from '../Shared/modulePages'
 import LicenseExpired from '../LandingPage/LicenseExpired'
-import { passwordProblem, PASSWORD_HINT } from '../../Resources/passwordRule'
+import { passwordProblem } from '../../Resources/passwordRule'
+// After the kit, whose styles it adjusts.
+import './Settings.css'
 
 const isAdminProfile = (profile) => profile?.status === 'admin' || profile?.access === 'admin'
 const sameEmail = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase()
@@ -44,20 +48,6 @@ const DEFAULT_APPROVAL_CONFIG = {
         attendance: { finalLevel: 0, type: 'rank', approverIds: { 'emailid': { rank: 0, sections: ['all'] }} },
         inventory: { finalLevel: 1, type: 'rank', approverIds: { 'emailid': { rank: 1, sections: ['all'] }} },
     },
-}
-
-// Modules whose approved postings the server can post on its own once the
-// final approver approves (wageserver/UserModule/Approvals/autoPost.js), and
-// what they are called in the switch's explanation.
-// Every kind of request the server can post on approval
-// (wageserver/UserModule/Approvals/autoPost.js), worded for the switch.
-const AUTO_POST_MODULES = {
-    expense: 'expenses',
-    purchase: 'purchases (recorded awaiting receipt, as when posted by hand)',
-    accommodation: 'accommodation payments',
-    sales: 'sales days, debt recoveries, rentals and products added to a posted sales day',
-    inventory: 'internal transfers',
-    attendance: 'monthly attendance',
 }
 
 // The Settings sections a workspace keeps while its subscription is expired:
@@ -134,7 +124,6 @@ const Settings = () => {
     const [colname, setColname] = useState('')
     const [writeStatus, setWriteStatus] = useState('Add')
     const [editCol, setEditCol] = useState(null)
-    const [showPass, setShowPass] = useState(false)
     const [saveStatus, setSaveStatus] = useState('')
     // Setting someone's password, making someone an admin or resetting their
     // two-step sign-in needs your own password, checked on the server. It
@@ -190,10 +179,14 @@ const Settings = () => {
     const [backlogHoursDraft, setBacklogHoursDraft] = useState(String(DEFAULT_BACKLOG_HOURS))
     const [propState, setPropState] = useState('new')
     const [curPropSet, setCurPropSet] = useState(null)
-    // Team Access: search and order the logins, and search the permissions.
+    // The slide-over panel that is open, 'login' or 'item', and the form as
+    // it was when opened, to tell whether anything on it has changed.
+    const [panel, setPanel] = useState(null)
+    const [opened, setOpened] = useState('')
+    const [discarding, setDiscarding] = useState(false)
+    // Team Access: search and order the logins.
     const [teamQuery, setTeamQuery] = useState('')
     const [teamSort, setTeamSort] = useState('name-asc')
-    const [permissionQuery, setPermissionQuery] = useState('')
     const [currentProfiles, setCurrentProfiles] = useState([])
     const [deleteCount, setDeleteCount] = useState(0)
     const [accountingMappings, setAccountingMappings] = useState(null)
@@ -453,22 +446,34 @@ const Settings = () => {
         setCompanyProfile(centralCompany ? ({ ...centralCompany }) : null)
     }, [centralCompany, currentView])
 
+    // The company form waits for the stored profile. It used to open on the few
+    // public fields already in memory, which looked like an empty profile.
+    const [companyLoad, setCompanyLoad] = useState('loading')
+    const [companyTry, setCompanyTry] = useState(0)
+    // Pictures just picked, shown from this device: { logo: { src, note, busy } }.
+    // Kept out of companyProfile, because Save Company Profile writes all of that
+    // back and an address on this device means nothing to anyone else.
+    const [companyPictures, setCompanyPictures] = useState({})
+
     // When the Company view is active, load the central CompanyProfile from the server (authenticated)
     useEffect(() => {
+        if (currentView !== 'company') return undefined
+        let cancelled = false
         const loadCentralProfile = async () => {
-            try {
-                const resp = await fetchServer('POST', {}, 'getCompanyProfile', server)
-                if (!resp || resp.err) return
-                if (resp.record) setCompanyProfile({ ...resp.record })
-            } catch (e) {
-                // ignore; fallback to companyRecord
-            }
+            setCompanyLoad('loading')
+            const resp = await fetchServer('POST', {}, 'getCompanyProfile', server).catch(() => null)
+            if (cancelled) return
+            if (!resp?.record) { setCompanyLoad('failed'); return }
+            setCompanyProfile({ ...resp.record })
+            setCompanyPictures({})
+            setCompanyLoad('ready')
         }
-
-        if (currentView === 'company') {
-            loadCentralProfile()
-        }
-    }, [currentView, company, fetchServer, server])
+        loadCentralProfile()
+        return () => { cancelled = true }
+        // fetchServer is remade as the app's data changes, and loading again then
+        // would throw away what is being typed.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [currentView, company, server, companyTry])
 
     const handleCompanyFieldChange = (e) => {
         const { name, value } = e.target
@@ -503,14 +508,14 @@ const Settings = () => {
                 return
             }
         }
-        // show immediate local preview like employee photo flow
-        try {
-            const previewUrl = URL.createObjectURL(uploadBlob)
-            if (kind === 'logo') setCompanyProfile((prev) => ({ ...prev, logoUrl: previewUrl }))
-                else if (kind === 'signature') setCompanyProfile((prev) => ({ ...prev, signatureUrl: previewUrl }))
-        } catch (err) {
-        // ignore preview failures
-        }
+        // Shown from this device straight away, and left up after the upload: a new
+        // file's own address can take a while before it serves the picture.
+        const src = URL.createObjectURL(uploadBlob)
+        const showPicture = (note, busy = false) => setCompanyPictures((prev) => ({ ...prev, [kind]: { src, note, busy } }))
+        // Back to the picture that is actually stored.
+        const dropPicture = () => setCompanyPictures((prev) => ({ ...prev, [kind]: undefined }))
+        let saved = true
+        showPicture('Uploading...', true)
         setAlertState('info')
         setAlert(`Uploading ${kind === 'signature' ? 'signature' : 'logo'}...`)
         setAlertTimeout(100000) // long timeout for upload
@@ -537,12 +542,14 @@ const Settings = () => {
                         const respSave = await fetchServer('POST', { prop: [{ db: company }, { logo: fileId, logoUrl: fileUrl }] }, 'updateDBProfileDoc', server)
                         if (respSave?.err || !respSave?.updated) {
                             console.warn('Failed to persist logo to CompanyProfiles', respSave)
+                            saved = false
                             setAlertState('error')
                             setAlert('Logo uploaded but failed to save to Company Profile. Please Save Company Profile manually.')
                             setAlertTimeout(6000)
                         }
                     } catch (e) {
                         console.warn('Persist logo error', e)
+                        saved = false
                         setAlertState('error')
                         setAlert('Logo uploaded but failed to save to Company Profile. Please Save Company Profile manually.')
                         setAlertTimeout(6000)
@@ -556,12 +563,14 @@ const Settings = () => {
                         const respSave = await fetchServer('POST', { prop: [{ db: company }, { signature: fileId, signatureUrl: fileUrl }] }, 'updateDBProfileDoc', server)
                         if (respSave?.err || !respSave?.updated) {
                             console.warn('Failed to persist signature to CompanyProfiles', respSave)
+                            saved = false
                             setAlertState('error')
                             setAlert('Signature uploaded but failed to save to Company Profile. Please Save Company Profile manually.')
                             setAlertTimeout(6000)
                         }
                     } catch (e) {
                         console.warn('Persist signature error', e)
+                        saved = false
                         setAlertState('error')
                         setAlert('Signature uploaded but failed to save to Company Profile. Please Save Company Profile manually.')
                         setAlertTimeout(6000)
@@ -572,15 +581,21 @@ const Settings = () => {
                     setAlertTimeout(4000)
                     setCompanyProfile((prev) => ({ ...prev, [`${kind}FileId`]: fileId, [`${kind}Url`]: fileUrl }))
                 }
-                setAlertState('success')
-                setAlert(`${kind === 'signature' ? 'Signature' : 'Logo'} uploaded`)
-                setAlertTimeout(2000)
+                showPicture(saved ? 'Uploaded and saved' : 'Uploaded, not saved yet. Press Save Company Profile.')
+                // The refusal above stays on screen instead of being covered by this.
+                if (saved) {
+                    setAlertState('success')
+                    setAlert(`${kind === 'signature' ? 'Signature' : 'Logo'} uploaded`)
+                    setAlertTimeout(2000)
+                }
             }else{
+                dropPicture()
                 setAlertState('error')
                 setAlert('Upload succeeded but failed to retrieve file ID')
                 setAlertTimeout(4000)
             }
         } catch (err) {
+            dropPicture()
             setAlertState('error')
             setAlert(err.message || 'Upload failed')
             setAlertTimeout(4000)
@@ -596,6 +611,7 @@ const Settings = () => {
             const resp = await fetchServer('POST', { prop: [{ db: company }, payload] }, 'updateDBProfileDoc', server)
             if (resp.err) throw new Error(resp.mess || 'Save failed')
             fetchProfiles(company)
+            setCompanyPictures((prev) => Object.fromEntries(Object.entries(prev).map(([kind, picture]) => [kind, picture && { ...picture, note: '' }])))
             setSaveStatus('Company Profile Saved')
             setTimeout(() => setSaveStatus(''), 2000)
         } catch (err) {
@@ -700,7 +716,7 @@ const Settings = () => {
         if (!latest) return
         const fields = ['permissions', 'enableLogin', 'enableDebtRecovery', 'aiAccess', 'status', 'access']
         const changed = fields.some((field) => JSON.stringify(latest[field] ?? null) !== JSON.stringify(selectedEmployee[field] ?? null))
-        if (changed) handleProfileSelect(latest)
+        if (changed) setOpened(loginFingerprint(handleProfileSelect(latest)))
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [profiles])
 
@@ -816,11 +832,6 @@ const Settings = () => {
         const sign = direction === 'desc' ? -1 : 1
         return rows.sort((a, b) => sign * a[key].localeCompare(b[key], undefined, { numeric: true, sensitivity: 'base' }))
     })()
-
-    // Permission search: a group shows only the permissions that match, and a
-    // group with none is left out. It filters the view only; ticked
-    // permissions that are hidden stay ticked.
-    const permissionMatches = (permission) => !permissionQuery.trim() || String(permission).toLowerCase().includes(permissionQuery.trim().toLowerCase())
 
     const saveApprovalConfig = async () => {
         if (!canConfigureApprovals) {
@@ -971,22 +982,6 @@ const Settings = () => {
         })
     }
 
-    // window.prompt used to be used here, Electron's renderer doesn't
-    // reliably support it (confirmed: it just silently does nothing there,
-    // whereas it shows a real native OS dialog on the web build), so this
-    // needs to work identically on both without relying on any native
-    // browser dialog at all. A real in-app modal, rendered once below.
-    const [approverModal, setApproverModal] = useState(null) // { moduleName, value } | null
-    const addApprovalApprover = (moduleName) => {
-        setApproverModal({ moduleName, value: '' })
-    }
-    const confirmAddApprover = () => {
-        const approverId = (approverModal?.value || '').trim()
-        if (!approverId) { setApproverModal(null); return }
-        updateApprovalApprover(approverModal.moduleName, approverId, 'sections', 'all')
-        setApproverModal(null)
-    }
-
     const removeApprovalApprover = (moduleName, approverId) => {
         setApprovalConfig((prev) => {
             const moduleConfig = (prev.modules || {})[moduleName] || {}
@@ -1002,23 +997,25 @@ const Settings = () => {
         })
     }
 
+    // Puts a blank record in the form, and returns it for the unsaved-changes
+    // check.
     const resetToDefault = (setting) => {
         setPropState('new')
         setSelectedCategories([])
         setSelectedPaymentMethods([])
-        setCurPropSet(null)
+        let blank = null
         switch (setting.name) {
             case 'warehouses':
-                setCurPropSet(defaultWarehouse)
+                blank = defaultWarehouse
                 break
             case 'uom':
-                setCurPropSet({ ...defaultUom })
+                blank = { ...defaultUom }
                 break
             case 'product_categories':
-                setCurPropSet(defaultCategories)
+                blank = defaultCategories
                 break
             case 'paymentMethods':
-                setCurPropSet(defaultPaymentMethods)
+                blank = defaultPaymentMethods
                 break
             case 'posSettings': {
                 // POS modes are fixed (Shop, Restaurant) and cannot be created,
@@ -1026,17 +1023,15 @@ const Settings = () => {
                 // blank default that Save ignored, so a change made there (mark-up,
                 // say) looked saved and was lost.
                 const mode = posSettings.find((pos) => pos.active) || posSettings[0]
-                if (mode) {
-                    setPropState('view')
-                    setCurPropSet({ ...mode })
-                } else {
-                    setCurPropSet(defaultPosSettings)
-                }
+                if (mode) setPropState('view')
+                blank = mode ? { ...mode } : defaultPosSettings
                 break
             }
             default:
                 break
         }
+        setCurPropSet(blank)
+        return blank
     }
     const handleSettingSelect = (setting) => {
         resetToDefault(setting)
@@ -1081,14 +1076,15 @@ const Settings = () => {
                             warehouses: [...existingWarehouses, newWarehouse]
                         }]
                     }, "updateSettings", server)
-                    if (resps.err) {
+                    if (resps.err || resps.updated === false) {
                         console.log(resps.mess)
-                        setSaveStatus('Error Saving Settings')
+                        setSaveStatus(resps.mess ? `Not saved: ${resps.mess}` : 'Error Saving Settings')
                         setTimeout(() => {
                             setSaveStatus('')
                         }, 3000)
                     } else {
                         setSaveStatus('Saved')
+                        closePanel()
                         getSettings(company, companyRecord)
                         setTimeout(() => {
                             setSaveStatus('')
@@ -1113,13 +1109,14 @@ const Settings = () => {
                     const resps = await fetchServer("POST", {
                         prop: [{ name: 'warehouses' }, { ...currentSetting, warehouses: updatedWarehouses }]
                     }, "updateSettings", server)
-                    if (resps.err) {
+                    if (resps.err || resps.updated === false) {
                         console.log(resps.mess)
-                        setSaveStatus('Error Saving Settings')
+                        setSaveStatus(resps.mess ? `Not saved: ${resps.mess}` : 'Error Saving Settings')
                         setTimeout(() => {
                             setSaveStatus('')
                         }, 3000)
                     } else {
+                        closePanel()
                         getSettings(company, companyRecord)
                         setSaveStatus('Saved')
                         setTimeout(() => {
@@ -1133,13 +1130,14 @@ const Settings = () => {
                     const resps = await fetchServer("POST", {
                         prop: [{ name: 'uom' }, { ...currentSetting, mearsures: [...uoms, curPropSet] }]
                     }, "updateSettings", server)
-                    if (resps.err) {
+                    if (resps.err || resps.updated === false) {
                         console.log(resps.mess)
-                        setSaveStatus('Error Saving Settings')
+                        setSaveStatus(resps.mess ? `Not saved: ${resps.mess}` : 'Error Saving Settings')
                         setTimeout(() => {
                             setSaveStatus('')
                         }, 3000)
                     } else {
+                        closePanel()
                         getSettings(company, companyRecord)
                         setSaveStatus('Saved')
                         setTimeout(() => {
@@ -1156,13 +1154,14 @@ const Settings = () => {
                     const resps = await fetchServer("POST", {
                         prop: [{ name: 'uom' }, { ...currentSetting, mearsures: updatedUoms }]
                     }, "updateSettings", server)
-                    if (resps.err) {
+                    if (resps.err || resps.updated === false) {
                         console.log(resps.mess)
-                        setSaveStatus('Error Saving Settings')
+                        setSaveStatus(resps.mess ? `Not saved: ${resps.mess}` : 'Error Saving Settings')
                         setTimeout(() => {
                             setSaveStatus('')
                         }, 3000)
                     } else {
+                        closePanel()
                         getSettings(company, companyRecord)
                         setSaveStatus('Saved')
                         setTimeout(() => {
@@ -1176,13 +1175,14 @@ const Settings = () => {
                     const resps = await fetchServer("POST", {
                         prop: [{ name: 'product_categories' }, { ...currentSetting, categories: [...categories, curPropSet] }]
                     }, "updateSettings", server)
-                    if (resps.err) {
+                    if (resps.err || resps.updated === false) {
                         console.log(resps.mess)
-                        setSaveStatus('Error Saving Settings')
+                        setSaveStatus(resps.mess ? `Not saved: ${resps.mess}` : 'Error Saving Settings')
                         setTimeout(() => {
                             setSaveStatus('')
                         }, 3000)
                     } else {
+                        closePanel()
                         getSettings(company, companyRecord)
                         setSaveStatus('Saved')
                         setTimeout(() => {
@@ -1199,13 +1199,14 @@ const Settings = () => {
                     const resps = await fetchServer("POST", {
                         prop: [{ name: 'product_categories' }, { ...currentSetting, categories: updatedCategories }]
                     }, "updateSettings", server)
-                    if (resps.err) {
+                    if (resps.err || resps.updated === false) {
                         console.log(resps.mess)
-                        setSaveStatus('Error Saving Settings')
+                        setSaveStatus(resps.mess ? `Not saved: ${resps.mess}` : 'Error Saving Settings')
                         setTimeout(() => {
                             setSaveStatus('')
                         }, 3000)
                     } else {
+                        closePanel()
                         getSettings(company, companyRecord)
                         setSaveStatus('Saved')
                         setTimeout(() => {
@@ -1219,13 +1220,14 @@ const Settings = () => {
                     const resps = await fetchServer("POST", {
                         prop: [{ name: 'paymentMethods' }, { ...currentSetting, paymentMethods: [...paymentMethods, curPropSet] }]
                     }, "updateSettings", server)
-                    if (resps.err) {
+                    if (resps.err || resps.updated === false) {
                         console.log(resps.mess)
-                        setSaveStatus('Error Saving Settings')
+                        setSaveStatus(resps.mess ? `Not saved: ${resps.mess}` : 'Error Saving Settings')
                         setTimeout(() => {
                             setSaveStatus('')
                         }, 3000)
                     } else {
+                        closePanel()
                         getSettings(company, companyRecord)
                         setSaveStatus('Saved')
                         setTimeout(() => {
@@ -1256,13 +1258,14 @@ const Settings = () => {
                     const resps = await fetchServer("POST", {
                         prop: [{ name: 'paymentMethods' }, { ...currentSetting, paymentMethods: updatedPaymentMethods }]
                     }, "updateSettings", server)
-                    if (resps.err) {
+                    if (resps.err || resps.updated === false) {
                         console.log(resps.mess)
-                        setSaveStatus('Error Saving Settings')
+                        setSaveStatus(resps.mess ? `Not saved: ${resps.mess}` : 'Error Saving Settings')
                         setTimeout(() => {
                             setSaveStatus('')
                         }, 3000)
                     } else {
+                        closePanel()
                         getSettings(company, companyRecord)
                         setSaveStatus('Saved')
                         setTimeout(() => {
@@ -1296,6 +1299,7 @@ const Settings = () => {
                             setSaveStatus('')
                         }, 3000)
                     } else {
+                        closePanel()
                         getSettings(company, companyRecord)
                         setSaveStatus('Saved')
                         setTimeout(() => {
@@ -1324,13 +1328,14 @@ const Settings = () => {
                 const resps = await fetchServer("POST", {
                     prop: [{ name: 'warehouses' }, { ...currentSetting, warehouses: filteredWarehouses }]
                 }, "updateSettings", server)
-                if (resps.err) {
+                if (resps.err || resps.updated === false) {
                     console.log(resps.mess)
-                    setSaveStatus('Error Deleting Settings')
+                    setSaveStatus(resps.mess ? `Not deleted: ${resps.mess}` : 'Error Deleting Settings')
                     setTimeout(() => {
                         setSaveStatus('')
                     }, 3000)
                 } else {
+                    closePanel()
                     getSettings(company, companyRecord)
                     setSaveStatus('Deleted')
                     setTimeout(() => {
@@ -1343,13 +1348,14 @@ const Settings = () => {
                 const resps1 = await fetchServer("POST", {
                     prop: [{ name: 'uom' }, { ...currentSetting, mearsures: filteredUoms }]
                 }, "updateSettings", server)
-                if (resps1.err) {
+                if (resps1.err || resps1.updated === false) {
                     console.log(resps1.mess)
-                    setSaveStatus('Error Deleting Settings')
+                    setSaveStatus(resps1.mess ? `Not deleted: ${resps1.mess}` : 'Error Deleting Settings')
                     setTimeout(() => {
                         setSaveStatus('')
                     }, 3000)
                 } else {
+                    closePanel()
                     getSettings(company, companyRecord)
                     setSaveStatus('Deleted')
                     setTimeout(() => {
@@ -1362,13 +1368,14 @@ const Settings = () => {
                 const resps2 = await fetchServer("POST", {
                     prop: [{ name: 'product_categories' }, { ...currentSetting, categories: filteredCategories }]
                 }, "updateSettings", server)
-                if (resps2.err) {
+                if (resps2.err || resps2.updated === false) {
                     console.log(resps2.mess)
-                    setSaveStatus('Error Deleting Settings')
+                    setSaveStatus(resps2.mess ? `Not deleted: ${resps2.mess}` : 'Error Deleting Settings')
                     setTimeout(() => {
                         setSaveStatus('')
                     }, 3000)
                 } else {
+                    closePanel()
                     getSettings(company, companyRecord)
                     setSaveStatus('Deleted')
                     setTimeout(() => {
@@ -1381,13 +1388,14 @@ const Settings = () => {
                 const resps3 = await fetchServer("POST", {
                     prop: [{ name: 'paymentMethods' }, { ...currentSetting, paymentMethods: filteredPaymentMethods }]
                 }, "updateSettings", server)
-                if (resps3.err) {
+                if (resps3.err || resps3.updated === false) {
                     console.log(resps3.mess)
-                    setSaveStatus('Error Deleting Settings')
+                    setSaveStatus(resps3.mess ? `Not deleted: ${resps3.mess}` : 'Error Deleting Settings')
                     setTimeout(() => {
                         setSaveStatus('')
                     }, 3000)
                 } else {
+                    closePanel()
                     getSettings(company, companyRecord)
                     setSaveStatus('Deleted')
                     setTimeout(() => {
@@ -1417,10 +1425,9 @@ const Settings = () => {
     const landingChoices = openablePages({ permissions: loginDetails.permissions, admin: loginDetails.accessLevel === 'admin' }, enabledModules)
 
     const handleProfileSelect = (profile) => {
-        setShowPass(false)
         setDeleteCount(0)
         setSelectedEmployee(profile)
-        setLoginDetails({
+        const details = {
             email: profile.emailid || '',
             password: '',
             permissions: profile.permissions || [],
@@ -1431,7 +1438,9 @@ const Settings = () => {
             defaultModule: profile.defaultModule || '',
             // Blank uses the workspace's length (Settings, General Config, Backlog Access).
             backlogAccessHours: profile.backlogAccessHours ? String(profile.backlogAccessHours) : ''
-        })
+        }
+        setLoginDetails(details)
+        return details
     }
 
     const handleLoginDetailsChange = (e) => {
@@ -1515,6 +1524,7 @@ const Settings = () => {
                     setSelectedEmployee((current) => current && ({ ...current, status: loginDetails.accessLevel, access: loginDetails.accessLevel }))
                 }
                 setLoginDetails((current) => ({ ...current, password: '' }))
+                setOpened(loginFingerprint({ ...loginDetails, password: '' }))
                 setSaveStatus('Saved')
                 setTimeout(() => {
                     setSaveStatus('')
@@ -1587,7 +1597,7 @@ const Settings = () => {
                             return [...DBProfiles, resps.dbProfile]
                         })
                     }
-                    handleProfileSelect(newProfile)
+                    setOpened(loginFingerprint(handleProfileSelect(newProfile)))
                     setTimeout(() => {
                         setSaveStatus('')
                     }, 3000)
@@ -1632,7 +1642,7 @@ const Settings = () => {
                         setSaveStatus('')
                     }, 3000)
                     fetchProfiles(company)
-                    setSelectedEmployee(null)
+                    closePanel()
                     setLoginDetails({
                         email: '',
                         password: '',
@@ -1658,7 +1668,7 @@ const Settings = () => {
 
     const addProfile = () => {
         setSelectedEmployee(null)
-        setLoginDetails({
+        const details = {
             email: '',
             password: '',
             permissions: [],
@@ -1667,7 +1677,9 @@ const Settings = () => {
             aiAccess: false,
             accessLevel: 'user',
             defaultModule: ''
-        })
+        }
+        setLoginDetails(details)
+        return details
     }
 
     const addColumn = async () => {
@@ -1726,10 +1738,9 @@ const Settings = () => {
         setColname('')
     }
 
-    const delColumn = async (e) => {
+    const delColumn = async (colid) => {
         setSaveStatus('Saving...')
         setChangingSettings(true)
-        const colid = Number(e.target.getAttribute('name'))
         const filtcols = colSettings.import_columns.filter((col, index) => index !== colid)
         const resps = await fetchServer("POST", {
             database: company,
@@ -1749,1442 +1760,284 @@ const Settings = () => {
         }
     }
 
-    const renderAccountingSelect = (label, value, onChange) => (
-        <div className='inpcov settings-accounting-field'>
-            <div>{label}</div>
-            <select className='forminp' value={value || ''} onChange={(e) => onChange(e.target.value)}>
-                <option value=''>Select G/L account</option>
-                {postingAccounts.map((account) => (
-                    <option key={account['g/l code']} value={account['g/l code']}>
-                        {`${account['g/l code']} - ${account.name}`}
-                    </option>
-                ))}
-            </select>
-        </div>
-    )
-
-    const renderAccountingList = (title, rows = [], field, onChange) => (
-        <div className='settings-accounting-card'>
-            <div className='settings-accounting-card-header'>
-                <h3>{title}</h3>
-                <span>{rows.length} item{rows.length === 1 ? '' : 's'}</span>
-            </div>
-            <div className='settings-accounting-table'>
-                {rows.map((row, index) => (
-                    <div className='settings-accounting-row' key={`${title}-${row.key}-${index}`}>
-                        <div className='settings-accounting-row-label'>{row.label || row.key}</div>
-                        <select className='forminp' value={row[field] || ''} onChange={(e) => onChange(index, e.target.value)}>
-                            <option value=''>Select G/L account</option>
-                            {postingAccounts.map((account) => (
-                                <option key={account['g/l code']} value={account['g/l code']}>
-                                    {`${account['g/l code']} - ${account.name}`}
-                                </option>
-                            ))}
-                        </select>
-                    </div>
-                ))}
-            </div>
-        </div>
-    )
-
-    const renderAccountingView = (variants) => {
-        const modules = accountingMappings?.modules || {}
-
-        return (
-            <motion.div
-                className='accounting-settings'
-                initial="initial" animate="animate" exit="exit" variants={variants}
-                transition={{ duration: 0.4 }}
-            >
-                <div className='general-details settings-accounting-layout'>
-                    <div className='form-card settings-accounting-shell'>
-                        <div className='settings-accounting-hero'>
-                            <div>
-                                <div className='formtitle'><IoSettings /> Operational G/L Linking</div>
-                                <p className='settings-accounting-copy'>
-                                    Link each operational area to the G/L accounts it should affect. These links stay separate from the payment-method account number field and are preserved during COA re-initialization unless you change them.
-                                </p>
-                                <div className='settings-accounting-help'>
-                                    <strong>How this works:</strong>
-                                    <span>Operational modules post source documents only. The backend accounting engine reads those source documents, combines them with manual journals and closings, then produces COA balances, Trial Balance, Balance Sheet, Profit & Loss, and ledger drill-downs.</span>
-                                </div>
-                            </div>
-                            <div className='settings-accounting-actions'>
-                                <button className='savebtn' onClick={loadAccountingMappings} disabled={isAccountingLoading}>
-                                    {isAccountingLoading ? 'Refreshing...' : 'Refresh Links'}
-                                </button>
-                                <button className='savebtn' onClick={saveAccountingMappings} disabled={isAccountingSaving || isAccountingLoading}>
-                                    <IoSave /> {isAccountingSaving ? 'Saving...' : 'Save Links'}
-                                </button>
-                            </div>
-                        </div>
-
-                        {isAccountingLoading && !accountingMappings ? (
-                            <div className='settings-accounting-empty'>Loading accounting links...</div>
-                        ) : (
-                            <div className='settings-accounting-grid'>
-                                <div className='settings-accounting-card'>
-                                    <div className='settings-accounting-card-header'>
-                                        <h3>Orders</h3>
-                                        <span>Default order posting</span>
-                                    </div>
-                                    <div className='settings-accounting-fields'>
-                                        {renderAccountingSelect('Revenue Account', modules.orders?.revenueAccount, (value) => updateAccountingField('orders', 'revenueAccount', value))}
-                                        {renderAccountingSelect('Receivable Account', modules.orders?.receivableAccount, (value) => updateAccountingField('orders', 'receivableAccount', value))}
-                                    </div>
-                                </div>
-
-                                <div className='settings-accounting-card'>
-                                    <div className='settings-accounting-card-header'>
-                                        <h3>Inventory and Costing</h3>
-                                        <span>Stock movement links</span>
-                                    </div>
-                                    <div className='settings-accounting-fields'>
-                                        {renderAccountingSelect('Inventory Account', modules.inventory?.inventoryAccount, (value) => updateAccountingField('inventory', 'inventoryAccount', value))}
-                                        {renderAccountingSelect('Inventory Payable', modules.inventory?.payableAccount, (value) => updateAccountingField('inventory', 'payableAccount', value))}
-                                        {renderAccountingSelect('Cost of Sales', modules.inventory?.costOfSalesAccount, (value) => updateAccountingField('inventory', 'costOfSalesAccount', value))}
-                                        {renderAccountingSelect('Adjustment Account', modules.inventory?.adjustmentAccount, (value) => updateAccountingField('inventory', 'adjustmentAccount', value))}
-                                        {renderAccountingSelect('Production WIP', modules.inventory?.workInProgressAccount, (value) => updateAccountingField('inventory', 'workInProgressAccount', value))}
-                                        {renderAccountingSelect('Production Variance', modules.inventory?.productionVarianceAccount, (value) => updateAccountingField('inventory', 'productionVarianceAccount', value))}
-                                    </div>
-                                </div>
-
-                                <div className='settings-accounting-card'>
-                                    <div className='settings-accounting-card-header'>
-                                        <h3>Direct Purchase</h3>
-                                        <span>Default purchase links</span>
-                                    </div>
-                                    <div className='settings-accounting-fields'>
-                                        {renderAccountingSelect('Default Purchase Account', modules.purchase?.directExpenseAccount, (value) => updateAccountingField('purchase', 'directExpenseAccount', value))}
-                                        {renderAccountingSelect('Purchase Payable', modules.purchase?.payableAccount, (value) => updateAccountingField('purchase', 'payableAccount', value))}
-                                    </div>
-                                </div>
-
-                                <div className='settings-accounting-card'>
-                                    <div className='settings-accounting-card-header'>
-                                        <h3>Vendors</h3>
-                                        <span>AP subsidiary ledger links</span>
-                                    </div>
-                                    <div className='settings-accounting-fields'>
-                                        {renderAccountingSelect('Vendor Payable', modules.vendors?.payableAccount, (value) => updateAccountingField('vendors', 'payableAccount', value))}
-                                        {renderAccountingSelect('Default Bill Expense', modules.vendors?.expenseAccount, (value) => updateAccountingField('vendors', 'expenseAccount', value))}
-                                    </div>
-                                </div>
-
-                                <div className='settings-accounting-card'>
-                                    <div className='settings-accounting-card-header'>
-                                        <h3>Expenses</h3>
-                                        <span>Default expense liabilities</span>
-                                    </div>
-                                    <div className='settings-accounting-fields'>
-                                        {renderAccountingSelect('Expense Payable', modules.expenses?.payableAccount, (value) => updateAccountingField('expenses', 'payableAccount', value))}
-                                    </div>
-                                </div>
-
-                                <div className='settings-accounting-card'>
-                                    <div className='settings-accounting-card-header'>
-                                        <h3>Sales and Recovery</h3>
-                                        <span>Credit sales and employee debt</span>
-                                    </div>
-                                    <div className='settings-accounting-fields'>
-                                        {renderAccountingSelect('Product Revenue', modules.sales?.productRevenueAccount, (value) => updateAccountingField('sales', 'productRevenueAccount', value))}
-                                        {renderAccountingSelect('Service Revenue', modules.sales?.serviceRevenueAccount, (value) => updateAccountingField('sales', 'serviceRevenueAccount', value))}
-                                        {renderAccountingSelect('Employee Receivable', modules.sales?.employeeReceivableAccount, (value) => updateAccountingField('sales', 'employeeReceivableAccount', value))}
-                                        {renderAccountingSelect('Salary Payable', modules.sales?.salaryPayableAccount, (value) => updateAccountingField('sales', 'salaryPayableAccount', value))}
-                                    </div>
-                                </div>
-
-                                <div className='settings-accounting-card'>
-                                    <div className='settings-accounting-card-header'>
-                                        <h3>Corporate Sales</h3>
-                                        <span>Customer AR and invoice revenue</span>
-                                    </div>
-                                    <div className='settings-accounting-fields'>
-                                        {renderAccountingSelect('Invoice Revenue', modules.corporateSales?.revenueAccount, (value) => updateAccountingField('corporateSales', 'revenueAccount', value))}
-                                        {renderAccountingSelect('Customer Receivable', modules.corporateSales?.receivableAccount, (value) => updateAccountingField('corporateSales', 'receivableAccount', value))}
-                                    </div>
-                                </div>
-
-                                <div className='settings-accounting-card'>
-                                    <div className='settings-accounting-card-header'>
-                                        <h3>Accommodation</h3>
-                                        <span>Room revenue and receivables</span>
-                                    </div>
-                                    <div className='settings-accounting-fields'>
-                                        {renderAccountingSelect('Default Revenue', modules.accommodations?.revenueAccount, (value) => updateAccountingField('accommodations', 'revenueAccount', value))}
-                                        {renderAccountingSelect('Receivable Account', modules.accommodations?.receivableAccount, (value) => updateAccountingField('accommodations', 'receivableAccount', value))}
-                                    </div>
-                                </div>
-
-                                <div className='settings-accounting-card'>
-                                    <div className='settings-accounting-card-header'>
-                                        <h3>Rentals</h3>
-                                        <span>Rental revenue and receivables</span>
-                                    </div>
-                                    <div className='settings-accounting-fields'>
-                                        {renderAccountingSelect('Default Revenue', modules.rentals?.revenueAccount, (value) => updateAccountingField('rentals', 'revenueAccount', value))}
-                                        {renderAccountingSelect('Receivable Account', modules.rentals?.receivableAccount, (value) => updateAccountingField('rentals', 'receivableAccount', value))}
-                                    </div>
-                                </div>
-
-                                <div className='settings-accounting-card'>
-                                    <div className='settings-accounting-card-header'>
-                                        <h3>Payroll</h3>
-                                        <span>Attendance and salary flows</span>
-                                    </div>
-                                    <div className='settings-accounting-fields'>
-                                        {renderAccountingSelect('Salary Expense', modules.payroll?.salaryExpenseAccount, (value) => updateAccountingField('payroll', 'salaryExpenseAccount', value))}
-                                        {renderAccountingSelect('Salary Payable', modules.payroll?.salaryPayableAccount, (value) => updateAccountingField('payroll', 'salaryPayableAccount', value))}
-                                        {renderAccountingSelect('Employee Receivable', modules.payroll?.employeeReceivableAccount, (value) => updateAccountingField('payroll', 'employeeReceivableAccount', value))}
-                                    </div>
-                                </div>
-
-                                <div className='settings-accounting-card'>
-                                    <div className='settings-accounting-card-header'>
-                                        <h3>Assets</h3>
-                                        <span>Register, depreciation, and disposal links</span>
-                                    </div>
-                                    <div className='settings-accounting-fields'>
-                                        {renderAccountingSelect('Fixed Asset Account', modules.assets?.fixedAssetAccount, (value) => updateAccountingField('assets', 'fixedAssetAccount', value))}
-                                        {renderAccountingSelect('Accumulated Depreciation', modules.assets?.accumulatedDepreciationAccount, (value) => updateAccountingField('assets', 'accumulatedDepreciationAccount', value))}
-                                        {renderAccountingSelect('Depreciation Expense', modules.assets?.depreciationExpenseAccount, (value) => updateAccountingField('assets', 'depreciationExpenseAccount', value))}
-                                        {renderAccountingSelect('Asset Payable', modules.assets?.payableAccount, (value) => updateAccountingField('assets', 'payableAccount', value))}
-                                        {renderAccountingSelect('Disposal Gain', modules.assets?.disposalGainAccount, (value) => updateAccountingField('assets', 'disposalGainAccount', value))}
-                                        {renderAccountingSelect('Disposal Loss', modules.assets?.disposalLossAccount, (value) => updateAccountingField('assets', 'disposalLossAccount', value))}
-                                    </div>
-                                </div>
-
-                                {renderAccountingList('Payment Methods G/L Links', modules.paymentMethods || [], 'accountCode', (index, value) => {
-                                    setAccountingMappings((prev) => {
-                                        const list = [...(prev?.modules?.paymentMethods || [])]
-                                        list[index] = { ...list[index], accountCode: value }
-                                        return { ...prev, modules: { ...(prev?.modules || {}), paymentMethods: list } }
-                                    })
-                                })}
-                                {renderAccountingList('Sales Points', modules.sales?.salesPointMappings || [], 'revenueAccount', (index, value) => updateAccountingListField('sales', 'salesPointMappings', index, 'revenueAccount', value))}
-                                {renderAccountingList('Purchase Categories', modules.purchase?.categoryMappings || [], 'accountCode', (index, value) => updateAccountingListField('purchase', 'categoryMappings', index, 'accountCode', value))}
-                                {renderAccountingList('Expense Categories', modules.expenses?.categoryMappings || [], 'accountCode', (index, value) => updateAccountingListField('expenses', 'categoryMappings', index, 'accountCode', value))}
-                                {renderAccountingList('Accommodation Rooms', modules.accommodations?.roomMappings || [], 'revenueAccount', (index, value) => updateAccountingListField('accommodations', 'roomMappings', index, 'revenueAccount', value))}
-                                {renderAccountingList('Rental Spaces', modules.rentals?.spaceMappings || [], 'revenueAccount', (index, value) => updateAccountingListField('rentals', 'spaceMappings', index, 'revenueAccount', value))}
-                            </div>
-                        )}
-                    </div>
-                </div>
-            </motion.div>
-        )
+    const updatePaymentMethodLink = (index, value) => {
+        setAccountingMappings((prev) => {
+            const list = [...(prev?.modules?.paymentMethods || [])]
+            list[index] = { ...list[index], accountCode: value }
+            return { ...prev, modules: { ...(prev?.modules || {}), paymentMethods: list } }
+        })
     }
 
-    const renderView = () => {
-        const variants = {
-            initial: { opacity: 0, x: 20 },
-            animate: { opacity: 1, x: 0 },
-            exit: { opacity: 0, x: -20 }
-        }
+    // The permissions a login can hold, by heading. A heading with nothing
+    // under it is left out.
+    const permissionGroups = [
+        { title: 'Module Access', keys: modulePermissions },
+        { title: 'Sales Channels', keys: salesPostsPermissions },
+        { title: 'Delivery Control', keys: deliveryPostsPermissions },
+        { title: 'Operational Posting', keys: postingPermissions },
+        { title: 'Approval Authority', keys: approvalPermissions },
+        { title: 'System Security', keys: editDeletePermissions },
+        { title: 'POS Management', keys: posAdminPermissions },
+        { title: 'Inventory Logistics', keys: stockTransferPermissions },
+        { title: 'Data Handling', keys: importExportPermissions },
+    ]
+    const salesPoints = wrhs.filter((wrh) => !wrh.purchase).map((wrh) => wrh.name)
 
+    // The two slide-over panels. Closing one with changes not saved asks
+    // first; the record as it was opened is what the form is compared with.
+    const loginFingerprint = (details) => JSON.stringify({ ...details, permissions: [...(details.permissions || [])].sort() })
+    const itemFingerprint = (item, chosenCategories, chosenMethods) => JSON.stringify([item, chosenCategories, chosenMethods])
+    const closePanel = () => {
+        setPanel(null)
+        setDiscarding(false)
+        setSelectedEmployee(null)
+        setDeleteCount(0)
+    }
+    const requestClose = () => {
+        const now = panel === 'login' ? loginFingerprint(loginDetails) : itemFingerprint(curPropSet, selectedCategories, selectedPaymentMethods)
+        if (now === opened) closePanel()
+        else setDiscarding(true)
+    }
+    const openLogin = (profile) => {
+        const details = handleProfileSelect(profile)
+        setOpened(loginFingerprint(details))
+        setPanel('login')
+    }
+    const openNewLogin = () => {
+        setOpened(loginFingerprint(addProfile()))
+        setPanel('login')
+    }
+    const openItem = (propSet) => {
+        const isWarehouse = currentSetting.name === 'warehouses'
+        const chosenCategories = isWarehouse ? (propSet.productCategories || []) : []
+        const chosenMethods = isWarehouse ? (propSet.paymentMethods || []) : []
+        setSelectedCategories(chosenCategories)
+        setSelectedPaymentMethods(chosenMethods)
+        setPropState('view')
+        setCurPropSet(propSet)
+        setOpened(itemFingerprint(propSet, chosenCategories, chosenMethods))
+        setPanel('item')
+    }
+    const openNewItem = () => {
+        setOpened(itemFingerprint(resetToDefault(currentSetting), [], []))
+        setPanel('item')
+    }
+
+    const desktop = !!window.electronAPI?.isElectron
+    const navigation = [
+        ['People and access', [
+            ['employees', 'Team Access', IoPeople, true],
+            ['approvals', 'Approval Rules', IoCheckmarkDone, canConfigureApprovals && !workspacePaused],
+            ['twostep', 'Two-step sign-in', IoShieldCheckmark, canManageTwoStep],
+            ['history', 'Change history', IoTime, isTenantAdmin && !desktop],
+        ]],
+        ['Business set-up', [
+            ['general', 'General Config', IoOptions, !workspacePaused],
+            ['accounting', 'Accounting Links', IoLink, !workspacePaused],
+            ['payroll', 'Payroll Labels', IoPricetags, !workspacePaused],
+        ]],
+        ['Workspace', [
+            ['company', 'Company Profile', IoBusiness, isTenantAdmin],
+            ['billing', desktop ? 'License' : 'Billing & Plan', IoCard, isTenantAdmin],
+            ['databases', 'Databases', IoServer, desktop && isTenantAdmin && !workspacePaused],
+            ['about', 'About', IoInformationCircle, true],
+        ]],
+    ].map(([title, views]) => [title, views.filter(([, , , shown]) => shown)]).filter(([, views]) => views.length)
+
+    const renderView = () => {
         switch (currentView) {
             case 'employees':
                 return (
-                    <motion.div 
-                        className='employee-settings'
-                        initial="initial" animate="animate" exit="exit" variants={variants}
-                        transition={{ duration: 0.4 }}
-                    >
-                        <div className='sidebar'>
-                            <div className='sidebar-header'>
-                                <div className="sidebar-title">
-                                    <IoPerson /> Employees
-                                </div>
-                                <button className='add-profile-btn' onClick={addProfile}>
-                                    <IoAdd /> Add Profile
-                                </button>
-                            </div>
-                            <div className='team-tools'>
-                                <input
-                                    className='forminp'
-                                    type='search'
-                                    placeholder='Search team by name or ID'
-                                    aria-label='Search team by name or ID'
-                                    value={teamQuery}
-                                    onChange={(e) => setTeamQuery(e.target.value)}
-                                />
-                                <select className='forminp' aria-label='Sort team' value={teamSort} onChange={(e) => setTeamSort(e.target.value)}>
-                                    <option value='name-asc'>Name, A to Z</option>
-                                    <option value='name-desc'>Name, Z to A</option>
-                                    <option value='id-asc'>ID, ascending</option>
-                                    <option value='id-desc'>ID, descending</option>
-                                </select>
-                            </div>
-                            <div className='profile-list'>
-                                {teamRows.length === 0 && <div className='team-empty'>{teamQuery ? 'No one on the team matches that search.' : 'No team members yet.'}</div>}
-                                {teamRows.map(({ profile, employee, isSuperAdmin }, index) => {
-                                    return (
-                                        <motion.div 
-                                            whileHover={{ x: 5 }}
-                                            key={profile.emailid || index}
-                                            className={'profile-item ' + (selectedEmployee?.emailid === profile.emailid ? 'profile-item-active' : '')}
-                                            onClick={() => handleProfileSelect(profile)}
-                                        >
-                                            <div className="profile-item-info">
-                                                <span className="profile-name">
-                                                    {employee ? `${employee.firstName} ${employee.lastName}` : (isSuperAdmin ? 'Super Admin' : profile.emailid)}
-                                                </span>
-                                                <span className="profile-id">{profile.emailid}</span>
-                                            </div>
-                                        </motion.div>
-                                    );
-                                })}
-                            </div>
-                        </div>
-                        <div className='employee-details'>
-                            <AnimatePresence mode='wait'>
-                                <motion.div 
-                                    key={selectedEmployee?.emailid || 'new'}
-                                    initial={{ opacity: 0, y: 10 }}
-                                    animate={{ opacity: 1, y: 0 }}
-                                    className='employee-form'
-                                >
-                                    <div className='formtitle'>
-                                        <IoSettings /> {selectedEmployee ? 'Employee Permissions' : 'Create New Profile'}
-                                    </div>
-                                    
-                                    <div className="form-grid">
-                                        <div className='inpcov'>
-                                            <div>Employee Selection</div>
-                                            <select
-                                                className='forminp'
-                                                name='email'
-                                                disabled={!!selectedEmployee}
-                                                value={loginDetails.email}
-                                                onChange={handleLoginDetailsChange}
-                                            >
-                                                {!selectedEmployee && <option value={''}>Select Employee</option>}
-                                                {!selectedEmployee && <option value={'admin'}>Global Admin</option>}
-                                                
-                                                {selectedEmployee ? (
-                                                    <option value={loginDetails.email}>
-                                                        {employees.find(e => e.i_d === loginDetails.email) 
-                                                            ? `${employees.find(e => e.i_d === loginDetails.email).firstName} ${employees.find(e => e.i_d === loginDetails.email).lastName}`
-                                                            : (selectedEmployee.status === 'admin' || selectedEmployee.access === 'admin' ? 'Super Admin' : loginDetails.email)}
-                                                    </option>
-                                                ) : (
-                                                    employees.map((employee, index) => {
-                                                        if (!currentProfiles.includes(employee.i_d) && !employee.dismissalDate) {
-                                                            return (
-                                                                <option key={index} value={employee.i_d}>
-                                                                    {employee.firstName} {employee.lastName} ({employee.i_d})
-                                                                </option>
-                                                            )
-                                                        }
-                                                        return null
-                                                    })
-                                                )}
-                                            </select>
-                                        </div>
-
-                                         <div className='inpcov'>
-                                            <div>Access Password</div>
-                                            <div className="input-with-action">
-                                                <input
-                                                    className='forminp'
-                                                    name='password'
-                                                    type={showPass ? 'text' : 'password'}
-                                                    // Without this the browser fills in the admin's own saved
-                                                    // password, which then gets saved as this user's password.
-                                                    autoComplete='new-password'
-                                                    placeholder={selectedEmployee ? 'Leave blank to keep the current password' : '••••••••'}
-                                                    value={loginDetails.password}
-                                                    onChange={handleLoginDetailsChange}
-                                                />
-                                                {selectedEmployee && (
-                                                    <button className="view-pass-btn" onClick={() => setShowPass(!showPass)}>
-                                                        {showPass ? <IoEyeOff /> : <IoEye />}
-                                                    </button>
-                                                )}
-                                            </div>
-                                            {selectedEmployee && (
-                                                // Passwords are stored hashed and can't be shown. A
-                                                // forgotten one is replaced by typing a new one.
-                                                <div className="pass-display-section">
-                                                    <span className="pass-toggle-text">Passwords can't be viewed. Type a new one above to replace it.</span>
-                                                </div>
-                                            )}
-                                            <div className="pass-display-section">
-                                                <span className="pass-toggle-text">{PASSWORD_HINT}</span>
-                                            </div>
-                                            {selectedEmployee && isAdminProfile(selectedEmployee) && (() => {
-                                                const login = (DBProfiles || []).find((p) => String(p.emailid).toLowerCase() === String(selectedEmployee.emailid).toLowerCase())
-                                                const isSelf = String(selectedEmployee.emailid).toLowerCase() === String(companyRecord?.emailid).toLowerCase()
-                                                return (
-                                                    <div className="pass-display-section two-step-row">
-                                                        <span className="pass-toggle-text">Two-step sign-in: {login?.twoStepEnabled ? 'on' : 'set up at next sign-in'}</span>
-                                                        {login?.twoStepEnabled && !isSelf ? (
-                                                            <button type="button" className="two-step-reset-btn" onClick={() => resetTwoStepFor(selectedEmployee.emailid)}>Reset for a new phone</button>
-                                                        ) : null}
-                                                    </div>
-                                                )
-                                            })()}
-                                            {ownPasswordPrompt ? (
-                                                <div className="own-password-overlay" role="dialog" aria-modal="true" aria-label="Confirm with your password">
-                                                    <form className="own-password-card" onSubmit={(e) => { e.preventDefault(); if (ownPasswordValue) closeOwnPasswordPrompt(ownPasswordValue) }}>
-                                                        <h3>Confirm it is you</h3>
-                                                        <p>{ownPasswordPrompt.message}</p>
-                                                        <input type="password" autoComplete="current-password" value={ownPasswordValue} onChange={(e) => setOwnPasswordValue(e.target.value)} autoFocus aria-label="Your password" />
-                                                        <div className="own-password-actions">
-                                                            <button type="button" onClick={() => closeOwnPasswordPrompt(null)}>Cancel</button>
-                                                            <button type="submit" disabled={!ownPasswordValue}>Confirm</button>
-                                                        </div>
-                                                    </form>
-                                                </div>
-                                            ) : null}
-                                         </div>
-
-                                        <div className='inpcov'>
-                                            <div>Access Level</div>
-                                            <select
-                                                className='forminp'
-                                                name='accessLevel'
-                                                value={loginDetails.accessLevel || 'user'}
-                                                disabled={!!selectedEmployee && (isOwnerProfile(selectedEmployee) || sameEmail(selectedEmployee.emailid, companyRecord?.emailid))}
-                                                onChange={handleLoginDetailsChange}
-                                            >
-                                                <option value='user'>User (only the permissions ticked below)</option>
-                                                <option value='admin'>Admin (everything, including Settings)</option>
-                                            </select>
-                                            {selectedEmployee && isOwnerProfile(selectedEmployee) && <small className='settings-hint'>The workspace owner is always an admin.</small>}
-                                            {selectedEmployee && !isOwnerProfile(selectedEmployee) && sameEmail(selectedEmployee.emailid, companyRecord?.emailid) && <small className='settings-hint'>Another admin has to change your own access level.</small>}
-                                            {selectedEmployee && !isOwnerProfile(selectedEmployee) && !sameEmail(selectedEmployee.emailid, companyRecord?.emailid) && loginDetails.accessLevel !== (isAdminProfile(selectedEmployee) ? 'admin' : 'user') && <small className='settings-hint'>Saving signs this user out, so the new level applies when they sign in again.</small>}
-                                        </div>
-
-                                        {selectedEmployee && <SignInDevices userId={selectedEmployee.emailid} />}
-
-                                        <div className='inpcov'>
-                                            <div>Opens On</div>
-                                            <select
-                                                className='forminp'
-                                                name='defaultModule'
-                                                value={loginDetails.defaultModule || ''}
-                                                onChange={handleLoginDetailsChange}
-                                            >
-                                                <option value=''>Automatic (as before)</option>
-                                                {landingChoices.map((page) => <option key={page.key} value={page.key}>{page.label}</option>)}
-                                                {loginDetails.defaultModule && !landingChoices.some((page) => page.key === loginDetails.defaultModule) && (
-                                                    <option value={loginDetails.defaultModule}>{loginDetails.defaultModule} (no longer permitted, ignored)</option>
-                                                )}
-                                            </select>
-                                            <small className='settings-hint'>The page this user sees first after signing in. Only modules they are allowed to open are listed.</small>
-                                        </div>
-                                    </div>
-
-
-
-                                    <div className='permission-search'>
-                                        <input
-                                            className='forminp'
-                                            type='search'
-                                            placeholder='Search permissions'
-                                            aria-label='Search permissions'
-                                            value={permissionQuery}
-                                            onChange={(e) => setPermissionQuery(e.target.value)}
-                                        />
-                                        {permissionQuery.trim() && ![modulePermissions, salesPostsPermissions, deliveryPostsPermissions, postingPermissions, approvalPermissions, editDeletePermissions, posAdminPermissions, stockTransferPermissions, importExportPermissions].some((list) => list.some(permissionMatches)) && (
-                                            <small className='settings-hint'>No permission matches that search.</small>
-                                        )}
-                                    </div>
-                                    <div className="permissions-container">
-                                        <div className="permission-group" style={modulePermissions.some(permissionMatches) ? undefined : { display: 'none' }}>
-                                            <div className="group-label">Module Access</div>
-                                            <div className='permissions'>
-                                                {modulePermissions.filter(permissionMatches).map((p, i) => (
-                                                    <label key={i} className='permission-label'>
-                                                        <input type='checkbox' value={p} checked={loginDetails.permissions.includes(p) || loginDetails.permissions.includes('all')} onChange={handlePermissionsChange} />
-                                                        <span className='permission-text'>{p}</span>
-                                                    </label>
-                                                ))}
-                                            </div>
-                                        </div>
-
-                                        <div className="permission-grid">
-                                            <div className="permission-group" style={salesPostsPermissions.some(permissionMatches) ? undefined : { display: 'none' }}>
-                                                <div className="group-label">Sales Channels</div>
-                                                <div className='permissions'>
-                                                    {salesPostsPermissions.filter(permissionMatches).map((p, i) => (
-                                                        <label key={i} className='permission-label'>
-                                                            <input type='checkbox' value={p} checked={loginDetails.permissions.includes(p) || loginDetails.permissions.includes('all')} onChange={handlePermissionsChange} />
-                                                            <span className='permission-text'>{p}</span>
-                                                        </label>
-                                                    ))}
-                                                </div>
-                                            </div>
-
-                                            <div className="permission-group" style={deliveryPostsPermissions.some(permissionMatches) ? undefined : { display: 'none' }}>
-                                                <div className="group-label">Delivery Control</div>
-                                                <div className='permissions'>
-                                                    {deliveryPostsPermissions.filter(permissionMatches).map((p, i) => (
-                                                        <label key={i} className='permission-label'>
-                                                            <input type='checkbox' value={p} checked={loginDetails.permissions.includes(p) || loginDetails.permissions.includes('all')} onChange={handlePermissionsChange} />
-                                                            <span className='permission-text'>{p}</span>
-                                                        </label>
-                                                    ))}
-                                                </div>
-                                            </div>
-                                        </div>
-
-                                        <div className="permission-grid">
-                                            <div className="permission-group" style={postingPermissions.some(permissionMatches) ? undefined : { display: 'none' }}>
-                                                <div className="group-label">Operational Posting</div>
-                                                <div className='permissions'>
-                                                    {postingPermissions.filter(permissionMatches).map((p, i) => (
-                                                        <label key={i} className='permission-label'>
-                                                            <input type='checkbox' value={p} checked={loginDetails.permissions.includes(p) || loginDetails.permissions.includes('all')} onChange={handlePermissionsChange} />
-                                                            <span className='permission-text'>{p}</span>
-                                                        </label>
-                                                    ))}
-                                                </div>
-                                                {loginDetails.permissions.includes('allowBacklogs') && !loginDetails.permissions.includes('all') && (() => {
-                                                    // The grant on record, if this profile already holds it and it has not run out.
-                                                    const stored = selectedEmployee && (selectedEmployee.permissions || []).includes('allowBacklogs') && Number(selectedEmployee.backlogExpiresAt) > Date.now() ? selectedEmployee : null
-                                                    const hours = Number(loginDetails.backlogAccessHours) > 0 ? Number(loginDetails.backlogAccessHours) : backlogHours
-                                                    const ends = stored ? Number(stored.backlogGrantedAt || 0) + hours * 60 * 60 * 1000 : null
-                                                    return (
-                                                        <div className='inpcov backlog-hours'>
-                                                            <div>Backlog access lasts (hours)</div>
-                                                            <input
-                                                                className='forminp'
-                                                                type='number'
-                                                                min='1'
-                                                                max='720'
-                                                                name='backlogAccessHours'
-                                                                placeholder={`${backlogHours} (workspace default)`}
-                                                                value={loginDetails.backlogAccessHours || ''}
-                                                                onChange={handleLoginDetailsChange}
-                                                            />
-                                                            <small>
-                                                                {stored && ends
-                                                                    ? `Ends ${new Date(ends).toLocaleString()}, then allowBacklogs is unticked by itself. Change the hours to shorten or extend it.`
-                                                                    : `Ends ${hours} hours after you save, then allowBacklogs is unticked by itself.`}
-                                                            </small>
-                                                        </div>
-                                                    )
-                                                })()}
-                                            </div>
-
-                                            <div className="permission-group" style={approvalPermissions.some(permissionMatches) ? undefined : { display: 'none' }}>
-                                                <div className="group-label">Approval Authority</div>
-                                                <div className='permissions'>
-                                                    {approvalPermissions.filter(permissionMatches).map((p, i) => (
-                                                        <label key={i} className='permission-label'>
-                                                            <input type='checkbox' value={p} checked={loginDetails.permissions.includes(p) || loginDetails.permissions.includes('all')} onChange={handlePermissionsChange} />
-                                                            <span className='permission-text'>{p}</span>
-                                                        </label>
-                                                    ))}
-                                                </div>
-                                            </div>
-                                        </div>
-
-                                        <div className="permission-grid">
-                                            <div className="permission-group" style={editDeletePermissions.some(permissionMatches) ? undefined : { display: 'none' }}>
-                                                <div className="group-label">System Security</div>
-                                                <div className='permissions'>
-                                                    {editDeletePermissions.filter(permissionMatches).map((p, i) => (
-                                                        <label key={i} className='permission-label'>
-                                                            <input type='checkbox' value={p} checked={loginDetails.permissions.includes(p) || loginDetails.permissions.includes('all')} onChange={handlePermissionsChange} />
-                                                            <span className='permission-text'>{p}</span>
-                                                        </label>
-                                                    ))}
-                                                </div>
-                                            </div>
-
-                                            <div className="permission-group" style={posAdminPermissions.some(permissionMatches) ? undefined : { display: 'none' }}>
-                                                <div className="group-label">POS Management</div>
-                                                {permissionMatches('see_open_session_sales') && <p style={{ margin: '0 0 8px', fontSize: '0.8rem' }}>see_open_session_sales shows the sales of sessions that are still open, in View Reports and Payment Receipts. Give it only to people who do not close sessions: anyone who does could copy the figures into their count.</p>}
-                                                <div className='permissions'>
-                                                    {posAdminPermissions.filter(permissionMatches).map((p, i) => (
-                                                        <label key={i} className='permission-label'>
-                                                            <input type='checkbox' value={p} checked={loginDetails.permissions.includes(p) || loginDetails.permissions.includes('all')} onChange={handlePermissionsChange} />
-                                                            <span className='permission-text'>{p}</span>
-                                                        </label>
-                                                    ))}
-                                                </div>
-                                            </div>
-                                        </div>
-
-                                        <div className="permission-grid">
-                                            <div className="permission-group" style={stockTransferPermissions.some(permissionMatches) ? undefined : { display: 'none' }}>
-                                                <div className="group-label">Inventory Logistics</div>
-                                                <div className='permissions'>
-                                                    {stockTransferPermissions.filter(permissionMatches).map((p, i) => (
-                                                        <label key={i} className='permission-label'>
-                                                            <input type='checkbox' value={p} checked={loginDetails.permissions.includes(p) || loginDetails.permissions.includes('all')} onChange={handlePermissionsChange} />
-                                                            <span className='permission-text'>{p}</span>
-                                                        </label>
-                                                    ))}
-                                                </div>
-                                            </div>
-
-                                            <div className="permission-group" style={importExportPermissions.some(permissionMatches) ? undefined : { display: 'none' }}>
-                                                <div className="group-label">Data Handling</div>
-                                                <div className='permissions'>
-                                                    {importExportPermissions.filter(permissionMatches).map((p, i) => (
-                                                        <label key={i} className='permission-label'>
-                                                            <input type='checkbox' value={p} checked={loginDetails.permissions.includes(p) || loginDetails.permissions.includes('all')} onChange={handlePermissionsChange} />
-                                                            <span className='permission-text'>{p}</span>
-                                                        </label>
-                                                    ))}
-                                                </div>
-                                            </div>
-
-                                            {/* Only the owner hands this out, only to admins, and 'all'
-                                                does not include it (the server enforces all three). */}
-                                            {isWorkspaceOwner && !window.electronAPI?.isElectron && !(selectedEmployee && isOwnerProfile(selectedEmployee)) && permissionMatches('manage_two_step') && (
-                                                <div className="permission-group">
-                                                    <div className="group-label">Security (owner only)</div>
-                                                    <div className='permissions'>
-                                                        <label className='permission-label'>
-                                                            <input type='checkbox' value='manage_two_step' checked={loginDetails.permissions.includes('manage_two_step')} disabled={loginDetails.accessLevel !== 'admin'} onChange={handlePermissionsChange} />
-                                                            <span className='permission-text'>manage_two_step</span>
-                                                        </label>
-                                                    </div>
-                                                    <small className='settings-hint'>{loginDetails.accessLevel === 'admin' ? 'Lets this admin turn two-step sign-in on or off for others in Settings.' : 'Only for admins. Make this login an admin to give it.'}</small>
-                                                </div>
-                                            )}
-                                        </div>
-                                    </div>
-
-                                    <div className="form-toggles">
-                                        <div className='inpcov'>
-                                            <div>Login Access</div>
-                                            <label className='toggle-switch'>
-                                                <input type='checkbox' name='enableLogin' checked={loginDetails.enableLogin} onChange={handleLoginDetailsChange} />
-                                                <span className='slider'></span>
-                                            </label>
-                                        </div>
-                                        <div className='inpcov'>
-                                            <div>Debt Recovery</div>
-                                            <label className='toggle-switch'>
-                                                <input type='checkbox' name='enableDebtRecovery' checked={loginDetails.enableDebtRecovery} onChange={handleLoginDetailsChange} />
-                                                <span className='slider'></span>
-                                            </label>
-                                        </div>
-                                        {/* Epsilon is online-only, its backend needs a live Anthropic
-                                            API key, which the desktop build deliberately never ships
-                                            with (see the .env exclusion in the electron package build).
-                                            Showing a toggle for a feature that can't work on this
-                                            platform at all is just confusing, so it's hidden outright
-                                            here rather than shown disabled with an explanation. */}
-                                        {!window.electronAPI?.isElectron && (
-                                            <div className='inpcov'>
-                                                <div>
-                                                    Epsilon AI Access
-                                                    {epsilonSeatInfo.epsilonSeats > 0 && (
-                                                        <span className='ai-seat-usage'> ({epsilonSeatInfo.usedSeats} of {epsilonSeatInfo.epsilonSeats} seats used)</span>
-                                                    )}
-                                                </div>
-                                                <label className='toggle-switch'>
-                                                    <input
-                                                        type='checkbox'
-                                                        name='aiAccess'
-                                                        checked={loginDetails.aiAccess}
-                                                        disabled={
-                                                            epsilonSeatInfo.epsilonSeats <= 0 ||
-                                                            (!selectedEmployee?.aiAccess && epsilonSeatInfo.usedSeats >= epsilonSeatInfo.epsilonSeats)
-                                                        }
-                                                        onChange={handleLoginDetailsChange}
-                                                    />
-                                                    <span className='slider'></span>
-                                                </label>
-                                                {epsilonSeatInfo.epsilonSeats <= 0 && (
-                                                    <div className='settings-toggle-hint'>
-                                                        No Epsilon AI seats yet. Purchase seats from Settings &gt; Billing, or ask the platform admin to grant some.
-                                                    </div>
-                                                )}
-                                                {epsilonSeatInfo.epsilonSeats > 0 && !selectedEmployee?.aiAccess && epsilonSeatInfo.usedSeats >= epsilonSeatInfo.epsilonSeats && (
-                                                    <div className='settings-toggle-hint'>
-                                                        All {epsilonSeatInfo.epsilonSeats} seat(s) are in use. Free one up or purchase more before granting this employee access.
-                                                    </div>
-                                                )}
-                                                {selectedEmployee?.aiAccess && (
-                                                    <div className='settings-toggle-hint'>
-                                                        Locked out of Epsilon until the usage window resets? Only the platform admin can reset that early (Central Admin). This is a deliberate cost control, not something a workspace can bypass on its own.
-                                                    </div>
-                                                )}
-                                            </div>
-                                        )}
-                                    </div>
-
-                                    <div className="form-actions">
-                                        {(selectedEmployee?.access !== 'admin' || !selectedEmployee) && (
-                                            <button className='savebtn' onClick={saveLoginDetails}>
-                                                <IoSave /> Save Changes
-                                            </button>
-                                        )}
-                                        {selectedEmployee && selectedEmployee.status !== 'admin' && (
-                                            <button className='deletebtn' onClick={deleteProfile}>
-                                                <IoTrash /> {deleteCount === selectedEmployee.emailid ? 'Confirm Delete' : 'Remove Profile'}
-                                            </button>
-                                        )}
-                                    </div>
-                                </motion.div>
-                            </AnimatePresence>
-                        </div>
-                    </motion.div>
+                    <TeamList
+                        rows={teamRows}
+                        total={(profiles || []).length}
+                        query={teamQuery}
+                        onQuery={setTeamQuery}
+                        sort={teamSort}
+                        onSort={setTeamSort}
+                        pages={MODULE_PAGES}
+                        onOpen={openLogin}
+                        onAdd={openNewLogin}
+                        selectedId={panel === 'login' ? selectedEmployee?.emailid : ''}
+                    />
                 )
             case 'billing':
-                return window.electronAPI?.isElectron
-                    ? <DesktopLicensePanel variants={variants} />
-                    : (
-                        // Tab-switched rather than stacked, Plan & Billing and
-                        // Epsilon are unrelated billing concerns with their own
-                        // stat grids; showing both at once meant scrolling past
-                        // one to reach the other. Only the active one renders.
-                        <div className='settings-billing-stack'>
-                            <div className='settings-billing-tabs'>
-                                <button
-                                    type='button'
-                                    className={`settings-billing-tab ${billingTab === 'billing' ? 'active' : ''}`}
-                                    onClick={() => setBillingTab('billing')}
-                                >
-                                    Plan &amp; Billing
-                                </button>
-                                <button
-                                    type='button'
-                                    className={`settings-billing-tab ${billingTab === 'epsilon' ? 'active' : ''}`}
-                                    onClick={() => setBillingTab('epsilon')}
-                                >
-                                    Epsilon AI
-                                </button>
-                                <button
-                                    type='button'
-                                    className='settings-billing-refresh'
-                                    title='Refresh billing data'
+                return desktop ? <DesktopLicensePanel /> : (
+                    // Two unrelated bills with their own figures, so one shows at a time.
+                    <>
+                        <SectionHead
+                            title='Billing & Plan'
+                            description='Your plan, payments and invoices, and the Epsilon AI add-on.'
+                            actions={(
+                                <Button
                                     onClick={() => {
                                         refreshSettingsData(window.localStorage.getItem('sessn-cmp'), false)
                                         setBillingRefreshKey((prev) => prev + 1)
                                     }}
                                 >
-                                    <IoRefresh />
-                                </button>
-                            </div>
-                            {/* Both panels stay mounted the whole time the Billing view is
-                                active, only their visibility toggles with billingTab. Each
-                                panel fetches its own data once (with IndexedDB caching that
-                                paints instantly on future mounts, plus its own periodic
-                                background auto-refresh), so switching between "Plan & Billing"
-                                and "Epsilon AI" no longer unmounts/remounts the other panel
-                                and re-triggers a network fetch. key={billingRefreshKey} still
-                                forces a true remount (and refetch) of BOTH panels when the
-                                refresh button is clicked. */}
-                            <div className={`settings-billing-panel-slot ${billingTab === 'billing' ? '' : 'settings-billing-panel-hidden'}`}>
-                                <BillingSettingsPanel key={billingRefreshKey} variants={variants} />
-                            </div>
-                            <div className={`settings-billing-panel-slot ${billingTab === 'epsilon' ? '' : 'settings-billing-panel-hidden'}`}>
-                                <EpsilonBillingCard key={billingRefreshKey} variants={variants} />
-                            </div>
+                                    <IoRefresh /> Refresh billing data
+                                </Button>
+                            )}
+                        />
+                        <Tabs
+                            label='Billing sections'
+                            items={[{ key: 'billing', label: 'Plan & Billing' }, { key: 'epsilon', label: 'Epsilon AI' }]}
+                            value={billingTab}
+                            onChange={setBillingTab}
+                        />
+                        {/* Both stay mounted and only one is shown, so switching between
+                            them does not load either again. The key above remounts both,
+                            which is how Refresh gets fresh figures. */}
+                        <div hidden={billingTab !== 'billing'}>
+                            <BillingSettingsPanel key={billingRefreshKey} />
                         </div>
-                    )
+                        <div hidden={billingTab !== 'epsilon'}>
+                            <EpsilonBillingCard key={billingRefreshKey} />
+                        </div>
+                    </>
+                )
             case 'accounting':
-                return renderAccountingView(variants)
+                return (
+                    <AccountingLinks
+                        mappings={accountingMappings}
+                        accounts={postingAccounts}
+                        loading={isAccountingLoading}
+                        saving={isAccountingSaving}
+                        onRefresh={loadAccountingMappings}
+                        onSave={saveAccountingMappings}
+                        onField={updateAccountingField}
+                        onListField={updateAccountingListField}
+                        onPaymentMethod={updatePaymentMethodLink}
+                    />
+                )
             case 'approvals':
                 return (
-                    <motion.div
-                        className='settings-accounting'
-                        initial="initial" animate="animate" exit="exit" variants={variants}
-                    >
-                        <div className='settings-accounting-hero'>
-                            <div>
-                                <span>Approval Control</span>
-                                <h2>Workflow Approvals</h2>
-                                <p>Configure approvers, approval ranks, and protected sections per module. Sections are comma-separated, for example: <b>posttransfer, all</b>.</p>
-                            </div>
-                            <button className='settings-accounting-save' onClick={saveApprovalConfig} disabled={!canConfigureApprovals}>
-                                <IoSave /> Save Approval Rules
-                            </button>
-                        </div>
-                        {!canConfigureApprovals && (
-                            <div className='settings-accounting-card'>
-                                <div className='settings-accounting-card-header'>
-                                    <h3>Restricted Area</h3>
-                                    <span>Only admins or users with configure_approvals can edit this section.</span>
-                                </div>
-                            </div>
-                        )}
-                        <div className='settings-accounting-grid'>
-                            {Object.entries(approvalConfig.modules || {}).map(([moduleName, moduleConfig]) => (
-                                <div className='settings-accounting-card' key={moduleName}>
-                                    <div className='settings-accounting-card-header'>
-                                        <h3>{moduleName.toUpperCase()}</h3>
-                                        <span>{Object.keys(moduleConfig.approverIds || {}).length} approver{Object.keys(moduleConfig.approverIds || {}).length === 1 ? '' : 's'}</span>
-                                    </div>
-                                    <div className='settings-accounting-fields'>
-                                        <div className='inpcov settings-accounting-field'>
-                                            <div>Approval Type</div>
-                                            <select className='forminp' value={moduleConfig.type || 'rank'} onChange={(e) => updateApprovalModule(moduleName, 'type', e.target.value)} disabled={!canConfigureApprovals}>
-                                                <option value='rank'>Rank</option>
-                                            </select>
-                                        </div>
-                                        <div className='inpcov settings-accounting-field'>
-                                            <div>Final Level</div>
-                                            <input className='forminp' type='number' value={moduleConfig.finalLevel ?? 0} onChange={(e) => updateApprovalModule(moduleName, 'finalLevel', e.target.value)} disabled={!canConfigureApprovals} />
-                                        </div>
-                                    </div>
-                                    {AUTO_POST_MODULES[moduleName] && (
-                                        <div className='inpcov toggle-row'>
-                                            <div>
-                                                Post automatically after final approval
-                                                <div className='settings-toggle-hint'>{`On: ${AUTO_POST_MODULES[moduleName]} are posted the moment the final approver approves them, recorded as the requester's own post, and leave every pending list. If posting fails (for example, not enough funds on the payment method), the approval stays approved with the reason and can be posted by hand. Off: once approved, the requester, an admin or someone with the posting permission posts it.`}</div>
-                                            </div>
-                                            <label className='toggle-switch'>
-                                                <input
-                                                    type='checkbox'
-                                                    aria-label={`Post ${moduleName} automatically after final approval`}
-                                                    checked={moduleConfig.autoPostOnFinalApproval === true}
-                                                    onChange={(e) => updateApprovalModule(moduleName, 'autoPostOnFinalApproval', e.target.checked)}
-                                                    disabled={!canConfigureApprovals}
-                                                />
-                                                <span className='slider'></span>
-                                            </label>
-                                        </div>
-                                    )}
-                                    <div className='settings-accounting-list'>
-                                        {Object.entries(moduleConfig.approverIds || {}).map(([approverId, approver]) => (
-                                            <div className='settings-accounting-list-row' key={approverId}>
-                                                <strong>{approverId}</strong>
-                                                <input className='forminp' type='number' value={approver.rank ?? 0} onChange={(e) => updateApprovalApprover(moduleName, approverId, 'rank', e.target.value)} disabled={!canConfigureApprovals} />
-                                                <input className='forminp' value={(approver.sections || []).join(', ')} onChange={(e) => updateApprovalApprover(moduleName, approverId, 'sections', e.target.value)} disabled={!canConfigureApprovals} />
-                                                {canConfigureApprovals && <button className='deletebtn' onClick={() => removeApprovalApprover(moduleName, approverId)}><IoTrash /></button>}
-                                            </div>
-                                        ))}
-                                    </div>
-                                    {canConfigureApprovals && <button className='general-propSet-add' onClick={() => addApprovalApprover(moduleName)}><IoAdd /> Add Approver</button>}
-                                </div>
-                            ))}
-                        </div>
-                    </motion.div>
+                    <ApprovalRules
+                        config={approvalConfig}
+                        canEdit={canConfigureApprovals}
+                        onModule={updateApprovalModule}
+                        onApprover={updateApprovalApprover}
+                        onRemoveApprover={removeApprovalApprover}
+                        onSave={saveApprovalConfig}
+                    />
                 )
             case 'payroll':
                 return (
-                    <motion.div 
-                        className='payroll-settings'
-                        initial="initial" animate="animate" exit="exit" variants={variants}
-                    >
-                        <div className="form-card">
-                            <div className='formtitle'><IoCard /> Column Management</div>
-                            <div className='inpcov'>
-                                <div>New Column Name</div>
-                                <div className='addsection'>
-                                    <input
-                                        className='forminp'
-                                        name='colname'
-                                        type='text'
-                                        placeholder='Enter label name...'
-                                        value={colname}
-                                        onChange={(e) => setColname(e.target.value)}
-                                    />
-                                    <button className='addcolumn' onClick={addColumn}>
-                                        {writeStatus === 'Edit' ? 'Update' : 'Add Column'}
-                                    </button>
-                                    {writeStatus === 'Edit' && (
-                                        <button className='addcolumn dcol' onClick={() => { setEditCol(null); setColname(''); setWriteStatus('Add'); }}>
-                                            Cancel
-                                        </button>
-                                    )}
-                                </div>
-                            </div>
-                            <div className='columnsbox'>
-                                {colSettings.import_columns?.map((col, id) => (
-                                    <motion.div 
-                                        whileHover={{ scale: 1.02 }}
-                                        className='col' 
-                                        key={id} 
-                                        onClick={() => { setWriteStatus('Edit'); setColname(col); setEditCol(col); }}
-                                    >
-                                        {col}
-                                        <div className='delcol' onClick={(e) => { e.stopPropagation(); delColumn({ target: { getAttribute: () => id } }); }}>
-                                            <IoTrash />
-                                        </div>
-                                    </motion.div>
-                                ))}
-                            </div>
-                        </div>
-                    </motion.div>
+                    <>
+                        <SectionHead title='Payroll Labels' description='The column names used when payroll figures are imported.' />
+                        <Card title='Column Management'>
+                            <form className='settings-add-label' onSubmit={(e) => { e.preventDefault(); addColumn() }}>
+                                <Field label={writeStatus === 'Edit' ? `New name for ${editCol}` : 'New Column Name'}>
+                                    <input name='colname' type='text' placeholder='Enter label name...' value={colname} onChange={(e) => setColname(e.target.value)} />
+                                </Field>
+                                <Button variant='primary' type='submit'>{writeStatus === 'Edit' ? 'Update' : 'Add Column'}</Button>
+                                {writeStatus === 'Edit' && <Button onClick={() => { setEditCol(null); setColname(''); setWriteStatus('Add') }}>Cancel</Button>}
+                            </form>
+                        </Card>
+                        <Card flush>
+                            {colSettings.import_columns?.length ? (
+                                <Paged rows={colSettings.import_columns} label='payroll labels' followNew>{(shown, start) => <ul className='settings-labels'>
+                                    {shown.map((col, at) => (
+                                        <li key={start + at}>
+                                            <span>{col}</span>
+                                            <Button variant='quiet' small onClick={() => { setWriteStatus('Edit'); setColname(col); setEditCol(col) }}>Rename</Button>
+                                            <Button variant='quiet' small iconOnly aria-label={`Delete ${col}`} title='Delete' onClick={() => delColumn(start + at)}><IoTrash /></Button>
+                                        </li>
+                                    ))}
+                                </ul>}</Paged>
+                            ) : <Empty>No payroll columns yet.</Empty>}
+                        </Card>
+                    </>
                 )
             case 'general':
                 return (
-                    <motion.div 
-                        className='general-settings'
-                        initial="initial" animate="animate" exit="exit" variants={variants}
-                    >
-                        <div className='sidebar'>
-                            <div className='sidebar-header'>
-                                <div className="sidebar-title"><IoOptions /> Categories</div>
-                            </div>
-                            <div className='profile-list'>
-                                {settingGroups.map((setting, index) => (
-                                    <div key={index} className={'profile-item ' + (currentSetting?.name === setting.name ? 'profile-item-active' : '')} onClick={() => handleSettingSelect(setting)}>
-                                        {setting.desc}
-                                    </div>
-                                ))}
-                                {/* Singleton config, not a list, always shown rather than
-                                    only once a matching Settings doc happens to already exist. */}
-                                <div
-                                    className={'profile-item ' + (currentSetting?.name === 'posReconciliation' ? 'profile-item-active' : '')}
-                                    onClick={() => handleSettingSelect({ name: 'posReconciliation', desc: 'POS Reconciliation', prop: 'locations' })}
-                                >
-                                    POS Reconciliation
-                                </div>
-                                <div
-                                    className={'profile-item ' + (currentSetting?.name === 'backlogAccess' ? 'profile-item-active' : '')}
-                                    onClick={() => handleSettingSelect({ name: 'backlogAccess', desc: 'Backlog Access', prop: 'hours' })}
-                                >
-                                    Backlog Access
-                                </div>
-                            </div>
-                        </div>
-                        <div className='general-details'>
-                            <div className="form-card">
-                                <div className='formtitle'><IoSettings /> {currentSetting?.desc} Configuration</div>
-
-                                {currentSetting?.name === 'backlogAccess' ? (
-                                    <div className="form-fields-container">
-                                        <p className='settings-accounting-copy'>
-                                            Backlog access (allowBacklogs in Team Access) lets someone see and work on earlier days, for example to make a debt recovery request. It ends by itself this many hours after it is given, so it does not stay on if nobody takes it back. A different length can be set for one person when it is given.
-                                        </p>
-                                        <div className='inpcov'>
-                                            <div>Backlog access lasts (hours)</div>
-                                            <input
-                                                className='forminp'
-                                                type='number'
-                                                min='1'
-                                                max='720'
-                                                value={backlogHoursDraft}
-                                                disabled={!canConfigurePosReconciliation}
-                                                onChange={(e) => setBacklogHoursDraft(e.target.value)}
-                                            />
-                                        </div>
-                                        <p className='settings-accounting-copy'>Currently {backlogHours} hours. Changing this applies to grants given from now on, and to anyone who already has backlog access without a length of their own.</p>
-                                        <div className="form-actions" style={{ marginTop: '24px' }}>
-                                            <button className='savebtn' onClick={saveBacklogHours} disabled={!canConfigurePosReconciliation}><IoSave /> Save Configuration</button>
-                                        </div>
-                                    </div>
-                                ) : currentSetting?.name === 'posReconciliation' ? (
-                                    <div className="form-fields-container">
-                                        <p className='settings-accounting-copy'>
-                                            When enabled, POS agents must save a closing-stock reconciliation for every selected location before that session manager's session can be ended. Only the locations selected below appear in the Reconciliation add-stock screen.
-                                        </p>
-                                        <div className='inpcov toggle-row'>
-                                            <div>Require Reconciliation Before Ending Session</div>
-                                            <label className='toggle-switch'>
-                                                <input
-                                                    type='checkbox'
-                                                    checked={!!posReconciliationConfig.enabled}
-                                                    disabled={!canConfigurePosReconciliation}
-                                                    onChange={(e) => setPosReconciliationConfig((prev) => ({ ...prev, enabled: e.target.checked }))}
-                                                />
-                                                <span className='slider'></span>
-                                            </label>
-                                        </div>
-                                        <div className="section-divider">Locations Included in Reconciliation Validation</div>
-                                        <div className='permissions'>
-                                            {wrhs.filter((wrh) => !wrh.purchase).map((wrh, i) => (
-                                                <label key={i} className='permission-label'>
-                                                    <input
-                                                        type='checkbox'
-                                                        checked={(posReconciliationConfig.locations || []).includes(wrh.name)}
-                                                        disabled={!canConfigurePosReconciliation}
-                                                        onChange={() => togglePosReconciliationLocation(wrh.name)}
-                                                    />
-                                                    <span className='permission-text'>{wrh.name}</span>
-                                                </label>
-                                            ))}
-                                            {!wrhs.filter((wrh) => !wrh.purchase).length && (
-                                                <div className='settings-accounting-empty'>No non-purchase warehouses configured yet.</div>
-                                            )}
-                                        </div>
-                                        <div className="form-actions" style={{ marginTop: '40px' }}>
-                                            <button className='savebtn' onClick={savePosReconciliationConfig} disabled={!canConfigurePosReconciliation}><IoSave /> Save Configuration</button>
-                                        </div>
-                                    </div>
-                                ) : (
-                                <>
-                                <div className='general-body'>
-                                    {!['posSettings'].includes(currentSetting.name) && (
-                                        <button className='general-propSet-add' onClick={() => resetToDefault(currentSetting)}>
-                                            <IoAdd /> Create New
-                                        </button>
-                                    )}
-                                    {currentSetting[currentSetting.prop]?.map((propSet, id) => (
-                                        <div
-                                            className={`general-propSet ${curPropSet?.name === propSet.name ? 'active-propSet' : ''}`}
-                                            key={id}
-                                            onClick={() => {
-                                                if (currentSetting.name === 'warehouses') {
-                                                    setSelectedCategories(propSet.productCategories || [])
-                                                    setSelectedPaymentMethods(propSet.paymentMethods || [])
-                                                }
-                                                setPropState('view')
-                                                setCurPropSet(propSet)
-                                            }}
-                                        >
-                                            {propSet.name}
-                                        </div>
-                                    ))}
-                                </div>
-
-                                <div className="form-fields-container">
-                                    {['paymentMethods'].includes(currentSetting.name) && (
-                                        <div className='inpcov'>
-                                            <div>Payment ID</div>
-                                            <input className='forminp' name='i_d' value={curPropSet?.i_d} onChange={handlePropSetChange} />
-                                        </div>
-                                    )}
-                                    {['uom', 'product_categories'].includes(currentSetting.name) && (
-                                        <div className='inpcov'>
-                                            <div>Reference Code</div>
-                                            <input className='forminp' name='code' value={curPropSet?.code} onChange={handlePropSetChange} />
-                                        </div>
-                                    )}
-                                    <div className='inpcov'>
-                                        <div>Display Name</div>
-                                        <input className='forminp' name='name' value={curPropSet.name} onChange={handlePropSetChange} />
-                                    </div>
-
-                                    {/* Type Specific Fields */}
-                                    <div className="type-options-grid">
-                                        {['uom', 'product_categories', 'paymentMethods', 'posSettings'].includes(currentSetting.name) && (
-                                            <div className='inpcov'>
-                                                <div>Classification Type</div>
-                                                <select className='forminp' name='type' value={curPropSet.type} onChange={handlePropSetChange}>
-                                                    <option value=''>Select Type</option>
-                                                    {currentSetting?.types?.map((t, i) => <option key={i} value={t}>{t}</option>)}
-                                                </select>
-                                            </div>
-                                        )}
-                                        {['uom'].includes(currentSetting.name) && (
-                                            <>
-                                                <div className='inpcov'>
-                                                    <div>Base Unit</div>
-                                                    <select className='forminp' name='base' value={curPropSet.base} onChange={handlePropSetChange}>
-                                                        <option value=''>Fixed Base</option>
-                                                        {currentSetting?.bases?.map((b, i) => <option key={i} value={b}>{b}</option>)}
-                                                    </select>
-                                                </div>
-                                                <div className='inpcov'>
-                                                    <div>Multiplier</div>
-                                                    <input className='forminp' name='multiple' type="number" value={curPropSet.multiple} onChange={handlePropSetChange} />
-                                                </div>
-                                            </>
-                                        )}
-                                    </div>
-
-                                    {/* Warehouse Specific */}
-                                    {['warehouses'].includes(currentSetting.name) && (
-                                        <>
-                                            <div className='inpcov toggle-row'>
-                                                <div>
-                                                    Primary Purchase Location
-                                                    {curPropSet.purchase && wrhs.some((wrh) => wrh.purchase && wrh.name !== curPropSet.name) && (
-                                                        <div className='settings-toggle-hint'>Saving will turn this off for the current primary purchase location.</div>
-                                                    )}
-                                                </div>
-                                                <label className='toggle-switch'>
-                                                    <input type='checkbox' name='purchase' checked={curPropSet.purchase} onChange={handlePropSetChange} />
-                                                    <span className='slider'></span>
-                                                </label>
-                                            </div>
-                                            <div className="section-divider">Allowed Categories</div>
-                                            <div className='permissions'>
-                                                {categories.map((cat, i) => (
-                                                    <label key={i} className='permission-label'>
-                                                        <input type='checkbox' checked={selectedCategories.includes(cat.code)} onChange={() => setSelectedCategories(prev => prev.includes(cat.code) ? prev.filter(c => c !== cat.code) : [...prev, cat.code])} />
-                                                        <span className='permission-text'>{cat.name}</span>
-                                                    </label>
-                                                ))}
-                                            </div>
-                                            <div className="section-divider">Allowed Payment Methods</div>
-                                            <div className='permissions'>
-                                                {paymentMethods.map((pay, i) => (
-                                                    <label key={i} className='permission-label'>
-                                                        <input type='checkbox' checked={selectedPaymentMethods.includes(pay.name)} onChange={() => setSelectedPaymentMethods(prev => prev.includes(pay.name) ? prev.filter(p => p !== pay.name) : [...prev, pay.name])} />
-                                                        <span className='permission-text'>{pay.name}</span>
-                                                    </label>
-                                                ))}
-                                            </div>
-                                        </>
-                                    )}
-
-                                    {/* Payment Method Specific */}
-                                    {['paymentMethods'].includes(currentSetting.name) && (
-                                        <>
-                                            <div className="type-options-grid" style={{ marginTop: '20px' }}>
-                                                <div className='inpcov' style={{ gridColumn: 'span 2' }}>
-                                                    <div>Bank/Account Number</div>
-                                                    <input
-                                                        className='forminp'
-                                                        name='account'
-                                                        value={curPropSet.account}
-                                                        placeholder='Enter bank account number or wallet reference'
-                                                        onChange={handlePropSetChange}
-                                                    />
-                                                </div>
-                                            </div>
-                                            <div className="section-divider">Assign To</div>
-                                            <div className='permissions'>
-                                                {PAYMENT_METHOD_MODULES.map((mod) => (
-                                                    <label key={mod.value} className='permission-label'>
-                                                        <input
-                                                            type='checkbox'
-                                                            checked={(curPropSet.modules || []).includes(mod.value)}
-                                                            onChange={() => toggleCurPropSetModule(mod.value)}
-                                                        />
-                                                        <span className='permission-text'>{mod.label}</span>
-                                                    </label>
-                                                ))}
-                                            </div>
-                                            {!(curPropSet.modules || []).length && (
-                                                <div className='settings-toggle-hint'>Not assigned to any module yet, so it won't be selectable anywhere until you check at least one above.</div>
-                                            )}
-                                            <div className='inpcov toggle-row' style={{ marginTop: '16px' }}>
-                                                <div>
-                                                    Allow payment without enough money
-                                                    <div className='settings-toggle-hint'>When off, Purchase, Expenses, and Corporate Vendor payments from this account are blocked once its balance can't cover the amount. Manual Journal postings are never affected either way.</div>
-                                                </div>
-                                                <label className='toggle-switch'>
-                                                    <input
-                                                        type='checkbox'
-                                                        name='allowOverdraft'
-                                                        checked={curPropSet.allowOverdraft !== false}
-                                                        onChange={handlePropSetChange}
-                                                    />
-                                                    <span className='slider'></span>
-                                                </label>
-                                            </div>
-                                            <div className='inpcov toggle-row' style={{ marginTop: '16px' }}>
-                                                <div>
-                                                    Automatic Account Clearing
-                                                    <div className='settings-toggle-hint'>When on, after Session Manager closes and automatic sales posting runs, this method's account balance is swept to the receiving account below (Dr receiving account, Cr this account) so it starts the next day at zero.</div>
-                                                </div>
-                                                <label className='toggle-switch'>
-                                                    <input
-                                                        type='checkbox'
-                                                        name='autoClearEnabled'
-                                                        checked={!!curPropSet.autoClearEnabled}
-                                                        onChange={handlePropSetChange}
-                                                    />
-                                                    <span className='slider'></span>
-                                                </label>
-                                            </div>
-                                            {curPropSet.autoClearEnabled && renderAccountingSelect(
-                                                'Auto-Clear Receiving Account',
-                                                curPropSet.clearingAccountCode,
-                                                (value) => setCurPropSet((prev) => ({ ...prev, clearingAccountCode: value }))
-                                            )}
-                                        </>
-                                    )}
-
-                                    {/* POS Settings Specific */}
-                                    {['posSettings'].includes(currentSetting.name) && (
-                                        <div className="pos-settings-grid">
-                                            <div className='inpcov toggle-row'>
-                                                <div>
-                                                    Active Status
-                                                    {curPropSet.active && posSettings.some((pos) => pos.active && pos.name !== curPropSet.name) && (
-                                                        <div className='settings-toggle-hint'>Saving will turn off the currently active POS mode ({posSettings.find((pos) => pos.active && pos.name !== curPropSet.name)?.name}).</div>
-                                                    )}
-                                                </div>
-                                                <label className='toggle-switch'>
-                                                    <input type='checkbox' name='active' checked={curPropSet.active} onChange={handlePropSetChange} />
-                                                    <span className='slider'></span>
-                                                </label>
-                                            </div>
-                                            <div className="form-grid">
-                                                <div className='inpcov'>
-                                                    <div>Terminal Size</div>
-                                                    <input className='forminp' name='size' type="number" value={curPropSet.size} onChange={handlePropSetChange} />
-                                                </div>
-                                                <div className='inpcov'>
-                                                    <div>Terminal Capacity</div>
-                                                    <input className='forminp' name='capacity' type="number" value={curPropSet.capacity} onChange={handlePropSetChange} />
-                                                </div>
-                                                <div className='inpcov' style={{ gridColumn: 'span 2' }}>
-                                                    <div>Session-End Hour (Auto)</div>
-                                                    <select className='forminp' name='sessHour' value={curPropSet.sessHour} onChange={handlePropSetChange}>
-                                                        <option>Select Session-End Hour</option>
-                                                        {sessionPeriods.map((hour, id) => <option key={id} value={hour}>{hour}</option>)}
-                                                    </select>
-                                                </div>
-                                            </div>
-
-                                            <div className='inpcov toggle-row'>
-                                                <div>
-                                                    Require Session Manager
-                                                    <div className='settings-toggle-hint'>When on, the Session Manager has to be started before anyone can start a session, and stopped before a session can be ended. When off, users start and end their sessions at any time, and the Session Manager is not shown on the All Sessions page.</div>
-                                                </div>
-                                                <label className='toggle-switch'>
-                                                    {/* Off unless a POS mode turns it on. */}
-                                                    <input type='checkbox' name='requireSessionManager' checked={curPropSet.requireSessionManager === true} onChange={handlePropSetChange} />
-                                                    <span className='slider'></span>
-                                                </label>
-                                            </div>
-
-                                            {curPropSet.requireSessionManager === true && <div className='inpcov toggle-row'>
-                                                <div>
-                                                    Stop the Session Manager before sessions end
-                                                    <div className='settings-toggle-hint'>When on, a user's session can only be ended once the Session Manager has been stopped. When off, users with permission to end or start sessions can do so while the Session Manager is still running. This is the only place it can be changed.</div>
-                                                </div>
-                                                <label className='toggle-switch'>
-                                                    {/* On unless switched off, which is how it always behaved. */}
-                                                    <input type='checkbox' name='stopManagerBeforeEnd' aria-label='Stop the Session Manager before sessions end' checked={curPropSet.stopManagerBeforeEnd !== false} onChange={handlePropSetChange} />
-                                                    <span className='slider'></span>
-                                                </label>
-                                            </div>}
-
-                                            <div className="section-divider">Operation & Printing</div>
-                                            <div className="toggles-grid">
-                                                <div className='inpcov toggle-row'>
-                                                    <div>
-                                                        Enable Sales Mark-Up
-                                                        {/* Products and Purchase read mark-up from the active POS mode
-                                                            only, so a change on another mode looked like it did nothing. */}
-                                                        {!curPropSet.active && (
-                                                            <div className='settings-toggle-hint'>
-                                                                {`Mark-up only applies to the active POS mode. ${posSettings.find((pos) => pos.active)?.name ? `${posSettings.find((pos) => pos.active).name} is active now, so` : 'No POS mode is active now, so'} the Mark Up field on products and the mark-up on purchases will not show until ${curPropSet.name || 'this mode'} is made active.`}
-                                                            </div>
-                                                        )}
-                                                    </div>
-                                                    <label className='toggle-switch'>
-                                                        <input type='checkbox' name='useMarkUp' checked={curPropSet.useMarkUp} onChange={handlePropSetChange} />
-                                                        <span className='slider'></span>
-                                                    </label>
-                                                </div>
-                                                <div className='inpcov toggle-row'>
-                                                    <div>Print Payment Receipts</div>
-                                                    <label className='toggle-switch'>
-                                                        <input type='checkbox' name='printPaymentReceipt' checked={curPropSet.printPaymentReceipt} onChange={handlePropSetChange} />
-                                                        <span className='slider'></span>
-                                                    </label>
-                                                </div>
-                                                {curPropSet.type === 'restaurant' && (
-                                                    <>
-                                                        <div className='inpcov toggle-row'>
-                                                            <div>Print Kitchen Receipts</div>
-                                                            <label className='toggle-switch'>
-                                                                <input type='checkbox' name='printKitchenReceipt' checked={curPropSet.printKitchenReceipt} onChange={handlePropSetChange} />
-                                                                <span className='slider'></span>
-                                                            </label>
-                                                        </div>
-                                                        <div className='inpcov toggle-row'>
-                                                            <div>Print Bar Receipts</div>
-                                                            <label className='toggle-switch'>
-                                                                <input type='checkbox' name='printBarReceipt' checked={curPropSet.printBarReceipt} onChange={handlePropSetChange} />
-                                                                <span className='slider'></span>
-                                                            </label>
-                                                        </div>
-                                                        <div className='inpcov toggle-row'>
-                                                            <div>Print Customer Order</div>
-                                                            <label className='toggle-switch'>
-                                                                <input type='checkbox' name='printCustomerOrder' checked={curPropSet.printCustomerOrder} onChange={handlePropSetChange} />
-                                                                <span className='slider'></span>
-                                                            </label>
-                                                        </div>
-                                                    </>
-                                                )}
-                                                <div className='inpcov toggle-row'>
-                                                    <div>Automate Order Delivery</div>
-                                                    <label className='toggle-switch'>
-                                                        <input type='checkbox' name='automateOrderDelivery' checked={curPropSet.automateOrderDelivery} onChange={handlePropSetChange} />
-                                                        <span className='slider'></span>
-                                                    </label>
-                                                </div>
-                                                <div className='inpcov toggle-row'>
-                                                    <div>
-                                                        Use Order Date for Inventory Posting
-                                                        <div className='settings-toggle-hint'>When on, Sales Shipment/Return transactions from the POS and Delivery modules post to the order's own date. When off, they post to whatever date they're processed on.</div>
-                                                    </div>
-                                                    <label className='toggle-switch'>
-                                                        <input type='checkbox' name='useOrderDateForPosting' checked={curPropSet.useOrderDateForPosting !== false} onChange={handlePropSetChange} />
-                                                        <span className='slider'></span>
-                                                    </label>
-                                                </div>
-                                                {curPropSet.type === 'restaurant' && (
-                                                    <div className='inpcov toggle-row'>
-                                                        <div>Automate Kitchen Delivery</div>
-                                                        <label className='toggle-switch'>
-                                                            <input type='checkbox' name='automateKitchenDelivery' checked={curPropSet.automateKitchenDelivery} onChange={handlePropSetChange} />
-                                                            <span className='slider'></span>
-                                                        </label>
-                                                    </div>
-                                                )}
-                                            </div>
-                                        </div>
-                                    )}
-
-                                    <div className="form-actions" style={{ marginTop: '40px' }}>
-                                        <button className='savebtn' onClick={saveSettings}><IoSave /> Save Configuration</button>
-                                        {companyRecord?.access === 'admin' && propState !== 'new' && (
-                                            <button className='deletebtn' onClick={deleteSettingsProp}><IoTrash /> Delete</button>
-                                        )}
-                                    </div>
-                                </div>
-                                </>
-                                )}
-                            </div>
-                        </div>
-                    </motion.div>
+                    <GeneralConfig
+                        groups={settingGroups}
+                        setting={currentSetting}
+                        onSetting={handleSettingSelect}
+                        panelOpen={panel === 'item'}
+                        item={curPropSet}
+                        isNew={propState === 'new'}
+                        setItem={setCurPropSet}
+                        onItem={handlePropSetChange}
+                        onItemModule={toggleCurPropSetModule}
+                        onNew={openNewItem}
+                        onOpen={openItem}
+                        onClose={requestClose}
+                        onSave={saveSettings}
+                        onDelete={deleteSettingsProp}
+                        canDelete={companyRecord?.access === 'admin'}
+                        warehouses={wrhs}
+                        categories={categories}
+                        paymentMethods={paymentMethods}
+                        posModes={posSettings}
+                        accounts={postingAccounts}
+                        sessionPeriods={sessionPeriods}
+                        paymentModules={PAYMENT_METHOD_MODULES}
+                        chosenCategories={selectedCategories}
+                        setChosenCategories={setSelectedCategories}
+                        chosenMethods={selectedPaymentMethods}
+                        setChosenMethods={setSelectedPaymentMethods}
+                        canConfigure={canConfigurePosReconciliation}
+                        backlogHours={backlogHours}
+                        backlogDraft={backlogHoursDraft}
+                        setBacklogDraft={setBacklogHoursDraft}
+                        onSaveBacklog={saveBacklogHours}
+                        reconciliation={posReconciliationConfig}
+                        setReconciliation={setPosReconciliationConfig}
+                        onReconciliationLocation={togglePosReconciliationLocation}
+                        onSaveReconciliation={savePosReconciliationConfig}
+                    />
                 )
             case 'company':
                 return (
-                    <motion.div className='general-settings' initial="initial" animate="animate" exit="exit" variants={variants}>
-                        <div className='general-details'>
-                            <div className='form-card'>
-                            <div className='formtitle'><IoSettings /> Company Profile</div>
-                                            <div className='form-grid'>
-                                                <div className='inpcov'>
-                                                    <div>Subdomain</div>
-                                                    <input className='forminp' name='subdomain' value={companyProfile?.subdomain || ''} onChange={handleCompanyFieldChange} disabled />
-                                                </div>
-                                                <div className='inpcov'>
-                                                    <div>Database</div>
-                                                    <input className='forminp' name='db' value={companyProfile?.db || ''} onChange={handleCompanyFieldChange} disabled />
-                                                </div>
-                                                <div className='inpcov'>
-                                                    <div>Company Name</div>
-                                                    <input className='forminp' name='name' value={companyProfile?.name || ''} onChange={handleCompanyFieldChange} />
-                                                </div>
-                                                <div className='inpcov'>
-                                                    <div>Email</div>
-                                                    <input className='forminp' name='email' value={companyProfile?.email || ''} onChange={handleCompanyFieldChange} />
-                                                </div>
-                                                <div className='inpcov'>
-                                                    <div>Phone</div>
-                                                    <input className='forminp' name='phone' value={companyProfile?.phone || ''} onChange={handleCompanyFieldChange} />
-                                                </div>
-                                                <div className='inpcov'>
-                                                    <div>Address</div>
-                                                    <input className='forminp' name='address' value={companyProfile?.address || ''} onChange={handleCompanyFieldChange} />
-                                                </div>
-                                                <div className='inpcov'>
-                                                    <div>City</div>
-                                                    <input className='forminp' name='city' value={companyProfile?.city || ''} onChange={handleCompanyFieldChange} />
-                                                </div>
-                                                <div className='inpcov'>
-                                                    <div>State</div>
-                                                    <input className='forminp' name='state' value={companyProfile?.state || ''} onChange={handleCompanyFieldChange} />
-                                                </div>
-                                                <div className='inpcov'>
-                                                    <div>Country</div>
-                                                    <input className='forminp' name='country' value={companyProfile?.country || ''} onChange={handleCompanyFieldChange} />
-                                                </div>
-                                                <div className='inpcov'>
-                                                    <div>Company Logo</div>
-                                                    <input className='forminp' type='file' accept='image/*' onChange={(e) => handleCompanyFileChange(e, 'logo')} />
-                                                    {companyProfile?.logoUrl && <div style={{ marginTop: 8 }}><img src={companyProfile.logoUrl} alt='logo' style={{ maxWidth: 160, maxHeight: 80 }} /></div>}
-                                                </div>
-                                                <div className='inpcov'>
-                                                    <div>Management Signature</div>
-                                                    <input className='forminp' type='file' accept='image/*' onChange={(e) => handleCompanyFileChange(e, 'signature')} />
-                                                    {companyProfile?.signatureUrl && <div style={{ marginTop: 8 }}><img src={companyProfile.signatureUrl} alt='signature' style={{ maxWidth: 260, maxHeight: 120 }} /></div>}
-                                                </div>
-                                                <div className='inpcov'>
-                                                    <div>Pause DB</div>
-                                                    <input className='forminp' type='checkbox' style={{ width: 'auto' }} checked={!!companyProfile?.pauseDB} disabled />
-                                                </div>
-                                                <div className='inpcov'>
-                                                    <div>Manual Pause</div>
-                                                    <input className='forminp' type='checkbox' style={{ width: 'auto' }} checked={!!companyProfile?.manualPauseDB} disabled />
-                                                </div>
-                                                <div className='inpcov' style={{ gridColumn: '1 / -1' }}>
-                                                    <div style={{ fontWeight: 700, marginBottom: 8 }}>Subscription / Trial (read-only)</div>
-                                                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
-                                                        <div>
-                                                            <div>Subscription Status</div>
-                                                            <input className='forminp' value={companyProfile?.subscriptionStatus || ''} disabled />
-                                                        </div>
-                                                        <div>
-                                                            <div>Plan Name</div>
-                                                            <input className='forminp' value={companyProfile?.subscriptionPlanName || ''} disabled />
-                                                        </div>
-                                                        <div>
-                                                            <div>Reference</div>
-                                                            <input className='forminp' value={companyProfile?.subscriptionReference || ''} disabled />
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                            </div>
-                            <div className='form-actions'>
-                                <button className='savebtn' onClick={saveCompanyProfile}><IoSave /> Save Company Profile</button>
-                            </div>
-                            </div>
-                            {/* Kept in the same state as the profile form, because Save Company Profile writes the whole document back. */}
-                            {companyProfile && <ReportAddresses saved={companyProfile.reportAddresses} onSaved={(reportAddresses) => setCompanyProfile((prev) => ({ ...prev, reportAddresses }))} />}
-                        </div>
-                    </motion.div>
+                    <CompanyProfile
+                        profile={companyProfile}
+                        loadState={companyLoad}
+                        onRetry={() => setCompanyTry((n) => n + 1)}
+                        pictures={companyPictures}
+                        onField={handleCompanyFieldChange}
+                        onFile={handleCompanyFileChange}
+                        onSave={saveCompanyProfile}
+                        onAddresses={(reportAddresses) => setCompanyProfile((prev) => ({ ...prev, reportAddresses }))}
+                    />
                 )
             case 'twostep':
-                return (
-                    <motion.div
-                        className='general-settings'
-                        initial="initial" animate="animate" exit="exit" variants={variants}
-                        transition={{ duration: 0.4 }}
-                    >
-                        <div className='sidebar-title'><IoShieldCheckmark /> Two-step sign-in</div>
-                        <TwoStepSettings fetchServer={fetchServer} server={server} />
-                    </motion.div>
-                )
+                return <TwoStepSettings fetchServer={fetchServer} server={server} />
             case 'history':
-                return (
-                    <motion.div
-                        className='general-settings'
-                        initial="initial" animate="animate" exit="exit" variants={variants}
-                        transition={{ duration: 0.4 }}
-                    >
-                        <div className='sidebar-title'><IoTime /> Change history</div>
-                        <ChangeHistory fetchServer={fetchServer} server={server} />
-                    </motion.div>
-                )
+                return <ChangeHistory fetchServer={fetchServer} server={server} />
             case 'about':
                 return (
-                    <motion.div
-                        className='general-settings'
-                        initial="initial" animate="animate" exit="exit" variants={variants}
-                        transition={{ duration: 0.4 }}
-                    >
-                        <div className='sidebar-title'><IoInformationCircle /> About</div>
-                        {window.electronAPI?.isElectron && (
-                            <div style={{ margin: '16px 0' }}>
-                                <div>App Version</div>
-                                <input className='forminp' value={appVersion || 'Loading...'} disabled />
+                    <>
+                        <SectionHead title='About' description='Enterprise Compute, and the terms it is provided under.' />
+                        <Card>
+                            {desktop && <dl className='settings-facts settings-gap-below'><div className='settings-fact'><dt>App Version</dt><dd>{appVersion || 'Loading...'}</dd></div></dl>}
+                            <div className='ux-actions'>
+                                <Button onClick={() => Navigate('/privacy')}>Privacy Policy</Button>
+                                <Button onClick={() => Navigate('/terms')}>Terms of Service</Button>
                             </div>
-                        )}
-                        <div style={{ display: 'flex', gap: '10px', marginTop: '10px' }}>
-                            <button className='savebtn' onClick={() => Navigate('/privacy')}>Privacy Policy</button>
-                            <button className='savebtn' onClick={() => Navigate('/terms')}>Terms of Service</button>
-                        </div>
-                    </motion.div>
+                        </Card>
+                    </>
                 )
             case 'databases':
                 return (
-                    <motion.div
-                        className='general-settings'
-                        initial="initial" animate="animate" exit="exit" variants={variants}
-                        transition={{ duration: 0.4 }}
-                    >
-                        <div className='sidebar-title'><IoServer /> Databases</div>
-                        <p>
-                            This install can hold more than one local database (e.g. a
-                            separate company, or a branch under the same license). You're
-                            currently in <strong>{companyProfile?.name || company}</strong>.
-                        </p>
-                        <p>
-                            Switching requires the master password set up for this
-                            installation. Databases you don't explicitly log out of, and
-                            whose session hasn't expired, resume instantly without logging
-                            in again. Switching here never logs out any other database.
-                        </p>
-                        <div style={{ display: 'flex', gap: '10px', marginTop: '10px' }}>
-                            <button className='savebtn' onClick={() => Navigate('/?desktopSwitch=1')}>
-                                Switch or Create Database
-                            </button>
-                        </div>
-                    </motion.div>
+                    <>
+                        <SectionHead title='Databases' description={<>You're currently in <strong>{companyProfile?.name || company}</strong>.</>} />
+                        <Card footer={<Button variant='primary' onClick={() => Navigate('/?desktopSwitch=1')}>Switch or Create Database</Button>}>
+                            <div className='settings-prose'>
+                                <p>
+                                    This install can hold more than one local database (e.g. a
+                                    separate company, or a branch under the same license).
+                                </p>
+                                <p>
+                                    Switching requires the master password set up for this
+                                    installation. Databases you don't explicitly log out of, and
+                                    whose session hasn't expired, resume instantly without logging
+                                    in again. Switching here never logs out any other database.
+                                </p>
+                            </div>
+                        </Card>
+                    </>
                 )
             default:
                 return null
@@ -3196,116 +2049,88 @@ const Settings = () => {
     if (workspacePaused && !isTenantAdmin) return <LicenseExpired />
 
     return (
-        <div className='settings'>
-            {workspacePaused && (
-                <div className='settings-paused-banner' role='status'>
-                    <div>
-                        <strong>Subscription expired</strong>
-                        <span>Only the company profile, team access and billing can be changed until the subscription is renewed.</span>
+        <div className='ux settings-page'>
+            <nav className='settings-menu' aria-label='Settings sections'>
+                <h1 className='ux-title'>Settings</h1>
+                {navigation.map(([title, views]) => (
+                    <div className='settings-menu-group' key={title}>
+                        <h2>{title}</h2>
+                        {views.map(([key, label, Icon]) => (
+                            <button key={key} type='button' data-view={key} aria-current={currentView === key ? 'page' : undefined} onClick={() => setCurrentView(key)}>
+                                <Icon aria-hidden='true' /> {label}
+                            </button>
+                        ))}
                     </div>
-                    <button className='savebtn' onClick={() => Navigate('/renew')}>Renew Subscription</button>
-                </div>
-            )}
-            <AnimatePresence>
-                {saveStatus && (
-                    <motion.div 
-                        initial={{ opacity: 0, y: -20 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, scale: 0.95 }}
-                        className='save-status'
-                    >
-                        {saveStatus}
-                    </motion.div>
+                ))}
+                <select className='ux-input settings-menu-select' aria-label='Settings section' value={currentView} onChange={(e) => setCurrentView(e.target.value)}>
+                    {navigation.map(([title, views]) => (
+                        <optgroup key={title} label={title}>
+                            {views.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+                        </optgroup>
+                    ))}
+                </select>
+            </nav>
+
+            <main className='settings-main'>
+                {workspacePaused && (
+                    <div className='settings-gap-below' role='status'>
+                        <Notice tone='warn' title='Subscription expired' action={<Button variant='primary' onClick={() => Navigate('/renew')}>Renew Subscription</Button>}>
+                            Only the company profile, team access and billing can be changed until the subscription is renewed.
+                        </Notice>
+                    </div>
                 )}
-            </AnimatePresence>
-
-            <header className="settings-header">
-                <div className="settings-nav">
-                    <div className={`settings-nav-item ${currentView === 'employees' ? 'active' : ''}`} onClick={() => setCurrentView('employees')}>
-                         <IoPerson /> Team Access
-                    </div>
-                    {!workspacePaused && (
-                        <div className={`settings-nav-item ${currentView === 'general' ? 'active' : ''}`} onClick={() => setCurrentView('general')}>
-                            <IoOptions /> General Config
-                        </div>
-                    )}
-                    {!workspacePaused && (
-                        <div className={`settings-nav-item ${currentView === 'accounting' ? 'active' : ''}`} onClick={() => setCurrentView('accounting')}>
-                            <IoSettings /> Accounting Links
-                        </div>
-                    )}
-                    {canConfigureApprovals && !workspacePaused && (
-                        <div className={`settings-nav-item ${currentView === 'approvals' ? 'active' : ''}`} onClick={() => setCurrentView('approvals')}>
-                            <IoSettings /> Approval Rules
-                        </div>
-                    )}
-                    {isTenantAdmin && (
-                        <div className={`settings-nav-item ${currentView === 'billing' ? 'active' : ''}`} onClick={() => setCurrentView('billing')}>
-                            <IoCard /> {window.electronAPI?.isElectron ? 'License' : 'Billing & Plan'}
-                        </div>
-                    )}
-                    {isTenantAdmin && (
-                        <div className={`settings-nav-item ${currentView === 'company' ? 'active' : ''}`} onClick={() => setCurrentView('company')}>
-                            <IoPerson /> Company Profile
-                        </div>
-                    )}
-                    {window.electronAPI?.isElectron && isTenantAdmin && !workspacePaused && (
-                        <div className={`settings-nav-item ${currentView === 'databases' ? 'active' : ''}`} onClick={() => setCurrentView('databases')}>
-                            <IoServer /> Databases
-                        </div>
-                    )}
-                    {!workspacePaused && (
-                        <div className={`settings-nav-item ${currentView === 'payroll' ? 'active' : ''}`} onClick={() => setCurrentView('payroll')}>
-                            <IoCard /> Payroll Labels
-                        </div>
-                    )}
-                    {canManageTwoStep && (
-                        <div className={`settings-nav-item ${currentView === 'twostep' ? 'active' : ''}`} onClick={() => setCurrentView('twostep')}>
-                            <IoShieldCheckmark /> Two-step sign-in
-                        </div>
-                    )}
-                    {isTenantAdmin && !window.electronAPI?.isElectron && (
-                        <div className={`settings-nav-item ${currentView === 'history' ? 'active' : ''}`} onClick={() => setCurrentView('history')}>
-                            <IoTime /> Change history
-                        </div>
-                    )}
-                    <div className={`settings-nav-item ${currentView === 'about' ? 'active' : ''}`} onClick={() => setCurrentView('about')}>
-                        <IoInformationCircle /> About
-                    </div>
-                </div>
-            </header>
-
-            <main className="settings-content">
-                <AnimatePresence mode='wait'>
-                    {renderView()}
-                </AnimatePresence>
+                {renderView()}
             </main>
 
-            {approverModal && (
-                <div className='approver-modal-overlay' onClick={() => setApproverModal(null)}>
-                    <div className='approver-modal-content' onClick={(e) => e.stopPropagation()}>
-                        <div className='approver-modal-header'>
-                            <h3>Add Approver</h3>
-                            <button className='approver-modal-close' onClick={() => setApproverModal(null)} aria-label='Close'>×</button>
-                        </div>
-                        <div className='approver-modal-body'>
-                            <label>Employee ID or email</label>
-                            <input
-                                type='text'
-                                autoFocus
-                                value={approverModal.value}
-                                onChange={(e) => setApproverModal((prev) => ({ ...prev, value: e.target.value }))}
-                                onKeyDown={(e) => { if (e.key === 'Enter') confirmAddApprover() }}
-                                placeholder='e.g. jane@company.com'
-                            />
-                        </div>
-                        <div className='approver-modal-actions'>
-                            <button className='approver-modal-cancel' onClick={() => setApproverModal(null)}>Cancel</button>
-                            <button className='approver-modal-add' onClick={confirmAddApprover} disabled={!approverModal.value.trim()}>Add</button>
-                        </div>
-                    </div>
-                </div>
+            {panel === 'login' && currentView === 'employees' && (
+                <ProfilePanel
+                    key={selectedEmployee?.emailid || 'new'}
+                    person={selectedEmployee}
+                    employees={employees}
+                    currentProfiles={currentProfiles}
+                    details={loginDetails}
+                    onField={handleLoginDetailsChange}
+                    onPermission={handlePermissionsChange}
+                    landingChoices={landingChoices}
+                    groups={permissionGroups}
+                    locations={salesPoints}
+                    backlogHours={backlogHours}
+                    seats={epsilonSeatInfo}
+                    desktop={desktop}
+                    isOwner={isOwnerProfile(selectedEmployee)}
+                    isSelf={!!selectedEmployee && sameEmail(selectedEmployee.emailid, companyRecord?.emailid)}
+                    isAdmin={isAdminProfile(selectedEmployee)}
+                    canGiveTwoStep={isWorkspaceOwner && !desktop && !(selectedEmployee && isOwnerProfile(selectedEmployee))}
+                    twoStepOn={!!(DBProfiles || []).find((p) => sameEmail(p.emailid, selectedEmployee?.emailid))?.twoStepEnabled}
+                    onResetTwoStep={() => resetTwoStepFor(selectedEmployee.emailid)}
+                    confirmingDelete={!!selectedEmployee && deleteCount === selectedEmployee.emailid}
+                    onSave={saveLoginDetails}
+                    onDelete={deleteProfile}
+                    onClose={requestClose}
+                />
             )}
+
+            {discarding && (
+                <Dialog
+                    title='Close without saving?'
+                    onClose={() => setDiscarding(false)}
+                    onSubmit={closePanel}
+                    footer={<><Button onClick={() => setDiscarding(false)}>Keep editing</Button><Button variant='danger' type='submit'>Discard changes</Button></>}
+                >
+                    <p>The changes made on this panel have not been saved.</p>
+                </Dialog>
+            )}
+
+            {ownPasswordPrompt && (
+                <ConfirmPassword
+                    message={ownPasswordPrompt.message}
+                    value={ownPasswordValue}
+                    onChange={setOwnPasswordValue}
+                    onCancel={() => closeOwnPasswordPrompt(null)}
+                    onConfirm={closeOwnPasswordPrompt}
+                />
+            )}
+            <Toast message={saveStatus} />
         </div>
     )
 }

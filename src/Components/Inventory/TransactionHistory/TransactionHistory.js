@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useContext, useCallback, useMemo, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
+import useOpenApproval from '../../../Resources/useOpenApproval';
 import ContextProvider from '../../../Resources/ContextProvider';
 import { currentDayWindow } from '../../../Resources/viewWindow';
 import { putInventoryTransactions, getAppCache, setAppCache } from '../../../Resources/offlineDb';
@@ -274,6 +275,10 @@ const TransactionHistory = () => {
       !approval.message
     ));
   }, [approvals]);
+  useOpenApproval('inventory', (approval) => {
+    if (approval.approved || approval.message) return false;
+    setShowTransferApprovals(true);
+  });
   const canApproveTransfers = companyRecord?.status === 'admin' || companyRecord?.permissions?.includes('all') || companyRecord?.permissions?.includes('approve_posttransfer');
   const postApprovedTransfer = async (approval) => {
     // Posting is a single atomic server-side call (see

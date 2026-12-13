@@ -19,7 +19,7 @@ import { BiSolidDashboard } from 'react-icons/bi'
 import { BsTable } from 'react-icons/bs'
 import { FaUsers, FaHotel, FaBoxes, FaHandshake } from 'react-icons/fa'
 import { SiPayloadcms } from 'react-icons/si'
-import { MdInventory, MdSubject, MdDeliveryDining, MdAssessment, MdInsights } from 'react-icons/md'
+import { MdInventory, MdSubject, MdDeliveryDining, MdAssessment, MdInsights, MdPointOfSale } from 'react-icons/md'
 import { GiPayMoney, GiPlayerTime, GiBuyCard, GiExpense } from 'react-icons/gi'
 import { RiSettings2Fill } from 'react-icons/ri'
 import { CgArrangeBack } from 'react-icons/cg'
@@ -38,7 +38,7 @@ const MODULE_ICONS = {
   assets: FaBoxes,
   sales: GiPayMoney,
   delivery: MdDeliveryDining,
-  pos: GiPayMoney,
+  pos: MdPointOfSale,
   'business-partners': FaHandshake,
   accommodations: FaHotel,
   expenses: GiExpense,

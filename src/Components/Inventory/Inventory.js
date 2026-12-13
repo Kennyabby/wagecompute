@@ -4,6 +4,7 @@ import { useState, useEffect, useContext, useRef } from "react";
 import html2pdf from 'html2pdf.js';
 import { withReportAddress } from '../../utils/exportAddress';
 import ContextProvider from "../../Resources/ContextProvider";
+import useOpenApproval from "../../Resources/useOpenApproval";
 import Products from './Products/Products';
 import Adjustments from './Operations/Adjustments/Adjustments';
 import ProductionOrders from './Operations/ProductionOrders/ProductionOrders';
@@ -58,6 +59,11 @@ const Inventory = ()=>{
     const canImport = isInventoryAdmin || hasAllPermissions || companyRecord?.permissions?.includes('imports')
     const canTransfer = isInventoryAdmin || hasAllPermissions || ['internal_transfer', 'stock_transfer', 'transfer_order', 'inventory_transfer'].some((permission) => companyRecord?.permissions?.includes(permission))
     const canPostTransferDirectly = isInventoryAdmin || companyRecord?.permissions?.includes('all') || companyRecord?.permissions?.includes('approve_posttransfer') || canApproveSection('inventory', 'posttransfer');
+    // A transfer still waiting is opened by TransactionHistory, on the Overview.
+    useOpenApproval('inventory', (approval) => {
+        if (!approval.approved && !approval.message) return false
+        setClickedLabel('Stock')
+    })
     const settingsMenu = {
         Products: [
             { name: 'bill of materials', status: 'always' },

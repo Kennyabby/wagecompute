@@ -1,6 +1,7 @@
 import './Attendance.css'
 
 import { useEffect, useState, useContext, useRef } from 'react'
+import useOpenApproval from '../../Resources/useOpenApproval'
 import ContextProvider from '../../Resources/ContextProvider'
 import ApprovalDatesPanel from '../../Resources/ApprovalDatesPanel/ApprovalDatesPanel';
 import ApprovalBox from '../../Resources/ApprovalBox/ApprovalBox';
@@ -144,6 +145,11 @@ const Attendance = () => {
             setAdd(false)
         }
     }, [curApproval])
+    useOpenApproval('attendance', (approval) => {
+        if (companyRecord?.permissions?.includes('postAttendance') || companyRecord?.status === 'admin') setIsApprover(true)
+        setCurApproval(approval)
+    })
+
     const handleFileUpload = (event) => {
         const file = event.target.files[0];
         const reader = new FileReader();

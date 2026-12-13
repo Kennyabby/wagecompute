@@ -1,8 +1,6 @@
 import { useContext, useEffect, useState } from 'react'
-import { motion } from 'framer-motion'
 import ContextProvider from '../../Resources/ContextProvider'
-import StatCardGrid from '../Shared/ui/StatCardGrid'
-import StatCard from '../Shared/ui/StatCard'
+import { Bone, Button, Card, Field, LoadFailed, Tag } from '../Shared/ui/kit'
 import { getAppCache, setAppCache } from '../../Resources/offlineDb'
 import { VOICE_ACCENTS, getSpeechSupport, speak, stopSpeaking } from '../../Resources/speechVoice'
 
@@ -31,7 +29,7 @@ const TONE_OPTIONS = [
 // paid add-on, priced and purchased completely differently from every other
 // (flat, per-tenant) module, and the confirmed design keeps it visually and
 // functionally separate rather than folded into that grid.
-const EpsilonBillingCard = ({ variants }) => {
+const EpsilonBillingCard = () => {
   const {
     company,
     companyRecord,
@@ -52,6 +50,9 @@ const EpsilonBillingCard = ({ variants }) => {
     tokenPriceNaira: 0,
   })
   const [isLoading, setIsLoading] = useState(false)
+  // Seats and balance read 0 until the answer arrives, which looked like an
+  // empty account: 'loading', 'ready' or 'failed'.
+  const [seatLoad, setSeatLoad] = useState('loading')
   const [seatsToBuy, setSeatsToBuy] = useState(1)
   const [months, setMonths] = useState(1)
   const [isCheckoutLoading, setIsCheckoutLoading] = useState(false)
@@ -93,6 +94,7 @@ const EpsilonBillingCard = ({ variants }) => {
       const nextVoiceGender = response.epsilonVoiceGender || 'female'
       const nextVoiceAccent = response.epsilonVoiceAccent || 'en-US'
       setSeatInfo(nextSeatInfo)
+      setSeatLoad('ready')
       setTone(nextTone)
       setVoiceGender(nextVoiceGender)
       setVoiceAccent(nextVoiceAccent)
@@ -106,6 +108,7 @@ const EpsilonBillingCard = ({ variants }) => {
       // A silent background/auto refresh failing shouldn't disturb data
       // that's still correctly on screen, only log it.
       console.error('Failed to load Epsilon seat info', error)
+      setSeatLoad((prev) => (prev === 'ready' ? prev : 'failed'))
     } finally {
       if (showSpinner) setIsLoading(false)
     }
@@ -122,7 +125,7 @@ const EpsilonBillingCard = ({ variants }) => {
       try {
         const cached = await getAppCache(company, companyRecord.emailid, EPSILON_BILLING_CACHE_KEY)
         if (!cancelled && cached?.data) {
-          if (cached.data.seatInfo) setSeatInfo(cached.data.seatInfo)
+          if (cached.data.seatInfo) { setSeatInfo(cached.data.seatInfo); setSeatLoad('ready') }
           if (cached.data.tone) setTone(cached.data.tone)
           if (cached.data.voiceGender) setVoiceGender(cached.data.voiceGender)
           if (cached.data.voiceAccent) setVoiceAccent(cached.data.voiceAccent)
@@ -243,167 +246,106 @@ const EpsilonBillingCard = ({ variants }) => {
     }
   }
 
+  const adminOnly = isWorkspaceAdmin ? '' : ' Only a workspace admin can change this.'
+
   return (
-    <motion.div
-      className='billing-settings epsilon-billing-card'
-      initial='initial'
-      animate='animate'
-      exit='exit'
-      variants={variants}
-      transition={{ duration: 0.4 }}
-    >
-      <div className='settings-billing-shell'>
-        <section className='settings-billing-panel epsilon-billing-panel'>
-          <div className='settings-billing-panel-header'>
-            <div>
-              <span className='epsilon-billing-badge'>Paid add-on · billed per seat</span>
-              <h3>Epsilon AI Assistant</h3>
-              <p>
-                Epsilon is never included with any plan or free trial. Every workspace pays for it separately,
-                per employee given access. You (as the purchasing admin) are automatically granted one of the
-                seats you buy, so log out and back in for it to appear. Grant the rest to specific employees from
-                Settings &gt; Team Access.
-              </p>
-            </div>
-          </div>
-
-          <StatCardGrid min={220}>
-            <StatCard
-              label="Seats owned"
-              value={seatInfo.epsilonSeats}
-              description={`${seatInfo.usedSeats} of ${seatInfo.epsilonSeats || 0} currently granted to employees.`}
-            />
-            <StatCard
-              label="Price per seat"
-              value={formatMoney(seatInfo.priceNaira)}
-              description="Billed monthly, per seat purchased."
-            />
-            <StatCard
-              label="Token balance remaining"
-              value={formatNumber(seatInfo.epsilonTokenBalance)}
-              tone={seatInfo.epsilonTokenBalance <= 0 ? 'error' : 'default'}
-              description={
-                seatInfo.epsilonTokenBalance <= 0
-                  ? 'Empty. Epsilon is blocked for this workspace until you purchase more or the platform admin tops it up.'
-                  : `Every message uses real tokens from this balance. Purchases add more at ${formatMoney(seatInfo.tokenPriceNaira)} per 1,000 tokens.`
-              }
-            />
-            <StatCard
-              label="Consumed to date"
-              value={formatNumber(seatInfo.epsilonTokensConsumedTotal)}
-              description={`of ${formatNumber(seatInfo.epsilonTokensPurchasedTotal)} tokens ever purchased/granted.`}
-            />
-          </StatCardGrid>
-
-          <div className='epsilon-tone-section'>
-            <div className='epsilon-tone-header'>
-              <strong>Epsilon's tone</strong>
-              <span>Applies to every conversation across the whole workspace. {isWorkspaceAdmin ? '' : 'Only a workspace admin can change this.'}</span>
-            </div>
-            <div className='epsilon-tone-options'>
-              {TONE_OPTIONS.map((opt) => (
-                <button
-                  key={opt.value}
-                  type='button'
-                  className={`epsilon-tone-btn ${tone === opt.value ? 'active' : ''}`}
-                  onClick={() => handleSetTone(opt.value)}
-                  disabled={!isWorkspaceAdmin || isSavingTone}
-                  title={opt.desc}
-                >
-                  <span className='epsilon-tone-btn-label'>{opt.label}</span>
-                  <span className='epsilon-tone-btn-desc'>{opt.desc}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {ttsSupported && (
-            <div className='epsilon-tone-section epsilon-voice-section'>
-              <div className='epsilon-tone-header'>
-                <strong>
-                  Epsilon's voice
-                  {isSavingVoice && <span className='epsilon-voice-save-status'> · Saving…</span>}
-                  {voiceJustSaved && <span className='epsilon-voice-save-status epsilon-voice-saved'> · Saved</span>}
-                </strong>
-                <span>
-                  Changes save automatically, so there's no separate Save button. Applies when an employee turns on spoken
-                  replies in the chat panel. Actual voice quality depends on each listener's own browser/device (many
-                  systems only have one or two voices installed at all), so this picks the closest match available there.
-                  {isWorkspaceAdmin ? '' : ' Only a workspace admin can change this.'}
-                </span>
-              </div>
-              <div className='epsilon-tone-options'>
-                {[
-                  { value: 'female', label: 'Female', desc: 'A female-sounding voice.' },
-                  { value: 'male', label: 'Male', desc: 'A male-sounding voice.' },
-                ].map((opt) => (
-                  <button
-                    key={opt.value}
-                    type='button'
-                    className={`epsilon-tone-btn ${voiceGender === opt.value ? 'active' : ''}`}
-                    onClick={() => handleSetVoice(opt.value, voiceAccent)}
-                    disabled={!isWorkspaceAdmin || isSavingVoice}
-                    title={opt.desc}
-                  >
-                    <span className='epsilon-tone-btn-label'>{opt.label}</span>
-                    <span className='epsilon-tone-btn-desc'>{opt.desc}</span>
-                  </button>
-                ))}
-              </div>
-              <div className='epsilon-voice-accent-row'>
-                <label className='epsilon-billing-field'>
-                  <span>Accent</span>
-                  <select
-                    value={voiceAccent}
-                    onChange={(e) => handleSetVoice(voiceGender, e.target.value)}
-                    disabled={!isWorkspaceAdmin || isSavingVoice}
-                  >
-                    {VOICE_ACCENTS.map((a) => (
-                      <option key={a.value} value={a.value}>{a.label}</option>
-                    ))}
-                  </select>
-                </label>
-                <button type='button' className='settings-billing-inline-btn epsilon-voice-test-btn' onClick={handleTestVoice}>
-                  {isTestingVoice ? 'Stop' : 'Test voice'}
-                </button>
-              </div>
-            </div>
-          )}
-
-          <div className='epsilon-billing-purchase-row'>
-            <label className='epsilon-billing-field'>
-              <span>Seats to purchase</span>
-              <input
-                type='number'
-                min='1'
-                max='500'
-                value={seatsToBuy}
-                onChange={(e) => setSeatsToBuy(Math.max(1, Math.floor(Number(e.target.value) || 1)))}
-              />
-            </label>
-            <label className='epsilon-billing-field'>
-              <span>Months to prepay</span>
-              <select value={months} onChange={(e) => setMonths(Math.max(1, Math.floor(Number(e.target.value) || 1)))}>
-                <option value={1}>1 month</option>
-                <option value={3}>3 months</option>
-                <option value={6}>6 months</option>
-                <option value={12}>12 months (yearly)</option>
-              </select>
-              {estimatedTokensGranted > 0 && (
-                <span className='epsilon-billing-token-estimate'>adds ≈ {formatNumber(estimatedTokensGranted)} tokens</span>
-              )}
-            </label>
-            <div className='epsilon-billing-total'>
-              <span className='settings-billing-label'>Total due now</span>
-              <strong>{formatMoney(estimatedTotalNaira)}</strong>
-            </div>
-            <button className='savebtn' onClick={handlePurchaseSeats} disabled={isCheckoutLoading || isLoading}>
-              {isCheckoutLoading ? 'Opening Paystack...' : 'Purchase Seats'}
-            </button>
-          </div>
-        </section>
+    <div>
+      {seatLoad === 'failed' ? <Card className='settings-gap-below'><LoadFailed onRetry={() => { setSeatLoad('loading'); loadSeatInfo(true) }}>Your Epsilon seats and balance could not be loaded.</LoadFailed></Card> : (
+      <div className='billing-figures'>
+        <div className='billing-figure'>
+          <span>Seats owned</span>
+          <strong>{seatLoad === 'ready' ? seatInfo.epsilonSeats : <Bone />}</strong>
+          <p>{seatLoad === 'ready' && `${seatInfo.usedSeats} of ${seatInfo.epsilonSeats || 0} currently granted to employees.`}</p>
+        </div>
+        <div className='billing-figure'>
+          <span>Price per seat</span>
+          <strong>{seatLoad === 'ready' ? formatMoney(seatInfo.priceNaira) : <Bone />}</strong>
+          <p>Billed monthly, per seat purchased.</p>
+        </div>
+        <div className={`billing-figure ${seatLoad === 'ready' && seatInfo.epsilonTokenBalance <= 0 ? 'is-bad' : ''}`}>
+          <span>Token balance remaining</span>
+          <strong>{seatLoad === 'ready' ? formatNumber(seatInfo.epsilonTokenBalance) : <Bone />}</strong>
+          <p>
+            {seatLoad !== 'ready' ? '' : seatInfo.epsilonTokenBalance <= 0
+              ? 'Empty. Epsilon is blocked for this workspace until you purchase more or the platform admin tops it up.'
+              : `Every message uses real tokens from this balance. Purchases add more at ${formatMoney(seatInfo.tokenPriceNaira)} per 1,000 tokens.`}
+          </p>
+        </div>
+        <div className='billing-figure'>
+          <span>Consumed to date</span>
+          <strong>{seatLoad === 'ready' ? formatNumber(seatInfo.epsilonTokensConsumedTotal) : <Bone />}</strong>
+          <p>{seatLoad === 'ready' && `of ${formatNumber(seatInfo.epsilonTokensPurchasedTotal)} tokens ever purchased/granted.`}</p>
+        </div>
       </div>
-    </motion.div>
+      )}
+
+      <Card
+        title='Buy Epsilon AI seats'
+        description='Epsilon is never included with any plan or free trial. Every workspace pays for it separately, per employee given access. You (as the purchasing admin) are automatically granted one of the seats you buy, so log out and back in for it to appear. Grant the rest to specific employees from Settings > Team Access.'
+        actions={<Tag>Paid add-on, billed per seat</Tag>}
+      >
+        <div className='settings-inline-fields'>
+          <Field label='Seats to purchase'>
+            <input type='number' min='1' max='500' value={seatsToBuy} onChange={(e) => setSeatsToBuy(Math.max(1, Math.floor(Number(e.target.value) || 1)))} />
+          </Field>
+          <Field label='Months to prepay'>
+            <select value={months} onChange={(e) => setMonths(Math.max(1, Math.floor(Number(e.target.value) || 1)))}>
+              <option value={1}>1 month</option>
+              <option value={3}>3 months</option>
+              <option value={6}>6 months</option>
+              <option value={12}>12 months (yearly)</option>
+            </select>
+          </Field>
+          <div className='billing-total'>
+            <span>Total due now</span>
+            <strong>{formatMoney(estimatedTotalNaira)}</strong>
+          </div>
+          <Button variant='primary' onClick={handlePurchaseSeats} disabled={isCheckoutLoading || isLoading || seatLoad !== 'ready'}>
+            {isCheckoutLoading ? 'Opening Paystack...' : 'Purchase Seats'}
+          </Button>
+        </div>
+        {estimatedTokensGranted > 0 && <p className='ux-note settings-inset'>This adds ≈ {formatNumber(estimatedTokensGranted)} tokens.</p>}
+      </Card>
+
+      <Card title="Epsilon's tone" description={`Applies to every conversation across the whole workspace.${adminOnly}`}>
+        <div className='settings-choices'>
+          {TONE_OPTIONS.map((opt) => (
+            <button key={opt.value} type='button' className='settings-choice' aria-pressed={tone === opt.value} onClick={() => handleSetTone(opt.value)} disabled={!isWorkspaceAdmin || isSavingTone}>
+              <span>{opt.label}</span>
+              <span className='ux-note'>{opt.desc}</span>
+            </button>
+          ))}
+        </div>
+      </Card>
+
+      {ttsSupported && (
+        <Card
+          title="Epsilon's voice"
+          description={`Changes save automatically, so there's no separate Save button. Applies when an employee turns on spoken replies in the chat panel. Actual voice quality depends on each listener's own browser/device (many systems only have one or two voices installed at all), so this picks the closest match available there.${adminOnly}`}
+          actions={<span role='status'>{isSavingVoice ? <Tag>Saving</Tag> : voiceJustSaved ? <Tag tone='good'>Saved</Tag> : null}</span>}
+        >
+          <div className='settings-choices'>
+            {[
+              { value: 'female', label: 'Female', desc: 'A female-sounding voice.' },
+              { value: 'male', label: 'Male', desc: 'A male-sounding voice.' },
+            ].map((opt) => (
+              <button key={opt.value} type='button' className='settings-choice' aria-pressed={voiceGender === opt.value} onClick={() => handleSetVoice(opt.value, voiceAccent)} disabled={!isWorkspaceAdmin || isSavingVoice}>
+                <span>{opt.label}</span>
+                <span className='ux-note'>{opt.desc}</span>
+              </button>
+            ))}
+          </div>
+          <div className='settings-inline-fields settings-gap'>
+            <Field label='Accent'>
+              <select value={voiceAccent} onChange={(e) => handleSetVoice(voiceGender, e.target.value)} disabled={!isWorkspaceAdmin || isSavingVoice}>
+                {VOICE_ACCENTS.map((a) => <option key={a.value} value={a.value}>{a.label}</option>)}
+              </select>
+            </Field>
+            <Button onClick={handleTestVoice}>{isTestingVoice ? 'Stop' : 'Test voice'}</Button>
+          </div>
+        </Card>
+      )}
+    </div>
   )
 }
 

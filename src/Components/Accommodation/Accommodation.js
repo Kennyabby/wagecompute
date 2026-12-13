@@ -5,6 +5,7 @@ import heic2any from "heic2any";
 import { useState, useEffect, useContext, useRef } from 'react'
 import { useLocation } from 'react-router-dom'
 import { syncPendingChanges } from '../../Resources/offlineSync';
+import useOpenApproval from '../../Resources/useOpenApproval'
 import ContextProvider from '../../Resources/ContextProvider'
 import { currentDayWindow } from '../../Resources/viewWindow'
 import ApprovalDatesPanel from '../../Resources/ApprovalDatesPanel/ApprovalDatesPanel';
@@ -965,6 +966,18 @@ const Accommodation = () => {
         }
         setIsView(true)
     }
+
+    useOpenApproval('accommodation', (approval) => {
+        if (salesOpts !== 'accommodation') {
+            setSalesOpts('accommodation')
+            return false
+        }
+        const stay = (accommodations || []).find((item) => item.createdAt === approval.link)
+        if (!stay) return false
+        handleAccommodationViewClick(stay)
+        setFillMode('payment')
+        setCurApproval(approval)
+    })
 
     const deleteAccommodation = async (accommodation) => {
         const today = new Date()

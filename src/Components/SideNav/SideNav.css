@@ -1,890 +1,195 @@
-/* Base styles - Mobile First */
-.sidenav {
-    position: fixed;
-    top: 0;
-    left: 0;
-    width: 320px;
-    height: 100vh;
-    display: flex;
-    flex-direction: column;
-    background: rgb(57, 54, 54);
-    color: white;
+/* The module menu. Grouped list on a computer, icons only when collapsed, and a
+   drawer behind a round button at 1024px and below (DRAWER in SideNav.js).
+   Sizes and colours come from Shared/ui/kit.css. */
+
+.ux.sidenav {
+    position: relative;
     z-index: 3000;
-    transition: all 0.3s ease-in-out;
-    box-shadow: 2px 0 5px rgba(0, 0, 0, 0.2);
-}
-
-.navbox {
-    flex: 1;
-    overflow-y: auto;
-    overflow-x: hidden;
-    padding-bottom: 20px;
-}
-
-/* Collapsed state */
-.sidenav.collapsed {
-    width: max-content;
-    box-sizing: border-box;
-}
-
-/* Show approval indicators in collapsed state */
-.sidenav.collapsed .navdivcount {
     display: flex;
-    position: absolute;
-    top: 2px;
-    right: 2px;
-    justify-content: center;
-    align-items: center;
-    transform: scale(0.8);
-    transform-origin: top right;
-    z-index: 1;
+    flex: none;
+    flex-direction: column;
+    width: 244px;
+    height: 100vh;
+    border-right: 1px solid var(--ux-line);
+    background: #fff;
 }
 
-/* Make sure scrollbar doesn't affect layout */
-.sidenav.collapsed::-webkit-scrollbar {
-    width: 4px;
-}
-
-.sidenav.collapsed::-webkit-scrollbar-thumb {
-    background: rgba(255, 255, 255, 0.2);
-    border-radius: 2px;
-}
-
-.sidenav.collapsed::-webkit-scrollbar-track {
-    background: transparent;
-}
-
-/* Ensure nav items are still clickable when collapsed */
-.sidenav.collapsed .navdiv {
-    position: relative;
-    overflow: visible;
-}
-
-/* Show tooltip on hover when collapsed */
-.sidenav.collapsed .navdiv::after {
-    content: attr(data-tooltip);
-    position: absolute;
-    left: 100%;
-    top: 50%;
-    transform: translateY(-50%);
-    background: #333;
-    color: white;
-    padding: 5px 10px;
-    border-radius: 4px;
-    font-size: 14px;
-    white-space: nowrap;
-    opacity: 0;
-    visibility: hidden;
-    transition: all 0.2s ease;
-    pointer-events: none;
-    z-index: 9999;
-    margin-left: 10px;
-}
-
-.sidenav.collapsed .navdiv:hover::after {
-    opacity: 1;
-    visibility: visible;
-}
-
-.sidenav.collapsed .navheader {
-    justify-content: center;
-    padding: 10px 0;
-}
-
-.sidenav.collapsed .navdiv {
-    justify-content: center;
-    padding: 12px 0;
-}
-
-.sidenav.collapsed .navdiv > div:not(.navdivcount):not(.navdivbadges) {
-    display: none;
-}
-
-.sidenav.collapsed .navdiv .navdivicon {
-    margin-right: 0;
-    font-size: 1.5rem;
-}
-
-/* Collapse button */
-.navheader {
-    position: relative;
+/* ---- Company and collapse button ---- */
+.ux .nav-head { display: flex; align-items: center; gap: 4px; padding: 12px 8px 10px 10px; }
+.ux .nav-brand {
     display: flex;
+    flex: 1 1 auto;
     align-items: center;
-    justify-content: space-between;
-    padding: 15px 20px;
-    font-weight: bold;
-    font-size: 1.1rem;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-    transition: all 0.3s ease;
-}
-
-.collapse-btn {
-    background: transparent;
-    border: none;
-    color: white;
-    font-size: 1.2rem;
+    gap: 10px;
+    min-width: 0;
+    padding: 4px 6px;
+    border: 0;
+    border-radius: var(--ux-radius);
+    background: none;
+    text-align: left;
     cursor: pointer;
-    padding: 5px;
-    border-radius: 4px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    transition: all 0.2s ease;
 }
+.ux .nav-brand img { flex: none; width: 32px; height: 32px; border-radius: var(--ux-radius); object-fit: contain; }
+.ux .nav-brand-text { display: grid; min-width: 0; }
+.ux .nav-brand-text strong { overflow: hidden; font-weight: 600; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
+.ux .nav-brand-text span { font-size: var(--ux-note); line-height: 1.3; color: var(--ux-muted); }
+.ux .nav-collapse {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--ux-radius);
+    background: none;
+    font-size: 20px;
+    color: var(--ux-muted);
+    cursor: pointer;
+}
+.ux .nav-brand:hover, .ux .nav-collapse:hover { background: var(--gray-100); }
 
-.connectivity-indicator {
+/* ---- Modules ---- */
+.ux .nav-list { flex: 1 1 auto; min-height: 0; padding: 2px 10px 12px; overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--gray-300) transparent; }
+.ux .nav-group ul { margin: 0; padding: 0; list-style: none; }
+.ux .nav-group li { margin: 0; padding: 0; }
+.ux .nav-group li + li { margin-top: 4px; }
+.ux .nav-group h2 { padding: 18px 12px 6px; font-size: var(--ux-note); font-weight: 600; line-height: 1.3; color: var(--ux-muted); }
+.ux .nav-item {
+    position: relative;
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 8px 20px;
-    font-size: 0.78rem;
+    gap: 12px;
+    width: 100%;
+    min-height: 38px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: var(--ux-radius);
+    background: none;
+    font-weight: 500;
+    color: var(--ux-soft-ink);
+    text-align: left;
+    cursor: pointer;
+}
+.ux .nav-item:hover { background: var(--gray-100); }
+.ux .nav-item[aria-current='page'] { background: #e6f1ea; font-weight: 600; color: var(--brand-primary); }
+.ux .nav-icon { flex: none; width: 19px; height: 19px; color: var(--ux-muted); }
+.ux .nav-item[aria-current='page'] .nav-icon { color: var(--brand-secondary); }
+.ux .nav-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Red: waiting for this person. Green: their own request was approved. Both can
+   show at once. */
+.ux .nav-counts { display: flex; flex: none; gap: 4px; }
+.ux .nav-count {
+    min-width: 20px;
+    padding: 0 6px;
+    border-radius: 10px;
+    background: #b3261e;
+    font-size: var(--ux-note);
     font-weight: 600;
-    letter-spacing: 0.02em;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    line-height: 20px;
+    color: #fff;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
 }
+.ux .nav-count.is-approved { background: #1d6b2f; }
 
-.connectivity-dot {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    flex-shrink: 0;
-}
-
-.connectivity-indicator.online {
-    color: #6ee7b7;
-}
-
-.connectivity-indicator.online .connectivity-dot {
-    background: #22c55e;
-    box-shadow: 0 0 6px rgba(34, 197, 94, 0.7);
-}
-
-.connectivity-indicator.offline {
-    color: #fca5a5;
-}
-
-.connectivity-indicator.offline .connectivity-dot {
-    background: #ef4444;
-    box-shadow: 0 0 6px rgba(239, 68, 68, 0.7);
-    animation: connectivity-pulse 1.5s ease-in-out infinite;
-}
-
-/* Desktop build only: "Offline" here just means no internet, the app's own
-   server is local and unaffected, so nothing actually stops working. Shown
-   as a calm, positive signal instead of the web build's red alarm styling,
-   which would wrongly suggest something's broken. No pulsing animation
-   either, for the same reason, that's an attention-getting cue for a real
-   problem, and this isn't one. */
-.connectivity-indicator.offline.is-desktop {
-    color: #6ee7b7;
-}
-
-.connectivity-indicator.offline.is-desktop .connectivity-dot {
-    background: #22c55e;
-    box-shadow: 0 0 6px rgba(34, 197, 94, 0.7);
-    animation: none;
-}
-
-@keyframes connectivity-pulse {
+/* ---- Log out and connection ---- */
+.ux .nav-foot { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-top: 1px solid var(--ux-line); }
+.ux .nav-foot .nav-item { flex: 1 1 auto; width: auto; min-width: 0; }
+.ux .nav-connection { display: flex; flex: none; align-items: center; gap: 6px; padding: 0 8px; font-size: var(--ux-note); font-weight: 500; }
+.ux .nav-dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.ux .nav-connection.online { color: #1d6b2f; }
+.ux .nav-connection.offline { color: #b3261e; }
+.ux .nav-connection.offline .nav-dot { animation: nav-pulse 1.5s ease-in-out infinite; }
+/* The desktop app's server is on the same computer, so losing the internet
+   stops nothing there and should not look like a fault. */
+.ux .nav-connection.offline.is-desktop { color: #1d6b2f; }
+.ux .nav-connection.offline.is-desktop .nav-dot { animation: none; }
+@keyframes nav-pulse {
     0%, 100% { opacity: 1; }
     50% { opacity: 0.35; }
 }
 
-.collapse-btn:hover {
-    background: rgba(255, 255, 255, 0.1);
-}
-
-/* Mobile menu button */
-.mobile-menu-btn {
-    display: flex;
+/* ---- Icons only ---- */
+.ux.sidenav.collapsed { width: 72px; }
+.ux.sidenav.collapsed .nav-head { flex-direction: column; padding: 12px 8px 6px; }
+.ux.sidenav.collapsed .nav-brand { flex: none; }
+.ux.sidenav.collapsed .nav-list { padding: 2px 10px 10px; scrollbar-width: none; }
+.ux.sidenav.collapsed .nav-group + .nav-group { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--gray-100); }
+.ux.sidenav.collapsed .nav-item { justify-content: center; min-height: 44px; padding: 0; }
+.ux.sidenav.collapsed .nav-icon { width: 24px; height: 24px; }
+/* Small marks on the corners of the icon, clear of its shape: red above, green
+   below, so both can show. These and the phone button's are the only text
+   under 12px: one number on a coloured dot, shown larger in the open menu. */
+.ux.sidenav.collapsed .nav-counts { position: absolute; inset: 0; }
+.ux.sidenav.collapsed .nav-count { position: absolute; top: 3px; left: calc(50% + 6px); min-width: 15px; padding: 0 3px; border-radius: 8px; box-shadow: 0 0 0 2px #fff; font-size: 10px; line-height: 15px; }
+.ux.sidenav.collapsed .nav-count.is-approved { top: auto; bottom: 3px; }
+.ux.sidenav.collapsed .nav-foot { flex-direction: column; padding: 8px; }
+.ux.sidenav.collapsed .nav-foot .nav-item { width: 100%; }
+.ux.sidenav.collapsed .nav-connection { padding: 4px 0; }
+.ux .nav-hint {
     position: fixed;
-    top: 5px;
-    left: 5px;
-    z-index: 3001;
-    background: rgb(78, 125, 8);
-    border: none;
-    color: white;
-    font-size: 20px;
-    width: 35px;
-    height: 35px;
-    border-radius: 5px;
-    cursor: pointer;
-    justify-content: center;
-    align-items: center;
-    padding: 0;
-}
-
-/* Hide menu button on desktop by default */
-@media (min-width: 769px) {
-    /* .mobile-menu-btn {
-        display: none;
-    } */
-     .sidenav{
-        left:-100%;
-     }
-}
-
-/* Ensure single column layout when collapsed */
-.sidenav.collapsed .navbarr {
-    grid-template-columns: 1fr !important;
-    gap: 5px !important;
-    width: 100%;
-    padding-right: 0;
-}
-
-.sidenav.collapsed .navdiv {
-    width: calc(100% - 8px) !important; /* Account for scrollbar */
-    margin: 2px 4px !important;
-    justify-content: center !important;
-    padding: 12px 0 !important;
-    min-width: auto !important;
-    box-sizing: border-box;
-}
-
-.sidenav.collapsed .navdivicon {
-    margin: 0 !important;
-}
-
-.sidenav.collapsed .navdiv > div:not(.notification-badge):not(.navdivcount):not(.navdivbadges) {
-    display: none;
-}
-
-.sidenav.collapsed .navdiv > .navdiviconwrap {
-    display: grid !important;
-}
-
-/* Ensure approval indicators are visible when collapsed */
-.sidenav.collapsed .navdivcount {
-    position: absolute;
-    top: 2px;
-    right: 2px;
-    transform: scale(0.8);
-    transform-origin: top right;
-}
-
-.mobile-menu-badge {
-    position: absolute;
-    top: -5px;
-    right: -5px;
-    background: #ff4444;
-    color: white;
-    border-radius: 50%;
-    width: 20px;
-    height: 20px;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    font-size: 10px;
-    font-weight: bold;
-    border: 2px solid #fff;
-    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
-}
-
-/* When menu is open */
-.sidenav.open {
-    left: 0;
-}
-
-/* Overlay for mobile */
-.menu-overlay {
-    display: none;
-    position: fixed;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    background: transparent;
-    z-index: -1;
-}
-
-.menu-overlay.open {
-    display: block;
-    background: rgba(0, 0, 0, 0.5);
-    z-index: 999;
-}
-
-.navbarr {
-    display: flex;
-    flex-direction: column;
-    gap: 15px;
-    width: 100%;
-    padding: 20px 15px;
-    box-sizing: border-box;
-}
-
-.navdiv {
-    display: flex;
-    align-items: center;
-    padding: 12px 20px;
+    z-index: 3002;
+    padding: 5px 10px;
+    border-radius: var(--ux-radius);
+    background: var(--brand-primary);
+    font-size: var(--ux-label);
     color: #fff;
-    cursor: pointer;
-    transition: all 0.2s ease;
-    border-radius: 4px;
-    margin: 4px 10px;
-    position: relative;
     white-space: nowrap;
-    width: 100%;
-    padding: 12px 15px;
-    background: rgb(124, 197, 15);
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-    cursor: pointer;
-    border-radius: 7px;
-    color: white;
-    transition: all 0.2s ease;
-    div{
-        font-size: 11px;
-        color: white;
-        cursor: pointer;
-    };
+    transform: translateY(-50%);
+    pointer-events: none;
 }
 
-.navdiv:hover{
-    font-weight: bold;
-    color: white;
-    border: solid rgb(255, 255, 255) 2px
-}
-
-.navdivicon {
-    font-size: 24px;
-    min-width: 30px;
-    text-align: center;
-    cursor: pointer;
-}
-
-.selected{
-    background: rgb(78, 125, 8);
-    font-weight: bold;
-    color: white;
-    border: solid rgb(255, 255, 255) 2px
-}
-
-.navlogouticon{
-    font-size: 20px;
-    
-}
-
-.navlogout {
-    display: flex;
-    justify-content: flex-start;
-    align-items: center;
-    padding: 12px 15px;
-    background: rgb(119, 194, 7);
-    font-weight: bolder;
-    color: white;
-    cursor: pointer;
-    border-radius: 5px;
-    width: 100%;
-    font-size: 14px;
-    gap: 15px;
-    margin-top: 20px;
-    box-sizing: border-box;
-}
-
-/* Desktop styles */
-@media (min-width: 1025px) {
-    .sidenav {
-        position: relative;
-        left: 0;
-        width: 30%;
-        box-shadow: none;
-    }
-    
-    .mobile-menu-btn {
-        display: none;
-    }
-    
-    .menu-overlay {
-        display: none !important;
-    }
-    
-    .navbarr {
-        display: grid;
-        grid-template-columns: repeat(2, 1fr);
-        gap: 10px;
-        padding: 10px;
-        width: 100%;
-        box-sizing: border-box;
-    }
-    
-    .navdiv {
-        width: auto;
-        min-height: 80px;
-        flex-direction: column;
-        padding: 10px 5px;
-        margin: 0;
-        justify-content: center;
-    }
-    
-    .navdivicon {
-        font-size: 24px;
-        margin-bottom: 5px;
-    }
-    
-    .navdiv div {
-        font-size: 12px;
-    }
-    
-    .navlogout {
-        grid-column: 1 / -1;
-        margin: 5px 0 0;
-        justify-content: center;
-        padding: 10px 0;
-        width: auto;
-    }
-}
-
-/* Mobile styles */
-@media (max-width: 768px) {
-    .sidenav {
-        left: -100%;
-        transition: left 0.3s ease-in-out;
-        width: 280px;
-    }
-    
-    .sidenav.open {
-        left: 0;
-    }
-    
-    .sidenav.collapsed {
-        width: max-content;
-    }
-    
-    .sidenav.collapsed.open {
-        left: 0;
-    }
-    
-    /* Show menu button on mobile */
-    .mobile-menu-btn {
-        display: flex;
-    }
-    
-    /* Overlay for mobile menu */
-    .menu-overlay {
-        display: none;
-        position: fixed;
-        top: 0;
-        left: 0;
-        right: 0;
-        bottom: 0;
-        background: rgba(0, 0, 0, 0.5);
-        z-index: 2999;
-    }
-    
-    .menu-overlay.open {
-        display: block;
-    }
-    
-    .menu-overlay.open {
-        display: block;
-        z-index: 999;
-    }
-    
-    .navbarr {
-        padding: 15px 10px;
-        display: grid;
-        grid-template-columns: repeat(2, 1fr);
-        gap: 8px;
-    }
-    
-    .navdiv {
-        padding: 12px 5px;
-        min-height: 75px;
-        flex-direction: column;
-        text-align: center;
-        justify-content: center;
-    }
-    
-    .navdivicon {
-        font-size: 22px;
-        margin-bottom: 4px;
-    }
-    
-    .navdiv div {
-        font-size: 11px;
-        line-height: 1.2;
-    }
-    
-    .navlogout {
-        grid-column: 1 / -1;
-        padding: 12px 0;
-        margin-top: 5px;
-        justify-content: center;
-    }
-    
-    .navheader {
-        font-size: 1.2rem;
-        margin: 15px auto;
-    }
-}
-
-/* Small mobile styles */
-@media (max-width: 576px) {
-    .mobile-menu-btn {
-        display: flex;
-    }
-    
-    .sidenav {
-        width: 280px;
-    }
-    
-    .navbarr {
-        padding: 20px 15px;
-    }
-}
-
-.navdivcount{
-    position: absolute;
-    top: 0px;
-    right: 0px;
-    background: red;
-    color: white;
-    border-radius: 50%;
-    width: 20px;
-    height: 20px;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-}
-
-/* Refreshed navigation shell */
-.sidenav {
-    width: 310px;
-    background:
-        radial-gradient(circle at top left, rgba(255, 204, 102, 0.15), transparent 24%),
-        linear-gradient(180deg, #173829 0%, #1f4734 45%, #153324 100%);
-    color: #f4f6ef;
-    box-shadow: 18px 0 48px rgba(12, 28, 20, 0.18);
-}
-
-.navheader {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 22px 18px 18px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-}
-
-.navbrand {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    min-width: 0;
-}
-
-.navbrand-logo {
+/* ---- Drawer ---- */
+.ux.nav-open {
+    position: fixed;
+    top: 14px;
+    left: 14px;
+    z-index: 3001;
+    display: none;
+    place-items: center;
     width: 44px;
     height: 44px;
-    border-radius: 16px;
-    background: linear-gradient(135deg, #ffe29a, #dff1e6);
-    object-fit: contain;
-    padding: 4px;
-    flex-shrink: 0;
-}
-
-.navbrand-copy {
-    display: grid;
-    min-width: 0;
-}
-
-.navbrand-title {
-    font-size: 0.92rem;
-    font-weight: 700;
-    letter-spacing: 0.04em;
-    color: #f7f9f3;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-.navbrand-subtitle {
-    font-size: 0.72rem;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-    color: rgba(244, 246, 239, 0.68);
-}
-
-.collapse-btn {
-    width: 40px;
-    height: 40px;
-    font-size: 0;
-    border-radius: 14px;
-    background: rgba(255, 255, 255, 0.08);
-    color: #f7f9f3;
-    font-weight: 700;
-}
-
-.collapse-btn::before {
-    content: '<';
-    font-size: 1rem;
-}
-
-.sidenav.collapsed .collapse-btn::before {
-    content: '>';
-}
-
-.collapse-btn:hover {
-    background: rgba(255, 255, 255, 0.14);
-}
-
-.navbox {
-    padding: 12px 10px 4px;
-}
-
-.navbarr {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: 10px;
     padding: 0;
+    border: 0;
+    border-radius: var(--ux-radius-card);
+    background: var(--brand-primary);
+    font-size: 22px;
+    color: #fff;
+    cursor: pointer;
+}
+.ux.nav-open:focus-visible { outline: 2px solid var(--brand-secondary); outline-offset: 2px; }
+/* On the button's own corners, so they never cover the page title beside it. */
+.ux.nav-open .nav-count { position: absolute; top: -6px; right: -6px; min-width: 18px; padding: 0 4px; border-radius: 9px; box-shadow: 0 0 0 2px #fff; font-size: 11px; line-height: 18px; }
+.ux.nav-open .nav-count.is-approved { top: auto; bottom: -6px; }
+.nav-overlay { display: none; position: fixed; inset: 0; z-index: 2999; background: rgba(15, 42, 30, 0.42); }
+
+@media (max-width: 1024px) {
+    /* visibility keeps the closed drawer out of the Tab order. */
+    .ux.sidenav { position: fixed; top: 0; left: 0; width: min(280px, 86vw); height: 100dvh; visibility: hidden; transform: translateX(-100%); transition: transform 0.2s ease, visibility 0.2s; }
+    .ux.sidenav.open { visibility: visible; transform: none; }
+    .nav-overlay.is-open { display: block; }
+    .ux.nav-open { display: grid; }
+    /* Inside the drawer, on the right, clear of the company name. */
+    .ux.nav-open.is-open { top: 12px; left: calc(min(280px, 86vw) - 52px); background: none; color: var(--ux-soft-ink); }
+    .ux .nav-head { padding-right: 56px; }
+    .ux .nav-item { min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .ux.sidenav { transition: none; }
+    .ux .nav-connection.offline .nav-dot { animation: none; }
 }
 
-.navdiv {
-    width: auto;
-    min-height: 74px;
-    margin: 0;
-    padding: 14px 14px 14px 12px;
-    border-radius: 22px;
-    border: 1px solid rgba(255, 255, 255, 0.06);
-    background: rgba(255, 255, 255, 0.06);
-    display: grid;
-    grid-template-columns: auto 1fr auto;
-    align-items: center;
-    gap: 12px;
-    white-space: normal;
-}
-
-.navdiv:hover {
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    background: rgba(255, 255, 255, 0.1);
-    transform: translateY(-1px);
-}
-
+/* ------------------------------------------------------------------------
+   Not used by the menu any more. Other modules mark a chosen row with a bare
+   "selected" class and have always picked up this rule, so it stays until
+   each of them is moved to the new design.
+   ------------------------------------------------------------------------ */
 .selected {
     border: 1px solid rgba(255, 226, 154, 0.38);
     background: linear-gradient(135deg, rgba(255, 226, 154, 0.18), rgba(223, 241, 230, 0.1));
     box-shadow: 0 16px 30px rgba(9, 24, 17, 0.18);
-}
-
-.navdiviconwrap {
-    display: grid;
-    place-items: center;
-    width: 42px;
-    height: 42px;
-    border-radius: 14px;
-    background: rgba(255, 255, 255, 0.1);
-}
-
-.navdivicon {
-    margin: 0;
-    font-size: 1.25rem;
-    min-width: auto;
-}
-
-.navdivcopy {
-    display: grid;
-    gap: 3px;
-    min-width: 0;
-}
-
-.navdivlabel {
-    font-size: 0.92rem;
-    font-weight: 700;
-    color: #f7f9f3;
-}
-
-.navdivmeta {
-    font-size: 0.76rem;
-    color: rgba(244, 246, 239, 0.7);
-}
-
-.navdivcount {
-    top: 10px;
-    right: 10px;
-    min-width: 22px;
-    width: auto;
-    padding: 0 6px;
-    height: 22px;
-    border: 2px solid rgba(23, 56, 41, 0.8);
-    background: #f05d5e;
-    font-size: 0.72rem;
-    font-weight: 700;
-}
-
-/* Single positioned anchor for both badges, lets the green "approved" one
-   and the red "pending" one sit side by side instead of both trying to
-   occupy the same absolute top/right corner (which .navdivcount's own
-   position:absolute would otherwise cause when two of them render at once). */
-.navdivbadges {
-    position: absolute;
-    top: 10px;
-    right: 10px;
-    display: flex;
-    align-items: center;
-    gap: 4px;
-}
-
-.navdivbadges .navdivcount {
-    position: static;
-    top: auto;
-    right: auto;
-}
-
-.navdivcount-approved {
-    background: #1d6b2f;
-}
-
-.sidenav.collapsed .navdivbadges {
-    top: 2px;
-    right: 2px;
-    transform: scale(0.8);
-    transform-origin: top right;
-}
-
-.mobile-menu-badge-approved {
-    background: #1d6b2f;
-    right: 17px;
-}
-
-.navfooter {
-    margin-top: auto;
-    padding: 14px 10px 16px;
-    border-top: 1px solid rgba(255, 255, 255, 0.08);
-}
-
-.navlogout {
-    width: auto;
-    margin: 0;
-    padding: 14px;
-    border-radius: 22px;
-    background: rgba(255, 255, 255, 0.08);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    gap: 12px;
-}
-
-.navlogout:hover {
-    background: rgba(255, 255, 255, 0.12);
-}
-
-.navlogoutcopy {
-    display: grid;
-    gap: 3px;
-}
-
-.navlogouttitle {
-    font-size: 0.92rem;
-    font-weight: 700;
-    color: #f7f9f3;
-}
-
-.navlogoutmeta {
-    font-size: 0.76rem;
-    color: rgba(244, 246, 239, 0.68);
-}
-
-.navlogouticon {
-    font-size: 1.2rem;
-    flex-shrink: 0;
-}
-
-.mobile-menu-btn {
-    top: 14px;
-    left: 14px;
-    width: 44px;
-    height: 44px;
-    border-radius: 14px;
-    background: linear-gradient(135deg, #173829, #2b6a4b);
-    box-shadow: 0 12px 24px rgba(23, 56, 41, 0.18);
-}
-
-.mobile-menu-badge {
-    border: 2px solid #173829;
-}
-
-.menu-overlay.open {
-    background: rgba(12, 23, 18, 0.42);
-}
-
-.sidenav.collapsed {
-    width: 98px;
-}
-
-.sidenav.collapsed .navheader {
-    justify-content: center;
-    padding-left: 10px;
-    padding-right: 10px;
-}
-
-.sidenav.collapsed .navbrand-copy,
-.sidenav.collapsed .navdivcopy,
-.sidenav.collapsed .navlogoutcopy {
-    display: none;
-}
-
-.sidenav.collapsed .navdiv {
-    grid-template-columns: 1fr;
-    justify-items: center;
-    min-height: 68px;
-    padding: 12px 8px;
-}
-
-.sidenav.collapsed .navdiviconwrap {
-    width: 40px;
-    height: 40px;
-    display: grid;
-}
-
-.sidenav.collapsed .navfooter {
-    padding-left: 8px;
-    padding-right: 8px;
-}
-
-.sidenav.collapsed .navlogout {
-    justify-content: center;
-}
-
-.sidenav.collapsed .navdiv::after {
-    margin-left: 14px;
-    padding: 8px 12px;
-    border-radius: 12px;
-    background: rgba(18, 37, 28, 0.96);
-    box-shadow: 0 18px 34px rgba(0, 0, 0, 0.18);
-}
-
-@media (min-width: 1025px) {
-    .sidenav {
-        position: relative;
-        left: 0;
-        width: 310px;
-    }
-
-    .mobile-menu-btn {
-        display: none;
-    }
-}
-
-@media (max-width: 1024px) {
-    .sidenav {
-        left: -100%;
-        width: 310px;
-    }
-
-    .sidenav.open {
-        left: 0;
-    }
-}
-
-@media (max-width: 768px) {
-    .sidenav {
-        width: 290px;
-    }
-
-    .navheader {
-        padding-top: 18px;
-    }
-
-    .navdiv {
-        min-height: 72px;
-    }
+    font-weight: bold;
+    color: white;
 }

@@ -1,4 +1,5 @@
 import { generateClientTxnId } from '../clientTxnId';
+import { plainFailure } from './plainErrors';
 
 // In-memory only (never localStorage), the real, authoritative session is the
 // httpOnly `accessToken`/`refreshToken` cookie the server already sets on every
@@ -22,12 +23,23 @@ export const getInMemoryAccessToken = () => inMemoryAccessToken;
 // that were all refused together (a user without access to part of a
 // module), each one refreshing for itself presented the token the first had
 // just replaced, was turned down, and signed the user out.
+// Only 401 or 403 means the sign-in is over. A server that is restarting, has
+// lost its database or cannot be reached is asked once more, and then the
+// person stays signed in and the request fails on its own.
+const askForToken = async (server, lastTry = false) => {
+    let resp = null
+    try { resp = await fetch(server + '/token', { method: 'POST', credentials: 'include' }) } catch (e) { /* not reached */ }
+    if (resp?.ok) return resp
+    if (resp && [401, 403].includes(resp.status)) throw new Error('Token refresh refused')
+    if (lastTry) throw Object.assign(new Error('Token refresh could not be checked'), { stillSignedIn: true })
+    await new Promise((resolve) => setTimeout(resolve, 1500))
+    return askForToken(server, true)
+}
 let refreshInFlight = null;
 export const refreshAccessToken = (server) => {
     if (!refreshInFlight) {
         refreshInFlight = (async () => {
-            const resp = await fetch(server + '/token', { method: 'POST', credentials: 'include' });
-            if (!resp.ok) throw new Error('Token refresh failed');
+            const resp = await askForToken(server);
             const tokenResponse = await resp.json();
             if (tokenResponse?.accessToken) setInMemoryAccessToken(tokenResponse.accessToken);
             return tokenResponse?.accessToken || null;
@@ -271,24 +283,26 @@ const fetchServer = async (method, rawBody, endpoint, server, signal) => {
                 }
 
                 // Retry the original request with new token
-                resp = await fetch(requestUrl.toString(), data);
+                try { resp = await fetch(requestUrl.toString(), data); } catch (e) { throw Object.assign(e, { stillSignedIn: true }) }
                 
                 // If we get another 401 after refresh, session is truly expired
                 if (resp.status === 401) {
                     throw new Error('Session expired after token refresh');
                 }
 
-                const responseData = await resp.json();
+                const responseData = await resp.json().catch(() => ({ mess: `Server returned an unreadable response (${resp.status}). Please retry.` }));
                 // A non-401 error here (e.g. 403 "Workspace Suspended" from a
                 // route that's genuinely off-limits, not an auth failure) is
                 // NOT a session problem, but it's still an error, and must be
                 // reported as one rather than silently returned as a success.
                 if (!resp.ok) {
-                    return { err: true, status: resp.status, ...responseData };
+                    return { err: true, status: resp.status, ...plainFailure(responseData) };
                 }
                 return { err: false, ...responseData };
 
             } catch (error) {
+                if (error.name === 'AbortError') return { err: true, mess: 'Request aborted' };
+                if (error.stillSignedIn) return { err: true, status: 503, mess: 'Could not reach the server. You are still signed in. Try again in a moment.' };
                 console.error('Session expired or refresh failed:', error);
                 // Clear any sensitive data
                 window.localStorage.removeItem('sessn-cmp');
@@ -330,10 +344,10 @@ const fetchServer = async (method, rawBody, endpoint, server, signal) => {
             setInMemoryAccessToken(response.accessToken);
         }
         if (!resp.ok) {
-            return { err: true, status: resp.status, ...response }
+            return { err: true, status: resp.status, ...plainFailure(response) }
         }
 
-        return { ok: true, err: false, status: resp.status, ...response }
+        return { ok: true, err: false, status: resp.status, ...(response.ok === false || response.err === true ? plainFailure(response) : response) }
 
     } catch (error) {
         // Handle different types of errors

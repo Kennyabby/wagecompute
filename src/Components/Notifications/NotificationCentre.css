@@ -1,0 +1,36 @@
+/* The bell in the menu and the panel it opens. Parts come from
+   Shared/ui/kit.css. */
+
+.ux .ux-bell { position: relative; display: grid; flex: none; place-items: center; width: 34px; height: 34px; margin: 0; padding: 0; border: 0; border-radius: var(--ux-radius); background: none; font-size: 22px; color: var(--ux-soft-ink); cursor: pointer; }
+.ux .ux-bell:hover { background: var(--gray-100); }
+.ux .ux-bell span { position: absolute; top: 0; left: calc(50% + 1px); min-width: 16px; padding: 0 4px; border-radius: 8px; box-shadow: 0 0 0 2px #fff; background: #b3261e; font-size: 10px; font-weight: 600; line-height: 16px; text-align: center; color: #fff; font-variant-numeric: tabular-nums; }
+
+.ux .note-groups { display: flex; flex-wrap: wrap; gap: 6px; }
+.ux .note-groups button { display: inline-flex; align-items: center; gap: 7px; min-height: 32px; margin: 0; padding: 0 12px; border: 1px solid var(--ux-line-strong); border-radius: var(--ux-radius); background: #fff; font-size: var(--ux-label); font-weight: 500; color: var(--ux-soft-ink); cursor: pointer; }
+.ux .note-groups button:hover { background: var(--gray-100); }
+.ux .note-groups button[aria-pressed='true'] { border-color: var(--brand-secondary); background: #e6f1ea; font-weight: 600; color: var(--brand-primary); }
+.ux .note-groups span { min-width: 18px; padding: 0 5px; border-radius: 9px; background: #b3261e; font-size: var(--ux-note); font-weight: 600; line-height: 18px; text-align: center; color: #fff; font-variant-numeric: tabular-nums; }
+.ux .note-only { display: flex; margin: 12px 0 18px; }
+.ux .note-only .ux-switch-row { align-items: center; gap: 10px; padding: 0; }
+
+.ux .note-section + .note-section { margin-top: 22px; }
+.ux .note-section > h3 { margin-bottom: 8px; }
+.ux .note-list { border: 1px solid var(--ux-line); border-radius: var(--ux-radius-card); overflow: hidden; }
+.ux .note-list ul { margin: 0; padding: 0; list-style: none; }
+.ux .note-list li + li { border-top: 1px solid var(--ux-line); }
+.ux .note-list li > button { display: flex; align-items: center; gap: 12px; width: 100%; margin: 0; padding: 13px 16px; border: 0; background: #fff; text-align: left; cursor: pointer; }
+.ux .note-list li.is-unread > button { background: #f4faf6; }
+.ux .note-list li > button:hover { background: var(--gray-100); }
+.ux .note-list li > button:focus-visible { outline-offset: -2px; }
+.ux .note-list svg { flex: none; color: var(--ux-muted); }
+.ux .note-text { display: grid; flex: 1; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
+.ux .note-text strong { font-weight: 500; }
+.ux .note-list li.is-unread strong { font-weight: 600; }
+.ux .note-text strong i { display: inline-block; width: 8px; height: 8px; margin-left: 7px; border-radius: 50%; background: var(--brand-secondary); vertical-align: 1px; }
+.ux .note-text > span { font-size: var(--ux-label); color: var(--ux-muted); }
+.ux .note-text > .note-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 4px; font-size: var(--ux-note); }
+
+@media (max-width: 640px) {
+    .ux .note-groups button { min-height: 40px; }
+    .ux.ux-scrim .ux-panel-foot .ux-btn { flex: 1 1 auto; }
+}

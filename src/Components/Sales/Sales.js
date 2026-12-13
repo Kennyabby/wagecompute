@@ -4,6 +4,7 @@ import { currentDayWindow } from '../../Resources/viewWindow';
 import heic2any from "heic2any";
 import { useState, useEffect, useContext, useRef } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom';
+import useOpenApproval from '../../Resources/useOpenApproval'
 import ContextProvider from '../../Resources/ContextProvider'
 import ApprovalBox from '../../Resources/ApprovalBox/ApprovalBox';
 import { FaChevronDown, FaChevronUp, FaReceipt } from "react-icons/fa";
@@ -2776,6 +2777,21 @@ const Sales = () => {
             }
         }
     }
+
+    useOpenApproval('sales', (approval) => {
+        const section = String(approval.section).toLowerCase()
+        const tab = section === 'postrentals' ? 'rentals' : section === 'postrecovery' ? 'recovery' : 'sales'
+        if (salesOpts !== tab) {
+            setSalesOpts(tab)
+            setSalesOpts1(tab)
+            return false
+        }
+        if (section !== 'addsalesproduct') return handleApprovalViewClick(approval)
+        // Products added to a sale already posted: the request is shown on the sale.
+        const sale = (sales || []).find((item) => item.createdAt === approval.link)
+        if (!sale) return false
+        handleViewClick(sale)
+    })
 
     const handleRentalViewClick = (rent) => {
         console.log(rent)

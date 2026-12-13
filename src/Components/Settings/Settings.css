@@ -1,3 +1,211 @@
+/* Settings: section menu on the left, one section at a time on the right.
+   Buttons, fields, tables, panels and dialogs come from Shared/ui/kit.css.
+   Classes outside .settings-page are used inside a slide-over panel, which is
+   drawn on <body>. */
+
+.ux.settings-page {
+    display: grid;
+    grid-template-columns: 216px minmax(0, 1fr);
+    align-items: start;
+    min-height: 100%;
+    background: var(--brand-bg-soft);
+}
+
+/* ---- Section menu ---- */
+.ux .settings-menu {
+    position: sticky;
+    top: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+    min-height: 100vh;
+    padding: 20px 12px;
+    border-right: 1px solid var(--ux-line);
+    background: #fff;
+}
+.ux .settings-menu > h1 { padding: 3px 12px 0; }
+.ux .settings-menu-group { display: flex; flex-direction: column; gap: 4px; }
+.ux .settings-menu-group h2 { padding: 0 12px 6px; font-size: var(--ux-note); font-weight: 600; color: var(--ux-muted); }
+.ux .settings-menu-group button {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 40px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: var(--ux-radius);
+    background: none;
+    font-weight: 500;
+    color: var(--ux-soft-ink);
+    text-align: left;
+    cursor: pointer;
+}
+.ux .settings-menu-group button svg { flex: none; font-size: 18px; color: var(--ux-muted); }
+.ux .settings-menu-group button:hover { background: var(--gray-100); }
+.ux .settings-menu-group button[aria-current='page'] { background: #e6f1ea; font-weight: 600; color: var(--brand-primary); }
+.ux .settings-menu-group button[aria-current='page'] svg { color: var(--brand-secondary); }
+.ux .settings-menu-select { display: none; }
+
+.ux .settings-main { width: 100%; max-width: 1120px; min-width: 0; padding: 20px 24px 96px; }
+
+/* ---- Small layout helpers ---- */
+.ux .settings-gap { margin-top: 16px; }
+.ux .settings-gap-below { margin-bottom: 16px; }
+.ux .settings-inset { margin-top: 12px; }
+.ux .settings-narrow { max-width: 520px; }
+.ux .settings-short { max-width: 240px; }
+.ux .settings-push { margin-left: auto; }
+.ux .settings-about { flex: 1 1 260px; }
+.ux .settings-long { overflow-wrap: anywhere; }
+.ux .settings-chevron { width: 1%; color: var(--ux-muted); }
+.ux .settings-prose { display: flex; flex-direction: column; gap: 10px; max-width: 72ch; }
+.ux .settings-scroll { overflow-x: auto; }
+
+/* ---- Team Access ---- */
+.ux .settings-permission-group + .settings-permission-group { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--gray-100); }
+.ux .settings-permission-group .ux-block-head { margin-bottom: 6px; }
+.ux .settings-group-note { margin-bottom: 8px; max-width: 72ch; }
+.ux .settings-two-step { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 16px; padding: 10px 12px; border-radius: var(--ux-radius); background: var(--gray-50); }
+
+/* ---- Accounting Links ---- */
+.ux .settings-link-rows { padding: 8px 20px 12px; }
+.ux .settings-link-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); align-items: center; gap: 8px 16px; padding: 8px 0; }
+.ux .settings-link-row + .settings-link-row { border-top: 1px solid var(--gray-100); }
+.ux .settings-link-row.is-wanted .ux-input { border-color: #b45309; box-shadow: 0 0 0 3px #fef3c7; }
+.ux .settings-link-row > span { font-weight: 500; overflow-wrap: anywhere; }
+
+/* ---- Approval Rules ---- */
+.ux .settings-approval-rule > .ux-card-flush { margin-top: 0; border-top: 0; }
+.ux table.settings-approvers { border-top: 1px solid var(--ux-line); }
+.ux table.settings-approvers th:nth-child(2) { width: 110px; }
+.ux table.settings-approvers th:nth-child(3) { width: 45%; }
+.ux table.settings-approvers th:nth-child(4) { width: 60px; }
+
+/* ---- Payroll Labels ---- */
+.ux .settings-add-label { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+.ux .settings-add-label .ux-field { flex: 0 1 360px; }
+.ux .settings-labels { margin: 0; padding: 0; list-style: none; }
+.ux .settings-labels li { display: flex; align-items: center; gap: 4px; padding: 6px 12px 6px 20px; }
+.ux .settings-labels li + li { border-top: 1px solid var(--gray-100); }
+.ux .settings-labels li > span { flex: 1; min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
+
+/* ---- Company Profile ---- */
+.ux .settings-image { display: grid; align-content: start; gap: 12px; min-width: 0; }
+.ux .settings-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: 14px 20px; margin: 0; }
+.ux .settings-facts.settings-gap-below { margin-bottom: 16px; }
+.ux .settings-fact dt { font-size: var(--ux-label); color: var(--ux-muted); }
+.ux .settings-fact dd { margin: 2px 0 0; font-weight: 500; overflow-wrap: anywhere; }
+.ux .settings-address + .settings-address { margin-top: 20px; padding-top: 20px; border-top: 1px solid var(--ux-line); }
+.ux .settings-address-links { margin-top: 16px; }
+
+.ux .settings-address-links h5 { margin: 0 0 4px; }
+.ux .settings-address-links .ux-input { margin-top: 6px; }
+
+/* ---- Change history and two-step ---- */
+.ux table.ux-table tbody.is-top td { vertical-align: top; }
+.ux table.ux-table td.settings-when { white-space: nowrap; }
+.ux table.ux-table select.settings-mode { max-width: 180px; }
+.ux table.settings-top-line { border-top: 1px solid var(--ux-line); }
+
+/* ---- Filters shared with Central Admin (FilterBar), which sets its own
+   styles inline; resized here to match the rest of the page. ---- */
+.ux .filter-bar { gap: 10px !important; margin: 0 !important; padding: 12px 20px 16px; }
+.ux .filter-bar > label { flex: 1 1 150px; gap: 4px !important; font-size: var(--ux-note) !important; color: var(--ux-soft-ink) !important; }
+.ux .filter-bar input, .ux .filter-bar select { width: 100%; min-width: 0 !important; height: 34px; border-color: #a9b5ad !important; font-size: var(--ux-label) !important; }
+.ux .filter-bar > span { color: var(--ux-muted) !important; font-size: var(--ux-label) !important; }
+
+/* ---- Billing ---- */
+.ux .billing-figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr)); margin-bottom: 16px; border: 1px solid var(--ux-line); border-radius: var(--ux-radius-card); background: var(--ux-line); gap: 1px; overflow: hidden; }
+.ux .billing-figure { padding: 14px 20px 16px; background: #fff; min-width: 0; }
+.ux .billing-figure > span { font-size: var(--ux-label); color: var(--ux-muted); }
+.ux .billing-figure > strong { display: block; margin: 2px 0; font-size: var(--ux-figure); font-weight: 600; line-height: 1.3; letter-spacing: -0.01em; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.ux .billing-figure > strong::first-letter { text-transform: uppercase; }
+/* A name, which can be long, where the others hold a figure. */
+.ux .billing-figure.is-name > strong { font-size: var(--ux-section); line-height: 1.35; margin: 5px 0 4px; }
+.ux .billing-figure.is-bad > strong { color: #a93226; }
+.ux .billing-figure.is-good > strong { color: var(--color-success); }
+.ux .billing-figure > p { font-size: var(--ux-note); color: var(--ux-muted); }
+.ux .billing-pay { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+.ux .billing-transfer { display: flex; flex-direction: column; gap: 12px; margin-bottom: 16px; padding: 16px; border: 1px solid var(--color-success-border); border-radius: var(--ux-radius-card); background: var(--color-success-bg); }
+.ux .billing-saved-card { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 12px 20px; }
+.ux .billing-saved-card + .billing-saved-card { border-top: 1px solid var(--gray-100); }
+.ux .billing-saved-card > div { min-width: 0; }
+.ux .billing-saved-card strong { display: block; font-weight: 600; }
+.ux .billing-module { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--ux-line); border-radius: var(--ux-radius); cursor: pointer; min-width: 0; }
+.ux .billing-module:hover { border-color: var(--ux-line-strong); background: var(--gray-50); }
+.ux .billing-module:has(input:checked) { border-color: var(--brand-secondary); background: #eef6f1; }
+.ux .billing-module input { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--brand-secondary); }
+.ux .billing-module svg { flex: none; font-size: 16px; color: var(--brand-secondary); }
+.ux .billing-module > span:nth-of-type(1) { flex: 1; min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
+.ux .billing-module > span:last-child { font-size: var(--ux-note); color: var(--ux-muted); white-space: nowrap; }
+.ux .billing-modules-picker { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: 8px; }
+.ux .module-needed-note { font-size: var(--ux-note); }
+
+/* The months and module pickers are shared with the renewal page. */
+.ux .billing-months { margin: 16px 0; gap: 12px 20px; }
+.ux .billing-months-field, .ux .billing-months-total { font-size: var(--ux-label); }
+.ux .billing-months-field > span { font-weight: 500; color: var(--ux-soft-ink); }
+.ux .billing-months-field select { height: var(--ux-control); padding: 0 10px; border-color: #a9b5ad; border-radius: var(--ux-radius); font-size: var(--ux-body); }
+.ux .billing-months-total { max-width: 560px; color: var(--ux-muted); }
+.ux .billing-months-total strong { font-size: var(--ux-title); font-weight: 600; color: var(--ux-ink); }
+.ux .billing-modules { margin: 0; padding: 0; border: 0; border-radius: 0; }
+.ux .billing-modules legend { padding: 0; font-size: var(--ux-label); font-weight: 500; color: var(--ux-soft-ink); }
+.ux .billing-modules-help, .ux .billing-modules-change { margin: 4px 0 10px; font-size: var(--ux-note); opacity: 1; }
+.ux .billing-modules-grid + p { margin-top: 10px; }
+.ux .billing-modules-help { color: var(--ux-muted); }
+.ux .billing-module-chip { border-color: var(--ux-line); border-radius: var(--ux-radius); font-size: var(--ux-label); }
+.ux .billing-module-chip input { width: 16px; height: 16px; margin: 1px 0 0; accent-color: var(--brand-secondary); }
+.ux .billing-module-chip.on { border-color: #9cc3ae; background: #eef6f1; }
+.ux .billing-module-name { font-weight: 500; }
+.ux .billing-module-name small, .ux .billing-module-price { font-size: var(--ux-note); font-weight: 400; opacity: 1; color: var(--ux-muted); }
+
+/* ---- Epsilon: one choice out of a few, each with a line of explanation ---- */
+.ux .settings-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr)); gap: 8px; }
+.ux .settings-choice { display: block; width: 100%; margin: 0; padding: 10px 12px; border: 1px solid var(--ux-line-strong); border-radius: var(--ux-radius); background: #fff; text-align: left; cursor: pointer; }
+.ux .settings-choice > span { display: block; }
+.ux .settings-choice > span:first-child { font-weight: 600; }
+.ux .settings-choice:hover:not(:disabled) { background: var(--gray-50); }
+.ux .settings-choice[aria-pressed='true'] { border-color: var(--brand-secondary); background: #eef6f1; box-shadow: inset 0 0 0 1px var(--brand-secondary); }
+.ux .settings-choice:disabled { cursor: not-allowed; opacity: 0.65; }
+.ux .settings-inline-fields { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px; }
+.ux .settings-inline-fields .ux-field { flex: 0 1 220px; }
+.ux .billing-total > span { font-size: var(--ux-label); color: var(--ux-muted); }
+.ux .billing-total > strong { display: block; font-size: var(--ux-title); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+@media (max-width: 1100px) {
+    .ux.settings-page { grid-template-columns: 196px minmax(0, 1fr); }
+}
+
+/* The menu becomes one drop-down, so every section is in view at once. It
+   starts at 1024px because SideNav shows its round menu button from there
+   down, fixed over the top left corner: the title makes room for it. */
+@media (max-width: 1024px) {
+    .ux.settings-page { display: block; }
+    .ux .settings-menu { position: static; min-height: 0; gap: 10px; padding: 14px 16px; border-right: 0; border-bottom: 1px solid var(--ux-line); }
+    .ux .settings-menu > h1 { display: flex; align-items: center; min-height: 44px; padding: 0 0 0 56px; }
+    .ux .settings-menu-group { display: none; }
+    .ux .settings-menu-select { display: block; }
+    .ux .settings-main { padding: 16px 16px 96px; }
+    .ux .ux-head.is-sticky { margin: -16px -16px 4px; padding: 16px; }
+}
+@media (max-width: 640px) {
+    .ux .settings-link-rows { padding: 4px 16px 10px; }
+    .ux .settings-link-row { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+    .ux .ux-head .ux-btn, .ux .settings-push { flex: 1 1 auto; }
+    .ux .ux-actions { width: 100%; }
+    .ux table.settings-approvers td .ux-input { max-width: 60%; }
+    .ux .settings-chevron { display: none !important; }
+    .ux .billing-figure, .ux .billing-saved-card { padding-left: 16px; padding-right: 16px; }
+    /* A long form's help text would fill a phone screen if it stayed pinned. */
+    .ux .ux-head.is-sticky { position: static; }
+}
+
+/* ------------------------------------------------------------------------
+   Older form styles, unchanged. Nothing in Settings uses them any more, but
+   Accommodation, Attendance, Employees, Expenses, Inventory, Journals,
+   Payroll, POS, Purchase, Reports, Sales, Sign-up and Tenant set-up still
+   do. Each goes when the last of those pages has moved to the kit.
+   ------------------------------------------------------------------------ */
 :root {
   /* Values now sourced from the shared platform tokens (src/styles/tokens.css)
      instead of being duplicated here, same names, same visual result,
@@ -13,562 +221,11 @@
   --settings-radius: var(--brand-radius);
 }
 
-.settings {
-    position: relative;
-    height: 100%;
-    background: var(--settings-bg);
-    overflow: hidden;
-    display: flex;
-    flex-direction: column;
-    font-family: 'MontserratRegular', sans-serif;
-    color: var(--settings-text);
-}
-
-/* Status Toast */
-.save-status {
-    position: fixed;
-    top: 24px;
-    right: 24px;
-    padding: 16px 32px;
-    background: var(--settings-primary);
-    color: white;
-    font-weight: 700;
-    font-size: 14px;
-    border-radius: 12px;
-    box-shadow: 0 15px 30px rgba(23, 56, 41, 0.2);
-    z-index: 2000;
-    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-/* Navigation */
-.settings-nav {
-    display: flex;
-    gap: 12px;
-    padding: 24px 40px;
-    background: white;
-    border-bottom: 1px solid rgba(23, 56, 41, 0.05);
-    overflow-x: auto;
-    -ms-overflow-style: none;
-    scrollbar-width: none;
-}
-
-.settings-nav::-webkit-scrollbar {
-    display: none;
-}
-
-.settings-nav-item {
-    padding: 12px 24px;
-    cursor: pointer;
-    border-radius: 12px;
-    font-weight: 700;
-    font-size: 14px;
-    color: var(--settings-text-muted);
-    transition: all 0.2s ease;
-    background: transparent;
-}
-
-.settings-nav-item:hover {
-    color: var(--settings-primary);
-    background: rgba(23, 56, 41, 0.03);
-}
-
-.settings-nav-item.active {
-    background: var(--settings-primary);
-    color: white;
-    box-shadow: 0 8px 16px rgba(23, 56, 41, 0.15);
-}
-
-/* Layout Structures */
-.employee-settings, .general-settings {
-    display: flex;
-    flex: 1;
-    overflow: hidden;
-}
-
-.accounting-settings {
-    display: flex;
-    flex: 1;
-    overflow: hidden;
-}
-
-.sidebar {
-    width: 320px;
-    background: white;
-    border-right: 1px solid rgba(23, 56, 41, 0.05);
-    display: flex;
-    flex-direction: column;
-    padding: 24px;
-}
-
-.sidebar-header {
-    margin-bottom: 32px;
-}
-
-.sidebar-title {
-    font-size: 14px;
-    font-weight: 800;
-    text-transform: uppercase;
-    letter-spacing: 1.5px;
-    color: var(--settings-text-muted);
-    margin-bottom: 24px;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-}
-
-.sidebar-title svg {
-    font-size: 18px;
-    color: var(--settings-secondary);
-}
-
-.add-profile-btn, .general-propSet-add {
-    width: 100%;
-    height: 52px;
-    background: var(--settings-accent);
-    color: var(--settings-primary);
-    border: none;
-    border-radius: 12px;
-    font-weight: 800;
-    cursor: pointer;
-    transition: all 0.2s ease;
-    font-family: 'MontserratBold', sans-serif;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-}
-
-.add-profile-btn:hover, .general-propSet-add:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 8px 20px rgba(106, 242, 173, 0.3);
-}
-
-.profile-list {
-    flex: 1;
-    overflow-y: auto;
-    padding-right: 4px;
-}
-
-.profile-list::-webkit-scrollbar { width: 4px; }
-.profile-list::-webkit-scrollbar-track { background: transparent; }
-.profile-list::-webkit-scrollbar-thumb { background: rgba(23, 56, 41, 0.1); border-radius: 10px; }
-
-.profile-item {
-    padding: 16px;
-    border-radius: 14px;
-    margin-bottom: 8px;
-    cursor: pointer;
-    transition: all 0.2s ease;
-    border: 1.5px solid transparent;
-    background: transparent;
-}
-
-.profile-item:hover {
-    background: rgba(43, 106, 75, 0.04);
-}
-
-.profile-item-active {
-    background: white;
-    box-shadow: 0 4px 15px rgba(23, 56, 41, 0.05);
-    border-color: rgba(43, 106, 75, 0.1);
-}
-
-.profile-item-info {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-}
-
-.profile-name {
-    font-weight: 800;
-    color: var(--settings-primary);
-    font-size: 15px;
-}
-
-.profile-id {
-    font-size: 11px;
-    font-weight: 600;
-    color: var(--settings-text-muted);
-}
-
-.employee-details, .general-details {
-    flex: 1;
-    padding: 40px;
-    overflow-y: auto;
-    background: var(--settings-bg);
-}
-
-.settings-accounting-layout {
-    width: 100%;
-}
-
-.settings-accounting {
-    width: 100%;
-    height: 100%;
-    overflow: auto;
-    padding: 32px;
-    box-sizing: border-box;
-}
-
-.settings-accounting-shell {
-    max-width: 1240px;
-}
-
-.settings-accounting-hero {
-    display: flex;
-    justify-content: space-between;
-    gap: 24px;
-    align-items: flex-start;
-    margin-bottom: 32px;
-}
-
-.settings-accounting-copy {
-    margin: 8px 0 0;
-    max-width: 760px;
-    color: var(--settings-text-muted);
-    line-height: 1.6;
-    font-size: 14px;
-}
-
-.settings-accounting-help {
-    display: flex;
-    gap: 10px;
-    align-items: flex-start;
-    max-width: 880px;
-    margin-top: 16px;
-    padding: 14px 16px;
-    border-radius: 16px;
-    background: rgba(106, 242, 173, 0.08);
-    border: 1px solid rgba(43, 106, 75, 0.12);
-    color: var(--settings-text-muted);
-    line-height: 1.55;
-    font-size: 13px;
-}
-
-.settings-accounting-help strong {
-    flex-shrink: 0;
-    color: var(--settings-primary);
-}
-
-.settings-accounting-actions {
-    display: flex;
-    gap: 12px;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-}
-
-.settings-accounting-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 20px;
-}
-
-.settings-accounting-card {
-    background:
-        radial-gradient(circle at top right, rgba(106, 242, 173, 0.1), transparent 34%),
-        #ffffff;
-    border: 1px solid rgba(23, 56, 41, 0.06);
-    border-radius: 18px;
-    padding: 24px;
-    box-shadow: 0 10px 28px rgba(23, 56, 41, 0.05);
-}
-
-.settings-accounting-card-header {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 12px;
-    margin-bottom: 18px;
-}
-
-.settings-accounting-card-header h3 {
-    margin: 0;
-    font-size: 18px;
-    color: var(--settings-primary);
-}
-
-.settings-accounting-card-header span {
-    color: var(--settings-text-muted);
-    font-size: 12px;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-}
-
-.settings-accounting-fields {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 18px;
-    margin-bottom: 18px;
-}
-
-.settings-accounting-save {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    min-height: 48px;
-    padding: 0 18px;
-    border: none;
-    border-radius: 14px;
-    background: var(--settings-primary);
-    color: #ffffff;
-    cursor: pointer;
-    font-family: 'MontserratBold', sans-serif;
-    font-size: 13px;
-    font-weight: 800;
-    box-shadow: 0 10px 22px rgba(23, 56, 41, 0.16);
-}
-
-.settings-accounting-save:disabled {
-    opacity: 0.55;
-    cursor: not-allowed;
-}
-
-.settings-accounting-list {
-    display: grid;
-    gap: 10px;
-    margin: 16px 0;
-}
-
-/* The approver's ID sits on a line of its own, with rank, sections and the
-   delete button under it. The four used to share one line with fixed minimum
-   widths that added up to more than a card is wide, which pushed the delete
-   button out past the card's edge. Every column here can shrink, so the row
-   fits a card of any width, on a desktop or a phone. */
-.settings-accounting-list-row {
-    display: grid;
-    grid-template-columns: 72px minmax(0, 1fr) 42px;
-    gap: 10px;
-    min-width: 0;
-    align-items: center;
-    padding: 12px;
-    border: 1px solid rgba(23, 56, 41, 0.07);
-    border-radius: 14px;
-    background: #f8faf9;
-}
-
-.settings-accounting-list-row strong {
-    grid-column: 1 / -1;
-    min-width: 0;
-    color: var(--settings-primary);
-    font-size: 13px;
-    /* A long e-mail address wraps instead of being cut off or widening the row. */
-    overflow-wrap: anywhere;
-}
-
-.settings-accounting-list-row .forminp {
-    width: 100%;
-    min-width: 0;
-    box-sizing: border-box;
-}
-
-.settings-accounting-list,
-.settings-accounting-card {
-    min-width: 0;
-}
-
-.settings-accounting-list-row .deletebtn {
-    width: 42px;
-    height: 42px;
-    min-width: 42px;
-    margin-left: 0;
-    padding: 0;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-}
-
-.settings-accounting-table {
-    display: grid;
-    gap: 12px;
-}
-
-.settings-accounting-row {
-    display: grid;
-    grid-template-columns: minmax(180px, 1fr) minmax(220px, 1.2fr);
-    gap: 16px;
-    align-items: center;
-    padding: 14px 0;
-    border-top: 1px solid rgba(23, 56, 41, 0.06);
-}
-
-.settings-accounting-row:first-child {
-    border-top: none;
-    padding-top: 0;
-}
-
-.settings-accounting-row-label {
-    font-size: 14px;
-    font-weight: 700;
-    color: var(--settings-primary);
-}
-
-.settings-accounting-empty {
-    min-height: 280px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 18px;
-    background: #f8faf9;
-    color: var(--settings-text-muted);
-    font-weight: 700;
-}
-
-.settings-content {
-    flex: 1;
-    overflow: hidden;
-    position: relative;
-    display: flex;
-}
-
-/* Form Styling */
-.employee-form, .form-card {
-    max-width: 960px;
-    background: white;
-    padding: 48px;
-    border-radius: var(--settings-radius);
-    box-shadow: var(--settings-shadow);
-}
-
 .form-grid {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 24px;
     margin-bottom: 40px;
-}
-
-.input-with-action {
-    position: relative;
-    display: flex;
-    align-items: center;
-}
-
-.view-pass-btn {
-    position: absolute;
-    right: 16px;
-    background: transparent;
-    border: none;
-    color: var(--settings-text-muted);
-    cursor: pointer;
-    font-size: 20px;
-    display: flex;
-}
-
-.pass-display-section {
-    margin-top: 12px;
-    padding: 12px 16px;
-    background: rgba(43, 106, 75, 0.03);
-    border-radius: 10px;
-    cursor: pointer;
-    font-size: 13px;
-    transition: all 0.2s ease;
-}
-
-.pass-display-section:hover {
-    background: rgba(43, 106, 75, 0.06);
-}
-
-.pass-toggle-text {
-    font-weight: 700;
-    color: var(--settings-secondary);
-}
-
-.actual-pass {
-    font-family: monospace;
-    font-weight: 800;
-    color: var(--settings-primary);
-    letter-spacing: 0.5px;
-}
-
-.permissions-container {
-    background: #f8faf9;
-    padding: 32px;
-    border-radius: 20px;
-    margin-bottom: 40px;
-}
-
-.permission-grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 32px;
-}
-
-.permission-group {
-    margin-bottom: 32px;
-}
-
-.permission-group:last-child {
-    margin-bottom: 0;
-}
-
-.group-label {
-    font-size: 11px;
-    font-weight: 900;
-    text-transform: uppercase;
-    letter-spacing: 2px;
-    color: var(--settings-secondary);
-    margin-bottom: 16px;
-    padding-bottom: 8px;
-    border-bottom: 1px solid rgba(43, 106, 75, 0.1);
-}
-
-.form-toggles {
-    display: flex;
-    gap: 48px;
-    margin-bottom: 48px;
-    padding: 24px;
-    background: rgba(106, 242, 173, 0.05);
-    border-radius: 16px;
-    border: 1px dashed rgba(43, 106, 75, 0.2);
-}
-
-.toggle-row {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-}
-
-.settings-toggle-hint {
-    font-size: 11px;
-    font-weight: 400;
-    color: var(--settings-muted, #888);
-    margin-top: 4px;
-}
-
-.ai-seat-usage {
-    text-transform: none;
-    font-weight: 600;
-    letter-spacing: normal;
-    color: var(--settings-muted, #888);
-}
-
-.section-divider {
-    font-weight: 800;
-    font-size: 12px;
-    color: var(--settings-primary);
-    margin: 32px 0 16px;
-    text-transform: uppercase;
-}
-
-.form-actions {
-    display: flex;
-    gap: 16px;
-    border-top: 1px solid rgba(23, 56, 41, 0.05);
-    padding-top: 32px;
-}
-
-.pos-settings-grid {
-    margin-top: 24px;
-}
-
-.toggles-grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 16px;
-    background: rgba(43, 106, 75, 0.03);
-    padding: 24px;
-    border-radius: 16px;
 }
 
 .formtitle {
@@ -585,15 +242,8 @@
     margin-bottom: 24px;
 }
 
-.inpcov .settings-hint {
-    display: block;
-    margin-top: 6px;
-    font-size: 12px;
-    line-height: 1.4;
-    color: var(--settings-text-muted);
-}
-
-.inpcov div:not(.toggle-switch, .slider) {
+.inpcov div:not(.toggle-switch,
+.slider) {
     font-size: 12px;
     font-weight: 800;
     text-transform: uppercase;
@@ -623,37 +273,6 @@
     box-shadow: 0 0 0 4px rgba(43, 106, 75, 0.05);
 }
 
-/* Permissions Grid */
-.permissions {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-    gap: 12px;
-    margin: 16px 0 32px;
-}
-
-.permission-label {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 12px 16px;
-    background: #f8faf9;
-    border-radius: 10px;
-    cursor: pointer;
-    transition: all 0.2s ease;
-    border: 1px solid rgba(23, 56, 41, 0.03);
-}
-
-.permission-label:hover {
-    background: #f0f4f2;
-    border-color: rgba(23, 56, 41, 0.1);
-}
-
-.permission-text {
-    font-size: 13px;
-    font-weight: 600;
-}
-
-/* Toggle Switch */
 .toggle-switch {
     position: relative;
     display: inline-block;
@@ -701,8 +320,7 @@ input:checked + .slider:before {
     transform: translateX(24px);
 }
 
-/* Buttons */
-.savebtn, .deletebtn, .cancel-action {
+.cancel-action {
     height: 56px;
     padding: 0 40px;
     border-radius: 14px;
@@ -717,1183 +335,9 @@ input:checked + .slider:before {
     margin: 0;
 }
 
-.savebtn {
-    background: var(--settings-primary);
-    color: white;
-    box-shadow: 0 8px 20px rgba(23, 56, 41, 0.15);
-}
-
-.savebtn:hover { background: var(--settings-secondary); transform: translateY(-2px); }
-
-.deletebtn {
-    background: #fff5f5;
-    color: #d11212;
-    border: 1.5px solid #ffe3e3;
-    margin-left: 16px;
-}
-
-.deletebtn:hover { background: #feebeb; border-color: #fcc; }
-
-/* General Prop Sets */
-.general-body {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 10px;
-    margin-bottom: 40px;
-    padding-bottom: 24px;
-    border-bottom: 1px solid rgba(23, 56, 41, 0.05);
-}
-
-.general-propSet {
-    padding: 10px 20px;
-    background: #f0f4f2;
-    border-radius: 10px;
-    font-weight: 700;
-    font-size: 13px;
-    cursor: pointer;
-    transition: all 0.2s ease;
-    border: 2px solid transparent;
-}
-
-.general-propSet:hover { background: #e8f0eb; }
-
-.active-propSet {
-    background: white;
-    border-color: var(--settings-primary);
-    color: var(--settings-primary);
-}
-
-/* Payroll Section */
-.payroll-settings {
-    width: 100%;
-    box-sizing: border-box;
-}
-
-.addsection {
-    display: flex;
-    gap: 12px;
-}
-
-.addcolumn {
-    height: 52px;
-    padding: 0 24px;
-    background: var(--settings-primary);
-    color: white;
-    border-radius: 12px;
-    font-weight: 700;
-    display: flex;
-    align-items: center;
-    cursor: pointer;
-}
-
-.addcolumn.dcol { background: #f0f3f1; color: var(--settings-primary); }
-
-.columnsbox {
-    margin-top: 24px;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 10px;
-    padding: 20px;
-    background: #f8faf9;
-    border-radius: 16px;
-    min-height: 100px;
-}
-
-.col {
-    padding: 10px 16px;
-    background: white;
-    border-radius: 10px;
-    border: 1px solid rgba(23, 56, 41, 0.1);
-    font-weight: 700;
-    font-size: 13px;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-}
-
-.delcol {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 18px;
-    height: 18px;
-    background: #feebeb;
-    color: #d11212;
-    border-radius: 50%;
-    font-size: 10px;
-}
-
-/* Responsive */
 @media (max-width: 1000px) {
-    .employee-settings, .general-settings, .accounting-settings { 
-        flex-direction: column; 
-        overflow-y: auto;
-    }
-    
-    .sidebar { 
-        width: 100%; 
-        height: auto; 
-        border-right: none; 
-        border-bottom: 1px solid rgba(23, 56, 41, 0.05); 
-        padding: 20px;
-    }
-    
-    .profile-list { 
-        display: flex; 
-        gap: 12px; 
-        overflow-x: auto; 
-        padding-bottom: 12px; 
-        padding-right: 0;
-    }
-    
-    .profile-item { 
-        white-space: nowrap; 
-        margin-bottom: 0; 
-        min-width: 200px;
-        flex-shrink: 0;
-    }
-
-    .employee-details, .general-details {
-        padding: 20px;
-        overflow: visible;
-    }
-
-    .form-grid, .permission-grid, .toggles-grid {
+    .form-grid {
         grid-template-columns: 1fr;
         gap: 20px;
     }
-
-    .settings-accounting-hero,
-    .settings-accounting-fields,
-    .settings-accounting-grid,
-    .settings-accounting-row {
-        grid-template-columns: 1fr;
-        flex-direction: column;
-    }
-
-    .settings-accounting-hero {
-        display: flex;
-    }
-
-    .settings-accounting {
-        padding: 24px 20px;
-    }
-
-    .settings-accounting-card {
-        padding: 20px;
-    }
-
-    .settings-accounting-save,
-    .settings-accounting-list-row .forminp,
-    .settings-accounting-card .general-propSet-add {
-        width: 100%;
-    }
-
-
-    .settings-accounting-actions {
-        width: 100%;
-        justify-content: stretch;
-    }
-
-    .settings-accounting-help {
-        flex-direction: column;
-    }
-
-    .settings-accounting-actions .savebtn {
-        width: 100%;
-    }
-
-    .employee-form, .form-card {
-        padding: 24px;
-        border-radius: 12px;
-    }
-
-    .form-toggles {
-        flex-direction: column;
-        gap: 24px;
-        padding: 20px;
-    }
-
-    .settings-nav {
-        padding: 16px 20px;
-    }
-
-    .settings-nav-item {
-        padding: 10px 16px;
-        font-size: 13px;
-    }
 }
-
-@media (max-width: 640px) {
-    .settings-accounting {
-        padding: 18px 14px;
-    }
-
-    .settings-accounting-hero {
-        gap: 16px;
-        margin-bottom: 20px;
-    }
-
-    .settings-accounting-card-header {
-        flex-direction: column;
-    }
-
-    .settings-accounting-card {
-        border-radius: 16px;
-        padding: 16px;
-    }
-}
-
-.billing-settings {
-    flex: 1;
-    overflow-y: auto;
-    background: var(--settings-bg);
-}
-
-.settings-billing-shell {
-    padding: 40px;
-    display: flex;
-    flex-direction: column;
-    gap: 24px;
-    min-width: 0;
-    box-sizing: border-box;
-}
-
-/* Wraps the billing tab bar + whichever panel (Plan & Billing or Epsilon) is
-   active, guarantees a vertical layout regardless of what ancestor renders
-   it, rather than risking a row layout that squeezes stat-grids into half
-   the available width (the root cause of the original cramped screenshot). */
-.settings-billing-stack {
-    display: flex;
-    flex-direction: column;
-    width: 100%;
-    height: 100%;
-    min-width: 0;
-    overflow-y: auto;
-    box-sizing: border-box;
-}
-
-/* Only one of BillingSettingsPanel / EpsilonBillingCard renders at a time.
-   They are unrelated billing concerns with their own stat grids, and
-   stacking both meant scrolling past one to reach the other. */
-.settings-billing-tabs {
-    display: flex;
-    justify-content: center;
-    gap: 16px;
-    margin: 12px 0 28px;
-    flex-wrap: wrap;
-}
-
-/* Both billing sub-panels stay mounted at all times (see Settings.js) so
-   tab-switching never re-triggers their data fetch; only the inactive one is
-   hidden. display:none (not unmounting) is what preserves already-fetched
-   state across a tab switch. */
-.settings-billing-panel-slot {
-    width: 100%;
-    min-width: 0;
-}
-
-.settings-billing-panel-hidden {
-    display: none;
-}
-
-.settings-billing-tab {
-    padding: 12px 28px;
-    border-radius: 12px;
-    border: 1.5px solid rgba(23, 56, 41, 0.1);
-    background: #fff;
-    color: var(--settings-text-muted);
-    font-weight: 700;
-    font-size: 0.9rem;
-    cursor: pointer;
-    transition: 0.2s;
-    font-family: 'MontserratRegular', sans-serif;
-}
-
-.settings-billing-tab:hover {
-    border-color: rgba(43, 106, 75, 0.3);
-    color: var(--settings-primary);
-}
-
-.settings-billing-tab.active {
-    background: var(--settings-primary);
-    border-color: var(--settings-primary);
-    color: #fff;
-}
-
-.settings-billing-refresh {
-    width: 44px;
-    height: 44px;
-    display: grid;
-    place-items: center;
-    border-radius: 12px;
-    border: 1.5px solid rgba(23, 56, 41, 0.1);
-    background: #fff;
-    color: var(--settings-text-muted);
-    font-size: 1.1rem;
-    cursor: pointer;
-    transition: 0.2s;
-}
-
-.settings-billing-refresh:hover {
-    border-color: rgba(43, 106, 75, 0.3);
-    color: var(--settings-primary);
-    transform: rotate(90deg);
-}
-
-.settings-billing-hero,
-.settings-billing-platform-header {
-    display: flex;
-    justify-content: space-between;
-    gap: 24px;
-    align-items: flex-start;
-}
-
-.settings-billing-kicker {
-    font-size: 12px;
-    font-weight: 800;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-    color: var(--settings-secondary);
-    margin-bottom: 10px;
-}
-
-.settings-billing-hero h2,
-.settings-billing-platform-header h3,
-.settings-billing-panel-header h3 {
-    margin: 0;
-    font-size: 28px;
-    color: var(--settings-primary);
-}
-
-.settings-billing-copy,
-.settings-billing-platform-header p,
-.settings-billing-panel-header p {
-    margin: 10px 0 0;
-    max-width: 760px;
-    color: var(--settings-text-muted);
-    line-height: 1.6;
-}
-
-.settings-billing-actions {
-    display: flex;
-    gap: 12px;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-}
-
-.settings-billing-autorenew {
-    display: inline-flex;
-    align-items: center;
-    gap: 9px;
-    padding: 10px 12px;
-    border: 1px solid rgba(23, 56, 41, 0.12);
-    border-radius: 999px;
-    background: rgba(255, 255, 255, 0.78);
-    color: #173829;
-    font-size: 12px;
-    font-family: 'MontserratBold', sans-serif;
-}
-
-.settings-billing-autorenew input {
-    accent-color: #2b6a4b;
-}
-
-.settings-billing-secondary-btn,
-.settings-billing-inline-btn {
-    border: 1px solid rgba(23, 56, 41, 0.12);
-    background: #fff;
-    color: var(--settings-primary);
-    border-radius: 14px;
-    font-family: inherit;
-    font-weight: 700;
-    cursor: pointer;
-    transition: all 0.2s ease;
-}
-
-.settings-billing-secondary-btn {
-    min-height: 56px;
-    padding: 0 24px;
-}
-
-.settings-billing-secondary-btn:hover,
-.settings-billing-inline-btn:hover {
-    transform: translateY(-1px);
-    box-shadow: 0 8px 20px rgba(23, 56, 41, 0.08);
-}
-
-.settings-billing-summary-grid {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 18px;
-}
-
-.settings-billing-summary-card,
-.settings-billing-panel {
-    background: #fff;
-    border-radius: 22px;
-    border: 1px solid rgba(23, 56, 41, 0.06);
-    box-shadow: var(--settings-shadow);
-}
-
-.settings-billing-summary-card {
-    padding: 24px;
-}
-
-.settings-billing-summary-card strong {
-    display: block;
-    margin-top: 10px;
-    font-size: 24px;
-    color: var(--settings-primary);
-}
-
-.settings-billing-summary-card p {
-    margin: 8px 0 0;
-    color: var(--settings-text-muted);
-    line-height: 1.5;
-}
-
-.settings-billing-label {
-    font-size: 12px;
-    font-weight: 800;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--settings-secondary);
-}
-
-.settings-billing-panels,
-.settings-billing-platform-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 20px;
-    min-width: 0;
-}
-
-.settings-billing-panel {
-    padding: 24px;
-    min-width: 0;
-    box-sizing: border-box;
-}
-
-.settings-billing-card-panel {
-    margin: 18px 0;
-}
-
-.settings-billing-card-list {
-    display: grid;
-    gap: 12px;
-}
-
-.settings-billing-card-token {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 14px;
-    padding: 14px;
-    border-radius: 16px;
-    border: 1px solid rgba(23, 56, 41, 0.1);
-    background: linear-gradient(135deg, rgba(248, 250, 249, 0.95), rgba(235, 245, 239, 0.72));
-}
-
-.settings-billing-card-token strong,
-.settings-billing-card-token span {
-    display: block;
-}
-
-.settings-billing-card-token span {
-    margin-top: 5px;
-    color: rgba(23, 56, 41, 0.62);
-    font-size: 12px;
-}
-
-.settings-billing-panel-header {
-    display: flex;
-    justify-content: space-between;
-    gap: 16px;
-    align-items: flex-start;
-    margin-bottom: 18px;
-}
-
-.settings-billing-modules-panel {
-    margin: 18px 0;
-}
-
-.epsilon-billing-card {
-    margin-top: 18px;
-}
-
-.epsilon-billing-panel {
-    padding: 28px;
-    border: 1px solid rgba(106, 242, 173, 0.35);
-    background: linear-gradient(135deg, rgba(106, 242, 173, 0.06), rgba(255, 255, 255, 0.98));
-}
-
-.epsilon-billing-badge {
-    display: inline-block;
-    font-size: 11px;
-    font-weight: 800;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: var(--settings-primary);
-    background: rgba(106, 242, 173, 0.18);
-    border-radius: 999px;
-    padding: 6px 14px;
-    margin-bottom: 10px;
-}
-
-.epsilon-tone-section {
-    margin-top: 20px;
-    padding-top: 20px;
-    border-top: 1px solid rgba(23, 56, 41, 0.08);
-}
-
-.epsilon-tone-header {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    margin-bottom: 14px;
-}
-
-.epsilon-tone-header strong {
-    font-size: 14px;
-    color: var(--settings-text);
-}
-
-.epsilon-voice-save-status {
-    font-size: 12px;
-    font-weight: 500;
-    color: var(--settings-text-muted);
-}
-
-.epsilon-voice-save-status.epsilon-voice-saved {
-    color: var(--settings-primary);
-}
-
-.epsilon-tone-header span {
-    font-size: 12px;
-    color: var(--settings-text-muted);
-}
-
-.epsilon-tone-options {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-    gap: 12px;
-}
-
-.epsilon-tone-btn {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    text-align: left;
-    padding: 12px 14px;
-    border-radius: 12px;
-    border: 1.5px solid rgba(23, 56, 41, 0.1);
-    background: #fff;
-    cursor: pointer;
-    transition: 0.2s;
-}
-
-.epsilon-tone-btn:disabled {
-    cursor: default;
-    opacity: 0.6;
-}
-
-.epsilon-tone-btn:not(:disabled):hover {
-    border-color: rgba(43, 106, 75, 0.3);
-}
-
-.epsilon-tone-btn.active {
-    border-color: var(--settings-primary);
-    background: rgba(106, 242, 173, 0.1);
-}
-
-.epsilon-tone-btn-label {
-    font-size: 13px;
-    font-weight: 700;
-    color: var(--settings-text);
-}
-
-.epsilon-tone-btn-desc {
-    font-size: 11.5px;
-    color: var(--settings-text-muted);
-    line-height: 1.4;
-}
-
-.epsilon-voice-accent-row {
-    display: flex;
-    align-items: flex-end;
-    gap: 12px;
-    flex-wrap: wrap;
-    margin-top: 12px;
-}
-
-.epsilon-voice-test-btn {
-    color: var(--settings-primary);
-}
-
-.epsilon-billing-purchase-row {
-    display: flex;
-    align-items: flex-end;
-    gap: 20px;
-    flex-wrap: wrap;
-    margin-top: 20px;
-    padding-top: 20px;
-    border-top: 1px solid rgba(23, 56, 41, 0.08);
-}
-
-.epsilon-billing-field {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    font-size: 12px;
-    font-weight: 700;
-    color: var(--settings-text-muted);
-}
-
-.epsilon-billing-field input,
-.epsilon-billing-field select {
-    padding: 10px 12px;
-    border-radius: 10px;
-    border: 1px solid rgba(23, 56, 41, 0.15);
-    font-size: 14px;
-    min-width: 140px;
-}
-
-.epsilon-billing-token-estimate {
-    display: block;
-    margin-top: 6px;
-    font-size: 11px;
-    font-weight: 600;
-    color: var(--settings-primary);
-    text-transform: none;
-    letter-spacing: normal;
-}
-
-.epsilon-balance-empty strong {
-    color: #d11212;
-}
-
-.epsilon-billing-total {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-}
-
-.epsilon-billing-total strong {
-    font-size: 22px;
-    color: var(--settings-primary);
-}
-
-.settings-billing-module-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-    gap: 10px;
-}
-
-.settings-billing-module-chip {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 12px 14px;
-    border-radius: 14px;
-    border: 1px solid rgba(23, 56, 41, 0.1);
-    background: #fff;
-    cursor: pointer;
-    transition: box-shadow 0.18s ease, transform 0.12s ease;
-}
-
-.settings-billing-module-chip:hover {
-    box-shadow: 0 10px 24px rgba(23, 56, 41, 0.06);
-    transform: translateY(-1px);
-}
-
-.settings-billing-module-chip input {
-    width: 17px;
-    height: 17px;
-    accent-color: #2b6a4b;
-    flex-shrink: 0;
-}
-
-.settings-billing-module-icon {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 30px;
-    height: 30px;
-    border-radius: 9px;
-    background: rgba(43, 106, 75, 0.08);
-    color: var(--ec-secondary, #2b6a4b);
-    font-size: 15px;
-    flex-shrink: 0;
-}
-
-.settings-billing-module-name {
-    font-weight: 700;
-    color: var(--ec-primary, #173829);
-    flex: 1;
-    min-width: 0;
-    overflow-wrap: break-word;
-}
-
-.settings-billing-module-price {
-    font-size: 12px;
-    font-weight: 700;
-    color: var(--ec-secondary, #2b6a4b);
-    background: rgba(43, 106, 75, 0.08);
-    padding: 4px 10px;
-    border-radius: 999px;
-}
-
-.settings-billing-module-footer {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 16px;
-    margin-top: 16px;
-    flex-wrap: wrap;
-}
-
-.settings-billing-module-footer span {
-    font-size: 13px;
-    color: rgba(23, 56, 41, 0.7);
-    font-weight: 600;
-}
-
-@media (max-width: 640px) {
-    .settings-billing-module-grid {
-        grid-template-columns: 1fr;
-    }
-
-    .settings-billing-module-footer {
-        flex-direction: column;
-        align-items: stretch;
-    }
-
-    .settings-billing-module-footer button {
-        width: 100%;
-    }
-}
-
-.settings-billing-table-wrap {
-    width: 100%;
-    max-width: 100%;
-    overflow-x: auto;
-    overflow-y: hidden;
-    -webkit-overflow-scrolling: touch;
-    overscroll-behavior-inline: contain;
-    border-radius: 16px;
-}
-
-.settings-billing-table {
-    width: 100%;
-    border-collapse: collapse;
-    min-width: 680px;
-}
-
-.settings-billing-table th,
-.settings-billing-table td {
-    padding: 14px 12px;
-    text-align: left;
-    border-bottom: 1px solid rgba(23, 56, 41, 0.06);
-    vertical-align: top;
-}
-
-.settings-billing-table th {
-    font-size: 12px;
-    font-weight: 800;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--settings-text-muted);
-}
-
-.settings-billing-table td strong {
-    display: block;
-    color: var(--settings-primary);
-    margin-bottom: 4px;
-}
-
-.settings-billing-table td span {
-    font-size: 12px;
-    color: var(--settings-text-muted);
-}
-
-.settings-billing-inline-btn {
-    padding: 10px 14px;
-}
-
-.settings-billing-badge {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    padding: 8px 12px;
-    border-radius: 999px;
-    font-size: 11px;
-    font-weight: 800;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    background: rgba(23, 56, 41, 0.08);
-    color: var(--settings-primary);
-}
-
-.settings-billing-badge.active,
-.settings-billing-badge.paid {
-    background: rgba(43, 106, 75, 0.14);
-    color: #1a6a48;
-}
-
-.settings-billing-badge.expiring_soon,
-.settings-billing-badge.pending,
-.settings-billing-badge.redirected {
-    background: rgba(228, 155, 26, 0.16);
-    color: #8a5b02;
-}
-
-.settings-billing-badge.suspended,
-.settings-billing-badge.expired,
-.settings-billing-badge.failed,
-.settings-billing-badge.inactive {
-    background: rgba(209, 18, 18, 0.12);
-    color: #b11e1e;
-}
-
-.settings-billing-empty {
-    text-align: center !important;
-    color: var(--settings-text-muted);
-    padding: 26px 12px !important;
-}
-
-.settings-billing-platform {
-    background: linear-gradient(180deg, rgba(255, 255, 255, 0.98), rgba(245, 250, 247, 0.98));
-    border-radius: 28px;
-    border: 1px solid rgba(23, 56, 41, 0.06);
-    box-shadow: var(--settings-shadow);
-    padding: 28px;
-    display: flex;
-    flex-direction: column;
-    gap: 24px;
-}
-
-.settings-billing-platform-note {
-    padding: 18px 20px;
-    border-radius: 18px;
-    background: #fff8e8;
-    color: #8a5b02;
-    border: 1px solid rgba(228, 155, 26, 0.22);
-}
-
-.settings-billing-form-panel {
-    height: 100%;
-}
-
-.settings-billing-form-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 16px;
-}
-
-.settings-billing-form-grid label {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    color: var(--settings-text);
-    font-size: 13px;
-    font-weight: 700;
-}
-
-.settings-billing-form-full {
-    grid-column: 1 / -1;
-}
-
-@media (max-width: 1180px) {
-    .settings-billing-summary-grid {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-
-    .settings-billing-panels,
-    .settings-billing-platform-grid {
-        grid-template-columns: 1fr;
-    }
-}
-
-@media (max-width: 1000px) {
-    .billing-settings {
-        overflow-x: hidden;
-        width: 100%;
-    }
-
-    .settings-billing-shell {
-        padding: 24px 20px;
-        gap: 32px;
-        width: 100%;
-    }
-
-    .settings-billing-hero {
-        flex-direction: column;
-        gap: 20px;
-        align-items: stretch;
-        text-align: left;
-    }
-
-    .settings-billing-hero h2 {
-        font-size: 24px;
-    }
-
-    .settings-billing-actions {
-        width: 100%;
-        flex-direction: column;
-        gap: 12px;
-    }
-
-    .settings-billing-actions button {
-        width: 100% !important;
-        margin: 0 !important;
-    }
-
-    .settings-billing-summary-grid {
-        grid-template-columns: 1fr;
-        gap: 16px;
-        min-width: 0;
-    }
-
-    .settings-billing-summary-card {
-        padding: 20px;
-    }
-}
-
-@media (max-width: 640px) {
-    .settings-billing-shell {
-        padding: 20px 12px;
-    }
-
-    .settings-billing-summary-grid,
-    .settings-billing-form-grid {
-        grid-template-columns: 1fr;
-    }
-
-    .settings-billing-panel,
-    .settings-billing-platform {
-        padding: 18px 12px;
-        border-radius: 16px;
-    }
-
-    .settings-billing-card-token,
-    .settings-billing-panel-header {
-        flex-direction: column;
-        align-items: stretch;
-    }
-
-    .settings-billing-card-token .settings-billing-inline-btn,
-    .settings-billing-panel-header .settings-billing-secondary-btn {
-        width: 100%;
-    }
-
-    .settings-billing-hero h2,
-    .settings-billing-platform-header h3,
-    .settings-billing-panel-header h3 {
-        font-size: 20px;
-    }
-    
-    .settings-billing-table th, .settings-billing-table td {
-        padding: 12px 8px;
-        font-size: 13px;
-        white-space: nowrap;
-    }
-
-    .settings-billing-table-wrap::after {
-        content: 'Swipe sideways to view more';
-        display: block;
-        padding: 8px 2px 0;
-        color: var(--settings-text-muted);
-        font-size: 11px;
-        font-weight: 700;
-        text-align: right;
-    }
-}
-
-/* Add Approver modal, replaces window.prompt, which Electron's renderer
-   doesn't reliably support (confirmed: silently does nothing there). Own,
-   self-contained class names rather than a generic shared ".modal-*" set,
-   deliberately, this codebase has more than one page where reusing an
-   ambiguous shared modal class name bled in unrelated styling by accident. */
-.approver-modal-overlay {
-    position: fixed;
-    inset: 0;
-    background: rgba(0, 0, 0, 0.45);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    z-index: 2000;
-    padding: 16px;
-}
-
-.approver-modal-content {
-    background: var(--settings-card-bg);
-    color: var(--settings-text);
-    border-radius: var(--settings-radius);
-    box-shadow: var(--settings-shadow);
-    width: 100%;
-    max-width: 420px;
-    overflow: hidden;
-}
-
-.approver-modal-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 16px 20px;
-    border-bottom: 1px solid rgba(0, 0, 0, 0.08);
-}
-
-.approver-modal-header h3 {
-    margin: 0;
-    font-size: 16px;
-    font-weight: 700;
-}
-
-.approver-modal-close {
-    background: none;
-    border: none;
-    font-size: 22px;
-    line-height: 1;
-    cursor: pointer;
-    color: var(--settings-text-muted);
-    padding: 0 4px;
-}
-
-.approver-modal-body {
-    padding: 18px 20px;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-}
-
-.approver-modal-body label {
-    font-size: 13px;
-    font-weight: 600;
-    color: var(--settings-text-muted);
-}
-
-.approver-modal-body input {
-    height: 42px;
-    padding: 0 12px;
-    border: 1px solid rgba(0, 0, 0, 0.15);
-    border-radius: 8px;
-    font-size: 14px;
-    font-family: inherit;
-    color: var(--settings-text);
-    background: var(--settings-bg);
-}
-
-.approver-modal-body input:focus {
-    outline: none;
-    border-color: var(--settings-primary);
-}
-
-.approver-modal-actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: 10px;
-    padding: 14px 20px 20px;
-}
-
-.approver-modal-cancel,
-.approver-modal-add {
-    height: 40px;
-    padding: 0 18px;
-    border-radius: 8px;
-    font-weight: 600;
-    cursor: pointer;
-    border: none;
-}
-
-.approver-modal-cancel {
-    background: transparent;
-    border: 1px solid rgba(0, 0, 0, 0.15);
-    color: var(--settings-text);
-}
-
-.approver-modal-add {
-    background: var(--settings-primary);
-    color: #ffffff;
-}
-
-.approver-modal-add:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-}
-
-/* Team Access: the devices a person has signed in on. */
-.settings-devices {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 0.82rem;
-}
-
-.settings-devices th,
-.settings-devices td {
-    padding: 6px 8px;
-    border-bottom: 1px solid rgba(0, 0, 0, 0.08);
-    text-align: left;
-    vertical-align: top;
-}
-
-.settings-devices td:nth-child(3) {
-    text-align: right;
-}
-
-/* Shown while the subscription is expired: only the account sections open. */
-.settings-paused-banner {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px 16px;
-    margin: 0 0 14px;
-    padding: 12px 16px;
-    border-radius: 12px;
-    border: 1px solid rgba(138, 75, 8, 0.35);
-    background: rgba(138, 75, 8, 0.08);
-}
-.settings-paused-banner div {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    font-size: 0.9rem;
-}
-
-/* Team Access: search and sort the team, search the permissions. */
-.team-tools {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    margin: 0 0 10px;
-}
-.team-tools .forminp,
-.permission-search .forminp {
-    width: 100%;
-}
-.team-empty {
-    padding: 10px 4px;
-    font-size: 0.85rem;
-    opacity: 0.75;
-}
-.permission-search {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    margin: 6px 0 12px;
-    max-width: 420px;
-}
-
-/* Team Access: two-step status and the "confirm with your password" prompt. */
-.two-step-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-.two-step-reset-btn { padding: 6px 10px; border-radius: 8px; border: 1px solid #cbd5e1; background: #fff; cursor: pointer; font-size: 0.85rem; }
-.own-password-overlay { position: fixed; inset: 0; z-index: 3000; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(15, 23, 42, 0.55); }
-.own-password-card { width: 100%; max-width: 380px; padding: 20px; border-radius: 12px; background: #fff; color: #0f172a; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25); }
-.own-password-card h3 { margin: 0 0 8px; }
-.own-password-card p { margin: 0 0 12px; line-height: 1.5; }
-.own-password-card input { width: 100%; box-sizing: border-box; padding: 10px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 1rem; }
-.own-password-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 14px; }
-.own-password-actions button { padding: 8px 14px; border-radius: 8px; border: 1px solid #cbd5e1; background: #f8fafc; cursor: pointer; }
-.own-password-actions button[type='submit'] { background: #0f766e; color: #fff; border-color: #0f766e; }
-.own-password-actions button:disabled { opacity: 0.6; cursor: not-allowed; }

@@ -1,13 +1,11 @@
-import './SideNav.css'
-
-import { useState, useEffect, useContext } from 'react'
+import { useState, useEffect, useContext, useRef } from 'react'
 import ContextProvider from '../../Resources/ContextProvider'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { BiSolidDashboard, BiMenu } from "react-icons/bi";
 import { BsTable } from "react-icons/bs";
 import { FaUsers, FaHotel, FaBoxes, FaHandshake } from "react-icons/fa";
 import { SiPayloadcms } from "react-icons/si";
-import { MdInventory, MdClose, MdSubject, MdDeliveryDining, MdLogout, MdInsights } from "react-icons/md";
+import { MdInventory, MdClose, MdSubject, MdDeliveryDining, MdLogout, MdInsights, MdChevronLeft, MdChevronRight, MdPointOfSale } from "react-icons/md";
 import { GiPayMoney, GiPlayerTime, GiBuyCard, GiExpense } from "react-icons/gi";
 import { RiSettings2Fill } from "react-icons/ri";
 import { TbReportMoney } from "react-icons/tb";
@@ -15,6 +13,25 @@ import { CgArrangeBack } from "react-icons/cg";
 import OfflineSyncModal from '../Offline Sync/OfflineSyncModal';
 import { loadPendingChanges } from '../../Resources/offlineDb';
 import applogo from '../../Resources/assets/images/enterprisecompute.png'
+import NotificationCentre, { NotificationBell } from '../Notifications/NotificationCentre'
+import useNotifications from '../Notifications/useNotifications'
+import '../Shared/ui/kit.css'
+import './SideNav.css'
+
+// Below this the menu is a drawer opened by the round button. Matches the
+// breakpoint in SideNav.css.
+const DRAWER = '(max-width: 1024px)'
+
+// The order modules are listed in, by what they are for. A group with nothing
+// the user may open is left out, heading included.
+const NAV_GROUPS = [
+    ['', ['dashboard']],
+    ['Selling', ['pos', 'delivery', 'sales', 'accommodations']],
+    ['Stock and spending', ['inventory', 'purchase', 'expenses', 'assets']],
+    ['People', ['employees', 'departments', 'positions', 'attendance', 'payroll']],
+    ['Accounts', ['journals', 'business-partners', 'business-central']],
+    ['System', ['offline-sync', 'settings']],
+]
 
 const SideNav = () => {
     const {
@@ -59,6 +76,10 @@ const SideNav = () => {
     const [isCollapsed, setIsCollapsed] = useState(false);
     const [offlinePendingCount, setOfflinePendingCount] = useState(0);
     const [showOfflineModal, setShowOfflineModal] = useState(false);
+    const notes = useNotifications()
+    // Approvals are among the notifications, so the two are never added up.
+    const waitingCount = notes.unread || allApprovals?.length || 0
+    const [notesOpen, setNotesOpen] = useState(false)
     const location = useLocation()
     const Navigate = useNavigate()
 
@@ -232,22 +253,25 @@ const SideNav = () => {
     // Close menu when a nav item is clicked (for mobile)
     const handleNavClick = (e) => {
         handleNav(e);
-        if (window.innerWidth <= 768) {
-            setIsMenuOpen(false);
-        }
     };
 
     // Close menu when clicking outside
     useEffect(() => {
         const handleClickOutside = (e) => {
-            if (isMenuOpen && !e.target.closest('.sidenav') && !e.target.closest('.mobile-menu-btn')) {
+            if (isMenuOpen && !e.target.closest('.sidenav') && !e.target.closest('.nav-open')) {
                 setIsMenuOpen(false);
             }
         };
 
+        const handleEscape = (e) => {
+            if (isMenuOpen && e.key === 'Escape') setIsMenuOpen(false)
+        };
+
         document.addEventListener('mousedown', handleClickOutside);
+        document.addEventListener('keydown', handleEscape);
         return () => {
             document.removeEventListener('mousedown', handleClickOutside);
+            document.removeEventListener('keydown', handleEscape);
         };
     }, [isMenuOpen]);
 
@@ -264,6 +288,50 @@ const SideNav = () => {
             setIsCollapsed(savedState === 'true');
         }
     }, []);
+
+    const [isDrawer, setIsDrawer] = useState(() => window.matchMedia(DRAWER).matches)
+    useEffect(() => {
+        const query = window.matchMedia(DRAWER)
+        const update = () => setIsDrawer(query.matches)
+        query.addEventListener('change', update)
+        return () => query.removeEventListener('change', update)
+    }, [])
+    // A company logo that cannot be loaded gives way to the app's own.
+    const [brokenLogo, setBrokenLogo] = useState(null)
+    const logo = centralCompany?.logoUrl && centralCompany.logoUrl !== brokenLogo ? centralCompany.logoUrl : applogo
+
+    // The drawer always shows names: icons alone save no room on a phone.
+    const collapsed = isCollapsed && !isDrawer
+
+    // A hint beside the icon when only icons are showing. Drawn outside the
+    // list, which would cut it off because it scrolls.
+    const [hint, setHint] = useState(null)
+    const showHint = (e, text) => {
+        if (!collapsed) return
+        const box = e.currentTarget.getBoundingClientRect()
+        setHint({ text, top: box.top + box.height / 2, left: box.right + 10 })
+    }
+    const hideHint = () => setHint(null)
+
+    // On a short screen the open module can sit below the fold of the list, so it
+    // is brought into view once for each page opened. The user record and module
+    // list are replaced by every background refresh, so without the note of which
+    // page was already shown, the list would jump back while it is being scrolled.
+    const listRef = useRef(null)
+    const shownPath = useRef(null)
+    useEffect(() => {
+        if (shownPath.current === curPath) return
+        const list = listRef.current
+        const current = list?.querySelector('[aria-current="page"]')
+        // Not in the list yet while the user's modules are still loading.
+        if (!current) return
+        shownPath.current = curPath
+        // Moves the list alone. scrollIntoView would also move the page behind it.
+        const box = list.getBoundingClientRect()
+        const item = current.getBoundingClientRect()
+        if (item.top < box.top) list.scrollTop -= box.top - item.top + 8
+        else if (item.bottom > box.bottom) list.scrollTop += item.bottom - box.bottom + 8
+    }, [curPath, enabledModules, companyRecord])
 
     const navItems = [
         hasModuleAccess('dashboard') && { name: 'dashboard', label: 'Dashboard', meta: 'Overview', icon: BiSolidDashboard },
@@ -308,7 +376,7 @@ const SideNav = () => {
             meta: 'AR/AP ledgers',
             icon: FaHandshake
         },
-        hasModuleAccess('pos') && { name: 'pos', label: 'POS', meta: 'Counter', icon: GiPayMoney },
+        hasModuleAccess('pos') && { name: 'pos', label: 'POS', meta: 'Counter', icon: MdPointOfSale },
         hasModuleAccess('delivery') && { name: 'delivery', label: 'Order Delivery', meta: 'Dispatch', icon: MdDeliveryDining },
         {
             name: 'offline-sync',
@@ -318,6 +386,7 @@ const SideNav = () => {
             badge: offlinePendingCount,
             action: (e) => {
                 e.stopPropagation();
+                setIsMenuOpen(false)
                 setShowOfflineModal(true)
             }
         },
@@ -358,97 +427,136 @@ const SideNav = () => {
     const renderNavItem = ({ name, label, meta, icon: Icon, badge, approvedBadge, action }) => {
         const displayBadge = Number(badge || 0)
         const displayApproved = Number(approvedBadge || 0)
+        // Offline Sync counts changes waiting to be sent, the others count approvals.
+        const badgeText = name === 'offline-sync' ? 'Waiting to sync' : 'Pending approval'
         return (
-            <div
-                key={name}
-                data-nav={name}
-                className={'navdiv ' + (curPath === name ? 'selected' : '')}
-                data-tooltip={label}
-                onClick={action}
-            >
-                <div className='navdiviconwrap'>
-                    <Icon className='navdivicon' />
-                </div>
-                <div className='navdivcopy'>
-                    <div className='navdivlabel'>{label}</div>
-                    <div className='navdivmeta'>{meta}</div>
-                </div>
-                <div className='navdivbadges'>
-                    {displayApproved > 0 && <div className='navdivcount navdivcount-approved' title='Approved, ready to post'>{displayApproved > 99 ? '99+' : displayApproved}</div>}
-                    {displayBadge > 0 && <div className='navdivcount' title='Pending approval'>{displayBadge > 99 ? '99+' : displayBadge}</div>}
-                </div>
-            </div>
+            <li key={name}>
+                <button
+                    type='button'
+                    data-nav={name}
+                    className='nav-item'
+                    aria-current={curPath === name ? 'page' : undefined}
+                    aria-label={collapsed ? label : undefined}
+                    title={collapsed ? undefined : meta}
+                    onClick={action}
+                    onMouseEnter={(e) => showHint(e, label)}
+                    onMouseLeave={hideHint}
+                    onFocus={(e) => showHint(e, label)}
+                    onBlur={hideHint}
+                >
+                    <Icon className='nav-icon' aria-hidden='true' />
+                    {!collapsed && <span className='nav-label'>{label}</span>}
+                    {(displayApproved > 0 || displayBadge > 0) && (
+                        <span className='nav-counts'>
+                            {displayApproved > 0 && <span className='nav-count is-approved' title='Approved, ready to post'>{displayApproved > 99 ? '99+' : displayApproved}</span>}
+                            {displayBadge > 0 && <span className='nav-count' title={badgeText}>{displayBadge > 99 ? '99+' : displayBadge}</span>}
+                        </span>
+                    )}
+                </button>
+            </li>
         )
     }
+
+    const groups = NAV_GROUPS
+        .map(([title, names]) => [title, names.map((name) => navItems.find((item) => item.name === name)).filter(Boolean)])
+        .filter(([, items]) => items.length)
+
+    const connection = connectivitySignal ? 'Online' : 'Offline'
+    const connectionHelp = isElectron
+        ? (connectivitySignal ? 'Internet connection available' : "No internet connection. You're working locally and everything still works")
+        : (connectivitySignal ? 'Connected to server' : 'No connection to server. Some actions require a live connection')
 
     return (
         <>
             <button
-                className="mobile-menu-btn"
+                type='button'
+                className={`ux nav-open ${isMenuOpen ? 'is-open' : ''}`}
                 onClick={toggleMenu}
-                aria-label="Toggle menu"
+                aria-label={isMenuOpen ? 'Close menu' : 'Open menu'}
+                aria-expanded={isMenuOpen}
             >
                 {isMenuOpen ? <MdClose /> : <BiMenu />}
-                {allApproved?.length > 0 && (
-                    <span className="mobile-menu-badge mobile-menu-badge-approved" title="Approved, ready to post">
-                        {allApproved.length}
-                    </span>
-                )}
-                {allApprovals?.length > 0 && (
-                    <span className="mobile-menu-badge" title="Pending approval">
-                        {allApprovals.length}
+                {!isMenuOpen && (allApproved?.length > 0 || allApprovals?.length > 0 || notes.unread > 0) && (
+                    <span className='nav-counts'>
+                        {allApproved?.length > 0 && <span className='nav-count is-approved' title='Approved, ready to post'>{allApproved.length > 99 ? '99+' : allApproved.length}</span>}
+                        {waitingCount > 0 && <span className='nav-count' title={notes.unread > 0 ? 'New notifications' : 'Pending approval'}>{waitingCount > 99 ? '99+' : waitingCount}</span>}
                     </span>
                 )}
             </button>
 
-            <div className={`menu-overlay ${isMenuOpen ? 'open' : ''}`} onClick={toggleMenu}></div>
-            <div className={`sidenav ${isMenuOpen ? 'open' : ''} ${isCollapsed ? 'collapsed' : ''}`}>
-                <div className='navheader'>
-                    <div className='navbrand' style={{cursor: 'pointer'}} onClick={()=>{Navigate('/')}}>
-                        <img className='navbrand-logo' src={centralCompany?.logoUrl || applogo} alt={companyName || 'Company logo'} />
-                        {!isCollapsed && <div className='navbrand-copy'>
-                            <span className='navbrand-title'>{companyName.toUpperCase()}</span>
-                            <span className='navbrand-subtitle'>Operations Console</span>
-                        </div>}
-                    </div>
-                    <button
-                        className="collapse-btn"
-                        onClick={toggleCollapse}
-                        aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-                    >
-                        {isCollapsed ? '→' : '←'}
+            <div className={`nav-overlay ${isMenuOpen ? 'is-open' : ''}`} onClick={() => setIsMenuOpen(false)}></div>
+            <div className={`ux sidenav ${isMenuOpen ? 'open' : ''} ${collapsed ? 'collapsed' : ''}`}>
+                <div className='nav-head'>
+                    <button type='button' className='nav-brand' title='Go to the home page' onClick={() => { Navigate('/') }}>
+                        <img src={logo} alt='' onError={() => setBrokenLogo(centralCompany?.logoUrl || '')} />
+                        {!collapsed && (
+                            <span className='nav-brand-text'>
+                                <strong title={companyName}>{companyName}</strong>
+                                <span>Operations Console</span>
+                            </span>
+                        )}
                     </button>
+                    <NotificationBell
+                        unread={notes.unread}
+                        onClick={() => { hideHint(); setIsMenuOpen(false); setNotesOpen(true); if (Date.now() - notes.checkedAt > 60000) notes.refresh() }}
+                    />
+                    {!isDrawer && (
+                        <button
+                            type='button'
+                            className='nav-collapse'
+                            onClick={() => { hideHint(); toggleCollapse() }}
+                            aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+                            title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+                        >
+                            {collapsed ? <MdChevronRight /> : <MdChevronLeft />}
+                        </button>
+                    )}
                 </div>
-                {!isCollapsed && (
-                    <div
-                        className={`connectivity-indicator ${connectivitySignal ? 'online' : 'offline'} ${isElectron ? 'is-desktop' : ''}`}
-                        title={
-                            isElectron
-                                ? (connectivitySignal ? 'Internet connection available' : "No internet connection. You're working locally and everything still works")
-                                : (connectivitySignal ? 'Connected to server' : 'No connection to server. Some actions require a live connection')
-                        }
-                    >
-                        <span className='connectivity-dot' />
-                        {connectivitySignal ? 'Online' : 'Offline'}
-                    </div>
-                )}
-                <nav className='navbox' onClick={handleNavClick}>
-                    <ul className='navbarr'>
-                        {navItems.map((item) => {
-                            return renderNavItem(item)
-                        })}
-                    </ul>
+                <nav className='nav-list' aria-label='Modules' ref={listRef} onClick={handleNavClick} onScroll={hideHint}>
+                    {groups.map(([title, items]) => (
+                        <div className='nav-group' key={title || 'top'}>
+                            {title && !collapsed && <h2>{title}</h2>}
+                            <ul>{items.map(renderNavItem)}</ul>
+                        </div>
+                    ))}
                 </nav>
-                <div className='navfooter'>
-                    <div className='navlogout' onClick={logout}>
-                        <MdLogout className='navlogouticon' />
-                        {!isCollapsed && <div className='navlogoutcopy'>
-                            <div className='navlogouttitle'>{logStatus}</div>
-                            <div className='navlogoutmeta'>End current session</div>
-                        </div>}
-                    </div>
+                <div className='nav-foot'>
+                    <button
+                        type='button'
+                        className='nav-item'
+                        onClick={logout}
+                        aria-label={collapsed ? logStatus : undefined}
+                        title={collapsed ? undefined : 'End current session'}
+                        onMouseEnter={(e) => showHint(e, logStatus)}
+                        onMouseLeave={hideHint}
+                        onFocus={(e) => showHint(e, logStatus)}
+                        onBlur={hideHint}
+                    >
+                        <MdLogout className='nav-icon' aria-hidden='true' />
+                        {!collapsed && <span className='nav-label'>{logStatus}</span>}
+                    </button>
+                    <span
+                        className={`nav-connection ${connectivitySignal ? 'online' : 'offline'} ${isElectron ? 'is-desktop' : ''}`}
+                        role='status'
+                        aria-label={connection}
+                        title={connectionHelp}
+                    >
+                        <span className='nav-dot' />
+                        {!collapsed && connection}
+                    </span>
                 </div>
+                {collapsed && hint && <div className='nav-hint' style={{ top: hint.top, left: hint.left }}>{hint.text}</div>}
             </div>
+            {notesOpen ? (
+                <NotificationCentre
+                    {...notes}
+                    onClose={() => setNotesOpen(false)}
+                    // What a menu press does: the approval open on the last page
+                    // must not follow to the next one.
+                    onOpen={() => setCurApproval(null)}
+                    onAction={(action) => { if (action === 'offline') setShowOfflineModal(true) }}
+                />
+            ) : null}
             <OfflineSyncModal
                 isOpen={showOfflineModal}
                 onClose={() => {

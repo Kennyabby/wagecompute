@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Card, Empty, Loading, Paged, SectionHead, Tabs } from '../Shared/ui/kit'
 
 // Settings, Change history (admins only): every settings change field by
 // field, company detail changes, and sign-in changes in this workspace
@@ -43,42 +44,60 @@ const credentialDetail = (row) => {
   return ''
 }
 
+const BATCH = 300
+
 const ChangeHistory = ({ fetchServer, server }) => {
   const [data, setData] = useState({ settings: [], credentials: [] })
+  const [more, setMore] = useState({}) // which lists have older rows on the server
   const [tab, setTab] = useState('settings')
   const [message, setMessage] = useState('Loading...')
 
   useEffect(() => {
     let cancelled = false
-    fetchServer('POST', { limit: 300 }, 'getChangeHistory', server).then((resp) => {
+    fetchServer('POST', { limit: BATCH }, 'getChangeHistory', server).then((resp) => {
       if (cancelled) return
       if (resp?.err) { setMessage(resp.mess || 'Could not load the change history.'); return }
       setData({ settings: resp.settings || [], credentials: resp.credentials || [] })
+      setMore(resp.more || {})
       setMessage('')
     })
     return () => { cancelled = true }
   }, [fetchServer, server])
 
-  const cell = { padding: '8px 10px', borderBottom: '1px solid #e2e8f0', verticalAlign: 'top', fontSize: '0.88rem' }
+  const loadOlder = async (list) => {
+    const resp = await fetchServer('POST', { limit: BATCH, list, skip: data[list].length }, 'getChangeHistory', server)
+    if (!resp || resp.err) return false
+    // A change recorded since the first load pushes the rest down by one, so a
+    // row already on screen can arrive again.
+    const held = new Set(data[list].map((row) => row._id))
+    const older = (resp[list] || []).filter((row) => !held.has(row._id))
+    setData((prev) => ({ ...prev, [list]: [...prev[list], ...older] }))
+    setMore((prev) => ({ ...prev, [list]: !!resp.more?.[list] }))
+    return older.length > 0
+  }
+  const count = (list) => `${data[list].length}${more[list] ? '+' : ''}`
 
   return (
-    <div>
-      <div className='settings-billing-tabs' style={{ marginBottom: 12 }}>
-        <button type='button' className={tab === 'settings' ? 'active' : ''} onClick={() => setTab('settings')}>Settings ({data.settings.length})</button>
-        <button type='button' className={tab === 'credentials' ? 'active' : ''} onClick={() => setTab('credentials')}>Sign-in and access ({data.credentials.length})</button>
-      </div>
-      {message ? <p>{message}</p> : null}
-      {!message && tab === 'settings' && (
-        <div style={{ overflowX: 'auto' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-            <thead><tr><th style={cell}>When</th><th style={cell}>Setting</th><th style={cell}>By</th><th style={cell}>Changes</th></tr></thead>
-            <tbody>
-              {data.settings.length ? data.settings.map((row) => (
+    <>
+      <SectionHead title='Change history' description='Who changed a setting, a permission or a sign-in, and what it was before. Nothing here can be edited or deleted.' />
+      <Tabs
+        label='Change history sections'
+        items={[{ key: 'settings', label: `Settings (${count('settings')})` }, { key: 'credentials', label: `Sign-in and access (${count('credentials')})` }]}
+        value={tab}
+        onChange={setTab}
+      />
+      <Card flush>
+        {message === 'Loading...' ? <Loading rows={5} /> : message ? <Empty>{message}</Empty> : null}
+        {!message && tab === 'settings' && (data.settings.length ? (
+          <Paged key='settings' rows={data.settings} label='changes' more={more.settings} onMore={() => loadOlder('settings')}>{(shown) => <table className='ux-table'>
+            <thead><tr><th>When</th><th>Setting</th><th>By</th><th>Changes</th></tr></thead>
+            <tbody className='is-top'>
+              {shown.map((row) => (
                 <tr key={row._id}>
-                  <td style={cell}>{when(row.at)}</td>
-                  <td style={cell}>{row.area === 'company-details' ? 'Company profile' : row.name}</td>
-                  <td style={cell}>{row.by}{row.byScope === 'central-admin' ? ' (support)' : ''}</td>
-                  <td style={cell}>
+                  <td data-label='When' className='settings-when'>{when(row.at)}</td>
+                  <td data-label='Setting'>{row.area === 'company-details' ? 'Company profile' : row.name}</td>
+                  <td data-label='By'><span className='settings-long'>{row.by}{row.byScope === 'central-admin' ? ' (support)' : ''}</span></td>
+                  <td data-label='Changes' className='is-stack settings-long'>
                     {(row.changes || []).map((c) => (
                       <div key={c.field}>
                         <strong>{c.field}</strong>{c.change ? ` ${c.change}` : ''}: {c.change === 'added' ? show(c.to) : c.change === 'removed' ? show(c.from) : `${show(c.from)} to ${show(c.to)}`}
@@ -86,31 +105,29 @@ const ChangeHistory = ({ fetchServer, server }) => {
                     ))}
                   </td>
                 </tr>
-              )) : <tr><td style={cell} colSpan={4}>No settings changes recorded yet.</td></tr>}
+              ))}
             </tbody>
-          </table>
-        </div>
-      )}
-      {!message && tab === 'credentials' && (
-        <div style={{ overflowX: 'auto' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-            <thead><tr><th style={cell}>When</th><th style={cell}>Change</th><th style={cell}>Account</th><th style={cell}>By</th><th style={cell}>Address</th><th style={cell}>Detail</th></tr></thead>
-            <tbody>
-              {data.credentials.length ? data.credentials.map((row) => (
+          </table>}</Paged>
+        ) : <Empty>No settings changes recorded yet.</Empty>)}
+        {!message && tab === 'credentials' && (data.credentials.length ? (
+          <Paged key='credentials' rows={data.credentials} label='changes' more={more.credentials} onMore={() => loadOlder('credentials')}>{(shown) => <table className='ux-table'>
+            <thead><tr><th>When</th><th>Change</th><th>Account</th><th>By</th><th>Address</th><th>Detail</th></tr></thead>
+            <tbody className='is-top'>
+              {shown.map((row) => (
                 <tr key={row._id}>
-                  <td style={cell}>{when(row.at)}</td>
-                  <td style={cell}>{CREDENTIAL_LABELS[row.kind] || row.kind}</td>
-                  <td style={cell}>{row.account}</td>
-                  <td style={cell}>{row.by}{row.byScope === 'central-admin' ? ' (support)' : ''}</td>
-                  <td style={cell}>{row.ip}</td>
-                  <td style={cell}>{credentialDetail(row)}</td>
+                  <td data-label='When' className='settings-when'>{when(row.at)}</td>
+                  <td data-label='Change'>{CREDENTIAL_LABELS[row.kind] || row.kind}</td>
+                  <td data-label='Account'><span className='settings-long'>{row.account}</span></td>
+                  <td data-label='By'><span className='settings-long'>{row.by}{row.byScope === 'central-admin' ? ' (support)' : ''}</span></td>
+                  <td data-label='Address'>{row.ip}</td>
+                  <td data-label='Detail' className='is-stack settings-long'>{credentialDetail(row)}</td>
                 </tr>
-              )) : <tr><td style={cell} colSpan={6}>No sign-in changes recorded yet.</td></tr>}
+              ))}
             </tbody>
-          </table>
-        </div>
-      )}
-    </div>
+          </table>}</Paged>
+        ) : <Empty>No sign-in changes recorded yet.</Empty>)}
+      </Card>
+    </>
   )
 }
 

@@ -1,172 +1,74 @@
-/* The reconciliation inside the Payment Receipts view: the bar with the
-   totals and Approve/Decline before a Session Manager starts, and the
-   summary and decision shown when looking back at dates. */
+/* The payment receipts window and the reconciliation inside it: the bar with
+   the totals and Approve/Decline before a Session Manager starts, and the
+   decision shown when looking back at dates. Parts come from
+   Shared/ui/kit.css. */
 
-/* The window keeps the same gap above and below it and scrolls inside
-   itself, so the summary and the transactions table share one scroll. */
-.pr-modal-overlay {
-    position: fixed;
-    inset: 0;
-    z-index: 5000;
-    display: flex;
-    align-items: flex-start;
-    justify-content: center;
-    padding: 24px 16px;
-    box-sizing: border-box;
-    background: rgba(0, 0, 0, 0.25);
-}
+.ux.pr-window .ux-panel { width: min(1240px, 100%); }
+/* Opened while starting a Session Manager, it stands over the POS windows
+   (4000) and under the notice that says what went wrong (4200). */
+.ux.pr-window.is-pinned { z-index: 4100; }
+.ux.pr-window .ux-panel-body > .ux-notice { margin-bottom: 16px; }
+.ux.pr-window .pr-block { margin-bottom: 20px; }
+.ux.pr-window .pr-block > .ux-section { margin-bottom: 10px; }
+.ux.pr-window .pr-frame { border: 1px solid var(--ux-line); border-radius: var(--ux-radius-card); background: #fff; }
 
-.pr-modal-window {
-    position: relative;
-    width: 100%;
-    max-width: 1200px;
-    max-height: 100%;
-    overflow-y: auto;
-    padding: clamp(16px, 3vw, 32px);
-    box-sizing: border-box;
-    background: #fff;
-    border-radius: 12px;
-    box-shadow: 0 4px 32px rgba(0, 0, 0, 0.12);
-}
+.ux .pr-filters { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: start; gap: 12px; margin-bottom: 20px; padding: 14px 16px; border: 1px solid var(--ux-line); border-radius: var(--ux-radius-card); background: var(--gray-50); }
+.ux .pr-ticks { grid-column: span 3; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
+.ux .pr-recon-switch { grid-column: span 2; }
+.ux .pr-recon-switch .ux-switch-row { padding: 6px 0 0; }
+.ux .ux-stats.pr-stats { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.ux .pr-found strong { font-size: var(--ux-section); font-weight: 600; font-variant-numeric: tabular-nums; }
 
-.pr-modal-details {
-    padding-bottom: 8px;
-}
+.ux table.pr-table td { overflow-wrap: anywhere; }
+.ux .pr-link { font-weight: 500; color: var(--brand-secondary); text-decoration: underline; text-underline-offset: 2px; }
+.ux .pr-link:hover { color: var(--brand-primary); }
+.ux table.pr-table th, .ux table.pr-table td { padding-left: 10px; padding-right: 10px; }
 
-.sm-reconcile-notice p {
-    margin: 0 0 10px;
-    color: #355244;
-    line-height: 1.45;
-}
+.ux .pr-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); gap: 12px; margin: 0; padding: 16px; list-style: none; }
+.ux .pr-cards li { padding: 12px 14px; border: 1px solid var(--ux-line); border-radius: var(--ux-radius); }
+.ux .pr-cards h4 { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 8px; font-size: var(--ux-body); font-weight: 600; overflow-wrap: anywhere; }
+.ux .pr-cards h4 span { flex: none; font-variant-numeric: tabular-nums; }
+.ux .pr-cards dl { display: grid; gap: 4px; margin: 0; font-size: var(--ux-label); }
+.ux .pr-cards dl > div { display: flex; justify-content: space-between; gap: 12px; }
+.ux .pr-cards dt { flex: none; font-weight: 400; color: var(--ux-muted); }
+.ux .pr-cards dd { min-width: 0; margin: 0; text-align: right; overflow-wrap: anywhere; }
+.ux .pr-cards small { display: block; font-size: var(--ux-note); color: var(--ux-muted); }
 
-.sm-reconcile-declined {
-    color: #8a2f2f;
-    font-weight: 600;
-}
-
+/* ---- Before a Session Manager starts (PointOfSales/SessionManagerReconcile.js) ---- */
+.ux .sm-reconcile-notice p { margin: 0 0 10px; max-width: 90ch; color: var(--ux-soft-ink); }
+.ux .sm-reconcile-notice p.sm-reconcile-declined { font-weight: 600; color: #a93226; }
 /* Kept in view while the figures below it scroll, so the choice never sits
    over the tables. */
-.sm-reconcile-bar {
-    position: sticky;
-    top: 0;
-    z-index: 3;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-end;
-    gap: 14px;
-    margin: 0 0 20px;
-    padding: 14px 16px;
-    border: 1px solid rgba(23, 56, 41, 0.14);
-    border-radius: 12px;
-    background: #ffffff;
-    box-shadow: 0 8px 20px rgba(23, 56, 41, 0.08);
-}
+.ux .sm-reconcile-bar { position: sticky; top: -20px; z-index: 30; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 14px 20px; margin: 0 -20px 20px; padding: 14px 20px; border-top: 1px solid var(--ux-line); border-bottom: 1px solid var(--ux-line); background: #fff; }
+.ux .sm-reconcile-totals { display: flex; flex-direction: column; gap: 2px; font-size: var(--ux-label); color: var(--ux-soft-ink); }
+.ux .sm-reconcile-totals strong { font-size: var(--ux-section); font-weight: 600; color: var(--ux-ink); }
+.ux .sm-reconcile-note { flex: 1 1 260px; display: flex; flex-direction: column; gap: 5px; font-size: var(--ux-label); font-weight: 500; color: var(--ux-soft-ink); }
+.ux .sm-reconcile-note textarea { width: 100%; padding: 8px 11px; border: 1px solid #a9b5ad; border-radius: var(--ux-radius); font-size: var(--ux-body); font-weight: 400; resize: vertical; }
+.ux .sm-reconcile-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.ux .sm-reconcile-actions button { min-height: 44px; padding: 0 18px; border: 1px solid var(--brand-secondary); border-radius: var(--ux-radius); background: var(--brand-secondary); font-weight: 600; color: #fff; cursor: pointer; }
+.ux .sm-reconcile-actions button:hover:not(:disabled) { border-color: var(--brand-primary); background: var(--brand-primary); }
+.ux .sm-reconcile-actions button.sm-reconcile-decline { border-color: var(--color-error-border); background: #fff; color: #a93226; }
+.ux .sm-reconcile-actions button.sm-reconcile-decline:hover:not(:disabled) { background: var(--color-error-bg); }
+.ux .sm-reconcile-actions button:disabled { opacity: 0.55; cursor: not-allowed; }
 
-.sm-reconcile-totals {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    font-size: 0.9rem;
-    color: #355244;
-}
+.ux .sm-verdict { margin: 8px 0 0; padding: 10px 14px; border-radius: var(--ux-radius); font-size: var(--ux-label); font-weight: 500; }
+.ux .sm-verdict-approved { background: var(--color-success-bg); color: var(--color-success); }
+.ux .sm-verdict-declined { background: var(--color-error-bg); color: #a93226; }
+.ux .sm-verdict-none { background: var(--gray-100); color: var(--ux-soft-ink); }
 
-.sm-reconcile-totals strong {
-    font-size: 1.05rem;
-    color: #173829;
+@media (max-width: 1000px) {
+    .ux .pr-filters { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .ux .pr-ticks, .ux .pr-recon-switch { grid-column: 1 / -1; }
 }
-
-.sm-reconcile-note {
-    flex: 1 1 240px;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    font-size: 0.85rem;
-    color: #5d7164;
-}
-
-.sm-reconcile-note textarea {
-    width: 100%;
-    box-sizing: border-box;
-    padding: 8px 10px;
-    border-radius: 8px;
-    border: 1px solid #90caf9;
-    font: inherit;
-    resize: vertical;
-}
-
-.sm-reconcile-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 10px;
-}
-
-.sm-reconcile-decline,
-.sm-reconcile-approve {
-    min-height: 44px;
-    padding: 0 20px;
-    border-radius: 8px;
-    border: none;
-    font-weight: 700;
-    cursor: pointer;
-}
-
-.sm-reconcile-decline {
-    background: #fdf0f0;
-    color: #8a2f2f;
-    border: 1px solid rgba(198, 83, 83, 0.4);
-}
-
-.sm-reconcile-approve {
-    background: linear-gradient(135deg, #173829, #2b6a4b);
-    color: #ffffff;
-}
-
-.sm-reconcile-decline:disabled,
-.sm-reconcile-approve:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-}
-
-.sm-reconcile-history {
-    margin: 0 0 18px;
-    padding: 14px 16px;
-    border-radius: 10px;
-    background: #f5faff;
-    border: 1px solid #90caf9;
-}
-
-.sm-reconcile-verdicts {
-    margin-top: 10px;
-}
-
-.sm-verdict {
-    margin: 6px 0 0;
-    padding: 8px 12px;
-    border-radius: 8px;
-    font-weight: 600;
-}
-
-.sm-verdict-approved {
-    background: #eaf6ee;
-    color: #1f6b41;
-}
-
-.sm-verdict-declined {
-    background: #fdf0f0;
-    color: #8a2f2f;
-}
-
-.sm-verdict-none {
-    background: #f2f4f3;
-    color: #4d5e55;
-}
-
-@media (max-width: 560px) {
-    .sm-reconcile-actions {
-        width: 100%;
-    }
-    .sm-reconcile-decline,
-    .sm-reconcile-approve {
-        flex: 1 1 0;
-    }
+@media (max-width: 640px) {
+    .ux .pr-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .ux .ux-stats.pr-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .ux .pr-stats > :first-child { grid-column: 1 / -1; }
+    .ux table.pr-table td.pr-blank { display: none; }
+    .ux.pr-window .ux-panel-foot .ux-btn { flex: 1 1 40%; }
+    .ux .sm-reconcile-note textarea { font-size: 16px; }
+    /* Pinned, the bar would leave a phone no room for the figures. */
+    .ux .sm-reconcile-bar { position: static; margin: 0 -16px 16px; padding: 14px 16px; }
+    .ux .sm-reconcile-actions { width: 100%; }
+    .ux .sm-reconcile-actions button { flex: 1 1 0; }
 }

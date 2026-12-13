@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import FilterBar, { applyFilters } from '../Shared/FilterBar'
+import { Button, Card, ConfirmPassword, Dialog, Empty, Loading, Paged, SectionHead, TableRoom, Tag, Toast } from '../Shared/ui/kit'
 
 // Settings, Two-step sign-in. Shown to the workspace owner and to admins the
 // owner gave "manage_two_step"; the server checks the same thing on every
@@ -55,6 +56,7 @@ const TwoStepSettings = ({ fetchServer, server }) => {
   const [prompt, setPrompt] = useState(null) // { text, resolve }
   const [password, setPassword] = useState('')
   const [filters, setFilters] = useState({})
+  const [turningOff, setTurningOff] = useState(null) // the person being asked about
   const people = useMemo(() => applyFilters(data?.people || [], PEOPLE_FIELDS, filters, PEOPLE_ACCESSORS), [data, filters])
 
   const load = useCallback(async () => {
@@ -95,88 +97,84 @@ const TwoStepSettings = ({ fetchServer, server }) => {
   }
 
   const setRole = (role, value) => send(`role|${role}`, 'twoStep/rolePolicy', { role, value })
-  const setPerson = (person, mode) => {
-    if (mode === 'off' && !window.confirm(`Turn two-step sign-in off for ${person.emailid}? They will sign in with their password only.`)) return
-    send(`person|${person.emailid}`, 'twoStep/userMode', { emailid: person.emailid, mode })
-  }
+  const sendPerson = (person, mode) => send(`person|${person.emailid}`, 'twoStep/userMode', { emailid: person.emailid, mode })
+  const setPerson = (person, mode) => (mode === 'off' ? setTurningOff(person) : sendPerson(person, mode))
 
-  if (message) return <p>{message}</p>
-
-  const cell = { padding: '8px 10px', borderBottom: '1px solid #e2e8f0', verticalAlign: 'top', fontSize: '0.88rem', textAlign: 'left' }
-  const select = { padding: '5px 8px', border: '1px solid #cbd5e1', borderRadius: 6, background: '#fff' }
+  const head = (
+    <SectionHead
+      title='Two-step sign-in'
+      description='Choose who confirms their sign-in with a code from an authenticator app. A setting for one person comes before the rule for their role. Turning it off keeps their authenticator on file, so turning it back on needs no new set-up.'
+    />
+  )
+  if (message) return <>{head}<Card>{message === 'Loading...' ? <Loading rows={5} /> : <Empty>{message}</Empty>}</Card></>
 
   return (
-    <div>
-      <p style={{ marginTop: 0 }}>
-        Choose who confirms their sign-in with a code from an authenticator app. A setting for one person comes before the rule for their role.
-        Turning it off keeps their authenticator on file, so turning it back on needs no new set-up.
-      </p>
-      {status ? <p role='status'><strong>{status}</strong></p> : null}
-
-      <h4>By role</h4>
-      <table style={{ width: '100%', borderCollapse: 'collapse', marginBottom: 20 }}>
-        <thead><tr><th style={cell}>Role</th><th style={cell}>In this workspace</th></tr></thead>
-        <tbody>
-          {['admins', 'staff'].map((role) => {
-            const value = data.workspace[role] === true ? 'on' : data.workspace[role] === false ? 'off' : 'default'
-            return (
-              <tr key={role}>
-                <td style={cell}>{ROLE_LABELS[role]}</td>
-                <td style={cell}>
-                  <select style={select} value={value} disabled={busy === `role|${role}`} onChange={(e) => setRole(role, e.target.value)}>
-                    <option value='default'>Platform rule ({data.platform[role] ? 'on' : 'off'})</option>
-                    <option value='on'>On</option>
-                    <option value='off'>Off</option>
-                  </select>
-                </td>
-              </tr>
-            )
-          })}
-        </tbody>
-      </table>
-
-      <h4>By person</h4>
-      <FilterBar fields={PEOPLE_FIELDS} values={filters} onChange={setFilters} shown={people.length} total={data.people.length} />
-      <div style={{ overflowX: 'auto' }}>
-        <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-          <thead><tr><th style={cell}>Person</th><th style={cell}>Role</th><th style={cell}>Setting</th><th style={cell}>At sign-in</th><th style={cell}>Authenticator</th></tr></thead>
+    <>
+      {head}
+      <Card title='By role' flush>
+        <TableRoom><table className='ux-table'>
+          <thead><tr><th>Role</th><th>In this workspace</th></tr></thead>
           <tbody>
-            {people.length ? null : <tr><td style={cell} colSpan={5}>Nobody matches these filters.</td></tr>}
-            {people.map((person) => (
-              <tr key={person.emailid}>
-                <td style={cell}>{person.name && person.name !== person.emailid ? <>{person.name}<br /><small>{person.emailid}</small></> : person.emailid}</td>
-                <td style={cell}>{ROLE_NAMES[person.role]}{person.canManage && person.role !== 'owner' ? <><br /><small>manages two-step</small></> : null}</td>
-                <td style={cell}>
-                  {person.editable ? (
-                    <select style={select} value={person.mode} disabled={busy === `person|${person.emailid}`} onChange={(e) => setPerson(person, e.target.value)}>
-                      <option value='default'>Follow role</option>
+            {['admins', 'staff'].map((role) => {
+              const value = data.workspace[role] === true ? 'on' : data.workspace[role] === false ? 'off' : 'default'
+              return (
+                <tr key={role}>
+                  <td>{ROLE_LABELS[role]}</td>
+                  <td>
+                    <select className='ux-input settings-short' aria-label={`Two-step sign-in for ${ROLE_LABELS[role]}`} value={value} disabled={busy === `role|${role}`} onChange={(e) => setRole(role, e.target.value)}>
+                      <option value='default'>Platform rule ({data.platform[role] ? 'on' : 'off'})</option>
                       <option value='on'>On</option>
                       <option value='off'>Off</option>
                     </select>
-                  ) : <small>{lockedText(person)}</small>}
-                </td>
-                <td style={cell}>{person.required ? 'Asked for a code' : 'Password only'}<br /><small>{whyText(person)}</small></td>
-                <td style={cell}>{person.enrolled ? 'Set up' : person.required ? 'Set up at next sign-in' : 'Not set up'}</td>
-              </tr>
-            ))}
+                  </td>
+                </tr>
+              )
+            })}
           </tbody>
-        </table>
-      </div>
+        </table></TableRoom>
+      </Card>
 
-      {prompt ? (
-        <div className='own-password-overlay' role='dialog' aria-modal='true' aria-label='Confirm with your password'>
-          <form className='own-password-card' onSubmit={(e) => { e.preventDefault(); if (password) closePrompt(password) }}>
-            <h3>Confirm it is you</h3>
-            <p>{prompt.text}</p>
-            <input type='password' autoFocus autoComplete='current-password' aria-label='Your password' value={password} onChange={(e) => setPassword(e.target.value)} />
-            <div className='own-password-actions'>
-              <button type='button' onClick={() => closePrompt('')}>Cancel</button>
-              <button type='submit' disabled={!password}>Confirm</button>
-            </div>
-          </form>
-        </div>
+      <Card title='By person' flush>
+        <FilterBar fields={PEOPLE_FIELDS} values={filters} onChange={setFilters} shown={people.length} total={data.people.length} />
+        {people.length ? (
+          <Paged rows={people} label='people' resetKey={JSON.stringify(filters)}>{(shown) => <table className='ux-table settings-top-line'>
+            <thead><tr><th>Person</th><th>Role</th><th>Setting</th><th>At sign-in</th><th>Authenticator</th></tr></thead>
+            <tbody>
+              {shown.map((person) => (
+                <tr key={person.emailid}>
+                  <td><strong>{person.name || person.emailid}</strong>{person.name && person.name !== person.emailid ? <small className='settings-long'>{person.emailid}</small> : null}</td>
+                  <td data-label='Role'><span>{ROLE_NAMES[person.role]}{person.canManage && person.role !== 'owner' ? <small>manages two-step</small> : null}</span></td>
+                  <td data-label='Setting'>
+                    {person.editable ? (
+                      <select className='ux-input settings-mode' aria-label={`Two-step sign-in for ${person.name || person.emailid}`} value={person.mode} disabled={busy === `person|${person.emailid}`} onChange={(e) => setPerson(person, e.target.value)}>
+                        <option value='default'>Follow role</option>
+                        <option value='on'>On</option>
+                        <option value='off'>Off</option>
+                      </select>
+                    ) : <span className='ux-note'>{lockedText(person)}</span>}
+                  </td>
+                  <td data-label='At sign-in'><span>{person.required ? 'Asked for a code' : 'Password only'}<small>{whyText(person)}</small></span></td>
+                  <td data-label='Authenticator'>{person.enrolled ? <Tag tone='good'>Set up</Tag> : person.required ? <Tag tone='warn'>Set up at next sign-in</Tag> : <Tag>Not set up</Tag>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>}</Paged>
+        ) : <Empty>Nobody matches these filters.</Empty>}
+      </Card>
+
+      {turningOff ? (
+        <Dialog
+          title='Turn two-step sign-in off?'
+          onClose={() => setTurningOff(null)}
+          onSubmit={() => { const person = turningOff; setTurningOff(null); sendPerson(person, 'off') }}
+          footer={<><Button onClick={() => setTurningOff(null)}>Cancel</Button><Button variant='danger' type='submit'>Turn it off</Button></>}
+        >
+          <p>{`Turn two-step sign-in off for ${turningOff.emailid}? They will sign in with their password only.`}</p>
+        </Dialog>
       ) : null}
-    </div>
+      {prompt ? <ConfirmPassword message={prompt.text} value={password} onChange={setPassword} onCancel={() => closePrompt('')} onConfirm={closePrompt} /> : null}
+      <Toast message={status} />
+    </>
   )
 }
 

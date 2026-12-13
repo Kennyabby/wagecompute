@@ -177,7 +177,8 @@ const PointOfSales = () => {
     const [loadSession, setLoadSession] = useState(true);
 
     // Deep-link from the General Ledger table (Journals module):
-    // ?openGlSource=Orders:<orderId>&openGlDate=<postingDate>. This outer
+    // ?openGlSource=Orders:<orderId or number>&openGlDate=<postingDate>, or
+    // POSSessions:<session id>, as linked from Payment receipts. This outer
     // component is what's actually mounted the instant /pos loads
     // (POSDashboard/"All Sessions" only mounts once viewSesions flips true),
     // so detection has to live here, it flips viewSesions itself, then
@@ -191,11 +192,12 @@ const PointOfSales = () => {
         const openGlSource = params.get('openGlSource')
         if (!openGlSource) return;
         const [sourceType, sourceId] = openGlSource.split(':')
-        if (sourceType !== 'Orders') return;
-        setGlDeepLink({ sourceType, sourceId, postingDate: params.get('openGlDate') || '' })
+        if (!['Orders', 'POSSessions'].includes(sourceType)) return;
+        setGlDeepLink({ sourceType, sourceId, postingDate: params.get('openGlDate') || '', asked: location.key })
         setViewSessions(true)
+        // location.key, so a second link opened from this page is followed too.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [])
+    }, [location.key])
     const posContainerRef = useRef(null)
     const orderControllerRef = useRef(null)
     const [hasPosAgentPermissions, setHasPosAgentPermissions] = useState(false)
@@ -6220,6 +6222,7 @@ const POSDashboard = ({
                 </div>
                 {showReports && (
                     <TransactionReports
+                        key={glDeepLink?.asked || 'reports'}
                         type="sales"
                         sessions={stableSalesSessions}
                         setFilteredSessions={(processedData) => {

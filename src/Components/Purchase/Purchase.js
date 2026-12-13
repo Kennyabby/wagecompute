@@ -1,6 +1,7 @@
 import './Purchase.css'
 import { useEffect, useContext, useState, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
+import useOpenApproval from '../../Resources/useOpenApproval'
 import ContextProvider from '../../Resources/ContextProvider'
 import { currentDayWindow } from '../../Resources/viewWindow'
 import { syncPendingChanges } from '../../Resources/offlineSync';
@@ -506,6 +507,7 @@ const Purchase = () => {
             setPurchaseEntries([...curApproval.data.validEntries])
         }
     }, [curApproval])
+    useOpenApproval('purchase', setCurApproval)
 
     const handlePurchaseEntry = (e) => {
         const name = e.target.getAttribute('name')
@@ -1413,7 +1415,7 @@ const Purchase = () => {
                                         <div>Posting Date: <b>{getDate(postingDate)}</b></div>
                                         <div>Purchase Department: <b>{purchaseDepartment}</b></div>
                                         <div>Purchase Amount: <b>{'₦' + (Number(purchaseAmount)).toLocaleString()}</b></div>
-                                        <div>Purchase Details: <b>{`${Number(purchaseQuantity).toLocaleString()} ${purchaseUOM.toUpperCase()} of ${itemCategory}`}</b></div>
+                                        <div>Purchase Details: <b>{`${Number(purchaseQuantity).toLocaleString()} ${String(purchaseUOM || '').toUpperCase()} of ${itemCategory}`}</b></div>
                                         <div className='deptdesc'>{`Purchase Handled By:`}<b>{`${handlerName}`}</b></div>
                                         {stage === 'receipt' && <div className='deptdesc' style={{ fontSize: '1rem', color: 'red' }}><b>PENDING RECEIPT</b></div>}
                                         {pur.vendorId ? (

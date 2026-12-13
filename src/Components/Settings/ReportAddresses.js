@@ -1,6 +1,7 @@
 import { useContext, useEffect, useMemo, useState } from 'react'
-import { IoSave, IoTrash, IoAdd, IoLocation } from 'react-icons/io5'
+import { IoAdd, IoTrash } from 'react-icons/io5'
 import ContextProvider from '../../Resources/ContextProvider'
+import { Button, Card, Check, Empty, Field, Paged } from '../Shared/ui/kit'
 
 const blankAddress = () => ({ id: `address-${Date.now()}-${Math.floor(Math.random() * 10000)}`, label: '', address: '', phone: '', email: '', branches: [], locations: [] })
 
@@ -22,18 +23,15 @@ const LinkPicker = ({ label, known, linked, onChange }) => {
         setTyped('')
     }
     return (
-        <div className='inpcov' style={{ gridColumn: '1 / -1' }}>
-            <div>{label}</div>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 14px', margin: '6px 0' }}>
+        <div className='settings-address-links'>
+            <h5 className='ux-label'>{label}</h5>
+            <div className='ux-checks'>
                 {shown.map((entry) => (
-                    <label key={entry.value} style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
-                        <input type='checkbox' checked={linked.some((value) => sameText(value) === sameText(entry.value))} onChange={() => toggle(entry.value)} />
-                        {entry.label}
-                    </label>
+                    <Check key={entry.value} label={entry.label} checked={linked.some((value) => sameText(value) === sameText(entry.value))} onChange={() => toggle(entry.value)} />
                 ))}
             </div>
             <input
-                className='forminp'
+                className='ux-input settings-short'
                 aria-label={`Add a code to ${label}`}
                 placeholder='Type a code and press Enter'
                 value={typed}
@@ -48,6 +46,7 @@ const LinkPicker = ({ label, known, linked, onChange }) => {
 const ReportAddresses = ({ saved, onSaved }) => {
     const { fetchServer, server, company, wrhs, centralCompany, refreshCentralCompany, setAlert, setAlertState, setAlertTimeout } = useContext(ContextProvider)
     const [addresses, setAddresses] = useState(saved || [])
+    const [show, setShow] = useState(null) // the address to bring into view
     const [saving, setSaving] = useState(false)
     const [bcLookups, setBcLookups] = useState({ locations: [], branches: [] })
 
@@ -79,25 +78,27 @@ const ReportAddresses = ({ saved, onSaved }) => {
     const say = (kind, message, time) => { setAlertState(kind); setAlert(message); setAlertTimeout(time) }
 
     // One branch or location on two addresses could not be settled without
-    // asking, which defeats the link, so it is stopped here.
+    // asking, which defeats the link, so it is stopped here. `index` is the
+    // address at fault, which may be on another page.
     const problemIn = (list) => {
-        if (list.some((entry) => !entry.label.trim() || !entry.address.trim())) return 'Every address needs a name and the address itself.'
+        const blank = list.findIndex((entry) => !entry.label.trim() || !entry.address.trim())
+        if (blank >= 0) return { index: blank, text: 'Every address needs a name and the address itself.' }
         for (const [field, word] of [['branches', 'Branch'], ['locations', 'Location']]) {
             const seen = new Map()
             for (const entry of list) {
                 for (const value of entry[field] || []) {
                     const key = sameText(value)
-                    if (seen.has(key)) return `${word} ${value} is linked to both ${seen.get(key)} and ${entry.label}. Keep it on one.`
+                    if (seen.has(key)) return { index: list.indexOf(entry), text: `${word} ${value} is linked to both ${seen.get(key)} and ${entry.label}. Keep it on one.` }
                     seen.set(key, entry.label)
                 }
             }
         }
-        return ''
+        return null
     }
 
     const save = async () => {
         const problem = problemIn(addresses)
-        if (problem) return say('error', problem, 5000)
+        if (problem) { setShow({ index: problem.index }); return say('error', problem.text, 5000) }
         setSaving(true)
         try {
             const response = await fetchServer('POST', { prop: [{ db: company }, { reportAddresses: addresses }] }, 'updateDBProfileDoc', server)
@@ -113,41 +114,33 @@ const ReportAddresses = ({ saved, onSaved }) => {
     }
 
     return (
-        <div className='form-card' style={{ marginTop: 16 }}>
-            <div className='formtitle'><IoLocation /> Report Addresses</div>
-            <p style={{ margin: '0 0 12px', fontSize: 13 }}>
-                Add each address once and link it to its branches and locations. A report filtered to a linked branch or location prints that address. Any other report asks which one to print, with the company address above also on the list.
-            </p>
-            {addresses.map((entry) => (
-                <div key={entry.id} className='form-grid' style={{ borderTop: '1px solid #e4e7eb', paddingTop: 12, marginBottom: 12 }}>
-                    <div className='inpcov'>
-                        <div>Name</div>
-                        <input className='forminp' placeholder='Transamadi Depot' value={entry.label} onChange={(event) => change(entry.id, { label: event.target.value })} />
+        <Card
+            title='Report Addresses'
+            description='Add each address once and link it to its branches and locations. A report filtered to a linked branch or location prints that address. Any other report asks which one to print, with the company address above also on the list.'
+            footer={(
+                <>
+                    <Button className='ux-push' onClick={() => setAddresses((list) => [...list, blankAddress()])}><IoAdd /> Add Address</Button>
+                    <Button variant='primary' disabled={saving} onClick={save}>{saving ? 'Saving...' : 'Save Report Addresses'}</Button>
+                </>
+            )}
+        >
+            {addresses.length ? <Paged rows={addresses} label='report addresses' size={5} show={show} followNew>{(shown) => shown.map((entry) => (
+                <div key={entry.id} className='settings-address'>
+                    <div className='ux-block-head'>
+                        <h4 className='ux-section'>{entry.label || 'New address'}</h4>
+                        <Button small variant='danger' onClick={() => setAddresses((list) => list.filter((other) => other.id !== entry.id))}><IoTrash /> Remove {entry.label || 'this address'}</Button>
                     </div>
-                    <div className='inpcov'>
-                        <div>Address</div>
-                        <input className='forminp' value={entry.address} onChange={(event) => change(entry.id, { address: event.target.value })} />
-                    </div>
-                    <div className='inpcov'>
-                        <div>Phone (leave blank to use the company phone)</div>
-                        <input className='forminp' value={entry.phone || ''} onChange={(event) => change(entry.id, { phone: event.target.value })} />
-                    </div>
-                    <div className='inpcov'>
-                        <div>Email (leave blank to use the company email)</div>
-                        <input className='forminp' value={entry.email || ''} onChange={(event) => change(entry.id, { email: event.target.value })} />
+                    <div className='ux-grid'>
+                        <Field label='Name'><input placeholder='Transamadi Depot' value={entry.label} onChange={(event) => change(entry.id, { label: event.target.value })} /></Field>
+                        <Field label='Address'><input value={entry.address} onChange={(event) => change(entry.id, { address: event.target.value })} /></Field>
+                        <Field label='Phone' hint='Leave blank to use the company phone.'><input value={entry.phone || ''} onChange={(event) => change(entry.id, { phone: event.target.value })} /></Field>
+                        <Field label='Email' hint='Leave blank to use the company email.'><input value={entry.email || ''} onChange={(event) => change(entry.id, { email: event.target.value })} /></Field>
                     </div>
                     <LinkPicker label='Branches using this address' known={knownBranches} linked={entry.branches || []} onChange={(branches) => change(entry.id, { branches })} />
                     <LinkPicker label='Locations using this address' known={knownLocations} linked={entry.locations || []} onChange={(locations) => change(entry.id, { locations })} />
-                    <div className='inpcov' style={{ gridColumn: '1 / -1' }}>
-                        <button type='button' className='deletebtn' onClick={() => setAddresses((list) => list.filter((other) => other.id !== entry.id))}><IoTrash /> Remove {entry.label || 'this address'}</button>
-                    </div>
                 </div>
-            ))}
-            <div className='form-actions'>
-                <button type='button' className='savebtn' onClick={() => setAddresses((list) => [...list, blankAddress()])}><IoAdd /> Add Address</button>
-                <button type='button' className='savebtn' disabled={saving} onClick={save}><IoSave /> {saving ? 'Saving...' : 'Save Report Addresses'}</button>
-            </div>
-        </div>
+            ))}</Paged> : <Empty>No report addresses yet. Reports print the company address.</Empty>}
+        </Card>
     )
 }
 

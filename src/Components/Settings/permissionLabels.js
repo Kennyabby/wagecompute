@@ -1,0 +1,52 @@
+import { MODULE_PAGES } from '../Shared/modulePages'
+
+// Readable names for the permission keys stored on a login. The key itself is
+// still shown beside the name, because the help pages, Epsilon and support all
+// refer to permissions by key.
+const WORDS = {
+    pos: 'POS',
+    doc: 'document',
+    postsales: 'sales posting',
+    postaddsalesproduct: 'products added to a posted sales day',
+    postrentals: 'rental posting',
+    postrecovery: 'debt recovery posting',
+    postaccommodation: 'accommodation posting',
+    postpurchase: 'purchase posting',
+    postexpense: 'expense posting',
+    postpayment: 'payment posting',
+    postattendance: 'attendance posting',
+    postpayroll: 'payroll posting',
+    posttransfer: 'transfer posting',
+    accomodation: 'accommodation',
+}
+
+const NAMES = {
+    allowBacklogs: 'Work on earlier days',
+    postAttendance: 'Post attendance',
+    postPayroll: 'Post payroll',
+    manage_two_step: 'Manage two-step sign-in',
+    enable_employee_debt_recovery: 'Turn on employee debt recovery',
+    imports: 'Import data',
+    adjustments: 'Stock adjustments',
+    reports: 'Reports',
+}
+
+// Set for a sales point by name: pos_bar1, delivery_bar1, override_bar1.
+const BY_LOCATION = { pos: 'Sell at', delivery: 'Deliver for', override: 'Override at' }
+
+export const permissionLabel = (key, locations = []) => {
+    const text = String(key || '')
+    if (NAMES[text]) return NAMES[text]
+    const page = MODULE_PAGES.find((entry) => entry.key === text)
+    if (page) return page.label
+    const [, kind, place] = text.match(/^(pos|delivery|override)_(.+)$/) || []
+    if (kind && locations.includes(place)) return `${BY_LOCATION[kind]} ${place}`
+    const sentence = text.split('_').map((word) => WORDS[word.toLowerCase()] || word).join(' ')
+    return sentence.charAt(0).toUpperCase() + sentence.slice(1)
+}
+
+/** True when the search text is in the key or in the name shown for it. */
+export const permissionFits = (key, query, locations = []) => {
+    const wanted = String(query || '').trim().toLowerCase()
+    return !wanted || String(key).toLowerCase().includes(wanted) || permissionLabel(key, locations).toLowerCase().includes(wanted)
+}

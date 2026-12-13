@@ -1,0 +1,142 @@
+import { useState } from 'react'
+import { Button, Card, Empty, Field, Loading, Notice, Paged, SectionHead, Tag } from '../Shared/ui/kit'
+
+// Which G/L accounts each part of the business posts to. The fields are
+// data so every group is drawn the same way: [module key, title, help, fields].
+const GROUPS = [
+    ['orders', 'Orders', 'Default order posting', [['revenueAccount', 'Revenue Account'], ['receivableAccount', 'Receivable Account']]],
+    ['inventory', 'Inventory and Costing', 'Stock movement links', [['inventoryAccount', 'Inventory Account'], ['payableAccount', 'Inventory Payable'], ['costOfSalesAccount', 'Cost of Sales'], ['adjustmentAccount', 'Adjustment Account'], ['workInProgressAccount', 'Production WIP'], ['productionVarianceAccount', 'Production Variance']]],
+    ['purchase', 'Direct Purchase', 'Default purchase links', [['directExpenseAccount', 'Default Purchase Account'], ['payableAccount', 'Purchase Payable']]],
+    ['vendors', 'Vendors', 'AP subsidiary ledger links', [['payableAccount', 'Vendor Payable'], ['expenseAccount', 'Default Bill Expense']]],
+    ['expenses', 'Expenses', 'Default expense liabilities', [['payableAccount', 'Expense Payable']]],
+    ['sales', 'Sales and Recovery', 'Credit sales and employee debt', [['productRevenueAccount', 'Product Revenue'], ['serviceRevenueAccount', 'Service Revenue'], ['employeeReceivableAccount', 'Employee Receivable'], ['salaryPayableAccount', 'Salary Payable']]],
+    ['corporateSales', 'Corporate Sales', 'Customer AR and invoice revenue', [['revenueAccount', 'Invoice Revenue'], ['receivableAccount', 'Customer Receivable']]],
+    ['accommodations', 'Accommodation', 'Room revenue and receivables', [['revenueAccount', 'Default Revenue'], ['receivableAccount', 'Receivable Account']]],
+    ['rentals', 'Rentals', 'Rental revenue and receivables', [['revenueAccount', 'Default Revenue'], ['receivableAccount', 'Receivable Account']]],
+    ['payroll', 'Payroll', 'Attendance and salary flows', [['salaryExpenseAccount', 'Salary Expense'], ['salaryPayableAccount', 'Salary Payable'], ['employeeReceivableAccount', 'Employee Receivable']]],
+    ['assets', 'Assets', 'Register, depreciation, and disposal links', [['fixedAssetAccount', 'Fixed Asset Account'], ['accumulatedDepreciationAccount', 'Accumulated Depreciation'], ['depreciationExpenseAccount', 'Depreciation Expense'], ['payableAccount', 'Asset Payable'], ['disposalGainAccount', 'Disposal Gain'], ['disposalLossAccount', 'Disposal Loss']]],
+]
+
+// One row per payment method, sales point, category, room or space.
+const LISTS = [
+    ['Payment Methods G/L Links', 'paymentMethods', null, 'accountCode'],
+    ['Sales Points', 'sales', 'salesPointMappings', 'revenueAccount'],
+    ['Purchase Categories', 'purchase', 'categoryMappings', 'accountCode'],
+    ['Expense Categories', 'expenses', 'categoryMappings', 'accountCode'],
+    ['Accommodation Rooms', 'accommodations', 'roomMappings', 'revenueAccount'],
+    ['Rental Spaces', 'rentals', 'spaceMappings', 'revenueAccount'],
+]
+
+export const AccountOptions = ({ accounts }) => (
+    <>
+        <option value=''>Select G/L account</option>
+        {accounts.map((account) => (
+            <option key={account['g/l code']} value={account['g/l code']}>{`${account['g/l code']} - ${account.name}`}</option>
+        ))}
+    </>
+)
+
+const Missing = ({ count }) => (count ? <Tag tone='warn'>{count} not linked</Tag> : null)
+
+const PAGE = 20
+
+const LinkList = ({ title, rows, field, accounts, onChange }) => {
+    const [show, setShow] = useState(null)
+    const missing = rows.filter((row) => !row[field]).length
+    // Takes you to each unlinked row in turn, since it may be pages away.
+    const next = () => {
+        const after = rows.findIndex((row, index) => !row[field] && index > (show?.index ?? -1))
+        setShow({ index: after >= 0 ? after : rows.findIndex((row) => !row[field]) })
+    }
+    return (
+        <Card
+            className='settings-gap'
+            title={title}
+            description={`${rows.length} item${rows.length === 1 ? '' : 's'}`}
+            actions={<><Missing count={missing} />{missing && rows.length > PAGE ? <Button small onClick={next}>Find next not linked</Button> : null}</>}
+            flush
+        >
+            {rows.length ? (
+                <Paged rows={rows} label={title} size={PAGE} show={show}>{(shown, start) => (
+                    <div className='settings-link-rows'>
+                        {shown.map((row, at) => (
+                            <div className={`settings-link-row${show?.index === start + at && !row[field] ? ' is-wanted' : ''}`} key={`${title}-${row.key}-${start + at}`}>
+                                <span>{row.label || row.key}</span>
+                                <select
+                                    className='ux-input'
+                                    aria-label={`G/L account for ${row.label || row.key}`}
+                                    value={row[field] || ''}
+                                    onChange={(event) => onChange(start + at, event.target.value)}
+                                >
+                                    <AccountOptions accounts={accounts} />
+                                </select>
+                            </div>
+                        ))}
+                    </div>
+                )}</Paged>
+            ) : <Empty>Nothing to link here yet.</Empty>}
+        </Card>
+    )
+}
+
+const AccountingLinks = ({ mappings, accounts, loading, saving, onRefresh, onSave, onField, onListField, onPaymentMethod }) => {
+    const modules = mappings?.modules || {}
+    return (
+        <>
+            <SectionHead
+                sticky
+                title='Accounting Links'
+                description='Link each operational area to the G/L accounts it should affect. These links stay separate from the payment-method account number field and are preserved during COA re-initialization unless you change them.'
+                actions={(
+                    <>
+                        <Button onClick={onRefresh} disabled={loading}>{loading ? 'Refreshing...' : 'Refresh Links'}</Button>
+                        <Button variant='primary' onClick={onSave} disabled={saving || loading}>{saving ? 'Saving...' : 'Save Links'}</Button>
+                    </>
+                )}
+            />
+            <Notice tone='plain' title='How this works'>
+                Operational modules post source documents only. The backend accounting engine reads those source documents, combines them with manual journals and closings, then produces COA balances, Trial Balance, Balance Sheet, Profit & Loss, and ledger drill-downs.
+            </Notice>
+            {loading && !mappings ? (
+                <Card className='settings-gap'><Loading label='Loading accounting links' rows={6} /></Card>
+            ) : (
+                <>
+                    {GROUPS.map(([key, title, help, fields]) => (
+                        <Card
+                            key={key}
+                            className='settings-gap'
+                            title={title}
+                            description={help}
+                            actions={<Missing count={fields.filter(([field]) => !modules[key]?.[field]).length} />}
+                        >
+                            <div className='ux-grid'>
+                                {fields.map(([field, label]) => (
+                                    <Field key={field} label={label}>
+                                        <select value={modules[key]?.[field] || ''} onChange={(event) => onField(key, field, event.target.value)}>
+                                            <AccountOptions accounts={accounts} />
+                                        </select>
+                                    </Field>
+                                ))}
+                            </div>
+                        </Card>
+                    ))}
+                    {LISTS.map(([title, module, list, field]) => {
+                        const rows = (list ? modules[module]?.[list] : modules[module]) || []
+                        return (
+                            <LinkList
+                                key={title}
+                                title={title}
+                                rows={rows}
+                                field={field}
+                                accounts={accounts}
+                                onChange={(index, value) => (list ? onListField(module, list, index, field, value) : onPaymentMethod(index, value))}
+                            />
+                        )
+                    })}
+                </>
+            )}
+        </>
+    )
+}
+
+export default AccountingLinks

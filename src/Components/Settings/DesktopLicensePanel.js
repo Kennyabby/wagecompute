@@ -6,10 +6,10 @@
 // bundled backend, same /desktop/license/* routes TenantSetup already
 // uses) and links out to the real license portal for renewal/management.
 import { useState, useEffect, useContext, useCallback } from 'react'
-import { motion } from 'framer-motion'
 import ContextProvider from '../../Resources/ContextProvider'
+import { Button, Card, Empty, Notice, SectionHead } from '../Shared/ui/kit'
 
-const DesktopLicensePanel = ({ variants }) => {
+const DesktopLicensePanel = () => {
     const { server } = useContext(ContextProvider)
     const [status, setStatus] = useState(null)
     const [busy, setBusy] = useState(false)
@@ -44,37 +44,28 @@ const DesktopLicensePanel = ({ variants }) => {
     const daysRemaining = status?.expiresAt ? Math.ceil((status.expiresAt - Date.now()) / (24 * 60 * 60 * 1000)) : null
 
     return (
-        <motion.div
-            className='general-settings'
-            initial="initial" animate="animate" exit="exit" variants={variants}
-            transition={{ duration: 0.4 }}
-        >
-            <div className='sidebar-title'>License</div>
-            {message && <p>{message}</p>}
-            {!status?.activated && <p>No license activated on this install.</p>}
-            {status?.activated && (
-                <>
-                    <div style={{ margin: '16px 0' }}>
-                        <div>Status</div>
-                        <input className='forminp' value={status.licenseStatus || ''} disabled />
-                    </div>
-                    <div style={{ margin: '16px 0' }}>
-                        <div>Expires</div>
-                        <input className='forminp' value={status.expiresAt ? `${new Date(status.expiresAt).toLocaleDateString()} (${daysRemaining} day(s) remaining)` : '--'} disabled />
-                    </div>
-                    <div style={{ margin: '16px 0' }}>
-                        <div>Licensed Modules</div>
-                        <input className='forminp' value={(status.modules || []).join(', ') || 'none'} disabled />
-                    </div>
-                </>
-            )}
-            <div style={{ display: 'flex', gap: '10px', marginTop: '10px' }}>
-                <button className='savebtn' disabled={busy} onClick={handleRecheck}>{busy ? 'Checking...' : 'Recheck Now'}</button>
-                <button className='savebtn' onClick={() => window.electronAPI?.openExternalLink?.('https://epxcentral.com/offline-license-portal/login')}>
-                    Manage License (Renew / Terminate)
-                </button>
-            </div>
-        </motion.div>
+        <>
+            <SectionHead
+                title='License'
+                description='The license this install runs on. Renewing and ending it is done on the license portal.'
+                actions={(
+                    <>
+                        <Button disabled={busy} onClick={handleRecheck}>{busy ? 'Checking...' : 'Recheck Now'}</Button>
+                        <Button variant='primary' onClick={() => window.electronAPI?.openExternalLink?.('https://epxcentral.com/offline-license-portal/login')}>Manage License (Renew / Terminate)</Button>
+                    </>
+                )}
+            />
+            {message && <div className='settings-gap-below' role='status'><Notice>{message}</Notice></div>}
+            <Card>
+                {!status?.activated ? <Empty>No license activated on this install.</Empty> : (
+                    <dl className='settings-facts'>
+                        <div className='settings-fact'><dt>Status</dt><dd>{status.licenseStatus || '-'}</dd></div>
+                        <div className='settings-fact'><dt>Expires</dt><dd>{status.expiresAt ? `${new Date(status.expiresAt).toLocaleDateString('en-GB', { dateStyle: 'medium' })} (${daysRemaining} day(s) remaining)` : '--'}</dd></div>
+                        <div className='settings-fact'><dt>Licensed Modules</dt><dd>{(status.modules || []).join(', ') || 'none'}</dd></div>
+                    </dl>
+                )}
+            </Card>
+        </>
     )
 }
 

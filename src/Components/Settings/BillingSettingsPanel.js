@@ -1,9 +1,7 @@
-import { useContext, useEffect, useState } from 'react'
-import { motion } from 'framer-motion'
+import { useContext, useEffect, useRef, useState } from 'react'
 import ContextProvider from '../../Resources/ContextProvider'
 import MODULE_ICONS from '../../Resources/moduleIcons'
-import StatCardGrid from '../Shared/ui/StatCardGrid'
-import StatCard from '../Shared/ui/StatCard'
+import { Bone, Button, Card, Check, Empty, Loading, LoadFailed, Paged, Tag } from '../Shared/ui/kit'
 import { getAppCache, setAppCache } from '../../Resources/offlineDb'
 import MonthsPicker from '../Shared/Billing/MonthsPicker'
 import InvoiceViewer from '../Shared/Billing/InvoiceViewer'
@@ -11,6 +9,10 @@ import RenewalModulesPicker, { renewalMonthlyNaira } from '../Shared/Billing/Ren
 import { toggleModuleSelection, neededByNote } from '../../Resources/moduleSelection'
 
 const BILLING_SNAPSHOT_CACHE_KEY = 'billingSettingsSnapshot'
+const BILLING_INVOICE_CACHE_KEY = 'billingSettingsInvoices'
+// The server checks unconfirmed Paystack payments after it has answered; this
+// is how long to give it before asking what it found.
+const PAYMENT_CHECK_MS = 6000
 // Silent background refresh only, never clears what's already on screen,
 // just replaces it once fresh data actually arrives.
 const BILLING_AUTO_REFRESH_MS = 5 * 60 * 1000
@@ -40,7 +42,7 @@ const formatDate = (value) => (value ? dateFormatter.format(new Date(Number(valu
 const formatDateTime = (value) => (value ? dateTimeFormatter.format(new Date(Number(value))) : '--')
 const formatStatus = (value) => String(value || 'unconfigured').replace(/_/g, ' ')
 
-const BillingSettingsPanel = ({ variants }) => {
+const BillingSettingsPanel = () => {
   const {
     company,
     companyRecord,
@@ -56,6 +58,8 @@ const BillingSettingsPanel = ({ variants }) => {
   } = useContext(ContextProvider)
 
   const [moduleCatalog, setModuleCatalog] = useState([])
+  const [catalogLoad, setCatalogLoad] = useState('loading')
+  const [catalogTry, setCatalogTry] = useState(0)
   const [modulePricing, setModulePricing] = useState({})
   const [selectedNewModules, setSelectedNewModules] = useState([])
   const [isSavingModules, setIsSavingModules] = useState(false)
@@ -69,6 +73,13 @@ const BillingSettingsPanel = ({ variants }) => {
     plan: null,
   })
   const [isSnapshotLoading, setIsSnapshotLoading] = useState(false)
+  // 'loading' until the first answer, so a list that has not arrived is never
+  // shown as an empty one. Once there is something to show it stays 'ready'.
+  const [snapshotLoad, setSnapshotLoad] = useState('loading')
+  const [invoiceLoad, setInvoiceLoad] = useState('loading')
+  const [opening, setOpening] = useState('')
+  const recheck = useRef(null)
+  useEffect(() => () => clearTimeout(recheck.current), [])
   const [isCheckoutLoading, setIsCheckoutLoading] = useState(false)
   const [disablePaystackPayment, setDisablePaystackPayment] = useState(false)
   const [subscriptionMode, setSubscriptionMode] = useState(true)
@@ -102,6 +113,11 @@ const BillingSettingsPanel = ({ variants }) => {
         plan: response.plan || null,
       }
       setSnapshot(nextSnapshot)
+      setSnapshotLoad('ready')
+      if (response.checkingPayments) {
+        clearTimeout(recheck.current)
+        recheck.current = setTimeout(() => loadTenantSnapshot(false), PAYMENT_CHECK_MS)
+      }
       setDisablePaystackPayment(!!response.disablePaystackPayment)
       if (response.currentStatus && typeof refreshSubscriptionState === 'function') {
         refreshSubscriptionState(response.currentStatus)
@@ -111,6 +127,7 @@ const BillingSettingsPanel = ({ variants }) => {
         disablePaystackPayment: !!response.disablePaystackPayment,
       })
     } catch (error) {
+      setSnapshotLoad((prev) => (prev === 'ready' ? prev : 'failed'))
       // A silent background/auto refresh failing shouldn't pop an error toast
       // over data that's still correctly on screen, only a user-visible
       // (spinner) refresh surfaces the failure.
@@ -138,6 +155,7 @@ const BillingSettingsPanel = ({ variants }) => {
         const cached = await getAppCache(company, companyRecord.emailid, BILLING_SNAPSHOT_CACHE_KEY)
         if (!cancelled && cached?.data) {
           setSnapshot(cached.data.snapshot || {})
+          if (cached.data.snapshot) setSnapshotLoad('ready')
           setDisablePaystackPayment(!!cached.data.disablePaystackPayment)
           loadTenantSnapshot(false)
           return
@@ -174,12 +192,14 @@ const BillingSettingsPanel = ({ variants }) => {
           setModuleCatalog(Array.isArray(data.catalog) ? data.catalog : [])
           setModulePricing(data.pricing || {})
         }
+        setCatalogLoad(data.ok ? 'ready' : 'failed')
       } catch (err) {
+        setCatalogLoad('failed')
         console.error('Failed to load module catalog', err)
       }
     }
     loadModuleCatalog()
-  }, [server])
+  }, [server, catalogTry])
 
   // Modules already enabled are left out of this selection: they are not
   // being added, and the server keeps them whatever is sent.
@@ -232,7 +252,13 @@ const BillingSettingsPanel = ({ variants }) => {
       setQuote(quoteResp)
       setPlanModules(quoteResp.currentModules || [])
     }
-    if (listResp?.ok) setInvoices(listResp.invoices || [])
+    if (listResp?.ok) {
+      setInvoices(listResp.invoices || [])
+      setInvoiceLoad('ready')
+      setAppCache(company, companyRecord.emailid, BILLING_INVOICE_CACHE_KEY, { invoices: listResp.invoices || [] })
+    } else {
+      setInvoiceLoad((prev) => (prev === 'ready' ? prev : 'failed'))
+    }
   }
   // The modules this payment renews: those working now unless changed in
   // the picker. Sent as `planModules`, which the server prices again.
@@ -240,7 +266,16 @@ const BillingSettingsPanel = ({ variants }) => {
   const renewalMonthly = renewalMonthlyNaira(quote, planModules)
   const noModulesChosen = !!quote?.modules && !planModules.length
   useEffect(() => {
-    if (company && companyRecord?.emailid) loadInvoices()
+    if (!company || !companyRecord?.emailid) return
+    // Last time's list first, then the current one over it. Prices are not
+    // kept: a payment is never offered on an old one.
+    let answered = false
+    getAppCache(company, companyRecord.emailid, BILLING_INVOICE_CACHE_KEY).then((cached) => {
+      if (answered || !cached?.data?.invoices) return
+      setInvoices(cached.data.invoices)
+      setInvoiceLoad('ready')
+    }).catch(() => {})
+    loadInvoices().finally(() => { answered = true })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [company, companyRecord?.emailid])
 
@@ -260,7 +295,9 @@ const BillingSettingsPanel = ({ variants }) => {
     loadInvoices()
   }
   const viewInvoice = async (invoiceNumber) => {
+    setOpening(invoiceNumber)
     const response = await fetchServer('POST', { invoiceNumber }, 'billing/invoice/view', server).catch(() => null)
+    setOpening('')
     if (!response?.ok) {
       setAlertState('error')
       setAlert(response?.mess || 'Could not open the invoice.')
@@ -389,7 +426,9 @@ const BillingSettingsPanel = ({ variants }) => {
   // is the page that was emailed.
   const [documentView, setDocumentView] = useState(null)
   const openDocument = async (kind, reference, label) => {
+    setOpening(`${kind} ${reference}`)
     const response = await fetchServer('POST', { reference }, `billing/document/${kind}`, server).catch(() => null)
+    setOpening('')
     if (!response?.ok) {
       setAlertState('error')
       setAlert(response?.mess || 'Could not open the document.')
@@ -400,320 +439,237 @@ const BillingSettingsPanel = ({ variants }) => {
   }
   const receiptNumber = (payment) => `RCT-${String(payment?.invoiceNumber || payment?.reference || '').replace(/^INV-/, '')}`
 
+  const transferAccountNumber = dedicatedAccount?.accountNumber || dedicatedAccount?.account_number || ''
+  // Paid, waiting or failed. The word is always shown beside the colour.
+  const toneOf = (status) => {
+    const value = String(status || '').toLowerCase()
+    if (['active', 'paid', 'success'].includes(value)) return 'good'
+    if (['expiring_soon', 'pending', 'redirected', 'unpaid'].includes(value)) return 'warn'
+    if (['suspended', 'expired', 'failed', 'inactive', 'cancelled'].includes(value)) return 'bad'
+    return ''
+  }
+
+  // What a list with no rows shows: still coming, could not be read, or empty.
+  const pending = (state, what, empty) => {
+    if (state === 'loading') return <Loading label={`Loading ${what}`} />
+    if (state !== 'failed') return empty
+    return (
+      <LoadFailed onRetry={() => {
+        if (what === 'invoices') { setInvoiceLoad('loading'); loadInvoices() } else if (what === 'modules') { setCatalogLoad('loading'); setCatalogTry((n) => n + 1) } else { setSnapshotLoad('loading'); loadTenantSnapshot(false) }
+      }}>
+        {`Your ${what} could not be loaded. Check your connection.`}
+      </LoadFailed>
+    )
+  }
+  const planReady = snapshotLoad !== 'loading'
+
   return (
-    <motion.div
-      className='billing-settings'
-      initial='initial'
-      animate='animate'
-      exit='exit'
-      variants={variants}
-      transition={{ duration: 0.4 }}
-    >
-      <div className='settings-billing-shell'>
-        <div className='settings-billing-hero'>
-          <div>
-            <div className='settings-billing-kicker'>Billing & subscription control</div>
-            <h2>Keep this workspace active without leaving settings</h2>
-            <p className='settings-billing-copy'>
-              Review your current plan, renew directly with Paystack, and keep a clean record of this tenant's subscription orders and invoices.
-            </p>
-          </div>
-          <div className='settings-billing-actions'>
-            <div className='settings-billing-payment-methods'>
-              <p className='settings-billing-payment-method'>
-                Paystack checkout lets you pay by card, bank transfer, USSD or Pay with OPay.
-              </p>
-              <label className='settings-billing-autorenew'>
-                <input
-                  type='checkbox'
-                  checked={subscriptionMode}
-                  onChange={(event) => setSubscriptionMode(event.target.checked)}
-                  disabled={months > 1}
-                />
-                <span>{months > 1 ? 'Auto-renewal is available with a one-month payment' : 'If I pay by card, save it for monthly auto-renewal'}</span>
-              </label>
-            </div>
-            {dedicatedAccount ? (
-              <div className='settings-billing-transfer-panel'>
-                <div className='settings-billing-transfer-inner'>
-                  <h4>Transfer {formatMoney(renewalMonthly != null ? renewalMonthly * months : (snapshot.plan?.amountNaira || 0))}</h4>
-                  <div className='transfer-row'>
-                    <div><strong>Bank</strong></div>
-                    <div>{dedicatedAccount.bank || dedicatedAccount.bank_name || 'Paystack Bank'}</div>
-                  </div>
-                  <div className='transfer-row'>
-                    <div><strong>Account Number</strong></div>
-                    <div>{dedicatedAccount.accountNumber || dedicatedAccount.account_number || ''} <button className='settings-billing-inline-btn' onClick={() => handleCopy(dedicatedAccount.accountNumber || dedicatedAccount.account_number)}>Copy</button></div>
-                  </div>
-                  <div className='transfer-row'>
-                    <div><strong>Account Name</strong></div>
-                    <div>{dedicatedAccount.accountName || dedicatedAccount.account_name || ''}</div>
-                  </div>
-                  <div className='transfer-actions'>
-                    <button className='savebtn' onClick={handleVerifyNow} disabled={isCheckoutLoading}>I've paid, verify now</button>
-                    <button className='settings-billing-secondary-btn' onClick={() => { setDedicatedAccount(null); setCheckoutReference('') }}>Close</button>
-                  </div>
-                </div>
-              </div>
-            ) : null}
-            <RenewalModulesPicker quote={quote} selected={planModules} onChange={setPlanModules} disabled={isCheckoutLoading || isInvoiceLoading} />
-            <MonthsPicker months={months} onChange={setMonths} monthlyNaira={renewalMonthly} vatRatePercent={quote?.vatRatePercent ?? null} maxMonths={quote?.maxMonths || 12} />
-            {noModulesChosen && <span className='settings-billing-copy'>Choose at least one module to renew.</span>}
-            <button className='savebtn' onClick={handleSubscribe} disabled={isCheckoutLoading || noModulesChosen}>
-              {isCheckoutLoading ? 'Opening Paystack...' : (currentStatus?.trialActive ? 'Upgrade Before Trial Ends' : 'Subscribe with Paystack')}
-            </button>
-            <button className='settings-billing-secondary-btn' onClick={handleInvoice} disabled={isInvoiceLoading || noModulesChosen}>
-              {isInvoiceLoading ? 'Preparing invoice...' : 'Pay by bank transfer (get invoice)'}
-            </button>
-            <button className='settings-billing-secondary-btn' onClick={() => loadTenantSnapshot()} disabled={isSnapshotLoading}>
-              {isSnapshotLoading ? 'Refreshing...' : 'Refresh Snapshot'}
-            </button>
-          </div>
+    <div>
+      <div className='billing-figures'>
+        <div className={`billing-figure ${currentStatus?.isSuspended ? 'is-bad' : 'is-good'}`}>
+          <span>Current status</span>
+          <strong>{currentStatus || planReady ? formatStatus(currentStatus?.statusLabel || currentStatus?.computedStatus) : <Bone />}</strong>
+          <p>
+            {!currentStatus && !planReady ? '' : currentStatus?.trialActive
+              ? `Free trial active. ${currentStatus?.trialDaysRemaining ?? '--'} day(s) remaining before payment is required.`
+              : (currentStatus?.isSuspended
+                ? 'This workspace is currently suspended until subscription issues are cleared.'
+                : 'This workspace is presently available for use.')}
+          </p>
         </div>
-
-        <StatCardGrid min={230}>
-          <StatCard
-            label="Current status"
-            value={formatStatus(currentStatus?.statusLabel || currentStatus?.computedStatus)}
-            tone={currentStatus?.isSuspended ? 'error' : 'success'}
-            description={
-              currentStatus?.trialActive
-                ? `Free trial active. ${currentStatus?.trialDaysRemaining ?? '--'} day(s) remaining before payment is required.`
-                : (currentStatus?.isSuspended
-                  ? 'This workspace is currently suspended until subscription issues are cleared.'
-                  : 'This workspace is presently available for use.')
-            }
-          />
-          <StatCard
-            label="Plan"
-            value={snapshot.plan?.name || 'Standard Monthly'}
-            description={(
-              <>
-                {formatMoney(snapshot.plan?.amountNaira || 92000)} / {snapshot.plan?.interval || 'monthly'}
-                <br />
-                Paystack mode: <strong>{String(snapshot.plan?.paystackMode || 'live').toUpperCase()}</strong>
-              </>
-            )}
-          />
-          <StatCard
-            label="Next expiry"
-            value={formatDate(currentStatus?.trialActive ? currentStatus?.trialExpiresAt : currentStatus?.expiresAt)}
-            description={
-              currentStatus?.trialActive
-                ? `${currentStatus?.trialDaysRemaining ?? '--'} day(s) left on free trial.`
-                : (currentStatus?.daysToExpiry === null || currentStatus?.daysToExpiry === undefined
-                  ? 'No active billing window yet.'
-                  : `${currentStatus.daysToExpiry} day(s) remaining.`)
-            }
-          />
-          <StatCard
-            label="Latest invoice"
-            value={currentStatus?.lastInvoiceNumber || '--'}
-            description={currentStatus?.lastPaymentAt ? `Paid ${formatDate(currentStatus.lastPaymentAt)}` : 'No subscription payment recorded yet.'}
-          />
-        </StatCardGrid>
-
-        <section className='settings-billing-panel settings-billing-card-panel'>
-          <div className='settings-billing-panel-header'>
-            <div>
-              <h3>Card subscription</h3>
-              <p>Auto-renewal is optional. You can still use normal Paystack checkout or bank transfer for future renewals.</p>
-            </div>
-            {currentStatus?.subscriptionAutoRenew && (
-              <button className='settings-billing-secondary-btn' onClick={handleCancelAutoRenewal} disabled={cardActionLoading === 'cancel'}>
-                {cardActionLoading === 'cancel' ? 'Cancelling...' : 'Cancel Auto-renewal'}
-              </button>
-            )}
-          </div>
-          <div className='settings-billing-card-list'>
-            {snapshot.cards?.length ? snapshot.cards.map((card) => (
-              <div className='settings-billing-card-token' key={card.cardId}>
-                <div>
-                  <strong>{card.bank || 'Paystack Card'} {card.last4 ? `•••• ${card.last4}` : ''}</strong>
-                  <span>{card.cardType || 'card'} · {formatStatus(card.status)} · {card.autoRenew ? 'Auto-renewal on' : 'Auto-renewal off'}</span>
-                </div>
-                <button className='settings-billing-inline-btn' onClick={() => handleRemoveCard(card.cardId)} disabled={cardActionLoading === 'remove'}>
-                  {cardActionLoading === 'remove' ? 'Removing...' : 'Remove Card'}
-                </button>
-              </div>
-            )) : (
-              <div className='settings-billing-empty'>No reusable Paystack card is linked yet.</div>
-            )}
-          </div>
-        </section>
-
-        <section className='settings-billing-panel settings-billing-modules-panel'>
-          <div className='settings-billing-panel-header'>
-            <div>
-              <h3>Add modules</h3>
-              <p>
-                Currently enabled: {formatMoney(currentMonthlyNaira)}/month.
-                {' '}Adding modules unlocks them right away. The higher price applies starting your next renewal, with no extra charge today.
-              </p>
-            </div>
-          </div>
-          {addableModules.length ? (
-            <>
-              <div className='settings-billing-module-grid'>
-                {addableModules.map((app) => {
-                  const Icon = MODULE_ICONS[app.key]
-                  return (
-                  <label key={app.key} className='settings-billing-module-chip'>
-                    <input
-                      type='checkbox'
-                      checked={selectedNewModules.includes(app.key)}
-                      disabled={!!neededByNote(moduleCatalog, selectedNewModules, app.key)}
-                      title={neededByNote(moduleCatalog, selectedNewModules, app.key)}
-                      onChange={() => toggleNewModule(app.key)}
-                    />
-                    {Icon && <span className='settings-billing-module-icon'><Icon /></span>}
-                    <span className='settings-billing-module-name'>{app.name}{neededByNote(moduleCatalog, selectedNewModules, app.key) && <small className='module-needed-note'>{neededByNote(moduleCatalog, selectedNewModules, app.key)}</small>}</span>
-                    <span className='settings-billing-module-price'>{formatMoney(modulePricing[app.key])}/mo</span>
-                  </label>
-                  )
-                })}
-              </div>
-              <div className='settings-billing-module-footer'>
-                <span>
-                  {selectedNewModules.length
-                    ? `New monthly total: ${formatMoney(currentMonthlyNaira + addedMonthlyNaira)} (+${formatMoney(addedMonthlyNaira)})`
-                    : 'Select modules above to see the new monthly total.'}
-                </span>
-                <button className='savebtn' onClick={handleAddModules} disabled={!selectedNewModules.length || isSavingModules}>
-                  {isSavingModules ? 'Adding...' : 'Add Selected Modules'}
-                </button>
-              </div>
-            </>
-          ) : (
-            <div className='settings-billing-empty'>Every available module is already enabled for this workspace.</div>
-          )}
-        </section>
-
-        <div className='settings-billing-panels'>
-          <section className='settings-billing-panel'>
-            <div className='settings-billing-panel-header'>
-              <div>
-                <h3>Tenant subscription orders</h3>
-                <p>Every renewal request from this workspace is logged here with its invoice and checkout reference.</p>
-              </div>
-            </div>
-            <div className='settings-billing-table-wrap'>
-              <table className='settings-billing-table'>
-                <thead>
-                  <tr>
-                    <th>Order</th>
-                    <th>Reference</th>
-                    <th>Status</th>
-                    <th>Created</th>
-                    <th>Amount</th>
-                    <th></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {snapshot.orders.length ? snapshot.orders.map((order) => (
-                    <tr key={order.reference}>
-                      <td>
-                        <strong>{order.orderNumber || '--'}</strong>
-                        <span>{order.invoiceNumber || '--'}</span>
-                      </td>
-                      <td>{order.reference || '--'}</td>
-                      <td><span className={`settings-billing-badge ${String(order.status || '').toLowerCase()}`}>{formatStatus(order.status)}</span></td>
-                      <td>{formatDateTime(order.createdAt)}</td>
-                      <td>{formatMoney(order.amountNaira)}</td>
-                      <td><button className='settings-billing-inline-btn' onClick={() => openDocument('order', order.reference, `Order ${order.orderNumber}`)}>View</button></td>
-                    </tr>
-                  )) : (
-                    <tr>
-                      <td colSpan='6' className='settings-billing-empty'>No subscription orders yet.</td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </section>
-
-          <section className='settings-billing-panel'>
-            <div className='settings-billing-panel-header'>
-              <div>
-                <h3>Bank transfer invoices</h3>
-                <p>Invoices for paying by bank transfer. Each one starts the subscription once the payment is confirmed, and you get an automated email when it is.</p>
-              </div>
-            </div>
-            <div className='settings-billing-table-wrap'>
-              <table className='settings-billing-table'>
-                <thead>
-                  <tr>
-                    <th>Invoice</th>
-                    <th>Status</th>
-                    <th>Issued</th>
-                    <th>Period</th>
-                    <th>Total</th>
-                    <th></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {invoices.length ? invoices.map((inv) => (
-                    <tr key={inv.invoiceNumber}>
-                      <td><strong>{inv.invoiceNumber}</strong><span>{`Valid until ${formatDate(inv.dueAt)}`}</span></td>
-                      <td><span className={`settings-billing-badge ${inv.status === 'paid' ? 'paid' : inv.status === 'cancelled' ? 'failed' : 'pending'}`}>{inv.status === 'unpaid' && Number(inv.dueAt) < Date.now() ? 'expired' : formatStatus(inv.status)}</span></td>
-                      <td>{formatDateTime(inv.issuedAt)}</td>
-                      <td>{`${inv.months} month${inv.months === 1 ? '' : 's'}`}</td>
-                      <td>{formatMoney(inv.totalNaira)}</td>
-                      <td><button className='settings-billing-inline-btn' onClick={() => viewInvoice(inv.invoiceNumber)}>View</button></td>
-                    </tr>
-                  )) : (
-                    <tr>
-                      <td colSpan='6' className='settings-billing-empty'>No bank transfer invoices yet.</td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </section>
-
-          <section className='settings-billing-panel'>
-            <div className='settings-billing-panel-header'>
-              <div>
-                <h3>Payments and receipts</h3>
-                <p>Every confirmed subscription payment, with its receipt to view, download or print.</p>
-              </div>
-            </div>
-            <div className='settings-billing-table-wrap'>
-              <table className='settings-billing-table'>
-                <thead>
-                  <tr>
-                    <th>Receipt</th>
-                    <th>Method</th>
-                    <th>Paid</th>
-                    <th>Amount</th>
-                    <th>Channel</th>
-                    <th></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {snapshot.payments.length ? snapshot.payments.map((payment) => (
-                    <tr key={payment.reference}>
-                      <td>
-                        <strong>{receiptNumber(payment)}</strong>
-                        <span>{payment.reference || '--'}</span>
-                      </td>
-                      <td>{payment.paymentMethod || '--'}</td>
-                      <td>{formatDateTime(payment.paidAt || payment.createdAt)}</td>
-                      <td>{formatMoney(payment.amountNaira)}</td>
-                      <td>{payment.channel || '--'}</td>
-                      <td><button className='settings-billing-inline-btn' onClick={() => openDocument('receipt', payment.reference, `Receipt ${receiptNumber(payment)}`)}>View</button></td>
-                    </tr>
-                  )) : (
-                    <tr>
-                      <td colSpan='6' className='settings-billing-empty'>No subscription payments recorded yet.</td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </section>
+        <div className='billing-figure is-name'>
+          <span>Plan</span>
+          <strong>{planReady ? (snapshot.plan?.name || 'Standard Monthly') : <Bone />}</strong>
+          {planReady ? (
+            <p>
+              {formatMoney(snapshot.plan?.amountNaira || 92000)} / {snapshot.plan?.interval || 'monthly'}
+              <br />
+              Paystack mode: <b>{String(snapshot.plan?.paystackMode || 'live').toUpperCase()}</b>
+            </p>
+          ) : null}
+        </div>
+        <div className='billing-figure'>
+          <span>Next expiry</span>
+          <strong>{formatDate(currentStatus?.trialActive ? currentStatus?.trialExpiresAt : currentStatus?.expiresAt)}</strong>
+          <p>
+            {currentStatus?.trialActive
+              ? `${currentStatus?.trialDaysRemaining ?? '--'} day(s) left on free trial.`
+              : (currentStatus?.daysToExpiry === null || currentStatus?.daysToExpiry === undefined
+                ? 'No active billing window yet.'
+                : `${currentStatus.daysToExpiry} day(s) remaining.`)}
+          </p>
+        </div>
+        <div className='billing-figure'>
+          <span>Latest invoice</span>
+          <strong>{planReady || currentStatus?.lastInvoiceNumber ? (currentStatus?.lastInvoiceNumber || '--') : <Bone />}</strong>
+          <p>{!planReady && !currentStatus?.lastPaymentAt ? '' : currentStatus?.lastPaymentAt ? `Paid ${formatDate(currentStatus.lastPaymentAt)}` : 'No subscription payment recorded yet.'}</p>
         </div>
       </div>
+
+      <Card
+        title='Renew subscription'
+        description="Review your current plan, renew directly with Paystack, and keep a clean record of this tenant's subscription orders and invoices."
+        actions={<Button onClick={() => loadTenantSnapshot()} disabled={isSnapshotLoading}>{isSnapshotLoading ? 'Refreshing...' : 'Refresh Snapshot'}</Button>}
+      >
+        {dedicatedAccount ? (
+          <div className='billing-transfer'>
+            <h4 className='ux-section'>Transfer {formatMoney(renewalMonthly != null ? renewalMonthly * months : (snapshot.plan?.amountNaira || 0))}</h4>
+            <dl className='settings-facts'>
+              <div className='settings-fact'><dt>Bank</dt><dd>{dedicatedAccount.bank || dedicatedAccount.bank_name || 'Paystack Bank'}</dd></div>
+              <div className='settings-fact'><dt>Account Number</dt><dd>{transferAccountNumber} <Button small onClick={() => handleCopy(transferAccountNumber)}>Copy</Button></dd></div>
+              <div className='settings-fact'><dt>Account Name</dt><dd>{dedicatedAccount.accountName || dedicatedAccount.account_name || ''}</dd></div>
+            </dl>
+            <div className='ux-actions'>
+              <Button variant='primary' onClick={handleVerifyNow} disabled={isCheckoutLoading}>I've paid, verify now</Button>
+              <Button onClick={() => { setDedicatedAccount(null); setCheckoutReference('') }}>Close</Button>
+            </div>
+          </div>
+        ) : null}
+        <RenewalModulesPicker quote={quote} selected={planModules} onChange={setPlanModules} disabled={isCheckoutLoading || isInvoiceLoading} />
+        <MonthsPicker months={months} onChange={setMonths} monthlyNaira={renewalMonthly} vatRatePercent={quote?.vatRatePercent ?? null} maxMonths={quote?.maxMonths || 12} />
+        <Check
+          label={months > 1 ? 'Auto-renewal is available with a one-month payment' : 'If I pay by card, save it for monthly auto-renewal'}
+          checked={subscriptionMode}
+          onChange={(event) => setSubscriptionMode(event.target.checked)}
+          disabled={months > 1}
+        />
+        <div className='billing-pay'>
+          <Button variant='primary' onClick={handleSubscribe} disabled={isCheckoutLoading || noModulesChosen}>
+            {isCheckoutLoading ? 'Opening Paystack...' : (currentStatus?.trialActive ? 'Upgrade Before Trial Ends' : 'Subscribe with Paystack')}
+          </Button>
+          <Button onClick={handleInvoice} disabled={isInvoiceLoading || noModulesChosen}>
+            {isInvoiceLoading ? 'Preparing invoice...' : 'Pay by bank transfer (get invoice)'}
+          </Button>
+        </div>
+        <p className='ux-note settings-inset'>
+          {noModulesChosen ? 'Choose at least one module to renew. ' : ''}
+          Paystack checkout lets you pay by card, bank transfer, USSD or Pay with OPay.
+        </p>
+      </Card>
+
+      <Card
+        title='Card subscription'
+        description='Auto-renewal is optional. You can still use normal Paystack checkout or bank transfer for future renewals.'
+        actions={currentStatus?.subscriptionAutoRenew ? (
+          <Button variant='danger' onClick={handleCancelAutoRenewal} disabled={cardActionLoading === 'cancel'}>
+            {cardActionLoading === 'cancel' ? 'Cancelling...' : 'Cancel Auto-renewal'}
+          </Button>
+        ) : null}
+        flush
+      >
+        {snapshot.cards?.length ? <Paged rows={snapshot.cards} label='saved cards' size={5}>{(shown) => shown.map((card) => (
+          <div className='billing-saved-card' key={card.cardId}>
+            <div>
+              <strong>{card.bank || 'Paystack Card'} {card.last4 ? `•••• ${card.last4}` : ''}</strong>
+              <span className='ux-note'>{card.cardType || 'card'} · {formatStatus(card.status)} · {card.autoRenew ? 'Auto-renewal on' : 'Auto-renewal off'}</span>
+            </div>
+            <Button small variant='danger' onClick={() => handleRemoveCard(card.cardId)} disabled={cardActionLoading === 'remove'}>
+              {cardActionLoading === 'remove' ? 'Removing...' : 'Remove Card'}
+            </Button>
+          </div>
+        ))}</Paged> : pending(snapshotLoad, 'saved cards', <Empty>No reusable Paystack card is linked yet.</Empty>)}
+      </Card>
+
+      <Card
+        title='Add modules'
+        description={`${catalogLoad === 'ready' ? `Currently enabled: ${formatMoney(currentMonthlyNaira)}/month. ` : ''}Adding modules unlocks them right away. The higher price applies starting your next renewal, with no extra charge today.`}
+        footer={addableModules.length ? (
+          <>
+            <span className='ux-muted ux-push'>
+              {selectedNewModules.length
+                ? `New monthly total: ${formatMoney(currentMonthlyNaira + addedMonthlyNaira)} (+${formatMoney(addedMonthlyNaira)})`
+                : 'Select modules above to see the new monthly total.'}
+            </span>
+            <Button variant='primary' onClick={handleAddModules} disabled={!selectedNewModules.length || isSavingModules}>
+              {isSavingModules ? 'Adding...' : 'Add Selected Modules'}
+            </Button>
+          </>
+        ) : null}
+      >
+        {addableModules.length ? (
+          <div className='billing-modules-picker'>
+            {addableModules.map((app) => {
+              const Icon = MODULE_ICONS[app.key]
+              const note = neededByNote(moduleCatalog, selectedNewModules, app.key)
+              return (
+                <label key={app.key} className='billing-module'>
+                  <input type='checkbox' checked={selectedNewModules.includes(app.key)} disabled={!!note} title={note} onChange={() => toggleNewModule(app.key)} />
+                  {Icon && <Icon aria-hidden='true' />}
+                  <span>{app.name}{note && <small className='module-needed-note'>{note}</small>}</span>
+                  <span>{formatMoney(modulePricing[app.key])}/mo</span>
+                </label>
+              )
+            })}
+          </div>
+        ) : pending(catalogLoad, 'modules', <Empty>Every available module is already enabled for this workspace.</Empty>)}
+      </Card>
+
+      <Card title='Tenant subscription orders' description='Every renewal request from this workspace is logged here with its invoice and checkout reference.' className='billing-log' flush>
+        {snapshot.orders?.length ? (
+          <Paged rows={snapshot.orders} label='orders' size={10}>{(shown) => 
+            <table className='ux-table'>
+              <thead><tr><th>Order</th><th>Reference</th><th>Status</th><th>Created</th><th className='is-num'>Amount</th><th aria-label='View' /></tr></thead>
+              <tbody>
+                {shown.map((order) => (
+                  <tr key={order.reference}>
+                    <td><strong>{order.orderNumber || '--'}</strong><small>{order.invoiceNumber || '--'}</small></td>
+                    <td data-label='Reference'><span className='settings-long'>{order.reference || '--'}</span></td>
+                    <td data-label='Status'><Tag tone={toneOf(order.status)}>{formatStatus(order.status)}</Tag></td>
+                    <td data-label='Created'>{formatDateTime(order.createdAt)}</td>
+                    <td data-label='Amount' className='is-num'>{formatMoney(order.amountNaira)}</td>
+                    <td className='is-end'><Button small disabled={!!opening} onClick={() => openDocument('order', order.reference, `Order ${order.orderNumber}`)}>{opening === `order ${order.reference}` ? 'Opening...' : 'View'}</Button></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>}</Paged>
+        ) : pending(snapshotLoad, 'orders', <Empty>No subscription orders yet.</Empty>)}
+      </Card>
+
+      <Card title='Bank transfer invoices' description='Invoices for paying by bank transfer. Each one starts the subscription once the payment is confirmed, and you get an automated email when it is.' className='billing-log' flush>
+        {invoices.length ? (
+          <Paged rows={invoices} label='invoices' size={10}>{(shown) => 
+            <table className='ux-table'>
+              <thead><tr><th>Invoice</th><th>Status</th><th>Issued</th><th>Period</th><th className='is-num'>Total</th><th aria-label='View' /></tr></thead>
+              <tbody>
+                {shown.map((inv) => {
+                  const status = inv.status === 'unpaid' && Number(inv.dueAt) < Date.now() ? 'expired' : inv.status
+                  return (
+                    <tr key={inv.invoiceNumber}>
+                      <td><strong>{inv.invoiceNumber}</strong><small>{`Valid until ${formatDate(inv.dueAt)}`}</small></td>
+                      <td data-label='Status'><Tag tone={toneOf(status)}>{formatStatus(status)}</Tag></td>
+                      <td data-label='Issued'>{formatDateTime(inv.issuedAt)}</td>
+                      <td data-label='Period'>{`${inv.months} month${inv.months === 1 ? '' : 's'}`}</td>
+                      <td data-label='Total' className='is-num'>{formatMoney(inv.totalNaira)}</td>
+                      <td className='is-end'><Button small disabled={!!opening} onClick={() => viewInvoice(inv.invoiceNumber)}>{opening === inv.invoiceNumber ? 'Opening...' : 'View'}</Button></td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>}</Paged>
+        ) : pending(invoiceLoad, 'invoices', <Empty>No bank transfer invoices yet.</Empty>)}
+      </Card>
+
+      <Card title='Payments and receipts' description='Every confirmed subscription payment, with its receipt to view, download or print.' className='billing-log' flush>
+        {snapshot.payments?.length ? (
+          <Paged rows={snapshot.payments} label='payments and receipts' size={10}>{(shown) => 
+            <table className='ux-table'>
+              <thead><tr><th>Receipt</th><th>Method</th><th>Paid</th><th className='is-num'>Amount</th><th>Channel</th><th aria-label='View' /></tr></thead>
+              <tbody>
+                {shown.map((payment) => (
+                  <tr key={payment.reference}>
+                    <td><strong>{receiptNumber(payment)}</strong><small>{payment.reference || '--'}</small></td>
+                    <td data-label='Method'>{payment.paymentMethod || '--'}</td>
+                    <td data-label='Paid'>{formatDateTime(payment.paidAt || payment.createdAt)}</td>
+                    <td data-label='Amount' className='is-num'>{formatMoney(payment.amountNaira)}</td>
+                    <td data-label='Channel'>{payment.channel || '--'}</td>
+                    <td className='is-end'><Button small disabled={!!opening} onClick={() => openDocument('receipt', payment.reference, `Receipt ${receiptNumber(payment)}`)}>{opening === `receipt ${payment.reference}` ? 'Opening...' : 'View'}</Button></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>}</Paged>
+        ) : pending(snapshotLoad, 'payments and receipts', <Empty>No subscription payments recorded yet.</Empty>)}
+      </Card>
+
       {documentView && (
         <InvoiceViewer
           html={documentView.html}
@@ -732,7 +688,7 @@ const BillingSettingsPanel = ({ variants }) => {
           onClose={() => setInvoiceView(null)}
         />
       )}
-    </motion.div>
+    </div>
   )
 }
 

@@ -1,6 +1,8 @@
 import { useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import html2canvas from 'html2canvas'
 import html2pdf from 'html2pdf.js'
+import { Button } from '../ui/kit'
 import './Billing.css'
 
 // Shows an official document as the server rendered it (wageserver
@@ -78,8 +80,9 @@ const InvoiceViewer = ({ invoice, html, onClose, onEmail = null, emailedTo = '',
         if (to) setSentTo(to)
     }
 
-    return (
-        <div className='billing-invoice-overlay' role='dialog' aria-modal='true' aria-label={heading}>
+    // On <body>, so it covers the module menu whichever page opens it.
+    return createPortal(
+        <div className='ux billing-invoice-overlay' role='dialog' aria-modal='true' aria-label={heading}>
             <div className='billing-invoice-modal'>
                 <div className='billing-invoice-bar'>
                     <div>
@@ -88,15 +91,16 @@ const InvoiceViewer = ({ invoice, html, onClose, onEmail = null, emailedTo = '',
                         {downloadError && <span className='billing-invoice-error'>{downloadError}</span>}
                     </div>
                     <div className='billing-invoice-actions'>
-                        <button type='button' className='billing-btn' onClick={download} disabled={downloading}>{downloading ? 'Preparing PDF...' : 'Download PDF'}</button>
-                        <button type='button' className='billing-btn secondary' onClick={print}>Print</button>
-                        {onEmail && <button type='button' className='billing-btn secondary' onClick={email} disabled={sending}>{sending ? 'Sending...' : 'Email it again'}</button>}
-                        <button type='button' className='billing-btn secondary' onClick={onClose}>Close</button>
+                        <Button variant='primary' onClick={download} disabled={downloading}>{downloading ? 'Preparing PDF...' : 'Download PDF'}</Button>
+                        <Button onClick={print}>Print</Button>
+                        {onEmail && <Button onClick={email} disabled={sending}>{sending ? 'Sending...' : 'Email it again'}</Button>}
+                        <Button onClick={onClose}>Close</Button>
                     </div>
                 </div>
                 <iframe ref={frame} className='billing-invoice-frame' title={heading} srcDoc={html} sandbox='allow-same-origin allow-modals' />
             </div>
-        </div>
+        </div>,
+        document.body
     )
 }
 

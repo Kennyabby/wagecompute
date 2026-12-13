@@ -27,4 +27,27 @@ describe('token refresh', () => {
         })
         expect(window.localStorage.getItem('sessn-id')).toBe('abc')
     })
+
+    // Each starts with a fresh copy, so a refresh kept from the test before is not reused.
+    const ask = async (token) => {
+        jest.resetModules()
+        const ask = require('./fetchServer').default
+        global.fetch = jest.fn((url) => (url.endsWith('/token') ? token() : reply(401, { mess: 'Token expired or invalid' })))
+        window.localStorage.setItem('sessn-id', 'abc')
+        return ask('GET', {}, 'anything', 'https://api.test')
+    }
+
+    test('a server that cannot be reached leaves the person still signed in', async () => {
+        for (const token of [() => Promise.reject(new TypeError('Failed to fetch')), () => reply(503, { message: 'no database' })]) {
+            const answer = await ask(token)
+            expect(answer.err).toBe(true)
+            expect(answer.mess).toMatch(/still signed in/)
+            expect(window.localStorage.getItem('sessn-id')).toBe('abc')
+        }
+    })
+
+    test('a refused refresh signs the person out', async () => {
+        await ask(() => reply(403, { message: 'Refresh token revoked or expired' }))
+        expect(window.localStorage.getItem('sessn-id')).toBe(null)
+    })
 })
