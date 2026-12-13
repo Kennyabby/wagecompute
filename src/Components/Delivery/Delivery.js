@@ -23,7 +23,7 @@ import {
 import { syncPendingChanges, submitChange as queuePendingChange } from '../../Resources/offlineSync';
 import { businessDayOf, deliveryBusinessFields } from '../../Resources/businessDay';
 import { getTerminalId, generateClientTxnId } from '../../Resources/clientTxnId';
-import { uploadFile } from '../../Resources/ClientServerAPIConn/API/fileCrudApi';
+import { uploadFile, UPLOAD_ACCEPT } from '../../Resources/ClientServerAPIConn/API/fileCrudApi';
 import { exportReconciliationExcel, exportReconciliationPDF } from '../../utils/reconciliationExport';
 import ReconciliationReview from './ReconciliationReview';
 import './Reconciliation.css';
@@ -2840,7 +2840,7 @@ const AddProduct = ({
             if (uploaded.length) {
                 setPendingImages((prev) => ({ ...prev, [wrh1]: [...(prev[wrh1] || []), ...uploaded] }))
                 setAlertState('success')
-                setAlert(`${uploaded.length} photo(s) ready to save.`)
+                setAlert(`${uploaded.length} file(s) ready to save.`)
                 setAlertTimeout(2000)
             }
         } finally {
@@ -2854,7 +2854,7 @@ const AddProduct = ({
         const totalImages = savedImages.length + pendingImagesForLoc.length
         if (!totalImages) {
             setAlertState('error')
-            setAlert('Please upload at least one photo of the counted stock before saving.')
+            setAlert('Please upload at least one photo or file of the counted stock before saving.')
             setAlertTimeout(4000)
             return
         }
@@ -2959,17 +2959,17 @@ const AddProduct = ({
                     <div className='reconcile-image-section'>
                         <div className='reconcile-image-list'>
                             {savedImages.map((img, idx) => (
-                                <a key={`saved-${idx}`} href={(img.imgId && fileSrc(img.imgId)) || img.viewLink || img.downloadLink} target='_blank' rel='noreferrer' className='reconcile-image-thumb saved'>{img.fileName || 'Photo'}</a>
+                                <a key={`saved-${idx}`} href={(img.imgId && fileSrc(img.imgId)) || img.viewLink || img.downloadLink} target='_blank' rel='noreferrer' className='reconcile-image-thumb saved'>{img.fileName || 'File'}</a>
                             ))}
                             {pendingImagesForLoc.map((img, idx) => (
-                                <span key={`pending-${idx}`} className='reconcile-image-thumb pending'>{img.fileName || 'Photo'} (unsaved)</span>
+                                <span key={`pending-${idx}`} className='reconcile-image-thumb pending'>{img.fileName || 'File'} (unsaved)</span>
                             ))}
                         </div>
                         {!entryLocked && <label className='reconcile-upload-btn'>
-                            {uploadingImage ? 'Uploading...' : 'Upload Closing Stock Photo(s)'}
+                            {uploadingImage ? 'Uploading...' : 'Upload Closing Stock Photo(s) or File(s)'}
                             <input
                                 type='file'
-                                accept='image/*'
+                                accept={UPLOAD_ACCEPT}
                                 multiple
                                 disabled={uploadingImage}
                                 style={{ display: 'none' }}

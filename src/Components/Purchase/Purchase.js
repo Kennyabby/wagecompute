@@ -11,7 +11,8 @@ import ApprovalBox from '../../Resources/ApprovalBox/ApprovalBox';
 import ApprovalDatesPanel from '../../Resources/ApprovalDatesPanel/ApprovalDatesPanel';
 import PurchaseReport from './PurchaseReport/PurchaseReport'
 import heic2any from "heic2any";
-import { uploadFile, deleteFile } from '../../Resources/ClientServerAPIConn/API/fileCrudApi';
+import { uploadFile, deleteFile, UPLOAD_ACCEPT } from '../../Resources/ClientServerAPIConn/API/fileCrudApi';
+import UploadPreview from '../Shared/UploadPreview';
 
 const Purchase = () => {
     const Navigate = useNavigate()
@@ -1698,23 +1699,16 @@ const Purchase = () => {
                             <div className='acpymdt'>Upload Waybill</div>
 
                             {(fields.waybillImgId || waybillUpload) &&
-                                <a href={(fields?.waybillImgId && fileSrc(fields.waybillImgId)) || fields?.waybillViewLink || ''} target="_blank" rel="noopener noreferrer">
-                                    <img
-                                        className='imgtag'
-                                        src={(fields?.waybillImgId ? fileSrc(fields.waybillImgId) : '') || (waybillUpload ? (URL.createObjectURL(waybillUpload)) : '')}
-                                        alt='waybill'
-                                    />
-                                </a>
+                                <UploadPreview src={fields?.waybillImgId ? fileSrc(fields.waybillImgId) : ''} fallbackHref={fields?.waybillViewLink} file={waybillUpload} alt='waybill' />
                             }
 
                             {!waybillUpload && !fields.waybillImgId && <div className='inpcov'>
-                                <div>Upload Image</div>
+                                <div>Upload Photo or File</div>
                                 <input
                                     className='forminp'
                                     name='waybillImgId'
                                     type='file'
-                                    accept='image/*'
-                                    capture="environment"
+                                    accept={UPLOAD_ACCEPT}
                                     onChange={(e) => {
                                         handleWaybillSelect(e)
                                     }}

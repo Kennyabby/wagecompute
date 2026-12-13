@@ -1,4 +1,5 @@
 import { escapeHtml } from '../../utils/escapeHtml'
+import { findUsedReceipt } from '../../Resources/receiptMatch';
 import React, { useState, useEffect, useContext, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate, useLocation } from 'react-router-dom';
@@ -4869,28 +4870,7 @@ const PaymentModal = ({
         let voidReceipts = []
         const maximumPayHours = (companyRecord?.permissions?.includes('override_pos_receipts') || companyRecord?.status === 'admin') ? 1 : 0.1 // 1 hour for admin, 6 minutes for others
         Object.keys(receipts).forEach((payPoint) => {
-            const queryReceiptDetails = paymentReceipts.find((payrec) => {
-                const payRecs = String(payrec?.paymentReceipt).split(',').map((rec) => {
-                    if (rec.trim('').toLowerCase() === 'cash') {
-                        return rec.trim('')
-                    } else {
-                        return Number(rec.trim(''))
-                    }
-                }).filter((fltRec) => {
-                    return fltRec !== 'cash'
-                })
-                let accRecs = String(receipts[payPoint]).split(',').filter((rec) => {
-                    return rec.trim('').toLowerCase() !== 'cash'
-                })
-                let accRecFiltered = accRecs.filter((fltRec) => {
-                    return (
-                        (payrec.paymentReceipt === Number(fltRec)
-                            || payRecs.includes(Number(fltRec)))
-                        && payrec.paymentPoint === payPoint
-                    )
-                })
-                return accRecFiltered.length > 0
-            })
+            const queryReceiptDetails = findUsedReceipt(paymentReceipts, receipts[payPoint], payPoint)
             let hourDiff = 9
             if (queryReceiptDetails) {
                 hourDiff = Math.abs((new Date().getTime() - new Date(queryReceiptDetails.paymentModuleRef).getTime()) / 36e5); // Difference in hours

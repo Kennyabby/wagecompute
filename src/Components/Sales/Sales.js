@@ -12,7 +12,9 @@ import html2pdf from 'html2pdf.js';
 import { withReportAddress } from '../../utils/exportAddress';
 import SalesReport from './SalesReport/SalesReport';
 import RentalReceipt from './RentalReceipt/RentalReceipt';
-import { uploadFile, deleteFile } from '../../Resources/ClientServerAPIConn/API/fileCrudApi';
+import { uploadFile, deleteFile, UPLOAD_ACCEPT } from '../../Resources/ClientServerAPIConn/API/fileCrudApi';
+import { findUsedReceipt, usedReceiptDetails } from '../../Resources/receiptMatch';
+import UploadPreview from '../Shared/UploadPreview';
 import DebtReport from './DebtReport/DebtReport';
 import Notify from '../../Resources/Notify/Notify';
 import { MdAdd, MdArrowBack } from "react-icons/md";
@@ -3357,7 +3359,7 @@ const Sales = () => {
     const handleImageUpload = async (imageUpload, index, e) => {
         if (!imageUpload) {
             setAlertState('error')
-            setAlert("Please select an image first")
+            setAlert("Please select a photo or file first")
             setAlertTimeout(3000);
             return
         }
@@ -4480,20 +4482,15 @@ const Sales = () => {
                                             {field.recoveryPoint && <section className='imgview'>
                                                 <div className='acpymdt'>Upload Recovery Receipt</div>
                                                 {(field.imgId || imageUpload) &&
-                                                    <a href={(field?.imgId && fileSrc(field.imgId)) || field?.viewLink || ''} target="_blank" rel="noopener noreferrer">
-                                                        <img className='imgtag' src={(field?.imgId ? fileSrc(field.imgId) : '') || (imageUpload ? (URL.createObjectURL(imageUpload)) : '')}
-                                                            alt='receipt'
-                                                        />
-                                                    </a>
+                                                    <UploadPreview src={field?.imgId ? fileSrc(field.imgId) : ''} fallbackHref={field?.viewLink} file={imageUpload} alt='receipt' />
                                                 }
                                                 {!imageUpload && !field.imgId && <div className='inpcov'>
-                                                    <div>Upload Image</div>
+                                                    <div>Upload Photo or File</div>
                                                     <input
                                                         className='forminp'
                                                         name='imgId'
                                                         type='file'
-                                                        accept='image/*'
-                                                        capture="environment"
+                                                        accept={UPLOAD_ACCEPT}
                                                         onChange={(e) => handleImageSelect(e)}
                                                     />
                                                 </div>}
@@ -4725,20 +4722,15 @@ const Sales = () => {
                                             <div className='acpymdt'>Upload Payment Receipt</div>
 
                                             {(field.imgId || imageUpload) &&
-                                                <a href={(field?.imgId && fileSrc(field.imgId)) || field?.viewLink || ''} target="_blank" rel="noopener noreferrer">
-                                                    <img className='imgtag' src={(field?.imgId ? fileSrc(field.imgId) : '') || (imageUpload ? (URL.createObjectURL(imageUpload)) : '')}
-                                                        alt='receipt'
-                                                    />
-                                                </a>
+                                                <UploadPreview src={field?.imgId ? fileSrc(field.imgId) : ''} fallbackHref={field?.viewLink} file={imageUpload} alt='receipt' />
                                             }
                                             {!imageUpload && !field.imgId && <div className='inpcov'>
-                                                <div>Upload Image</div>
+                                                <div>Upload Photo or File</div>
                                                 <input
                                                     className='forminp'
                                                     name='imgId'
                                                     type='file'
-                                                    accept='image/*'
-                                                    capture="environment"
+                                                    accept={UPLOAD_ACCEPT}
                                                     onChange={(e) => {
                                                         handleImageSelect(e)
                                                     }}
@@ -4965,23 +4957,16 @@ const Sales = () => {
                                 <div className='acpymdt'>Upload Rental Receipt</div>
 
                                 {(rentalFields.imgId || rentalReceiptUpload) &&
-                                    <a href={(rentalFields?.imgId && fileSrc(rentalFields.imgId)) || rentalFields?.viewLink || ''} target="_blank" rel="noopener noreferrer">
-                                        <img
-                                            className='imgtag'
-                                            src={(rentalFields?.imgId ? fileSrc(rentalFields?.imgId) : '') || (rentalReceiptUpload ? (URL.createObjectURL(rentalReceiptUpload)) : '')}
-                                            alt='Rental receipt'
-                                        />
-                                    </a>
+                                    <UploadPreview src={rentalFields?.imgId ? fileSrc(rentalFields.imgId) : ''} fallbackHref={rentalFields?.viewLink} file={rentalReceiptUpload} alt='receipt' />
                                 }
 
                                 {!rentalReceiptUpload && !rentalFields?.imgId && <div className='inpcov'>
-                                    <div>Upload Image</div>
+                                    <div>Upload Photo or File</div>
                                     <input
                                         className='forminp'
                                         name='imgId'
                                         type='file'
-                                        accept='image/*'
-                                        capture="environment"
+                                        accept={UPLOAD_ACCEPT}
                                         onChange={(e) => {
                                             handleRentalReceiptSelect(e)
                                         }}
@@ -5444,105 +5429,18 @@ const Sales = () => {
                                             recoveryYear
                                         }
 
-                                        let voidReceiptDetails = {}
-                                        let voidReceipts = []
-                                        const recoveryPoints = []
-                                        recoveryFields.forEach((field) => {
-                                            let usedReceipt = paymentReceipts.find((payrec) => {
-                                                const payRecs = String(payrec?.paymentReceipt).split(',').map((rec) => {
-                                                    if (rec.trim('').toLowerCase() === 'cash') {
-                                                        return rec.trim('')
-                                                    } else {
-                                                        return Number(rec.trim(''))
-                                                    }
-                                                }).filter((fltRec) => {
-                                                    return fltRec !== 'cash'
-                                                })
-                                                let accRecs = String(field.recoveryReceipt).split(',').filter((rec) => {
-                                                    return rec.trim('').toLowerCase() !== 'cash'
-                                                })
-                                                let accRecFiltered = accRecs.filter((fltRec) => {
-                                                    return (
-                                                        (payrec.paymentReceipt === Number(fltRec)
-                                                            || payRecs.includes(Number(fltRec)))
-                                                        && payrec.paymentPoint === field.recoveryPoint
-                                                    )
-                                                })
-                                                return accRecFiltered.length > 0
-                                            })
-                                            if (usedReceipt) {
-                                                voidReceipts.push(usedReceipt)
-                                                recoveryPoints.push(usedReceipt.paymentPoint)
-                                            }
-                                        })
-
+                                        const voidReceipts = recoveryFields
+                                            .map((field) => findUsedReceipt(paymentReceipts, field.recoveryReceipt, field.recoveryPoint))
+                                            .filter(Boolean)
                                         if (voidReceipts.length) {
-                                            voidReceiptDetails = {
-                                                voidReceipt: voidReceipts[0]?.paymentReceipt,
-                                                voidReceiptDate: voidReceipts[0]?.paymentDate,
-                                                voidReceiptPoint: voidReceipts[0]?.paymentPoint,
-                                                voidReceiptAmount: voidReceipts[0]?.paymentAmount,
-                                                voidReceiptModule: voidReceipts[0]?.paymentModule,
-                                                voidReceiptHandler: voidReceipts[0]?.paymentHandler
-                                            }
-                                            recoveryData.voidReceipt = voidReceiptDetails
+                                            recoveryData.voidReceipt = usedReceiptDetails(voidReceipts[0])
                                             if (companyRecord?.status === 'admin' || companyRecord?.permissions.includes('approveRecovery')) {
-                                                if (foundDebtReasons.length && foundDebtReasons.length === voidReceipts.length) {
-                                                } else {
+                                                if (!(foundDebtReasons.length && foundDebtReasons.length === voidReceipts.length)) {
                                                     setAlertState('error')
-                                                    setAlert(`Receipt Number Already Used For ${recoveryPoints.join(', ')} Payment Point(s)`);
+                                                    setAlert(`Receipt Number Already Used For ${voidReceipts.map((used) => used.paymentPoint).join(', ')} Payment Point(s)`);
                                                     setAlertTimeout(5000)
                                                     return
                                                 }
-                                            }
-                                        } else {
-                                            let voidReceipts1 = []
-                                            recoveryFields.forEach((field) => {
-                                                let voidReceipts2 = paymentReceipts.filter((payrec) => {
-                                                    const payRecs = String(payrec?.paymentReceipt).split(',').map((rec) => {
-                                                        if (rec.trim('').toLowerCase() === 'cash') {
-                                                            return rec.trim('')
-                                                        } else {
-                                                            return Number(rec.trim(''))
-                                                        }
-                                                    }).filter((fltRec) => {
-                                                        return fltRec !== 'cash'
-                                                    })
-                                                    let accRecs = String(field.recoveryReceipt).split(',').filter((rec) => {
-                                                        return rec.trim('').toLowerCase() !== 'cash'
-                                                    })
-                                                    let accRecFiltered = accRecs.filter((fltRec) => {
-                                                        // An earlier payment at this point already used a higher receipt
-                                                        // number, so this one is out of sequence. The approver sees it as a
-                                                        // void receipt. This used forEach, whose return is thrown away, so
-                                                        // the check never found anything.
-                                                        return payRecs.some((prtRec) => {
-                                                            return (
-                                                                String(fltRec).toLowerCase() !== 'cash' && Number(prtRec) > Number(fltRec)
-                                                                && payrec.paymentPoint === field.recoveryPoint && payrec.paymentDate < field.recoveryDate
-                                                            )
-                                                        })
-                                                    })
-                                                    return accRecFiltered.length > 0
-                                                })
-                                                if (voidReceipts2.length) {
-                                                    voidReceipts1 = voidReceipts1.concat(voidReceipts2)
-                                                }
-                                            })
-                                            if (voidReceipts1.length) {
-                                                voidReceiptDetails = {
-                                                    voidReceipt: voidReceipts1[0]?.paymentReceipt,
-                                                    voidReceiptDate: voidReceipts1[0]?.paymentDate,
-                                                    voidReceiptPoint: voidReceipts1[0]?.paymentPoint,
-                                                    voidReceiptAmount: voidReceipts1[0]?.paymentAmount,
-                                                    voidReceiptModule: voidReceipts1[0]?.paymentModule,
-                                                    voidReceiptHandler: voidReceipts1[0]?.paymentHandler
-                                                }
-                                                recoveryData.voidReceipt = voidReceiptDetails
-                                                // setAlertState('error')
-                                                // setAlert('Payment Receipt Number Already Used for an Earlier Date for the Selected Payment Point!')
-                                                // setAlertTimeout(5000)
-                                                // return
                                             }
                                         }
                                         if (curApproval && curApproval?.approved) {

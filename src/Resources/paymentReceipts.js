@@ -16,6 +16,9 @@ const isoDate = (value) => {
   return Number.isNaN(d.getTime()) ? '' : d.toISOString().slice(0, 10)
 }
 
+// paymentReceipt is a number where it can be, for sorting. receiptText is what
+// was typed, which is what a reused receipt is checked against: a long bank
+// reference does not survive being a number.
 export const buildPaymentReceipts = ({ sales = [], accommodations = [], orders = [], sessions = [] } = {}) => {
   const recoveryReceipts = []
   const accommodationReceipts = []
@@ -35,6 +38,7 @@ export const buildPaymentReceipts = ({ sales = [], accommodations = [], orders =
           paymentPoint: recovery.recoveryPoint,
           paymentAmount: Number(recovery.recoveryAmount),
           paymentReceipt: Number(recovery.recoveryReceipt) || recovery.recoveryReceipt,
+          receiptText: String(recovery.recoveryReceipt ?? ''),
           paymentFor: `For ${sale.postingDate} Debt`,
           paymentDate: recovery.recoveryDate,
           paymentHandler: recovery.recoveryEmployeeId,
@@ -63,6 +67,7 @@ export const buildPaymentReceipts = ({ sales = [], accommodations = [], orders =
         paymentPoint: event.payPoint,
         paymentAmount: Number(event.paymentAmount),
         paymentReceipt: Number(event.paymentReceipt) || event.paymentReceipt,
+        receiptText: String(event.paymentReceipt ?? ''),
         paymentFor: `For Room ${acc.roomNo}`,
         paymentDate: event.paymentDate || acc.postingDate,
         paymentHandler: acc.employeeId,
@@ -87,6 +92,7 @@ export const buildPaymentReceipts = ({ sales = [], accommodations = [], orders =
         paymentPoint: payPoint,
         paymentAmount: Number(order[payPoint]),
         paymentReceipt: Number(receiptNo) || receiptNo,
+        receiptText: String(receiptNo ?? ''),
         paymentFor: `(${location})-${order.orderNumber} Ordered from ${order.wrh}`,
         paymentTable: order.tableId,
         paymentOrder: order.orderNumber,

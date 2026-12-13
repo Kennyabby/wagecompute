@@ -3,6 +3,13 @@ import fetchServer from "../fetchServer";
 const CLIENT_MAX_UPLOAD_MB = 20;
 const CLIENT_MAX_UPLOAD_BYTES = CLIENT_MAX_UPLOAD_MB * 1024 * 1024;
 
+// What the file picker offers wherever evidence is attached (receipts,
+// waybills, stock counts). The server decides by the file's contents; see
+// wageserver SystemModule/fileSignature.js. Product and staff photos stay
+// image only. No `capture` beside it: on a phone that opens the camera and
+// leaves no way to pick a file.
+export const UPLOAD_ACCEPT = 'image/*,.pdf,.xlsx,.docx,.csv,.txt';
+
 function blobToFile(blob, fallbackName = 'upload.jpg') {
   if (blob instanceof File) return blob;
   return new File([blob], fallbackName, { type: blob.type || 'image/jpeg' });
@@ -88,7 +95,7 @@ async function sendFileRequest(method, body, endpoint, server) {
       return {
         err: true,
         code: 'UPLOAD_TIMEOUT',
-        mess: 'Image upload timed out. Please check the network, refresh the page, and try again with a smaller image.',
+        mess: 'File upload timed out. Please check the network, refresh the page, and try again with a smaller file.',
       };
     }
     return res;
@@ -103,19 +110,19 @@ function normalizeUploadResponse(res, file) {
   const code = res.code || '';
   const fileSize = file?.size ? `${(file.size / 1024 / 1024).toFixed(1)}MB` : '';
   const codeMessages = {
-    UPLOAD_TIMEOUT: 'Image upload timed out in the browser after 120 seconds. The form data may save normally, but the image did not finish uploading. Retry with a smaller image or stronger connection.',
-    UPLOAD_PAYLOAD_TOO_LARGE: `The image upload request is too large for the server. ${fileSize ? `Processed image size: ${fileSize}. ` : ''}Use a smaller image or reduce camera resolution before uploading.`,
-    UPLOAD_FILE_TOO_LARGE: `The processed image is larger than the allowed ${CLIENT_MAX_UPLOAD_MB}MB upload size. ${fileSize ? `Processed image size: ${fileSize}. ` : ''}Please choose or compress a smaller image.`,
-    UPLOAD_EMPTY_FILE: 'No image data reached the server. Please choose the image again and retry.',
+    UPLOAD_TIMEOUT: 'File upload timed out in the browser after 120 seconds. The form data may save normally, but the file did not finish uploading. Retry with a smaller file or stronger connection.',
+    UPLOAD_PAYLOAD_TOO_LARGE: `The file upload request is too large for the server. ${fileSize ? `File size: ${fileSize}. ` : ''}Use a smaller file or reduce camera resolution before uploading.`,
+    UPLOAD_FILE_TOO_LARGE: `The file is larger than the allowed ${CLIENT_MAX_UPLOAD_MB}MB upload size. ${fileSize ? `File size: ${fileSize}. ` : ''}Please choose or compress a smaller file.`,
+    UPLOAD_EMPTY_FILE: 'No file data reached the server. Please choose the file again and retry.',
     GOOGLE_DRIVE_AUTH_EXPIRED: 'Google Drive authorization has expired or was revoked. Refresh/regenerate the Google Drive token on the server, then retry the upload.',
     GOOGLE_DRIVE_PERMISSION_ERROR: 'Google Drive rejected this upload because the configured account does not have enough permission. Re-authorize the Drive token with file access.',
     GOOGLE_DRIVE_RATE_LIMITED: 'Google Drive is temporarily rate-limiting or quota-limiting uploads. Wait briefly, then retry.',
-    GOOGLE_DRIVE_TIMEOUT: 'Google Drive accepted the request but did not complete the upload in time. Retry the image upload; the form data is separate from the image upload.',
+    GOOGLE_DRIVE_TIMEOUT: 'Google Drive accepted the request but did not complete the upload in time. Retry the file upload; the form data is separate from the file upload.',
   };
 
   return {
     ...res,
-    mess: codeMessages[code] || res.mess || 'Image upload failed. Please retry or choose a smaller image.',
+    mess: codeMessages[code] || res.mess || 'File upload failed. Please retry or choose a smaller file.',
   };
 }
 
@@ -124,7 +131,7 @@ function validateClientUploadSize(file) {
     return {
       err: true,
       code: 'UPLOAD_FILE_TOO_LARGE',
-      mess: `The processed image is ${(file.size / 1024 / 1024).toFixed(1)}MB, which is larger than the allowed ${CLIENT_MAX_UPLOAD_MB}MB upload size. Please choose or compress a smaller image.`,
+      mess: `The file is ${(file.size / 1024 / 1024).toFixed(1)}MB, which is larger than the allowed ${CLIENT_MAX_UPLOAD_MB}MB upload size. Please choose or compress a smaller file.`,
     };
   }
   return null;

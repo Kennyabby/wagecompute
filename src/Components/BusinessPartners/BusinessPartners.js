@@ -3,7 +3,7 @@ import './BusinessPartners.css'
 import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import ContextProvider from '../../Resources/ContextProvider'
-import { uploadFile } from '../../Resources/ClientServerAPIConn/API/fileCrudApi'
+import { uploadFile, UPLOAD_ACCEPT } from '../../Resources/ClientServerAPIConn/API/fileCrudApi'
 import html2pdf from 'html2pdf.js'
 import { letterheadFor, withReportAddress } from '../../utils/exportAddress'
 import { generateExcel } from '../../utils/exportUtils'
@@ -853,7 +853,7 @@ const BusinessPartners = () => {
                 <label>Amount<input type='number' value={payment.amount} onChange={(e) => setPayment({ ...payment, amount: e.target.value })} /></label>
                 <label>Payment Method<select value={payment.payPoint} onChange={(e) => setPayment({ ...payment, payPoint: e.target.value })}><option value=''>Select payment method</option>{paymentMethods.filter((method) => payment.partnerType !== 'vendor' || !Array.isArray(method.modules) || method.modules.includes('purchase')).map((method) => <option key={method.i_d || method.name} value={method.name}>{method.name} - {method.type}</option>)}</select></label>
                 <label>{payment.partnerType === 'vendor' ? 'Payment Proof / Ref No' : 'Customer Receipt No'}<input value={payment.receiptNo} onChange={(e) => setPayment({ ...payment, receiptNo: e.target.value })} /></label>
-                <label>Payment Proof Image<input type='file' accept='image/*' onChange={(e) => setPaymentProof(e.target.files?.[0] || null)} /></label>
+                <label>Payment Proof (photo or file)<input type='file' accept={UPLOAD_ACCEPT} onChange={(e) => setPaymentProof(e.target.files?.[0] || null)} /></label>
                 <label className='bp-wide'>Notes<textarea value={payment.notes} onChange={(e) => setPayment({ ...payment, notes: e.target.value })} /></label>
             </div>
             <div className='bp-actions' style={{ marginTop: 16 }}>

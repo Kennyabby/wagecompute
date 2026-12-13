@@ -3,7 +3,7 @@ import './Reconciliation.css'
 import { useState, useEffect, useContext, useRef } from 'react';
 import ContextProvider from '../../Resources/ContextProvider';
 import { exportReconciliationExcel, exportReconciliationPDF } from '../../utils/reconciliationExport';
-import { uploadFile } from '../../Resources/ClientServerAPIConn/API/fileCrudApi';
+import { uploadFile, UPLOAD_ACCEPT } from '../../Resources/ClientServerAPIConn/API/fileCrudApi';
 
 const round2 = (value) => Math.round((Number(value || 0) + Number.EPSILON) * 100) / 100;
 
@@ -526,8 +526,7 @@ const ReconciliationReview = ({
                             <div>Upload Receipt</div>
                             <input
                                 type='file'
-                                accept='image/*'
-                                capture='environment'
+                                accept={UPLOAD_ACCEPT}
                                 onChange={(e) => setRecoveryUpload(e.target.files?.[0] || null)}
                             />
                         </div>

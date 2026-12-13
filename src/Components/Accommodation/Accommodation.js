@@ -12,7 +12,9 @@ import { FaReceipt } from "react-icons/fa";
 import AccommodationReceipt from './AccommodationReport/AccommodationReceipt';
 import AccommodationReport from './AccommodationReport/AccommodationReport';
 import ApprovalBox from '../../Resources/ApprovalBox/ApprovalBox';
-import { uploadFile, deleteFile } from '../../Resources/ClientServerAPIConn/API/fileCrudApi';
+import { uploadFile, deleteFile, UPLOAD_ACCEPT } from '../../Resources/ClientServerAPIConn/API/fileCrudApi';
+import { findUsedReceipt, usedReceiptDetails } from '../../Resources/receiptMatch';
+import UploadPreview from '../Shared/UploadPreview';
 import { FaTableCells } from "react-icons/fa6";
 import Notify from '../../Resources/Notify/Notify';
 import { MdAdd, MdArrowBack } from "react-icons/md";
@@ -869,7 +871,7 @@ const Accommodation = () => {
     const handleImageUpload = async (imageUpload) => {
         if (!imageUpload) {
             setAlertState('error')
-            setAlert("Please select an image first")
+            setAlert("Please select a photo or file first")
             setAlertTimeout(3000);
             return
         }
@@ -1999,20 +2001,15 @@ const Accommodation = () => {
 
                                 {(accommodationFields.imgId || imageUpload) &&
 
-                                    <a href={(accommodationFields?.imgId && fileSrc(accommodationFields.imgId)) || accommodationFields?.viewLink || ''} target="_blank" rel="noopener noreferrer">
-                                        <img className='imgtag' src={(accommodationFields?.imgId ? fileSrc(accommodationFields.imgId) : '') || (imageUpload ? (URL.createObjectURL(imageUpload)) : '')}
-                                            alt='receipt'
-                                        />
-                                    </a>
+                                    <UploadPreview src={accommodationFields?.imgId ? fileSrc(accommodationFields.imgId) : ''} fallbackHref={accommodationFields?.viewLink} file={imageUpload} alt='receipt' />
                                 }
                                 {!imageUpload && !accommodationFields.imgId && <div className='inpcov'>
-                                    <div>Upload Image</div>
+                                    <div>Upload Photo or File</div>
                                     <input
                                         className='forminp'
                                         name='imgId'
                                         type='file'
-                                        accept='image/*'
-                                        capture="environment"
+                                        accept={UPLOAD_ACCEPT}
                                         onChange={(e) => {
                                             handleImageSelect(e)
                                         }}
@@ -2294,94 +2291,15 @@ const Accommodation = () => {
                                                         payPoint: accommodationFields.payPoint,
                                                         paymentReceipt: accommodationFields.paymentReceipt
                                                     }
-                                                    let foundVoidReceipt = false
-                                                    let voidReceiptDetails = {}
-                                                    let usedReceipt = paymentReceipts.find((payrec) => {
-                                                        const payRecs = String(payrec?.paymentReceipt).split(',').map((rec) => {
-                                                            if (rec.trim('').toLowerCase() === 'cash') {
-                                                                return rec.trim('')
-                                                            } else {
-                                                                return Number(rec.trim(''))
-                                                            }
-                                                        }).filter((fltRec) => {
-                                                            return fltRec !== 'cash'
-                                                        })
-                                                        let accRecs = String(accommodationFields.paymentReceipt).split(',').filter((rec) => {
-                                                            return rec.trim('').toLowerCase() !== 'cash'
-                                                        })
-                                                        let accRecFiltered = accRecs.filter((fltRec) => {
-                                                            return (
-                                                                (payrec.paymentReceipt === Number(fltRec)
-                                                                    || payRecs.includes(Number(fltRec)))
-                                                                && payrec.paymentPoint === accommodationFields.payPoint
-                                                            )
-                                                        })
-                                                        return accRecFiltered.length > 0
-                                                    })
+                                                    const usedReceipt = findUsedReceipt(paymentReceipts, accommodationFields.paymentReceipt, accommodationFields.payPoint)
+                                                    const voidReceiptDetails = usedReceipt ? usedReceiptDetails(usedReceipt) : null
                                                     if (usedReceipt) {
-                                                        foundVoidReceipt = true
-                                                        voidReceiptDetails = {
-                                                            voidReceipt: usedReceipt?.paymentReceipt,
-                                                            voidReceiptDate: usedReceipt?.paymentDate,
-                                                            voidReceiptPoint: usedReceipt?.paymentPoint,
-                                                            voidReceiptAmount: usedReceipt?.paymentAmount,
-                                                            voidReceiptModule: usedReceipt?.paymentModule,
-                                                            voidReceiptHandler: usedReceipt?.paymentHandler
-                                                        }
                                                         paymentFields.voidReceipt = voidReceiptDetails
                                                         if (companyRecord?.status === 'admin') {
                                                             setAlertState('error')
                                                             setAlert('Payment Receipt Number Already Used for the Selected Payment Point!')
                                                             setAlertTimeout(5000)
                                                             return
-                                                        }
-                                                    } else {
-                                                        let voidReceipts = paymentReceipts.filter((payrec) => {
-                                                            const payRecs = String(payrec?.paymentReceipt).split(',').map((rec) => {
-                                                                if (rec.trim('').toLowerCase() === 'cash') {
-                                                                    return rec.trim('')
-                                                                } else {
-                                                                    return Number(rec.trim(''))
-                                                                }
-                                                            }).filter((fltRec) => {
-                                                                return fltRec !== 'cash'
-                                                            })
-                                                            let accRecs = String(accommodationFields.paymentReceipt).split(',').filter((rec) => {
-                                                                return rec.trim('').toLowerCase() !== 'cash'
-                                                            })
-                                                            let accRecFiltered = accRecs.filter((fltRec) => {
-                                                                // An earlier payment at this point already used a higher receipt
-                                                                // number, so this one is out of sequence. The approver sees it as a
-                                                                // void receipt. This used forEach, whose return is thrown away, so
-                                                                // the check never found anything.
-                                                                return payRecs.some((prtRec) => {
-                                                                    return (
-                                                                        String(fltRec).toLowerCase() !== 'cash' && Number(prtRec) > Number(fltRec)
-                                                                        && payrec.paymentPoint === accommodationFields.payPoint && payrec.paymentDate < postingDate
-                                                                    )
-                                                                })
-                                                            })
-                                                            return accRecFiltered.length > 0
-                                                        })
-
-                                                        if (voidReceipts.length) {
-                                                            foundVoidReceipt = true
-                                                            voidReceiptDetails = {
-                                                                voidReceipt: voidReceipts[0]?.paymentReceipt,
-                                                                voidReceiptDate: voidReceipts[0]?.paymentDate,
-                                                                voidReceiptPoint: voidReceipts[0]?.paymentPoint,
-                                                                voidReceiptAmount: voidReceipts[0]?.paymentAmount,
-                                                                voidReceiptModule: voidReceipts[0]?.paymentModule,
-                                                                voidReceiptHandler: voidReceipts[0]?.paymentHandler
-                                                            }
-                                                            paymentFields.voidReceipt = voidReceiptDetails
-
-                                                            // if (companyRecord?.status === 'admin'){
-                                                            //     setAlertState('error')
-                                                            //     setAlert('Payment Receipt Number Already Used for an Earlier Date for the Selected Payment Point!')
-                                                            //     setAlertTimeout(5000)
-                                                            //     return
-                                                            // }
                                                         }
                                                     }
                                                     if (curApproval && curApproval?.approved) {
@@ -2405,7 +2323,7 @@ const Accommodation = () => {
                                                                 downloadLink: selectedAccommodation.downloadLink,
                                                                 createdAt: selectedAccommodation.createdAt
                                                             }
-                                                            if (foundVoidReceipt) {
+                                                            if (voidReceiptDetails) {
                                                                 accPaymentFields.voidReceipt = voidReceiptDetails
                                                             }
                                                             runApprovalWorkFlow(postingDate, curApproval, 'accommodation', 'postaccommodation', accPaymentFields, () => { postPayment(accPaymentFields) }, selectedAccommodation.createdAt)
