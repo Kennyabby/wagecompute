@@ -2079,7 +2079,7 @@ const Sales = () => {
                 var ct = 0
                 Object.keys(salesUnits).forEach((salesUnit) => {
                     var ct1 = 0
-                    Object.keys(fields[index][salesUnit]).forEach((payPoint) => {
+                    Object.keys(fields[index]?.[salesUnit] || {}).forEach((payPoint) => {
                         if (category !== payPoint && payPoint !== 'cash') {
                             ct1 += Number(fields[index][salesUnit][payPoint])
                         } else {
@@ -2118,7 +2118,7 @@ const Sales = () => {
                 ct = 0
                 Object.keys(salesUnits).forEach((salesUnit) => {
                     var ct1 = 0
-                    Object.keys(fields[index][salesUnit]).forEach((payPoint) => {
+                    Object.keys(fields[index]?.[salesUnit] || {}).forEach((payPoint) => {
                         if (salesUnit !== name && payPoint === category) {
                             ct1 += Number(fields[index][salesUnit][payPoint])
                         }
@@ -5531,7 +5531,8 @@ const SalesEntry = ({ salesUnits, salesUnit, payPointAccounts, field, index, han
     const [kitchenSalesAmount, setKitchenSalesAmount] = useState(0)
     useEffect(() => {
         var sum = 0
-        Object.keys(field[salesUnit]).forEach((payPoint) => {
+        // A unit added in Settings after this sale was entered is not on its lines.
+        Object.keys(field?.[salesUnit] || {}).forEach((payPoint) => {
             sum += Number(field[salesUnit][payPoint])
         })
         setSalesAmount(sum)
@@ -5578,7 +5579,7 @@ const SalesEntry = ({ salesUnits, salesUnit, payPointAccounts, field, index, han
                                     category={payPoint}
                                     type='number'
                                     placeholder={payPoint}
-                                    value={field[salesUnit][payPoint]}
+                                    value={field[salesUnit]?.[payPoint] ?? ''}
                                     disabled={isView || (field.isAccommodation) || (field.isKitchen) || (field.isSession)}
                                     onChange={(e) => {
                                         handleFieldChange({ index, e })
@@ -5609,7 +5610,7 @@ const SalesEntry = ({ salesUnits, salesUnit, payPointAccounts, field, index, han
                                 category={payPoint}
                                 type='number'
                                 placeholder={payPoint}
-                                value={field[salesUnit][payPoint]}
+                                value={field[salesUnit]?.[payPoint] ?? ''}
                                 disabled={isView || (field.isAccommodation) || (field.isKitchen) || (field.isSession)}
                                 onChange={(e) => {
                                     handleFieldChange({ index, e })
