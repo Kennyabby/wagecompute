@@ -1,0 +1,152 @@
+import { useState } from 'react'
+import { IoPrintOutline } from 'react-icons/io5'
+import { Button, Dialog, Field, Notice, Picture, SlideOver, Tabs, Tag } from '../Shared/ui/kit'
+import Avatar from './Avatar'
+import { TABS, isDismissed, nameOf, naira, photoField, showDate } from './employeeFields'
+import { DOCUMENTS } from './employeeDocuments'
+
+const INPUT = {
+    money: { type: 'number', min: '0', inputMode: 'decimal' },
+    number: { type: 'number', min: '0' },
+    // Not a number box: those drop leading zeros and change on a scroll.
+    digits: { type: 'text', inputMode: 'numeric' },
+}
+
+const shownValue = (field, value) => {
+    if (value === '' || value === undefined || value === null) return ''
+    if (field.type === 'date') return showDate(value)
+    if (field.type === 'money') return naira(value)
+    return String(value)
+}
+
+const EditField = ({ field, value, options, isNew, onField }) => {
+    const label = field.label
+    if (field.type === 'select') {
+        // A value no longer on the list, such as a renamed department, stays chosen.
+        const choices = value && !options.includes(value) ? [value, ...options] : options
+        return (
+            <Field label={label} hint={field.hint} wide={field.wide}>
+                <select name={field.name} value={value} onChange={onField}>
+                    <option value=''>Select</option>
+                    {choices.map((choice) => <option key={choice} value={choice}>{choice}</option>)}
+                </select>
+            </Field>
+        )
+    }
+    return (
+        <Field label={label} hint={field.hint} wide={field.wide}>
+            <input name={field.name} {...(INPUT[field.type] || { type: field.type || 'text' })} autoComplete='off' value={value} disabled={field.name === 'i_d' && !isNew} onChange={onField} />
+        </Field>
+    )
+}
+
+/**
+ * One employee: read it, change it, or add a new one. `photos` are the
+ * addresses to show, a picture just chosen before the saved one.
+ */
+const EmployeePanel = ({
+    employee, fields, isNew, editing, canEdit, canSeePay, photos, avatar, pending, choices,
+    saving, status, problem, changed,
+    onField, onPhoto, onEdit, onDiscard, onSave, onDelete, onPrint, onClose,
+}) => {
+    const [tab, setTab] = useState('basic')
+    const [asking, setAsking] = useState('')
+    const { photo, fields: list } = TABS.find((entry) => entry.key === tab)
+    const name = nameOf(isNew ? fields : employee)
+    const leave = (then) => { if (editing && changed) setAsking(then); else if (then === 'close') onClose(); else onDiscard() }
+    const held = isNew || !employee ? fields : employee
+    const visible = list.filter((field) => !field.fixed || Number(held[field.name]))
+    const hidesPay = !canSeePay && list.some((field) => field.pay)
+
+    return (
+        <>
+            <SlideOver
+                wide
+                className='emp-panel'
+                title={isNew ? 'Add employee' : (name || 'Unnamed employee')}
+                subtitle={isNew ? 'Only the employee ID is required. The rest can be filled in later.' : [`ID ${employee.i_d}`, employee.position, employee.department].filter(Boolean).join(', ')}
+                onClose={() => { if (!saving) leave('close') }}
+                footer={editing ? (
+                    <>
+                        {!isNew ? <Button variant='danger' className='ux-push' disabled={saving} onClick={() => setAsking('delete')}>Delete</Button> : null}
+                        <Button disabled={saving} onClick={() => leave(isNew ? 'close' : 'discard')}>{isNew ? 'Cancel' : 'Discard'}</Button>
+                        <Button variant='primary' disabled={saving} onClick={onSave}>{saving ? 'Saving...' : 'Save Employee'}</Button>
+                    </>
+                ) : (
+                    <>
+                        <Button onClick={onClose}>Close</Button>
+                        {canEdit ? <Button variant='primary' onClick={onEdit}>Edit</Button> : null}
+                    </>
+                )}
+            >
+                {!isNew ? (
+                    <div className='emp-top'>
+                        <Avatar large name={name} photo={avatar} />
+                        <div className='emp-top-text'>
+                            {isDismissed(employee)
+                                ? <Tag tone='bad'>Dismissed {showDate(employee.dismissalDate)}</Tag>
+                                : <Tag tone='good'>Current</Tag>}
+                            <span className='ux-note'>{employee.hiredDate ? `Hired ${showDate(employee.hiredDate)}` : 'No hired date on record'}</span>
+                        </div>
+                        <div className='ux-actions'>
+                            {DOCUMENTS.map(([key, label]) => <Button small key={key} onClick={() => onPrint(key)}><IoPrintOutline /> {label}</Button>)}
+                        </div>
+                    </div>
+                ) : null}
+                {problem || status ? <div className='emp-message'><Notice tone={problem ? 'warn' : 'plain'} title={problem ? 'This needs your attention' : ''}><span role='status'>{problem || status}</span></Notice></div> : null}
+                <Tabs label='Parts of the employee record' items={TABS} value={tab} onChange={setTab} />
+                {photo ? (
+                    <div className='emp-photo'>
+                        <Picture src={photos[photo.kind]} alt={photo.label} empty='No photo yet' note={pending[photo.kind] ? 'Uploads when you save' : ''} />
+                        {editing ? (
+                            <Field label={photo.label} hint='JPG, PNG, WebP or HEIC.'>
+                                <input key={`${photo.kind}-${!!pending[photo.kind]}`} type='file' accept='image/*,.heic' disabled={saving} onChange={(event) => onPhoto(event, photo.kind)} />
+                            </Field>
+                        ) : <span className='ux-note'>{photo.label}{held[photoField(photo.kind, 'Id')] ? '' : '. Choose Edit to add one.'}</span>}
+                    </div>
+                ) : null}
+                {editing ? (
+                    <fieldset className='emp-form' disabled={saving}>
+                        <div className='ux-grid'>
+                            {visible.filter((field) => canSeePay || !field.pay || isNew).map((field) => (field.fixed
+                                ? <Field key={field.name} label={field.label}><input disabled value={shownValue(field, held[field.name])} readOnly /></Field>
+                                : <EditField key={field.name} field={field} value={fields[field.name] ?? ''} options={field.options || choices[field.from] || []} isNew={isNew} onField={onField} />))}
+                        </div>
+                    </fieldset>
+                ) : (
+                    <dl className='emp-facts'>
+                        {visible.filter((field) => canSeePay || !field.pay).map((field) => (
+                            <div key={field.name} className={field.wide ? 'is-wide' : undefined}>
+                                <dt>{field.label}</dt>
+                                <dd>{shownValue(field, held[field.name]) || <span className='ux-muted'>Not recorded</span>}</dd>
+                            </div>
+                        ))}
+                    </dl>
+                )}
+                {hidesPay && !isNew ? <p className='ux-note emp-pay-note'>Salary and bank details are shown to admins only.</p> : null}
+            </SlideOver>
+            {asking === 'delete' ? (
+                <Dialog
+                    title={`Delete ${name || 'this employee'}?`}
+                    onClose={() => setAsking('')}
+                    onSubmit={() => { setAsking(''); onDelete() }}
+                    footer={<><Button onClick={() => setAsking('')}>Keep</Button><Button variant='danger' type='submit'>Delete employee</Button></>}
+                >
+                    <p>The record is removed for good. Someone who has left should be given a dismissal date instead, which keeps their history.</p>
+                </Dialog>
+            ) : null}
+            {asking === 'close' || asking === 'discard' ? (
+                <Dialog
+                    title='Leave without saving?'
+                    onClose={() => setAsking('')}
+                    onSubmit={() => { const then = asking; setAsking(''); if (then === 'close') onClose(); else onDiscard() }}
+                    footer={<><Button onClick={() => setAsking('')}>Keep editing</Button><Button variant='danger' type='submit'>Discard changes</Button></>}
+                >
+                    <p>The changes to this record have not been saved.</p>
+                </Dialog>
+            ) : null}
+        </>
+    )
+}
+
+export default EmployeePanel

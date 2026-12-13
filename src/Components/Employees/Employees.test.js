@@ -16,17 +16,17 @@ const mount = (overrides = {}) => {
         employees: [stored], setEmployees: jest.fn(), getEmployees: jest.fn(),
         sales: [], purchase: [], expenses: [], accommodations: [],
         alert: '', alertState: '', alertTimeout: 0, actionMessage: '',
-        setAlert: jest.fn(), setAlertState: jest.fn(), setAlertTimeout: jest.fn(), setActionMessage: jest.fn(),
+        setAlert: jest.fn(), setAlertState: jest.fn(), setAlertTimeout: jest.fn(), setActionMessage: jest.fn(), fileSrc: (id) => (id ? `/files/${id}` : ''),
         ...overrides,
     }
-    render(<ContextProvider.Provider value={value}><Employees /></ContextProvider.Provider>)
-    return { fetchServer, value }
+    const { container } = render(<ContextProvider.Provider value={value}><Employees /></ContextProvider.Provider>)
+    return { fetchServer, value, container }
 }
 
-const editSalary = (amount) => {
-    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
-    fireEvent.click(screen.getByRole('button', { name: 'HR Info' }))
-    fireEvent.change(screen.getByPlaceholderText('Salary'), { target: { value: amount } })
+const editSalary = (amount, again = false) => {
+    fireEvent.click(screen.getByRole('button', { name: again ? 'Edit' : 'Edit Ada Obi' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'HR Info' }))
+    fireEvent.change(screen.getByLabelText('Salary (monthly, naira)'), { target: { value: amount } })
 }
 
 const updatesSent = (fetchServer) => fetchServer.mock.calls.filter(([, , endpoint]) => endpoint === 'updateOneDoc').map(([, body]) => body)
@@ -48,7 +48,8 @@ test('saving again after Discard still leaves the database id out', async () => 
     const { fetchServer } = mount()
     editSalary('70000')
     fireEvent.click(screen.getByRole('button', { name: 'Discard' }))
-    editSalary('71000')
+    fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }))
+    editSalary('71000', true)
     fireEvent.click(screen.getByRole('button', { name: 'Save Employee' }))
     await waitFor(() => expect(updatesSent(fetchServer)).toHaveLength(1))
     expect(updatesSent(fetchServer)[0].prop[1]).not.toHaveProperty('_id')
@@ -59,16 +60,15 @@ test('a save the server did not apply is not reported as a success', async () =>
     const { value } = mount({ fetchServer: jest.fn(async () => ({ ok: true, err: false, updated: false })) })
     editSalary('80000')
     fireEvent.click(screen.getByRole('button', { name: 'Save Employee' }))
-    await waitFor(() => expect(value.setAlertState).toHaveBeenCalledWith('error'))
-    expect(value.setAlert).toHaveBeenCalledWith(expect.stringContaining('No employee record with ID EMP-7 was found'))
+    await screen.findByText(/No employee record with ID EMP-7 was found/)
     expect(value.setAlert).not.toHaveBeenCalledWith('Employee Details Updated Successfully!')
 })
 
 test('a refused save shows the reason the server gave', async () => {
-    const { value } = mount({ fetchServer: jest.fn(async () => ({ err: true, status: 500, mess: 'The change was not saved: write conflict' })) })
+    mount({ fetchServer: jest.fn(async () => ({ err: true, status: 500, mess: 'The change was not saved: write conflict' })) })
     editSalary('90000')
     fireEvent.click(screen.getByRole('button', { name: 'Save Employee' }))
-    await waitFor(() => expect(value.setAlert).toHaveBeenCalledWith('The change was not saved: write conflict'))
+    await screen.findByText('The change was not saved: write conflict')
 })
 
 test('after a save the list is read again from the server, not the old cached copy', async () => {
@@ -76,4 +76,38 @@ test('after a save the list is read again from the server, not the old cached co
     editSalary('65000')
     fireEvent.click(screen.getByRole('button', { name: 'Save Employee' }))
     await waitFor(() => expect(value.getEmployees).toHaveBeenCalledWith('demo', null, false, true))
+})
+
+test('an employee with history is not removed from the list when the server refuses', async () => {
+    const reason = 'Ada Obi cannot be deleted because they are named in sales.'
+    const { value } = mount({ fetchServer: jest.fn(async () => ({ err: true, status: 409, mess: reason })) })
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Ada Obi' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Delete employee' }))
+    await screen.findByText(reason)
+    expect(value.setEmployees).not.toHaveBeenCalled()
+})
+
+test('the list shows a photo where there is one, and initials when it fails or is missing', () => {
+    const { container } = mount({ employees: [{ ...stored, profilePhotoId: 'photo-1' }, { i_d: 'EMP-8', firstName: 'Bola', lastName: 'Ade' }] })
+    // The pictures are decoration beside the name, so no role or text finds them.
+    // eslint-disable-next-line testing-library/no-container, testing-library/no-node-access
+    const pictures = () => container.querySelectorAll('.emp-person img')
+    expect(pictures()).toHaveLength(1)
+    expect(pictures()[0].getAttribute('src')).toBe('/files/photo-1')
+    fireEvent.error(pictures()[0])
+    expect(pictures()).toHaveLength(0)
+    expect(screen.getByText('AO')).toBeTruthy()
+    expect(screen.getByText('BA')).toBeTruthy()
+})
+
+test('someone who is not an admin is told pay is hidden, and cannot blank it', async () => {
+    const { salary, ...withoutPay } = stored
+    const { fetchServer } = mount({ companyRecord: { status: 'user', emailid: '5', permissions: ['edit_employees'] }, employees: [withoutPay] })
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Ada Obi' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'HR Info' }))
+    expect(screen.queryByLabelText('Salary (monthly, naira)')).toBe(null)
+    fireEvent.click(screen.getByRole('button', { name: 'Save Employee' }))
+    await waitFor(() => expect(updatesSent(fetchServer)).toHaveLength(1))
+    expect(updatesSent(fetchServer)[0].prop[1]).not.toHaveProperty('salary')
 })

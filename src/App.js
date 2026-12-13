@@ -490,9 +490,10 @@ function App() {
     load()
     return () => { cancelled = true; if (timer) clearTimeout(timer) }
   }, [signedInEmail])
-  const fileSrc = useCallback((fileId) => (
+  // size 'small' asks for the little copy, for lists of many pictures.
+  const fileSrc = useCallback((fileId, size) => (
     fileId && filePass?.pass
-      ? `${SERVER}/files/${encodeURIComponent(fileId)}?fp=${encodeURIComponent(filePass.pass)}`
+      ? `${SERVER}/files/${encodeURIComponent(fileId)}?fp=${encodeURIComponent(filePass.pass)}${size ? `&size=${size}` : ''}`
       : ''
   ), [filePass])
   // isBrowserOnline (real OS-level internet, navigator.onLine) is exposed
@@ -2963,7 +2964,7 @@ function App() {
     const cached = skipCache ? null : await getCached(company, 'employees', companyRecord?.emailid, useCache ? CACHE_TTL_MS : undefined);
     if (cached) {
       setEmployees(cached);
-      if (useCache) return
+      if (useCache) return true
     }
     const resp = await fetchServer("POST", {
       database: company,
@@ -2974,6 +2975,8 @@ function App() {
       setEmployees(resp.record)
       setCached(company, 'employees', resp.record, companyRecord?.emailid)
     }
+    // Lets the Employees page tell a failed load from an empty workspace.
+    return !!(resp.record || cached)
   };
 
   const getCustomers = async (company) => {
