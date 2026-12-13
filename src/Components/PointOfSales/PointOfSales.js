@@ -28,6 +28,7 @@ import { getTerminalId, generateClientTxnId } from '../../Resources/clientTxnId'
 import SessionManagerReconcile from './SessionManagerReconcile';
 import SessionManagerRepair from './SessionManagerRepair';
 import UnsyncedDevices from './UnsyncedDevices';
+import { BlindCountFields, BlindReview, countsLocked, lastCounts, takeCount, withLatestCount } from './SessionCount';
 
 // Which locations set in Settings, POS Reconciliation, still have no closing
 // stock saved for a session's business day. Asked of the server when the
@@ -1422,6 +1423,63 @@ const PointOfSales = () => {
             salesDifference, allCountedSales, lines, netBalance, unAccounted, allSalesAmount,
             debtDue: netBalance < 0 ? Math.abs(netBalance) : 0,
         }
+    }
+
+    const seesExpectedSales = companyRecord?.status === 'admin'
+
+    // Counts already entered for this session come back when its box is
+    // opened again, for the person who entered them and for an admin putting
+    // one right.
+    useEffect(() => {
+        const session = sessionUser?.curSession
+        if (!endSession || !session) return
+        const latest = withLatestCount(session, (allSalesSessions || []).find((entry) => entry.start === session.start))
+        const counts = lastCounts(latest)
+        if (!Object.keys(counts).length) return
+        const { allSales } = getSessionSales((allSessionOrders || []).filter((order) => (
+            getSessionEnd(order.sessionId) === getSessionEnd(session.i_d) && order.handlerId === sessionUser.profile.emailid
+        )))
+        setCountedSales(counts)
+        setPosSalesDifference(Object.fromEntries(Object.keys(counts).map((payPoint) => [payPoint, counts[payPoint] - Number(allSales[payPoint] || 0)])))
+        if (latest !== session) setSessionUser((user) => (user ? { ...user, curSession: latest } : user))
+        // Only on opening: run again on later changes it would undo typing.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [endSession, sessionUser?.curSession?.start])
+
+    const reviewSession = async (sessionOrders) => {
+        if (!sessionUser?.curSession) return
+        if (seesExpectedSales) {
+            setEndReview(sessionSettlement(sessionUser.curSession, sessionOrders, countedSales))
+            return
+        }
+        const session = withLatestCount(sessionUser.curSession, (allSalesSessions || []).find((entry) => entry.start === sessionUser.curSession.start))
+        const { counts, closingCount } = takeCount(session, countedSales, Object.keys(payPoints), { by: companyRecord?.emailid, at: Date.now() })
+        const counted = closingCount ? { ...session, closingCount } : session
+        if (closingCount) {
+            // Saved before the debt is shown, or a reload would give the try back.
+            setLoading(true)
+            try {
+                // Only the count is sent. The whole session, from a till that
+                // had not heard it was ended elsewhere, would open it again.
+                await queuePendingChange(company, companyRecord.emailid, {
+                    entityType: 'session',
+                    op: 'update',
+                    clientId: session.start,
+                    payload: { start: session.start, closingCount },
+                })
+                await mergeAndPersistSessions([counted])
+            } catch (e) {
+                setAlertState('error')
+                setAlert('Could not save your counts. Please check your connection and try again.')
+                setAlertTimeout(5000)
+                return
+            } finally {
+                setLoading(false)
+            }
+        }
+        setSessionUser((user) => (user ? { ...user, curSession: counted } : user))
+        setCountedSales(counts)
+        setEndReview(sessionSettlement(counted, sessionOrders, counts))
     }
 
     const stopSession = async (session, sessionOrders) => {
@@ -4011,7 +4069,14 @@ const PointOfSales = () => {
                                 >×</button>
                             </div>
                             <div className="form-group" style={{ maxHeight: '60vh', overflow: 'auto', paddingRight: '8px' }}>
-                                <div className="entry-row">
+                                {!seesExpectedSales && <BlindCountFields
+                                    payPoints={Object.keys(allSales)}
+                                    counted={countedSales}
+                                    onChange={handleCountedSalesEntry}
+                                    disabled={loading}
+                                    locked={countsLocked(sessionUser?.curSession)}
+                                />}
+                                {seesExpectedSales && <div className="entry-row">
                                     <label>Digital Sales Breakdown</label>
                                     {Object.keys(allSales).map((payPoint) => {
                                         if (payPoint !== 'cash') {
@@ -4051,9 +4116,9 @@ const PointOfSales = () => {
                                         }
                                         return null;
                                     })}
-                                </div>
+                                </div>}
 
-                                <div className="entry-row">
+                                {seesExpectedSales && <div className="entry-row">
                                     <label>Cash Reconciliation</label>
                                     <div className='session-entry-inputs'>
                                         <input
@@ -4087,7 +4152,7 @@ const PointOfSales = () => {
                                             {(posSalesDifference['cash'] || 0) - ((sessionUser === null) ? curSession.openingCash : sessionUser.curSession.openingCash) + totalCashChange}
                                         </span>
                                     </div>
-                                </div>
+                                </div>}
 
                                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
                                     <div className="entry-row" style={{ padding: '12px' }}>
@@ -4118,9 +4183,7 @@ const PointOfSales = () => {
                             <div className="pos-session-actions" style={{ marginTop: '20px' }}>
                                 <button
                                     className="pos-session-btn end"
-                                    onClick={() => {
-                                        if (sessionUser?.curSession) setEndReview(sessionSettlement(sessionUser.curSession, allUserOrders, countedSales))
-                                    }}
+                                    onClick={() => reviewSession(allUserOrders)}
                                     disabled={loading}
                                 >
                                     {loading ? 'Ending...' : 'Confirm & End Session'}
@@ -4135,6 +4198,14 @@ const PointOfSales = () => {
                             <div className="modal-header">
                                 <h2 id="pos-end-review-title">Debt from this session</h2>
                             </div>
+                            {!seesExpectedSales && <BlindReview
+                                debt={endReview.debtDue}
+                                locked={countsLocked(sessionUser?.curSession)}
+                                loading={loading}
+                                onBack={() => setEndReview(null)}
+                                onEnd={() => handleEndSession()}
+                            />}
+                            {seesExpectedSales && <>
                             <p className="pos-end-review-note">Check what this session leaves owing before it is ended. Go back to change a count.</p>
                             <table className="pos-end-review-table">
                                 <thead>
@@ -4169,6 +4240,7 @@ const PointOfSales = () => {
                                 <button type="button" className="pos-session-btn" onClick={() => setEndReview(null)} disabled={loading}>Back to edit</button>
                                 <button type="button" className="pos-session-btn end" onClick={() => handleEndSession()} disabled={loading}>{loading ? 'Ending...' : 'End Session'}</button>
                             </div>
+                            </>}
                         </div>
                     </div>
                 )}

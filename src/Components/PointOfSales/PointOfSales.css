@@ -426,6 +426,25 @@
      font-size: 1rem;
 }
 
+.pos-end-review-total {
+     display: flex;
+     justify-content: space-between;
+     align-items: center;
+     flex-wrap: wrap;
+     gap: 8px;
+     margin: 16px 0;
+     font-size: 1rem;
+     color: #333;
+}
+
+.pos-end-review-total strong {
+     font-size: 1.5rem;
+}
+
+.pos-end-review-total strong.owing {
+     color: #c62828;
+}
+
 .pos-end-review-actions .pos-session-btn:not(.end) {
      background: #eceff1;
      color: #333;
