@@ -623,7 +623,7 @@ const Settings = () => {
         setDeliveryPostsPermissions(deliveryPostsPerms)
         setPosAdminPermissions([
             'access_pos_sessions', 'access_pos_deliveries', 'make_pos_agent', 'make_delivery_agent', 'reconcile_inventory',
-            'edit_ended_sessions', 'place_multiple_deliveries', 'manage_session_manager', 'end_admin_sessions', ...overridePerms])
+            'edit_ended_sessions', 'place_multiple_deliveries', 'manage_session_manager', 'end_admin_sessions', 'see_open_session_sales', ...overridePerms])
     }, [wrhs])
 
     // useCache=true (mount + the periodic timer's leading edge is fine to
@@ -2296,6 +2296,7 @@ const Settings = () => {
 
                                             <div className="permission-group" style={posAdminPermissions.some(permissionMatches) ? undefined : { display: 'none' }}>
                                                 <div className="group-label">POS Management</div>
+                                                {permissionMatches('see_open_session_sales') && <p style={{ margin: '0 0 8px', fontSize: '0.8rem' }}>see_open_session_sales shows the sales of sessions that are still open, in View Reports and Payment Receipts. Give it only to people who do not close sessions: anyone who does could copy the figures into their count.</p>}
                                                 <div className='permissions'>
                                                     {posAdminPermissions.filter(permissionMatches).map((p, i) => (
                                                         <label key={i} className='permission-label'>

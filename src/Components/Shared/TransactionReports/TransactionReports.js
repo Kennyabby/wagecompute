@@ -11,6 +11,9 @@ import { format } from 'date-fns';
 import ContextProvider from '../../../Resources/ContextProvider';
 import { currentDayWindow } from '../../../Resources/viewWindow';
 import { exportToExcel, exportToPDF } from './exportUtils';
+import { sessionsForViewer, HIDDEN_AMOUNT } from '../../../Resources/openSessionSales';
+import { namesFrom } from '../../../Resources/sessionNotices';
+import { CountHistory } from '../../PointOfSales/SessionCount';
 import './TransactionReports.css';
 
 const TransactionReports = ({
@@ -328,7 +331,7 @@ const TransactionReports = ({
     }
 
     // Process and filter data
-    const processedData = useMemo(() => {
+    const reportData = useMemo(() => {
         if (!sessions || !sessions.length) return [];
         let result = [];
         // Process sessions with their orders
@@ -464,13 +467,21 @@ const TransactionReports = ({
             })
         }));
 
-        setFilteredSessions(result)
+        // The sessions themselves, never the trimmed ones below: in Edit they are
+        // what a session is ended from, and its opening cash must be there.
+        setFilteredSessions?.(result)
         return result;
         // getNonAdminDateBounds, setFilteredSessions are remade on every render, so
         // listing them would rerun this each render. The listed values are the real
         // triggers.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [sessions, orders, filters, isNonAdmin]);
+
+    // What this person may see. Everything below, the totals and both exports
+    // included, is built from this.
+    const processedData = useMemo(() => sessionsForViewer(reportData, companyRecord), [reportData, companyRecord]);
+    const hiddenSessions = processedData.filter((session) => session.salesHidden).length;
+    const money = (value, hidden) => (hidden ? HIDDEN_AMOUNT : formatCurrency(value));
 
     // Auto-expand the session/order a GL table "Go to source" link pointed
     // at, once its data has actually loaded (widening the date filter above
@@ -898,7 +909,9 @@ const TransactionReports = ({
                                     )}
                                 </div>
                             </div>
-                            <div className="session-header-main">
+                            {session.salesHidden && <p className="session-sales-hidden">Sales figures show once this session is closed. Orders still to be paid or delivered keep their amount.</p>}
+                            {companyRecord?.status === 'admin' && <CountHistory session={session} nameOf={namesFrom(employees)} />}
+                            {!session.salesHidden && <div className="session-header-main">
                                 <h3 style={{ marginTop: '8px' }}>Entered Closing Record:</h3>
                                 <div className="session-meta">
                                     {paymentMethods.map((pay) => {
@@ -917,8 +930,8 @@ const TransactionReports = ({
                                         }, 0)).toLocaleString()}`}
                                     </span>
                                 </div>
-                            </div>
-                            <div className="session-header-main">
+                            </div>}
+                            {!session.salesHidden && <div className="session-header-main">
                                 <h3 style={{ marginTop: '8px' }}>Debts:</h3>
                                 <div className="session-meta">
                                     <span className="session-date">
@@ -934,7 +947,7 @@ const TransactionReports = ({
                                         {`TOTAL DEBT: ${(Number(session.debtDue || 0) + Number(session.pendingSales || 0) + Number(session.unAccountedSales || 0)).toLocaleString()}`}
                                     </span>
                                 </div>
-                            </div>
+                            </div>}
                         </div>
                         <div className="session-stats">
                             <div className="stat">
@@ -944,7 +957,7 @@ const TransactionReports = ({
                                 <FaBoxes /> {totalItems} Items
                             </div>
                             <div className="stat total-amount">
-                                <FaMoneyBillWave /> {formatCurrency(sessionTotal)}
+                                <FaMoneyBillWave /> {money(sessionTotal, session.salesHidden)}
                             </div>
                             <div className={`status-badge ${session.active ? 'active' : 'closed'}`}>
                                 {session.active ? (
@@ -977,7 +990,7 @@ const TransactionReports = ({
                                 <div className="summary-item">
                                     <span className="summary-label">Total Sales:</span>
                                     <span className="summary-value total-amount">
-                                        {formatCurrency(sessionTotal)}
+                                        {money(sessionTotal, session.salesHidden)}
                                     </span>
                                 </div>
                             </div>
@@ -1009,10 +1022,10 @@ const TransactionReports = ({
                                                             </div>
                                                         )}
                                                         <span className="order-total">
-                                                            Sales {formatCurrency(order.totalSales || 0)}
+                                                            Sales {money(order.totalSales || 0, order.amountHidden)}
                                                         </span>
                                                         <span className="order-total">
-                                                            Payment {formatCurrency(order.totalPayment || 0)}
+                                                            Payment {money(order.totalPayment || 0, order.paymentHidden)}
                                                         </span>
                                                     </div>
                                                     <div className="order-stats">
@@ -1045,7 +1058,7 @@ const TransactionReports = ({
                                                             <div className="meta-item">
                                                                 <span className="meta-label">Payment Method:</span>
                                                                 <span className="meta-value">
-                                                                    {getPaymentMethod(order)}
+                                                                    {order.paymentHidden ? HIDDEN_AMOUNT : getPaymentMethod(order)}
                                                                 </span>
                                                             </div>
                                                             <div className="meta-item">
@@ -1079,7 +1092,7 @@ const TransactionReports = ({
                                                                     <div className="item-header">
                                                                         <div className="item-name">{item.name || item.i_d}</div>
                                                                         <div className="item-price">
-                                                                            {formatCurrency(parseFloat(salesPrice * (item.deliveredQuantity || item.quantity)) || 0)}
+                                                                            {money(parseFloat(salesPrice * (item.deliveredQuantity || item.quantity)) || 0, order.amountHidden)}
                                                                         </div>
                                                                     </div>
 
@@ -1093,7 +1106,7 @@ const TransactionReports = ({
                                                                         <div className="detail-row">
                                                                             <span className="detail-label">Unit Price:</span>
                                                                             <span className="detail-value">
-                                                                                {formatCurrency(parseFloat(salesPrice) || 0)}
+                                                                                {money(parseFloat(salesPrice) || 0, order.amountHidden)}
                                                                             </span>
                                                                         </div>
                                                                         {(
@@ -1120,7 +1133,7 @@ const TransactionReports = ({
                                                             <div className="total-row">
                                                                 <span className="total-label">Subtotal:</span>
                                                                 <span className="total-amount">
-                                                                    {formatCurrency(order.totalSales || 0)}
+                                                                    {money(order.totalSales || 0, order.amountHidden)}
                                                                 </span>
                                                             </div>
                                                             {order.salesVat > 0 && (
@@ -1134,7 +1147,7 @@ const TransactionReports = ({
                                                             <div className="total-row grand-total">
                                                                 <span className="total-label">Total:</span>
                                                                 <span className="total-amount">
-                                                                    {formatCurrency(order.totalAmount || order.totalSales || 0)}
+                                                                    {money(order.totalAmount || order.totalSales || 0, order.amountHidden)}
                                                                 </span>
                                                             </div>
                                                         </div>
@@ -1176,7 +1189,8 @@ const TransactionReports = ({
             const sessionOrders = session.orders?.length || 0;
             result.totals.totalOrders += sessionOrders;
 
-            const sessionSales = session.orders.filter(order => order.status !== 'cancelled' && order.status !== 'pending')?.reduce((sum, order) => {
+            const countedOrders = session.salesHidden ? [] : session.orders;
+            const sessionSales = countedOrders.filter(order => order.status !== 'cancelled' && order.status !== 'pending')?.reduce((sum, order) => {
                 const warehouse = order.wrh
                 let splitPayment = {}
                 if (order.salesPosts?.[Object.keys(order?.salesPosts || {})[0]] === 'multiple') {
@@ -1208,7 +1222,7 @@ const TransactionReports = ({
             }, 0) || 0;
             result.totals.totalSales += sessionSales;
 
-            const sessionPayments = session.orders.filter(order => order.status !== 'cancelled' && order.status !== 'pending')?.reduce((sum, order) => {
+            const sessionPayments = countedOrders.filter(order => order.status !== 'cancelled' && order.status !== 'pending')?.reduce((sum, order) => {
                 return sum + (parseFloat(order.totalPayment) || 0)
             }, 0) || 0;
             result.totals.totalPayment += sessionPayments;
@@ -1302,6 +1316,7 @@ const TransactionReports = ({
             sessions: processedData,
             orders: processedData.flatMap(session => session.orders || []),
             totals: totals,
+            hiddenSessions,
             type: type,
             dateRange: {
                 start: filters.startDate,
@@ -1361,6 +1376,7 @@ const TransactionReports = ({
                     </div>
                     {/* Filter Controls */}
                     {renderFilterControls()}
+                    {hiddenSessions > 0 && <p className="session-sales-hidden">{`The totals below leave out ${hiddenSessions} session${hiddenSessions === 1 ? '' : 's'} still open. They are added once closed.`}</p>}
                     <div className="results-summary-stats">
                         <div className="stat-item">
                             <span className="stat-label">Sessions</span>

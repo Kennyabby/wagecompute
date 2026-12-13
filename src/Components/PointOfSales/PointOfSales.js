@@ -28,7 +28,10 @@ import { getTerminalId, generateClientTxnId } from '../../Resources/clientTxnId'
 import SessionManagerReconcile from './SessionManagerReconcile';
 import SessionManagerRepair from './SessionManagerRepair';
 import UnsyncedDevices from './UnsyncedDevices';
-import { BlindCountFields, BlindReview, countsLocked, lastCounts, takeCount, withLatestCount } from './SessionCount';
+import SessionNotice from '../Shared/SessionNotice/SessionNotice';
+import { namesFrom, notSyncedNotice, orderLines, sessionLines, unfinishedOrdersNotice, humanise, whenText } from '../../Resources/sessionNotices';
+import { isUnfinishedOrder } from '../../Resources/openSessionSales';
+import { BlindCountFields, BlindReview, CountHistory, countsLocked, lastCounts, takeCount, withLatestCount } from './SessionCount';
 
 // Which locations set in Settings, POS Reconciliation, still have no closing
 // stock saved for a session's business day. Asked of the server when the
@@ -57,11 +60,23 @@ const reconciliationAllowsEnd = async (args, { isAdmin, say }) => {
     const gap = await reconciliationGap(args)
     if (gap.unchecked) {
         if (isAdmin && window.confirm(`Could not check the inventory reconciliation for ${gap.postingDate}: ${gap.unchecked}\n\nEnd the session anyway?`)) return true
-        say(`Could not check the inventory reconciliation for ${gap.postingDate}, so the session was not ended. ${gap.unchecked} Try again in a moment.`)
+        say({
+            title: 'The session was not ended',
+            message: `Could not check the inventory reconciliation for ${gap.postingDate}, so the session was not ended. ${gap.unchecked}`,
+            next: 'Check the internet connection and try again in a moment. An admin can go ahead without the check.',
+        })
         return false
     }
     if (gap.missing.length) {
-        say(`Inventory Reconciliation Pending. Please Save Closing Stock before ending session! ${gap.nothingSaved ? `Nothing saved yet for ${gap.postingDate}.` : `Still missing for ${gap.postingDate}: ${gap.missing.join(', ')}.`}`)
+        say({
+            title: 'Closing stock has to be saved first',
+            message: `${gap.nothingSaved ? 'No closing stock has been saved yet' : 'Closing stock is not complete'} for ${gap.postingDate}, so this session cannot be ended.`,
+            lists: [{
+                title: `Still missing for ${gap.postingDate}`,
+                lines: gap.missing.map((name) => ({ key: name, main: name, need: 'Closing stock not saved' })),
+            }],
+            next: 'Open Delivery, All Sessions, Reconcile Inventory. Enter and save the count for each location above, then press End Session again.',
+        })
         return false
     }
     return true
@@ -137,6 +152,22 @@ const PointOfSales = () => {
     const [endSession, setEndSession] = useState(false);
     // The settlement shown for agreement before a session is ended, or null.
     const [endReview, setEndReview] = useState(null);
+    // What is stopping a session from opening or closing (SessionNotice).
+    const [notice, setNotice] = useState(null);
+    const say = (next) => {
+        // Clears "Checking..." and the like, which this answers.
+        setAlert('')
+        setAlertState(null)
+        setNotice({ ...next, at: Date.now() })
+    }
+    const nameOf = namesFrom(employees)
+    // Reminders the page raises by itself, which stay gone once closed.
+    const reminded = useRef(new Set())
+    const remindOnce = (key, next) => {
+        if (reminded.current.has(key)) return
+        reminded.current.add(key)
+        say(next)
+    }
     const [sessionEnded, setSessionEnded] = useState(false);
     const [curSession, setCurrSession] = useState(null);
     const [currSessionManager, setCurrSessionManager] = useState(null)
@@ -766,20 +797,27 @@ const PointOfSales = () => {
         if (sessionManagerRequired && (companyRecord?.permissions?.includes('access_pos_sessions') || companyRecord?.permissions?.includes('manage_session_manager') || companyRecord?.access === 'admin')){
             let activeSessions = lastActiveSessions.filter(s => s.active)
             if (currSessionManager && currSessionManager?.end && activeSessions.length){
-                setAlertState('info')
-                setAlert('SessionManager Ended. Please End all Sessions')
-                setAlertTimeout(6000)
+                remindOnce(`stopped-${currSessionManager.start}`, {
+                    tone: 'info',
+                    title: 'The Session Manager has been stopped',
+                    message: `${currSessionManager.endedBy ? nameOf(currSessionManager.endedBy) : 'Someone'} stopped it ${whenText(currSessionManager.end)}. These sessions are still open.`,
+                    lists: [{ title: `${activeSessions.length} open session${activeSessions.length === 1 ? '' : 's'}`, lines: sessionLines(activeSessions, nameOf, allSessionOrders || []) }],
+                    next: 'End each session on the All Sessions page.',
+                })
             }
     
             if (currSessionManager && currSessionManager?.active && !currSessionManager.end && fromEarlierDay(currSessionManager)){
-                setAlertState('error')
-                setAlert(`${earlierDayMessage(currSessionManager)} See "Session Manager needs putting right" in the sessions view.`)
-                setAlertTimeout(9000)
+                remindOnce(`earlier-${currSessionManager.start}`, {
+                    title: 'An earlier Session Manager is still running',
+                    message: earlierDayMessage(currSessionManager),
+                    lists: activeSessions.length ? [{ title: `${activeSessions.length} open session${activeSessions.length === 1 ? '' : 's'}`, lines: sessionLines(activeSessions, nameOf, allSessionOrders || []) }] : [],
+                    next: 'Use "Session Manager needs putting right" on the All Sessions page to stop it.',
+                })
             } else if (currSessionManager && currSessionManager?.active && !activeSessions.length){
                 setAlertState('info')
                 // Says who started it and when: on a device that did not,
                 // this is how its user learns it is already running.
-                setAlert(`Session Manager running, started ${new Date(currSessionManager.start).toLocaleString()} by ${currSessionManager.startedBy || 'another device'}. Start all sessions.`)
+                setAlert(`Session Manager running, started ${whenText(currSessionManager.start)} by ${currSessionManager.startedBy ? nameOf(currSessionManager.startedBy) : 'another device'}. Start all sessions.`)
                 setAlertTimeout(6000)
             }
         }
@@ -874,17 +912,22 @@ const PointOfSales = () => {
             }
             const waiting = held.filter((c) => !dead(c))
             if (waiting.length) {
-                setAlertState('error')
-                setAlert(`An earlier Session Manager change on this device has not reached the server: ${waiting[0].lastError || 'not sent yet'}. Nothing was ${what === 'start' ? 'started' : 'stopped'}. Check the connection and try again.`)
-                setAlertTimeout(9000)
+                say({
+                    title: `The Session Manager was not ${what === 'start' ? 'started' : 'stopped'}`,
+                    message: 'An earlier Session Manager change on this device has not reached the server.',
+                    lists: [{ title: 'Waiting to be sent', lines: waiting.map((c) => ({ key: c.id, main: `${c.op === 'create' ? 'Start' : 'Stop'} of the Session Manager from ${whenText(c.clientId)}`, need: 'Not sent yet', detail: c.lastError ? humanise(c.lastError, nameOf) : '' })) }],
+                    next: 'Check the internet connection on this device and try again.',
+                })
                 return false
             }
             await processChange({ ...change, id: generateClientTxnId(), createdAt: Date.now() }, company, fetchServer, server)
             return true
         } catch (e) {
-            setAlertState('error')
-            setAlert(`The Session Manager was not ${what === 'start' ? 'started' : 'stopped'}: ${e?.message || 'the server could not be reached'}. Check the connection and try again.`)
-            setAlertTimeout(9000)
+            say({
+                title: `The Session Manager was not ${what === 'start' ? 'started' : 'stopped'}`,
+                message: humanise(e?.message || 'The server could not be reached.', nameOf),
+                next: 'If it names something to finish, do that first. Otherwise check the internet connection and try again.',
+            })
             return false
         }
     }
@@ -935,9 +978,7 @@ const PointOfSales = () => {
                         setWrh(wrh || curSession?.wrh || Object.keys(posWrhAccess)[0])
                         setSessionUser(null)
                         setStartSession(true)
-                        setAlertState('info')
-                        setAlert(`Session Manager started. ${naira(openingCash)} opening cash was carried over from the last session. Keep it or clear it, then start your session.`)
-                        setAlertTimeout(9000)
+                        say({ tone: 'info', title: 'Session Manager started', message: `${naira(openingCash)} opening cash was carried over from your last session.`, next: 'Keep it or clear it, then start your session.' })
                     } else {
                         createSession(undefined, newSessionManager)
                     }
@@ -952,9 +993,7 @@ const PointOfSales = () => {
             return;
         } catch (e) {
             console.log(e)
-            setAlertState('error');
-            setAlert('Could not start the Session Manager. Please try again.');
-            setAlertTimeout(3000);
+            say({ title: 'The Session Manager was not started', message: 'Something went wrong on this device before it could be saved.', next: 'Reload the page and try again.' })
             return;
         }
     };
@@ -983,13 +1022,10 @@ const PointOfSales = () => {
     // from an earlier day was never stopped, and only stopping it lets the
     // next one start.
     const fromEarlierDay = (manager) => !!manager && getSessionStart(manager.start) !== getSessionStart(Date.now())
-    const earlierDayMessage = (manager) => `The Session Manager started ${new Date(manager.start).toLocaleString()} belongs to an earlier business day and was never stopped. Stop it, then start today's Session Manager before starting sessions.`
+    const earlierDayMessage = (manager) => `The Session Manager started ${whenText(manager.start)} by ${nameOf(manager.startedBy)} belongs to an earlier business day and was never stopped. Stop it, then start today's Session Manager before starting sessions.`
     const sayAlreadyRunning = (running) => {
-        setAlertState(fromEarlierDay(running) ? 'error' : 'info')
-        setAlert(fromEarlierDay(running)
-            ? earlierDayMessage(running)
-            : `The Session Manager is already running, started ${new Date(running.start).toLocaleString()} by ${running.startedBy || 'another device'}. Nothing more was started.`)
-        setAlertTimeout(fromEarlierDay(running) ? 9000 : 6000)
+        if (fromEarlierDay(running)) say({ title: 'An earlier Session Manager is still running', message: earlierDayMessage(running), next: 'Use "Session Manager needs putting right" on the All Sessions page to stop it.' })
+        else say({ tone: 'info', title: 'The Session Manager is already running', message: `Started ${whenText(running.start)} by ${running.startedBy ? nameOf(running.startedBy) : 'another device'}. Nothing more was started.`, next: 'Sessions can be started now.' })
     }
 
     // Why a session cannot start under this manager, or '' when it can.
@@ -997,7 +1033,7 @@ const PointOfSales = () => {
     // sessions start on the days after it with no manager of their own.
     const managerStartMessage = (manager) => {
         if (!sessionManagerRequired) return ''
-        if (!manager || manager.end || manager.active === false) return startOnHoldMessage || 'Session Manager is not active. Start Session Manager to Continue!'
+        if (!manager || manager.end || manager.active === false) return startOnHoldMessage || `The Session Manager is not running${manager?.end ? `. The last one was stopped ${whenText(manager.end)} by ${nameOf(manager.endedby)}` : ''}. An admin, or someone who runs the Session Manager, has to start it on the All Sessions page before sessions can start.`
         if (fromEarlierDay(manager)) return earlierDayMessage(manager)
         return ''
     }
@@ -1055,9 +1091,7 @@ const PointOfSales = () => {
             setAlertTimeout(5000)
             fetchSessionManagers(company, companyRecord)
         } else {
-            setAlertState('error')
-            setAlert(resp?.mess || 'Could not save the repair. Check the connection and try again.')
-            setAlertTimeout(7000)
+            say({ title: 'The Session Manager repair was not saved', message: humanise(resp?.mess || 'The server could not be reached.', nameOf), next: 'Do what it asks, or check the internet connection, and try again.' })
         }
         return resp
     }
@@ -1067,9 +1101,7 @@ const PointOfSales = () => {
     const startTodayRepair = async (day) => {
         const fromServer = await readServerSessionManagers()
         if (!fromServer) {
-            setAlertState('error')
-            setAlert('The server cannot be reached. Repairs need a connection.')
-            setAlertTimeout(5000)
+            say({ title: 'The repair was not made', message: 'The server cannot be reached, and repairs need a connection.', next: 'Check the internet connection and try again.' })
             return null
         }
         const last = [...fromServer].filter((m) => m?.end && m.start < day.dayStart).sort((a, b) => b.start - a.start)[0] || null
@@ -1098,7 +1130,7 @@ const PointOfSales = () => {
         ? latestSessionManager.reconciliation
         : null
     const startOnHoldMessage = startOnHold
-        ? `Starting sessions is on hold. ${startOnHold.by} declined the reconciliation of ${formatDateToDefault(latestSessionManager.start)}${startOnHold.note ? `: ${startOnHold.note}` : '.'} Sessions start again once it is resolved and the Session Manager is started.`
+        ? `Starting sessions is on hold. ${nameOf(startOnHold.by)} declined the reconciliation of ${formatDateToDefault(latestSessionManager.start)}${startOnHold.note ? `: ${startOnHold.note}` : '.'} Sessions start again once it is resolved and the Session Manager is started.`
         : ''
 
     const stopSessionManager = async (activeSessions)=>{
@@ -1201,9 +1233,13 @@ const PointOfSales = () => {
                             setAlert('You have no active POS Session. POS Session already stopped!')
                             setAlertTimeout(3000)
                         }else{
-                            setAlertState('info')
-                            setAlert('Orders Found. Please Stop Your POS Session Manually!')
-                            setAlertTimeout(3000)
+                            say({
+                                tone: 'info',
+                                title: 'Your own session is still open',
+                                message: `The Session Manager is stopped, but your session has ${allUserOrders.length} order${allUserOrders.length === 1 ? '' : 's'}, so you have to count it and end it yourself.`,
+                                lists: [{ title: 'Your session', lines: sessionLines([curSession], nameOf, allUserOrders) }],
+                                next: 'Press End Session on your card on the All Sessions page.',
+                            })
                         }
                     }
                     await syncPendingChanges(company, companyRecord.emailid, fetchServer, server);
@@ -1228,18 +1264,14 @@ const PointOfSales = () => {
 
         }catch(e){
             console.log('Stop Session Manager Error: ', e)
-            setAlertState('error');
-            setAlert('Could not end session manager locally. Please try again.');
-            setAlertTimeout(3000);
+            say({ title: 'The Session Manager was not stopped', message: 'Something went wrong on this device before it could be saved.', next: 'Reload the page and try again.' })
             return;
         }
     };
 
     const createSession = async (sessionUser, justStartedManager) => {
         if (!wrh && !window.localStorage.getItem('back-to-pos')) {
-            setAlertState('info');
-            setAlert('Please Select Your Sales Post');
-            setAlertTimeout(5000);
+            say({ title: 'Choose a sales post', message: 'A session is for one sales post, and none is chosen.', next: 'Pick one under Sales Post, then press Start Session.' })
             return;
         }
 
@@ -1262,18 +1294,20 @@ const PointOfSales = () => {
                 : null,
         ])
         if (managerBlock) {
-            setAlertState('error')
-            setAlert(managerBlock)
-            setAlertTimeout(9000)
+            say({ title: 'The session was not started', message: managerBlock })
             return
         }
         if (openResp && !openResp.err && Array.isArray(openResp.record)) openSession = openResp.record[0] || null
         if (openSession) {
-            const who = employees.find((e) => e.i_d === forUser)
-            const name = who ? `${who.firstName || ''} ${who.lastName || ''}`.trim() : forUser
-            setAlertState('error')
-            setAlert(`${name} already has a session open, started ${new Date(openSession.start).toLocaleString()}${openSession.wrh ? ` at ${openSession.wrh}` : ''}. End it before starting another.`)
-            setAlertTimeout(6000)
+            say({
+                title: `${nameOf(forUser)} already has a session open`,
+                message: 'One person can have one sales session at a time.',
+                lists: [
+                    { title: 'The open session', lines: sessionLines([openSession], nameOf) },
+                    ...unfinishedIn([openSession]),
+                ],
+                next: 'End that session on the All Sessions page, then start the new one.',
+            })
             setLoading(false)
             return
         }
@@ -1308,11 +1342,10 @@ const PointOfSales = () => {
                     clientId: newSession.start,
                     payload: newSession,
                 }
-                if (curPosSettings?.type === 'restaurant'){
-                    await queuePendingChange(company, companyRecord.emailid, change);
-                }else{
-                    await queuePendingChange(company, companyRecord.emailid, change, { immediate: true });
-                }
+                setNotice(null)
+                const changeId = curPosSettings?.type === 'restaurant'
+                    ? await queuePendingChange(company, companyRecord.emailid, change)
+                    : await queuePendingChange(company, companyRecord.emailid, change, { immediate: true });
                 
                 // Immediate sync attempt, failures are fine, queue remains
                 try {
@@ -1339,6 +1372,7 @@ const PointOfSales = () => {
                     setLoading(false)
                     window.localStorage.removeItem('back-to-pos')
                     await syncPendingChanges(company, companyRecord.emailid, fetchServer, server);
+                    sayIfRefused(changeId, 'started')
                     fetchAllSessions({ company, companyRecord })
                 } catch (e) {
                     // Still queued; the background sync retries it every 30 seconds
@@ -1346,9 +1380,7 @@ const PointOfSales = () => {
             }
             return;
         } catch (e) {
-            setAlertState('error');
-            setAlert('Could not start session locally. Please try again.');
-            setAlertTimeout(3000);
+            say({ title: 'The session was not started', message: 'It could not be saved on this device.', next: 'Check the internet connection, reload the page and try again.' })
             return;
         }
     };
@@ -1370,9 +1402,13 @@ const PointOfSales = () => {
             // not send. Whoever is ending the session decides.
             const quiet = describeQuiet(check)
             if (quiet && !window.confirm(`${quiet}\n\nEnd the ${what} anyway?`)) {
-                setAlertState('info')
-                setAlert(`${quiet} Ask the cashier to open the POS on that device while online, then end the ${what}.`)
-                setAlertTimeout(12000)
+                say({
+                    tone: 'info',
+                    title: `The ${what} was not ended`,
+                    message: 'No sales are known to be missing, but a device stopped checking in and may hold some.',
+                    lists: [{ title: 'Devices to check', lines: (check.quiet || []).map((till) => ({ key: till.terminalId, main: `Device ${till.terminalId}`, need: 'Not heard from lately', fields: [{ label: 'Staff name', value: nameOf.person(till.user).name || 'Not in the employee list' }, { label: 'Staff ID', value: nameOf.person(till.user).id }, { label: 'Last online', value: whenText(till.lastSeenAt) }] })) }],
+                    next: `Open the POS on that device while it is online, let it sync, then end the ${what}.`,
+                })
                 return false
             }
             return true
@@ -1381,9 +1417,7 @@ const PointOfSales = () => {
         if (companyRecord?.status === 'admin' && window.confirm(`${message}\n\nEnd the ${what} anyway? Anything still on those devices will not be in its totals.`)) {
             return true
         }
-        setAlertState('error')
-        setAlert(message)
-        setAlertTimeout(12000)
+        say(notSyncedNotice(check, what, nameOf))
         return false
     }
 
@@ -1425,6 +1459,23 @@ const PointOfSales = () => {
         }
     }
 
+    // The unfinished orders of some sessions, as a list for a message.
+    const unfinishedIn = (list) => {
+        const left = (allSessionOrders || []).filter((order) => isUnfinishedOrder(order) && list.some((session) => (
+            order.handlerId === session.employee_id && getSessionEnd(order.sessionId) === getSessionEnd(session.start))))
+        return left.length ? [{ title: 'Orders still to be finished', next: 'Delivered orders that are not paid do not stop a session from ending, but they become debt.', lines: orderLines(left, nameOf) }] : []
+    }
+    // The server has the last word, and can refuse a start or an end this
+    // device has already shown as done.
+    const sayIfRefused = (changeId, what) => {
+        const answer = getChangeResult(changeId)
+        if (answer?.status !== 'rejected') return
+        say({
+            title: `The server refused this: the session was not ${what}`,
+            message: humanise(answer.message, nameOf),
+            next: 'Do what it asks, then try again. If the session still looks wrong here, reload the page.',
+        })
+    }
     const seesExpectedSales = companyRecord?.status === 'admin'
 
     // Counts already entered for this session come back when its box is
@@ -1469,9 +1520,7 @@ const PointOfSales = () => {
                 })
                 await mergeAndPersistSessions([counted])
             } catch (e) {
-                setAlertState('error')
-                setAlert('Could not save your counts. Please check your connection and try again.')
-                setAlertTimeout(5000)
+                say({ title: 'Your counts were not saved', message: 'The total debt is shown only once your counts are saved. What you typed is still in the boxes.', next: 'Check the internet connection and press Confirm & End Session again.' })
                 return
             } finally {
                 setLoading(false)
@@ -1530,11 +1579,10 @@ const PointOfSales = () => {
                     clientId: session.start,
                     payload: closedSession,
                 }
-                if (curPosSettings?.type === 'restaurant'){
-                    await queuePendingChange(company, companyRecord.emailid, change);
-                }else{
-                    await queuePendingChange(company, companyRecord.emailid, change, { immediate: true });
-                }
+                setNotice(null)
+                const changeId = curPosSettings?.type === 'restaurant'
+                    ? await queuePendingChange(company, companyRecord.emailid, change)
+                    : await queuePendingChange(company, companyRecord.emailid, change, { immediate: true });
                 // Immediate sync attempt, failures are fine, queue remains
                 try {
                     // 2) State updates
@@ -1551,6 +1599,7 @@ const PointOfSales = () => {
                     setSessionUser(null);
                     setLoading(false)
                     await syncPendingChanges(company, companyRecord.emailid, fetchServer, server);
+                    sayIfRefused(changeId, 'ended')
                 } catch (e) {
                     // Still queued; the background sync retries it every 30 seconds
                 }
@@ -1558,9 +1607,7 @@ const PointOfSales = () => {
 
             return;
         } catch (e) {
-            setAlertState('error');
-            setAlert('Could not end session locally. Please try again.');
-            setAlertTimeout(3000);
+            say({ title: 'The session was not ended', message: 'It could not be saved on this device. Your counts are kept.', next: 'Check the internet connection, reload the page and try again.' })
             return;
         }
     };
@@ -3869,9 +3916,7 @@ const PointOfSales = () => {
     // =========================================
     const handleStartSession = async () => {
         if (startOnHoldMessage && (!currSessionManager || currSessionManager?.end)) {
-            setAlertState('error')
-            setAlert(startOnHoldMessage)
-            setAlertTimeout(7000)
+            say({ title: 'Starting sessions is on hold', message: startOnHoldMessage })
             return
         }
         if (companyRecord.status === 'admin' || companyRecord.permissions.includes('access_pos_sessions')) {
@@ -3886,9 +3931,7 @@ const PointOfSales = () => {
                 setLoading(false);
             }
         } else {
-            setAlertState('error')
-            setAlert('You do not have access to this feature. Get your admin to start your session!')
-            setAlertTimeout(7000)
+            say({ title: 'Someone else has to start your session', message: 'Your login cannot start sessions.', next: 'Ask an admin, or whoever runs the sessions, to press Start Session on your card on the All Sessions page.' })
             return
         }
     };
@@ -3905,7 +3948,7 @@ const PointOfSales = () => {
                 // the Session Manager rule let it skip the first check.
                 const allowed = await reconciliationAllowsEnd(
                     { settings, fetchServer, server, formatDateToDefault, session: sessionUser.curSession },
-                    { isAdmin: companyRecord?.status === 'admin', say: (message) => { setAlertState('error'); setAlert(message); setAlertTimeout(8000) } },
+                    { isAdmin: companyRecord?.status === 'admin', say },
                 )
                 if (!allowed) {
                     setEndReview(null)
@@ -3917,9 +3960,7 @@ const PointOfSales = () => {
                 setEndReview(null)
                 setLoading(false)
             } else {
-                setAlertState('info')
-                setAlert('Could not load orders. Please check your connection and try again.')
-                setAlertTimeout(5000)
+                say({ title: 'The session was not ended', message: 'The orders for this session have not loaded, so its totals cannot be worked out.', next: 'Check the internet connection, wait for the orders to load and try again.' })
                 setLoading(false)
                 return
             }
@@ -4047,13 +4088,13 @@ const PointOfSales = () => {
                         </div>
                     </div>
                 )}
-                {endSession && (
+                {endSession && (sessionUser?.curSession || curSession) && (
                     <div className='closingsession'>
-                        <div className="pos-session-entry">
+                        <div className="pos-session-entry pos-end-form">
                             <div className="modal-header">
                                 <h2>End Session {
                                     [''].map((args) => {
-                                        const userProfile = employees.find((employee) => { return (employee.i_d === ((sessionUser === null) ? curSession.employee_id : sessionUser.profile.emailid)) })
+                                        const userProfile = employees.find((employee) => { return (employee.i_d === ((sessionUser === null) ? curSession?.employee_id : sessionUser.profile.emailid)) })
                                         return (userProfile ? <span key={userProfile.i_d}>{`(${userProfile.firstName})`}</span> : <span>(Admin)</span>)
                                     })
                                 }</h2>
@@ -4068,7 +4109,7 @@ const PointOfSales = () => {
                                     }}
                                 >×</button>
                             </div>
-                            <div className="form-group" style={{ maxHeight: '60vh', overflow: 'auto', paddingRight: '8px' }}>
+                            <div className="form-group">
                                 {!seesExpectedSales && <BlindCountFields
                                     payPoints={Object.keys(allSales)}
                                     counted={countedSales}
@@ -4078,10 +4119,10 @@ const PointOfSales = () => {
                                 />}
                                 {seesExpectedSales && <div className="entry-row">
                                     <label>Digital Sales Breakdown</label>
-                                    {Object.keys(allSales).map((payPoint) => {
+                                    <div className="pos-count-grid">{Object.keys(allSales).map((payPoint) => {
                                         if (payPoint !== 'cash') {
                                             return (
-                                                <div key={payPoint} style={{ marginBottom: '16px' }}>
+                                                <div key={payPoint}>
                                                     <label style={{ fontSize: '0.75rem', opacity: 0.8 }}>{payPoint.toUpperCase()}</label>
                                                     <div className='session-entry-inputs'>
                                                         <input
@@ -4115,7 +4156,7 @@ const PointOfSales = () => {
                                             );
                                         }
                                         return null;
-                                    })}
+                                    })}</div>
                                 </div>}
 
                                 {seesExpectedSales && <div className="entry-row">
@@ -4179,6 +4220,20 @@ const PointOfSales = () => {
                                         <div style={{ fontWeight: 'bold' }}>{totalCancelledSales}</div>
                                     </div>
                                 </div>
+                                {Number(totalPendingSales) > 0 && (
+                                    <div className="pos-pending-orders">
+                                        <h4>Delivered but not paid</h4>
+                                        <p>{`₦${Number(totalPendingSales).toLocaleString()} becomes debt if the session is ended now.`}</p>
+                                        <button type="button" className="pos-session-btn" onClick={() => say({
+                                            tone: 'info',
+                                            title: 'Delivered but not paid',
+                                            message: 'These become debt if the session is ended now.',
+                                            lists: [{ title: 'Orders to be paid', lines: orderLines(allUserOrders.filter((order) => order.status === 'pending' && order.delivery === 'completed'), nameOf) }],
+                                            next: 'To clear one, close the End Session box and take its payment from POS Tables.',
+                                        })}>View the orders</button>
+                                    </div>
+                                )}
+                                {seesExpectedSales && <CountHistory session={sessionUser?.curSession} nameOf={nameOf} />}
                             </div>
                             <div className="pos-session-actions" style={{ marginTop: '20px' }}>
                                 <button
@@ -4709,8 +4764,11 @@ const PointOfSales = () => {
     // =========================================
     return (
         <div className="pos-container" ref={posContainerRef}>
+            <SessionNotice notice={notice} onClose={() => setNotice(null)} />
             {startOnHoldMessage && <div className="pos-start-on-hold" role="alert">{startOnHoldMessage}</div>}
             {reconcileManager && <SessionManagerReconcile
+                say={say}
+                nameOf={nameOf}
                 manager={reconcileManager}
                 onApproved={(record, resp) => {
                     if (record) setSessionManagers((prev) => (prev || []).map((m) => (m.start === record.start ? { ...m, ...record } : m)))
@@ -4773,6 +4831,9 @@ const PointOfSales = () => {
                     fetchTables={fetchTables}
                     sessionEnded={sessionEnded}
                     getSessionEnd={getSessionEnd}
+                    say={say}
+                    nameOf={nameOf}
+                    unfinishedIn={unfinishedIn}
                     setWrh={setWrh}
                     posWrhAccess={posWrhAccess}
                     allSessionOrders={allSessionOrders}
@@ -5463,9 +5524,9 @@ const POSDashboard = ({
     setWrh, posWrhAccess, allSessionOrders, getSessionSales, curSession,currSessionManager, createSessionManager, stopSessionManager,
     fetchSessionManagers, getLastActiveSessions, fetchSessionsByRange, fetchOrdersByRange, lastActiveSessions,
     setAlertState, setAlert, setAlertTimeout, fetchTables, tables, wrhCategories, glDeepLink, startOnHoldMessage, managerStartMessage,
-    managerFromEarlierDay, runManagerRepair, startTodayRepair
+    managerFromEarlierDay, runManagerRepair, startTodayRepair, say, nameOf, unfinishedIn
 }) => {
-    const { fetchServer, server, company, wrhs, formatDateToDefault, settings, sessionManagerRequired, sessionManagerStopRequired, getSessionStart } = useContext(ContextProvider);
+    const { getPendingSalesDates, fetchServer, server, company, wrhs, formatDateToDefault, settings, sessionManagerRequired, sessionManagerStopRequired, getSessionStart } = useContext(ContextProvider);
 
     const canRunSessionManager = companyRecord?.status === 'admin' || companyRecord?.permissions?.includes('manage_session_manager')
     // Admin sessions are hidden from everyone but the Super Admin. This lets
@@ -5598,15 +5659,17 @@ const POSDashboard = ({
             let endedCount = (lastActiveSessions.filter(s => s.end))?.length
             // Only where the Session Manager is in use.
             if (sessionManagerRequired && activeSessions.length > 0 && (companyRecord?.status === 'admin' || companyRecord?.permissions?.includes('manage_session_manager'))){
-                setAlertState('info')
-                setAlert('Session as ended. Please Stop Session Manager')
-                setAlertTimeout(5000)
+                sayOnce(`over-${activeSessions.map((session) => session.start).sort().join()}`, {
+                    tone: 'info',
+                    title: 'The business day has ended',
+                    message: 'These sessions are past their closing hour and still open.',
+                    lists: [{ title: `${activeSessions.length} open session${activeSessions.length === 1 ? '' : 's'}`, lines: sessionLines(activeSessions, nameOf, allSessionOrders || []) }],
+                    next: sessionManagerStopRequired ? 'Stop the Session Manager, then end each session.' : 'End each session, then stop the Session Manager.',
+                })
             }
 
             if (sessionManagerRequired && endedCount && endedCount === lastActiveSessions.length && (companyRecord?.status === 'admin' || companyRecord?.permissions?.includes('manage_session_manager'))){
-                setAlertState('info')
-                setAlert('All sessions ended. Please start the Session Manager.')
-                setAlertTimeout(8000)
+                sayOnce(`ended-${Math.max(...lastActiveSessions.map((session) => Number(session.start) || 0))}`, { tone: 'info', title: 'Every session has been ended', message: 'No session is open now.', next: 'Start the Session Manager when the next business day begins. Sessions can start after that.' })
             }
         }
         // getSessionEnd, setAlert, setAlertState, setAlertTimeout are remade on
@@ -5726,9 +5789,23 @@ const POSDashboard = ({
 
 
     const showPendingSessionAlert = () => {
-        setAlertState('error')
-        setAlert('Please End All Other Sessions Before Starting A New One!')
-        setAlertTimeout(3000)
+        say({
+            title: 'Earlier sessions have to be ended first',
+            message: 'A new session cannot start while sessions from an earlier business day are still open.',
+            lists: [
+                { title: `${pendingSessions.length} session${pendingSessions.length === 1 ? '' : 's'} still open`, lines: sessionLines(pendingSessions, nameOf, allSessionOrders || []) },
+                ...unfinishedIn(pendingSessions),
+            ],
+            next: 'End each one on this page. Delivery sessions are ended from Delivery, All Sessions.',
+        })
+    }
+    // Said by the page itself each time the sessions refresh, so it is said
+    // once and does not come back after being closed.
+    const said = useRef(new Set())
+    const sayOnce = (key, next) => {
+        if (said.current.has(key)) return
+        said.current.add(key)
+        say(next)
     }
     
     return (
@@ -5802,18 +5879,24 @@ const POSDashboard = ({
                                         if (canUpdateSession){
                                             createSessionManager()
                                         }else{
-                                            setAlertState('error')
-                                            setAlert("Please post pending sales for previous days to start today's Session Manager. Redirecting to Sales automation...")
-                                            setAlertTimeout(3000)
-                                            window.localStorage.setItem('auto-sales', 'Auto Posting Sales. Please keep this page open while pending sales are processed.')
+                                            const days = getPendingSalesDates?.(sales) || []
+                                            const dayList = days.length ? ` Days without posted sales: ${[...days].sort().join(', ')}.` : ''
+                                            say({ title: 'Earlier sales have to be posted first', message: `Today's Session Manager starts once the sales of the days before it are posted.${dayList}`, next: 'Taking you to Sales, where they are posted automatically.' })
+                                            window.localStorage.setItem('auto-sales', `Posting the sales of earlier days. Keep this page open until it finishes.${dayList}`)
                                             setTimeout(() => {
                                                 Navigate('/sales')
                                             }, 1500)
                                         }
                                     }else{
-                                        setAlertState('error')
-                                        setAlert("Please End all POS Sessions to Start Session Manager!")
-                                        setAlertTimeout(3000)      
+                                        say({
+                                            title: 'Sessions have to be ended first',
+                                            message: 'The Session Manager cannot start while sessions are still open.',
+                                            lists: [
+                                                { title: `${activeSessions.length} open session${activeSessions.length === 1 ? '' : 's'}`, lines: sessionLines(activeSessions, nameOf, allSessionOrders || []) },
+                                                ...unfinishedIn(activeSessions),
+                                            ],
+                                            next: 'End each session, then start the Session Manager.',
+                                        })
                                     }
                                 }else{
                                     // A running manager can be stopped with no
@@ -5825,15 +5908,11 @@ const POSDashboard = ({
                                     if (managerFromEarlierDay){
                                         // Stopped now, it would claim to have run
                                         // over the days after its own.
-                                        setAlertState('info')
-                                        setAlert('This Session Manager is from an earlier business day. Stop it from "Session Manager needs putting right" above, at the time that day closed.')
-                                        setAlertTimeout(8000)
+                                        say({ title: 'This Session Manager is from an earlier business day', message: `It was started ${whenText(currSessionManager?.start)} by ${nameOf(currSessionManager?.startedBy)}.`, next: 'Stop it from "Session Manager needs putting right" above, at the time that day closed.' })
                                     }else if (currSessionManager && Array.isArray(activeSessions)){
                                         stopSessionManager(activeSessions)
                                     }else{
-                                        setAlertState('error')
-                                        setAlert('Please Hold on... Let Active Sessions Load!')
-                                        setAlertTimeout(3000)
+                                        say({ tone: 'info', title: 'The sessions are still loading', message: 'The Session Manager can be stopped once the open sessions are known.', next: 'Wait a moment and press Stop again.' })
                                     }
                                 }
                             }}
@@ -6003,9 +6082,7 @@ const POSDashboard = ({
                                                             const validateUserSession = async () => {
                                                                 if (!allSessionOrders.length) {
                                                                     viewModal = false
-                                                                    setAlertState('info')
-                                                                    setAlert('Could not Calculate Orders. Please try again in a few moment, while we fetch them for you!')
-                                                                    setAlertTimeout(3000)
+                                                                    say({ tone: 'info', title: 'Loading the orders', message: 'The orders are needed to check this session and have not loaded on this device yet. They are being fetched now.', next: 'This message changes when they are ready.' })
                                                                     const orderDays = 31 * 24 * 60 * 60 * 1000
                                                                     const allowedFromDays = Date.now() - orderDays
                                                                     const ordersResponse = await fetchServer("POST", {
@@ -6016,24 +6093,23 @@ const POSDashboard = ({
                                                                         }
                                                                     }, "getDocsDetails", server);
                                                                     if (ordersResponse.err) {
-                                                                        setAlertState('error')
-                                                                        setAlert('Could not load Orders. Please check your network connection!')
-                                                                        setAlertTimeout(3000)
+                                                                        say({ title: 'The orders did not load', message: `Without them this session cannot be checked or ended. ${ordersResponse.mess || ''}`.trim(), next: 'Check the internet connection and press End Session again.' })
                                                                         return
                                                                     } else {
                                                                         if (ordersResponse.record && Array.isArray(ordersResponse.record)) {
                                                                             mergeAndPersistOrders(ordersResponse.record)
-                                                                            setAlertState('info')
-                                                                            setAlert('Orders Calculated. Please proceed with the ending of user session!')
-                                                                            setAlertTimeout(3000)
+                                                                            say({ tone: 'info', title: 'The orders have loaded', message: `${nameOf(profile.emailid)}'s session can be checked now.`, next: 'Press End Session again.' })
                                                                         }
                                                                     }
                                                                 } else {
                                                                     if (sessionManagerStopRequired && currSessionManager && currSessionManager?.active) {
                                                                         viewModal = false
-                                                                        setAlertState('error')
-                                                                        setAlert('Session Manager is currently active. Stop Session Manager to Continue!')
-                                                                        setAlertTimeout(3000)
+                                                                        say({
+                                                                            title: 'Stop the Session Manager first',
+                                                                            message: `It has been running since ${whenText(currSessionManager.start)}, started by ${nameOf(currSessionManager.startedBy)}. Sessions are ended after it is stopped.`,
+                                                                            next: canRunSessionManager ? 'Press Stop under Session Manager on this page, then end the session.' : 'Ask an admin, or someone who runs the Session Manager, to stop it. Then end the session.',
+                                                                        })
+                                                                        return
                                                                     }
                                                                     const allUserOrders = allSessionOrders.filter((order) => {
                                                                         return ((getSessionEnd(order.sessionId) === getSessionEnd(employeeSession.i_d)) && (order.handlerId === profile.emailid))
@@ -6042,24 +6118,16 @@ const POSDashboard = ({
                                                                         totalUnattendedSales,
                                                                         totalPendngDeliveries
                                                                     } = getSessionSales(allUserOrders)
-                                                                    if (totalUnattendedSales) {
+                                                                    if (totalUnattendedSales || totalPendngDeliveries) {
                                                                         viewModal = false
-                                                                        setAlertState('error')
-                                                                        setAlert('This User Has Incomplete Sale(s) Pending, they were neither delivered nor paid. Please resolve before proceeding!')
-                                                                        setAlertTimeout(3000)
-                                                                    }
-                                                                    if (totalPendngDeliveries) {
-                                                                        viewModal = false
-                                                                        setAlertState('error')
-                                                                        setAlert('This User Still Has Pending Delivery(s) for Order(s) that have been paid for. Please place all deliveries before proceeding!')
-                                                                        setAlertTimeout(3000)
+                                                                        say(unfinishedOrdersNotice(allUserOrders, nameOf(profile.emailid), nameOf))
                                                                     }
                                                                     // Waited for: the box used to open before this
                                                                     // answer came back, so it never stopped anyone.
                                                                     if (viewModal && reconciliationEnabled && reconciliationRequiredLocations.length) {
                                                                         const allowed = await reconciliationAllowsEnd(
                                                                             { settings, fetchServer, server, formatDateToDefault, session: employeeSession },
-                                                                            { isAdmin: companyRecord?.status === 'admin', say: (message) => { setAlertState('error'); setAlert(message); setAlertTimeout(8000) } },
+                                                                            { isAdmin: companyRecord?.status === 'admin', say },
                                                                         )
                                                                         if (!allowed) viewModal = false
                                                                     }
@@ -6096,9 +6164,7 @@ const POSDashboard = ({
                                                                                     setWrh('')
                                                                                     setStartSession(true)
                                                                                 }else{
-                                                                                    setAlertState('error')
-                                                                                    setAlert(managerBlock)
-                                                                                    setAlertTimeout(9000)
+                                                                                    say({ title: 'The session was not started', message: managerBlock })
                                                                                 }
                                                                             }
                                                                         }
@@ -6119,9 +6185,7 @@ const POSDashboard = ({
                                                                                             setWrh('')
                                                                                             setStartSession(true)
                                                                                         }else{
-                                                                                            setAlertState('error')
-                                                                                            setAlert(managerBlock)
-                                                                                            setAlertTimeout(9000)
+                                                                                            say({ title: 'The session was not started', message: managerBlock })
                                                                                         }
                                                                                     }
                                                                                 }
@@ -6137,9 +6201,11 @@ const POSDashboard = ({
                                                                 }
                                                             }                                                            
                                                         } else {
-                                                            setAlertState('error')
-                                                            setAlert(canEndAdminSessions ? 'You can end an admin session while it is open. Only the Super Admin can start one.' : 'Only the Super Admin can interact with this Session!')
-                                                            setAlertTimeout(4000)
+                                                            say({
+                                                                title: 'This is an admin session',
+                                                                message: canEndAdminSessions ? 'You can end an admin session while it is open. Only the Super Admin can start one.' : 'Only the Super Admin can start or end it.',
+                                                                next: 'Ask the Super Admin to do this.',
+                                                            })
                                                         }
                                                     }}
                                                 >{sessionLive ? 'End Session' : ([null, undefined].includes(employeeSession) ? 'Start Session' : (employeeSession.end ? (Array.isArray(filteredSessions) ? 'End Session' : 'Start Session') : 'End Session'))}</div>

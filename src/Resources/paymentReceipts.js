@@ -99,7 +99,9 @@ export const buildPaymentReceipts = ({ sales = [], accommodations = [], orders =
         paymentDate: dateVar,
         paymentHandler: order.handlerId,
         paymentModuleRef: order.createdAt,
-        paymentApprover: session?.endedby || 'Active Session'
+        paymentApprover: session?.endedby || 'Active Session',
+        // null when the session is not among those loaded.
+        sessionOpen: session ? !session.end : null
       })
     })
   })

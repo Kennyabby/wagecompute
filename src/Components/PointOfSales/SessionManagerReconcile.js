@@ -1,6 +1,7 @@
 import React, { useContext, useEffect, useState } from 'react'
 import ContextProvider from '../../Resources/ContextProvider'
 import PaymentReceiptsModal from '../DashView/PaymentReceiptsModal'
+import { humanise, whenText } from '../../Resources/sessionNotices'
 import { loadReconciliation, totalsOf, businessDateOf } from '../../Resources/reconciliationData'
 
 // The last step before a Session Manager starts: the money taken and the
@@ -10,8 +11,8 @@ import { loadReconciliation, totalsOf, businessDateOf } from '../../Resources/re
 // against the bank for that date and approves, which starts the new Session
 // Manager, or declines, which puts starting on hold for everyone until it is
 // approved (wageserver /pos/sessionManager/reconcile).
-const SessionManagerReconcile = ({ manager, onApproved, onClose }) => {
-    const { fetchServer, server, company, setAlert, setAlertState, setAlertTimeout, getSessionStart, getSessionEnd, sessionManagers } = useContext(ContextProvider)
+const SessionManagerReconcile = ({ manager, onApproved, onClose, say, nameOf }) => {
+    const { fetchServer, server, company, getSessionStart, getSessionEnd, sessionManagers } = useContext(ContextProvider)
     const [data, setData] = useState(null)
     const [loadError, setLoadError] = useState('')
     const [note, setNote] = useState('')
@@ -47,9 +48,7 @@ const SessionManagerReconcile = ({ manager, onApproved, onClose }) => {
     useEffect(() => {
         const next = (sessionManagers || []).filter((m) => Number(m.start) > Number(manager.start)).sort((a, b) => a.start - b.start)[0]
         if (!next) return
-        setAlertState('info')
-        setAlert(`The Session Manager was started on another device by ${next.startedBy || 'someone else'} at ${new Date(next.start).toLocaleString()}. Nothing more needs approving here.`)
-        setAlertTimeout(6000)
+        say({ tone: 'info', title: 'The Session Manager is already running', message: `${nameOf(next.startedBy)} started it on another device, ${whenText(next.start)}. Nothing more needs approving here.`, next: 'Sessions can be started now.' })
         onClose(null)
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [sessionManagers])
@@ -65,9 +64,7 @@ const SessionManagerReconcile = ({ manager, onApproved, onClose }) => {
             if (decision === 'approved') {
                 onApproved(resp.record, resp)
             } else {
-                setAlertState('info')
-                setAlert('Reconciliation declined. Everyone is told that starting is on hold until it is approved.')
-                setAlertTimeout(6000)
+                say({ tone: 'info', title: 'Reconciliation declined', message: `The Session Manager that started ${whenText(manager.start)} was declined${note ? `: ${note}` : '.'}`, next: 'No Session Manager can start until this is approved. Press Start Session Manager to open the figures again.' })
                 onClose(resp.record)
             }
             return
@@ -79,9 +76,12 @@ const SessionManagerReconcile = ({ manager, onApproved, onClose }) => {
             if (window.confirm('You are offline, so the approval cannot be recorded on the server now. Start the Session Manager anyway?')) onApproved(null)
             return
         }
-        setAlertState(resp?.alreadyStarted ? 'info' : 'error')
-        setAlert(resp?.mess || 'Could not save the reconciliation. Check the connection and try again.')
-        setAlertTimeout(resp?.alreadyStarted ? 6000 : 5000)
+        say({
+            tone: resp?.alreadyStarted ? 'info' : 'error',
+            title: resp?.alreadyStarted ? 'The Session Manager is already running' : 'The decision was not saved',
+            message: humanise(resp?.mess || 'The server did not answer.', nameOf),
+            next: resp?.alreadyStarted ? 'Sessions can be started now.' : 'Check the internet connection and press Approve or Decline again.',
+        })
         if (resp?.alreadyStarted) onClose(null)
     }
 

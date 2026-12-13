@@ -3108,3 +3108,72 @@ select.pos-session-board-btn {
     opacity: 0.5;
     cursor: not-allowed;
 }
+
+/* Orders that will become debt, and an admin's view of the counts entered. */
+.pos-pending-orders,
+.pos-count-history {
+    margin-top: 12px;
+    padding: 12px;
+    border-radius: 10px;
+    background: #fff;
+    color: #333;
+    font-size: 0.85rem;
+    line-height: 1.45;
+}
+
+.pos-pending-orders { border-left: 4px solid var(--pos-warning, #f59e0b); }
+.pos-count-history { border-left: 4px solid #1d4ed8; }
+
+.pos-pending-orders h4,
+.pos-count-history h4 { margin: 0 0 4px; font-size: 0.9rem; color: #333; }
+
+.pos-pending-orders p { margin: 0 0 8px; color: #555; }
+.pos-pending-orders .pos-session-btn { padding: 8px 14px; font-size: 0.85rem; }
+
+.pos-count-history ul { display: flex; flex-wrap: wrap; gap: 2px 14px; list-style: none; margin: 2px 0 6px; padding: 0; }
+
+.pos-count-history li.changed { color: #c62828; font-weight: 700; }
+
+/* The End Session form uses the width of the screen so it fits without
+   scrolling. It has to be all in view: the count is checked against it. */
+.pos-container .pos-session-entry.pos-end-form {
+    width: min(920px, calc(100vw - 24px));
+    max-width: none;
+    max-height: calc(100vh - 24px);
+    max-height: calc(100dvh - 24px);
+    padding: 16px 20px;
+    gap: 10px;
+}
+
+.pos-container .pos-end-form .modal-header { margin-bottom: 0; padding: 4px 0 8px; }
+
+.pos-container .pos-end-form .form-group {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 10px;
+    margin: 0;
+}
+
+.pos-container .pos-end-form .pos-end-review-note,
+.pos-container .pos-end-form .pos-count-history { grid-column: 1 / -1; }
+
+.pos-container .pos-end-form .entry-row { gap: 4px; margin: 0; padding: 10px 14px; }
+.pos-container .pos-end-form .entry-row label { margin: 0; font-size: 0.78rem; }
+.pos-container .pos-end-form .session-entry-inputs { gap: 8px; margin: 0; }
+.pos-container .pos-end-form .session-entry-inputs input { padding: 9px 12px; }
+.pos-container .pos-end-form .pos-pending-orders,
+.pos-container .pos-end-form .pos-count-history { margin: 0; padding: 10px 14px; }
+.pos-container .pos-end-form .pos-pending-orders p { margin-bottom: 4px; }
+.pos-container .pos-end-form .pos-session-actions { margin-top: 0 !important; }
+
+.pos-count-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+    gap: 8px 12px;
+}
+
+@media (max-width: 640px) {
+    .pos-container .pos-session-entry.pos-end-form { padding: 10px 14px; gap: 8px; }
+    .pos-container .pos-end-form .form-group { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+}

@@ -21,13 +21,13 @@ afterEach(() => jest.restoreAllMocks())
 test('a session cannot end while a required location has no closing stock', async () => {
     const { say, result } = ask(answer({ exists: true, record: { locations: [{ location: 'bar1' }] } }))
     await expect(result).resolves.toBe(false)
-    expect(say).toHaveBeenCalledWith(expect.stringContaining('Still missing for 2026-11-10: kitchen.'))
+    expect(say).toHaveBeenCalledWith(expect.objectContaining({ lists: [{ title: 'Still missing for 2026-11-10', lines: [expect.objectContaining({ main: 'kitchen' })] }] }))
 })
 
 test('nothing saved for the day says so', async () => {
     const { say, result } = ask(answer({ exists: false, record: null }))
     await expect(result).resolves.toBe(false)
-    expect(say).toHaveBeenCalledWith(expect.stringContaining('Nothing saved yet for 2026-11-10.'))
+    expect(say).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining('No closing stock has been saved yet for 2026-11-10') }))
 })
 
 test('every required location counted lets the session end', async () => {
@@ -48,7 +48,7 @@ test('when the server cannot be asked, a user who is not admin is held back', as
     const { say, result } = ask(fetchServer)
     await expect(result).resolves.toBe(false)
     expect(fetchServer).toHaveBeenCalledTimes(2)
-    expect(say).toHaveBeenCalledWith(expect.stringContaining('so the session was not ended'))
+    expect(say).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining('so the session was not ended') }))
 })
 
 test('when the server cannot be asked, an admin may go ahead after confirming', async () => {

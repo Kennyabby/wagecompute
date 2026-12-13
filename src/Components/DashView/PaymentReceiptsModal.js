@@ -5,6 +5,7 @@ import { exportReceiptsTableToPDF, exportSummaryMatrixToPDF } from './pdfUtils';
 import { generateExcel } from '../../utils/exportUtils';
 import './PaymentReceiptsModal.css';
 import { currentDayWindow } from '../../Resources/viewWindow';
+import { receiptsForViewer } from '../../Resources/openSessionSales';
 import { loadReconciliation, totalsOf, describeVerdicts } from '../../Resources/reconciliationData';
 
 // fixedRange ({ from, to }) pins the dates, for a view of one period such as
@@ -23,7 +24,12 @@ const PaymentReceiptsModal = ({ open, onClose, paymentReceipts: receiptsProp, ti
   const [reconState, setReconState] = useState({ loading: false, error: '' });
   // Memoised so the empty-list fallback is one array, not a new one each
   // render that would rerun every useMemo below.
-  const paymentReceipts = useMemo(() => (reconOn ? (recon?.rows || []) : (receiptsProp || [])), [reconOn, recon, receiptsProp]);
+  const everyReceipt = useMemo(() => (reconOn ? (recon?.rows || []) : (receiptsProp || [])), [reconOn, recon, receiptsProp]);
+  // Filtered here, once, because every figure and download below comes from
+  // it. getSessionStart is remade on every render of the app.
+  const currentDay = currentDayWindow(getSessionStart).start;
+  const paymentReceipts = useMemo(() => receiptsForViewer(everyReceipt, companyRecord, currentDay), [everyReceipt, companyRecord, currentDay]);
+  const heldBack = everyReceipt.length - paymentReceipts.length;
   const companyLogoUrl = centralCompany?.logoUrl || companyRecord?.logoUrl || null;
   // Get earliest date boundary
   const earliestDate = useMemo(() => {
@@ -337,6 +343,7 @@ const PaymentReceiptsModal = ({ open, onClose, paymentReceipts: receiptsProp, ti
         <button onClick={onClose} style={{ position: 'absolute', top: 5, right: 5, fontSize: 22, background: 'none', border: 'none', cursor: 'pointer' }}><FaTimes /></button>
         <h2 style={{ marginBottom: 16 }}><FaReceipt style={{ marginRight: 8 }} />{title}</h2>
         {notice}
+        {heldBack > 0 && <p style={{ margin: '0 0 12px', padding: '8px 12px', borderLeft: '4px solid #b45309', borderRadius: 6, background: '#fef3c7', color: '#78350f' }}>Payments of POS sessions still open are left out of this list, its totals and its downloads. They are added once each session is closed.</p>}
         {actions}
         <div className="modal-filters" style={{
           display: 'grid',

@@ -1774,3 +1774,13 @@ tbody tr:hover {
     0% { background-color: rgba(245, 158, 11, 0.35); }
     100% { background-color: transparent; }
 }
+
+.session-sales-hidden {
+  margin: 8px 0;
+  padding: 8px 12px;
+  border-left: 4px solid #b45309;
+  border-radius: 6px;
+  background: #fef3c7;
+  color: #78350f;
+  font-size: 0.85rem;
+}

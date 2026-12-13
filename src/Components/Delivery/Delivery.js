@@ -4,6 +4,8 @@ import React, { useState, useEffect, useContext, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import ContextProvider from '../../Resources/ContextProvider';
 import '../PointOfSales/PointOfSales.css'
+import SessionNotice from '../Shared/SessionNotice/SessionNotice'
+import { namesFrom, orderLines, sessionLines, humanise } from '../../Resources/sessionNotices'
 import TransactionReports from '../Shared/TransactionReports/TransactionReports';
 import {
     loadDeliverySnapshot,
@@ -20,7 +22,7 @@ import {
 // queuePendingChange here is submitChange: written to this device's queue,
 // then sent at once (see offlineSync.js). Order changes carry an action and
 // the full order, so the server can rebuild an order that never reached it.
-import { syncPendingChanges, submitChange as queuePendingChange } from '../../Resources/offlineSync';
+import { syncPendingChanges, submitChange as queuePendingChange, getChangeResult } from '../../Resources/offlineSync';
 import { businessDayOf, deliveryBusinessFields } from '../../Resources/businessDay';
 import { getTerminalId, generateClientTxnId } from '../../Resources/clientTxnId';
 import { uploadFile, UPLOAD_ACCEPT } from '../../Resources/ClientServerAPIConn/API/fileCrudApi';
@@ -84,6 +86,24 @@ const Delivery = () => {
     const [addingProducts, setAddingProducts] = useState(false)
     const [startSession, setStartSession] = useState(false);
     const [endSession, setEndSession] = useState(false);
+    // What is stopping a session from opening or closing (SessionNotice).
+    const [notice, setNotice] = useState(null);
+    const say = (next) => {
+        setAlert('')
+        setAlertState(null)
+        setNotice({ ...next, at: Date.now() })
+    }
+    const nameOf = namesFrom(employees)
+    // The server can refuse a start or an end this device already shows as done.
+    const sayIfRefused = async (changeId, what) => {
+        const answer = getChangeResult(await changeId)
+        if (answer?.status !== 'rejected') return
+        say({
+            title: `The server refused this: the delivery session was not ${what}`,
+            message: humanise(answer.message, nameOf),
+            next: 'Do what it asks, then try again. If the session still looks wrong here, reload the page.',
+        })
+    }
     const [sessions, setSessions] = useState(null)
     const [sessionEnded, setSessionEnded] = useState(false);
     const [curSession, setCurrSession] = useState(null);
@@ -671,9 +691,7 @@ const Delivery = () => {
 
     const createSession = async (sessionUser) => {
         if (!wrh) {
-            setAlertState('info');
-            setAlert('Please Select Your Sales Post');
-            setAlertTimeout(5000);
+            say({ title: 'Choose a sales post', message: 'A delivery session is for one sales post, and none is chosen.', next: 'Pick one under Sales Post, then press Start Session.' })
             return;
         }
 
@@ -700,7 +718,8 @@ const Delivery = () => {
 
             // 3) Queue for sync
             if (company && companyRecord?.emailid) {
-                queuePendingChange(company, companyRecord.emailid, {
+                setNotice(null)
+                const changeId = queuePendingChange(company, companyRecord.emailid, {
                     entityType: 'session',
                     op: 'create',
                     clientId: newSession.start,
@@ -729,6 +748,7 @@ const Delivery = () => {
                     }
                     setSessionUser(null);
                     await syncPendingChanges(company, companyRecord.emailid, fetchServer, server);
+                    await sayIfRefused(changeId, 'started')
                     fetchAllSessions({ company, companyRecord })
                 } catch (e) {
                     // Still queued; the background sync retries it every 30 seconds
@@ -737,9 +757,7 @@ const Delivery = () => {
 
             return;
         } catch (e) {
-            setAlertState('error');
-            setAlert('Could not start delivery session locally.');
-            setAlertTimeout(3000);
+            say({ title: 'The delivery session was not started', message: 'It could not be saved on this device.', next: 'Check the internet connection, reload the page and try again.' })
             return;
         }
     };
@@ -757,6 +775,7 @@ const Delivery = () => {
             ...sessionUpdate,
         };
 
+        let changeId = null
         try {
             // 1) Local update
             if (company && companyRecord?.emailid) {
@@ -765,7 +784,8 @@ const Delivery = () => {
 
             // 3) Queue for sync
             if (company && companyRecord?.emailid) {
-                queuePendingChange(company, companyRecord.emailid, {
+                setNotice(null)
+                changeId = queuePendingChange(company, companyRecord.emailid, {
                     entityType: 'session',
                     op: 'update',
                     clientId: session.start,
@@ -788,15 +808,14 @@ const Delivery = () => {
                 setSessionUser(null);
                 setLoadSession(false);
                 await syncPendingChanges(company, companyRecord.emailid, fetchServer, server);
+                await sayIfRefused(changeId, 'ended')
             } catch (e) {
                 // Still queued; the background sync retries it every 30 seconds
             }
 
             return;
         } catch (e) {
-            setAlertState('error');
-            setAlert('Could not end delivery session locally.');
-            setAlertTimeout(3000);
+            say({ title: 'The delivery session was not ended', message: 'It could not be saved on this device.', next: 'Check the internet connection, reload the page and try again.' })
             return;
         }
     };
@@ -1788,9 +1807,7 @@ const Delivery = () => {
                 setLoading(false);
             }
         } else {
-            setAlertState('error')
-            setAlert('You do not have access to this feature. Get your admin to start your session!')
-            setAlertTimeout(7000)
+            say({ title: 'Someone else has to start your session', message: 'Your login cannot start delivery sessions.', next: 'Ask an admin, or whoever runs the deliveries, to press Start Session on your card on the All Sessions page.' })
             return
         }
     };
@@ -1802,9 +1819,7 @@ const Delivery = () => {
                 await stopSession(sessionUser.curSession, salesShortages);
                 setPosSalesDifference({})
             } else {
-                setAlertState('info')
-                setAlert('Could not load orders. Please check your connection and try again.')
-                setAlertTimeout(5000)
+                say({ title: 'The delivery session was not ended', message: 'The orders have not loaded, so what is left to deliver cannot be worked out.', next: 'Check the internet connection, wait for the orders to load and try again.' })
                 setLoading(false)
                 return
             }
@@ -1835,6 +1850,8 @@ const Delivery = () => {
         }
 
         var salesShortages = 0
+        // The orders behind that figure, so they can be found and delivered.
+        const shortOrders = new Map()
         allSessionOrders.forEach((order) => {
             if (sessionUser !== null && sessionUser?.curSession) {
                 if (getSessionEnd(order.createdAt) === getSessionEnd((sessionUser.curSession).start)
@@ -1843,7 +1860,12 @@ const Delivery = () => {
                     order.items.forEach((item) => {
                         posDeliveryAccess.forEach((posWrh) => {
                             if (item.delivery !== 'completed' && (order.wrh === posWrh || posWrh === 'kitchen') && wrhCategories[posWrh].includes(item.category)) {
-                                salesShortages += (Number(item.quantity) - Number(item.deliveredQuantity || 0)) * (order.wrh === 'vip' ? Number(item.vipPrice || item.salesPrice) : Number(item.salesPrice))
+                                const worth = (Number(item.quantity) - Number(item.deliveredQuantity || 0)) * (order.wrh === 'vip' ? Number(item.vipPrice || item.salesPrice) : Number(item.salesPrice))
+                                salesShortages += worth
+                                const found = shortOrders.get(order.orderNumber) || { ...order, items: [], totalSales: 0 }
+                                if (!found.items.includes(item)) found.items.push(item)
+                                found.totalSales += worth
+                                shortOrders.set(order.orderNumber, found)
                             }
                         })
                     })
@@ -1931,13 +1953,13 @@ const Delivery = () => {
                         </div>
                     </div>
                 )}
-                {endSession && (
+                {endSession && (sessionUser?.curSession || curSession) && (
                     <div className='closingsession'>
                         <div className="pos-session-entry">
                             <div className="modal-header">
                                 <h2>End Session {
                                     [''].map((args) => {
-                                        const userProfile = employees.find((employee) => { return (employee.i_d === ((sessionUser === null) ? curSession.employee_id : sessionUser.profile.emailid)) })
+                                        const userProfile = employees.find((employee) => { return (employee.i_d === ((sessionUser === null) ? curSession?.employee_id : sessionUser.profile.emailid)) })
                                         return (userProfile ? <span>{`(${userProfile.firstName})`}</span> : <span>(Admin)</span>)
                                     })
                                 }</h2>
@@ -1962,6 +1984,19 @@ const Delivery = () => {
                                         readOnly
                                     />
                                 </div>
+                                {shortOrders.size > 0 && (
+                                    <div className="pos-pending-orders">
+                                        <h4>{`${shortOrders.size} order${shortOrders.size === 1 ? '' : 's'} not fully delivered`}</h4>
+                                        <p>These make up the shortage above.</p>
+                                        <button type="button" className="pos-session-btn" onClick={() => say({
+                                            tone: 'info',
+                                            title: `${shortOrders.size} order${shortOrders.size === 1 ? '' : 's'} not fully delivered`,
+                                            message: 'The amount on each is what is still to be delivered.',
+                                            lists: [{ title: 'Orders to deliver', lines: orderLines([...shortOrders.values()], nameOf) }],
+                                            next: 'To clear one, close the End Session box and deliver it from POS Tables.',
+                                        })}>View the orders</button>
+                                    </div>
+                                )}
                             </div>
                             <div className="pos-session-actions">
                                 <button
@@ -2265,6 +2300,7 @@ const Delivery = () => {
     // =========================================
     return (
         <div className="pos-container" ref={posContainerRef}>
+            <SessionNotice notice={notice} onClose={() => setNotice(null)} />
             {(loadSession || startSession || endSession) && renderSessionEntry()}
             {productAdd && <AddProduct
                 companyRecord={companyRecord}
@@ -2295,6 +2331,8 @@ const Delivery = () => {
             />}
             {viewSesions ?
                 <DeliveryDashboard
+                    say={say}
+                    nameOf={nameOf}
                     setViewSessions={setViewSessions}
                     setStartSession={setStartSession}
                     setEndSession={setEndSession}
@@ -3089,7 +3127,7 @@ const DeliveryDashboard = ({
     isLive, liveErrorMessages, sessionEnded, setEndSession, setStartSession, wrhs,
     setViewSessions, deliveryWrhAccess, allSessions, setAllSessions, setAllSessionOrders, setSessionUser, getSessionEnd,
     setWrh, allSessionOrders, getPosOrders, getSessionSales, curSession,
-    setAlertState, setAlert, setAlertTimeout, tables, setProductAdd, setReviewOpen, mergeAndPersistOrders, mergeAndPersistSessions,
+    setAlertState, setAlert, setAlertTimeout, tables, setProductAdd, setReviewOpen, mergeAndPersistOrders, mergeAndPersistSessions, say, nameOf,
 }) => {
     const { fetchServer, server, company } = useContext(ContextProvider)
     const [pendingSessions, setPendingSessions] = useState([])
@@ -3130,9 +3168,12 @@ const DeliveryDashboard = ({
     }, [server])
 
     const showPendingSessionAlert = () => {
-        setAlertState('error')
-        setAlert('Please End All Other Sessions Before Starting A New One!')
-        setAlertTimeout(3000)
+        say({
+            title: 'Earlier delivery sessions have to be ended first',
+            message: 'A new session cannot start while delivery sessions from an earlier business day are still open.',
+            lists: [{ title: `${pendingSessions.length} session${pendingSessions.length === 1 ? '' : 's'} still open`, lines: sessionLines(pendingSessions, nameOf) }],
+            next: 'End each one on this page, then start the new one.',
+        })
     }
     return (
         <>
@@ -3230,29 +3271,23 @@ const DeliveryDashboard = ({
                                                             const validateUserSession = async () => {
                                                                 if (!allSessionOrders.length) {
                                                                     viewModal = false
-                                                                    setAlertState('info')
-                                                                    setAlert('Could not Calculate Orders. Please try again in a few moment, while we fetch them for you!')
-                                                                    setAlertTimeout(3000)
+                                                                    say({ tone: 'info', title: 'Loading the orders', message: 'The orders are needed to check this session and have not loaded on this device yet. They are being fetched now.', next: 'This message changes when they are ready.' })
                                                                     const orderDays = 31 * 24 * 60 * 60 * 1000
                                                                     const allowedFromDays = Date.now() - orderDays
                                                                     const ordersResponse = await fetchServer("POST", {
                                                                         database: company,
                                                                         collection: "Orders",
                                                                         prop: {
-                                                                            ceatedAt: { $gte: allowedFromDays }
+                                                                            createdAt: { $gte: allowedFromDays }
                                                                         }
                                                                     }, "getDocsDetails", server);
                                                                     if (ordersResponse.err) {
-                                                                        setAlertState('error')
-                                                                        setAlert('Could not load Orders. Please check your network connection!')
-                                                                        setAlertTimeout(3000)
+                                                                        say({ title: 'The orders did not load', message: `Without them this session cannot be checked or ended. ${ordersResponse.mess || ''}`.trim(), next: 'Check the internet connection and press End Session again.' })
                                                                         return
                                                                     } else {
                                                                         if (![null, undefined].includes(ordersResponse.record && Array.isArray(ordersResponse.record))) {
                                                                             mergeAndPersistOrders(ordersResponse.record)
-                                                                            setAlertState('info')
-                                                                            setAlert('Orders Calculated. Please proceed with the ending of user session!')
-                                                                            setAlertTimeout(3000)
+                                                                            say({ tone: 'info', title: 'The orders have loaded', message: `${nameOf(profile.emailid)}'s session can be checked now.`, next: 'Press End Session again.' })
                                                                         }
                                                                     }
                                                                 }
@@ -3303,9 +3338,7 @@ const DeliveryDashboard = ({
                                                                 }
                                                             }
                                                         } else {
-                                                            setAlertState('error')
-                                                            setAlert('Only the Super Admin can interact with this Session!')
-                                                            setAlertTimeout(3000)
+                                                            say({ title: 'This is an admin session', message: 'Only the Super Admin can start or end it.', next: 'Ask the Super Admin to do this.' })
                                                         }
                                                     }}
                                                 >{sessionLive ? 'End Session' : ([null, undefined].includes(employeeSession) ? 'Start Session' : (employeeSession.end ? 'Start Session' : 'End Session'))}</div>

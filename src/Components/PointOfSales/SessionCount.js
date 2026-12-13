@@ -63,12 +63,12 @@ export const BlindCountFields = ({ payPoints, counted, onChange, disabled, locke
             </p>
             {digital(payPoints).length > 0 && <div className="entry-row">
                 <label>Digital Sales</label>
-                {digital(payPoints).map((payPoint) => (
-                    <div key={payPoint} style={{ marginBottom: '16px' }}>
+                <div className="pos-count-grid">{digital(payPoints).map((payPoint) => (
+                    <div key={payPoint}>
                         <label htmlFor={`count-${payPoint}`} style={{ fontSize: '0.75rem', opacity: 0.8 }}>{payPoint.toUpperCase()}</label>
                         <div className="session-entry-inputs">{field(payPoint, 'Counted')}</div>
                     </div>
-                ))}
+                ))}</div>
             </div>}
             {payPoints.includes('cash') && <div className="entry-row">
                 <label htmlFor="count-cash">Cash, including the opening cash</label>
@@ -95,3 +95,30 @@ export const BlindReview = ({ debt, locked, loading, onBack, onEnd }) => (
         </div>
     </>
 )
+
+// For admins: what was counted first, what it was changed to, and by whom.
+export const CountHistory = ({ session, nameOf }) => {
+    const tries = triesOf(session)
+    if (!tries.length) return null
+    return (
+        <div className="pos-count-history">
+            <h4>Counts entered before closing</h4>
+            {tries.map((entry, index) => (
+                <div key={`${entry.at}-${index}`}>
+                    <strong>{index === 0 ? 'First count' : 'Corrected count'}</strong>
+                    <span>{` by ${nameOf(entry.by)}, ${new Date(entry.at).toLocaleString()}`}</span>
+                    <ul>
+                        {Object.entries(entry.counts || {}).map(([payPoint, value]) => {
+                            const before = index ? amount(tries[index - 1].counts?.[payPoint]) : amount(value)
+                            return (
+                                <li key={payPoint} className={before !== amount(value) ? 'changed' : ''}>
+                                    {`${payPoint.toUpperCase()}: ₦${amount(value).toLocaleString()}${before !== amount(value) ? ` (was ₦${before.toLocaleString()})` : ''}`}
+                                </li>
+                            )
+                        })}
+                    </ul>
+                </div>
+            ))}
+        </div>
+    )
+}
