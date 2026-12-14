@@ -2926,8 +2926,8 @@ function App() {
     }
   }
 
-  const getDepartments = async (company) => {
-    const cached = await getCached(company, 'departments', companyRecord?.emailid);
+  const getDepartments = async (company, skipCache = false) => {
+    const cached = skipCache ? null : await getCached(company, 'departments', companyRecord?.emailid);
     if (cached) {
       setDepartments(cached);
     }
@@ -2940,10 +2940,12 @@ function App() {
       setDepartments(resp.record)
       setCached(company, 'departments', resp.record, companyRecord?.emailid)
     }
+    // Lets the page tell a failed load from an empty list.
+    return !!(resp.record || cached)
   }
 
-  const getPositions = async (company) => {
-    const cached = await getCached(company, 'positions', companyRecord?.emailid);
+  const getPositions = async (company, skipCache = false) => {
+    const cached = skipCache ? null : await getCached(company, 'positions', companyRecord?.emailid);
     if (cached) {
       setPositions(cached);
     }
@@ -2956,6 +2958,8 @@ function App() {
       setPositions(resp.record)
       setCached(company, 'positions', resp.record, companyRecord?.emailid)
     }
+    // Lets the page tell a failed load from an empty list.
+    return !!(resp.record || cached)
   }
 
   // `skipCache` is for a reload right after a save, when the cached copy is

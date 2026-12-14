@@ -1,4 +1,5 @@
-import { initialsOf, listEmployees, nextEmployeeId, nextSort } from './employeeFields'
+import { listEmployees, nextEmployeeId } from './employeeFields'
+import { nextSort } from '../Shared/lists/sorting'
 
 const people = [
     { i_d: '2', firstName: 'Ada', lastName: 'Obi', department: 'Bar', position: 'Cashier' },
@@ -46,9 +47,4 @@ test('filters narrow by position, missing details and dates', () => {
 test('the next ID follows the highest number, dismissed people included', () => {
     expect(nextEmployeeId(people)).toBe('32')
     expect(nextEmployeeId([])).toBe('1')
-})
-
-test('initials come from the first and last names', () => {
-    expect(initialsOf('Ada Ngozi Obi')).toBe('AO')
-    expect(initialsOf('')).toBe('?')
 })

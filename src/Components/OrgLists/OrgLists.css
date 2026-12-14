@@ -1,0 +1,20 @@
+/* Departments and Positions. The rest comes from Shared/ui/kit.css and
+   Shared/lists/lists.css. */
+
+.ux.org { min-height: 100%; padding: 20px 24px 88px; background: var(--brand-bg-soft); }
+.ux .org-name { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 160px; }
+.ux table.ux-table td.org-description { min-width: 220px; max-width: 420px; white-space: normal; overflow-wrap: anywhere; }
+.ux dd.org-description { white-space: pre-line; }
+.ux .org-unlisted { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+.ux .org-people { margin-top: 24px; }
+.ux .org-people > .ux-section { margin-bottom: 10px; }
+
+/* The menu button sits over the top left corner at these widths. */
+@media (max-width: 1024px) {
+    .ux.org { padding-top: 14px; }
+    .ux.org > .ux-head .ux-head-text { min-height: 44px; padding-left: 56px; }
+}
+@media (max-width: 640px) {
+    .ux.org { padding: 14px 12px 88px; }
+    .ux table.ux-table td.org-description { min-width: 0; max-width: none; }
+}

@@ -194,7 +194,7 @@ const ensureClientTxnId = (endpoint, body) => {
 let currentIsFullyConnected = true;
 export const setConnectivityStatus = (isConnected) => { currentIsFullyConnected = isConnected !== false; };
 
-const TIER_B_ENDPOINT_PREFIXES = ['business-partners/', 'billing/', 'accounting/', 'bc/', 'employees/'];
+const TIER_B_ENDPOINT_PREFIXES = ['business-partners/', 'billing/', 'accounting/', 'bc/', 'employees/', 'departments/', 'positions/'];
 const TIER_B_EXACT_ENDPOINTS = ['createGeneralLedgerEntry', 'initializeChartOfAccounts'];
 
 const isTierBRequest = (endpoint, body) => {

@@ -1,42 +1,11 @@
 /* Employees. The table, panel, tabs and fields come from Shared/ui/kit.css. */
 
 .ux.emp { min-height: 100%; padding: 20px 24px 88px; background: var(--brand-bg-soft); }
-.ux .emp-person { display: flex; align-items: center; gap: 12px; min-width: 200px; }
-.ux .emp-person > div { min-width: 0; }
-.ux .emp-avatar { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 50%; background: #e3efe8; font-size: var(--ux-note); font-weight: 600; color: var(--brand-primary); }
-.ux .emp-avatar { position: relative; overflow: hidden; }
-.ux .emp-avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 25%; opacity: 0; }
-.ux .emp-avatar img.is-ready { opacity: 1; }
-.ux .emp-avatar.is-large { width: 48px; height: 48px; font-size: var(--ux-section); }
-.ux table.ux-table td.emp-date { white-space: nowrap; }
-.ux table.ux-table td.emp-id { font-variant-numeric: tabular-nums; white-space: nowrap; }
-.ux button.emp-heading { display: inline-flex; align-items: center; gap: 4px; min-height: 28px; margin: 0; padding: 0; border: 0; background: none; font: inherit; color: inherit; white-space: nowrap; cursor: pointer; }
-.ux button.emp-heading:hover, .ux th:not([aria-sort='none']) button.emp-heading { color: var(--brand-primary); }
-.ux button.emp-heading .is-idle { opacity: 0; }
-.ux button.emp-heading:hover .is-idle, .ux button.emp-heading:focus-visible .is-idle { opacity: .5; }
-.ux .ux-toolbar > select.emp-sort { display: none; }
-.ux .emp-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 14px; }
-
-/* ---- Import and export ---- */
-.ux .emp-import-step { margin-bottom: 24px; }
-.ux .emp-import-step > .ux-note { margin: 4px 0 12px; }
-.ux .emp-import-step > .ux-check { margin-bottom: 12px; }
-.ux .emp-import-rows { margin-top: 12px; }
-.ux table.ux-table td.emp-import-what { min-width: 220px; white-space: normal; }
-.ux .emp-choice { margin: 0 0 18px; padding: 0; border: 0; }
-.ux .emp-choice legend { margin-bottom: 4px; padding: 0; font-size: var(--ux-label); font-weight: 600; }
 
 /* ---- The record ---- */
 .ux .emp-top { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 14px; margin-bottom: 18px; }
 .ux .emp-top-text { display: flex; flex: 1 1 150px; flex-direction: column; align-items: flex-start; gap: 4px; }
-.ux .emp-message { margin-bottom: 16px; }
 .ux .emp-photo { display: grid; grid-template-columns: 148px minmax(0, 1fr); align-items: center; gap: 16px; margin-bottom: 20px; }
-.ux .emp-form { min-width: 0; margin: 0; padding: 0; border: 0; }
-.ux .emp-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 28px; margin: 0; }
-.ux .emp-facts > div { min-width: 0; padding: 10px 0; border-bottom: 1px solid var(--gray-100); }
-.ux .emp-facts > .is-wide { grid-column: 1 / -1; }
-.ux .emp-facts dt { font-size: var(--ux-note); font-weight: 400; color: var(--ux-muted); }
-.ux .emp-facts dd { margin: 2px 0 0; overflow-wrap: anywhere; }
 .ux .emp-pay-note { margin-top: 14px; }
 
 /* The menu button sits over the top left corner at these widths. */
@@ -46,8 +15,6 @@
 }
 @media (max-width: 640px) {
     .ux.emp { padding: 14px 12px 88px; }
-    .ux .ux-toolbar > select.emp-sort { display: block; }
     .ux .emp-photo { grid-template-columns: minmax(0, 1fr); }
-    .ux .emp-facts { grid-template-columns: minmax(0, 1fr); }
     .ux .emp-top .ux-actions { width: 100%; }
 }

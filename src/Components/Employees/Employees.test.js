@@ -1,4 +1,5 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import ContextProvider from '../../Resources/ContextProvider'
 import Employees from './Employees'
 
@@ -7,7 +8,7 @@ jest.mock('../../Resources/ClientServerAPIConn/API/fileCrudApi', () => ({ upload
 
 const stored = { _id: '6650f0c2a1b2c3d4e5f60718', i_d: 'EMP-7', firstName: 'Ada', lastName: 'Obi', department: 'Admin', position: 'Clerk', salary: '50000', createdAt: 1 }
 
-const mount = (overrides = {}) => {
+const mount = (overrides = {}, address = '/employees') => {
     const fetchServer = jest.fn(async () => ({ ok: true, err: false, updated: true }))
     const value = {
         storePath: () => {}, fetchServer, server: '', intervalPeriod: 3600000,
@@ -19,7 +20,7 @@ const mount = (overrides = {}) => {
         setAlert: jest.fn(), setAlertState: jest.fn(), setAlertTimeout: jest.fn(), setActionMessage: jest.fn(), fileSrc: (id) => (id ? `/files/${id}` : ''),
         ...overrides,
     }
-    const { container, unmount } = render(<ContextProvider.Provider value={value}><Employees /></ContextProvider.Provider>)
+    const { container, unmount } = render(<MemoryRouter initialEntries={[address]}><ContextProvider.Provider value={value}><Employees /></ContextProvider.Provider></MemoryRouter>)
     return { fetchServer: value.fetchServer, value, container, unmount }
 }
 
@@ -92,7 +93,7 @@ test('the list shows a photo where there is one, and initials when it fails or i
     const { container } = mount({ employees: [{ ...stored, profilePhotoId: 'photo-1' }, { i_d: 'EMP-8', firstName: 'Bola', lastName: 'Ade' }] })
     // The pictures are decoration beside the name, so no role or text finds them.
     // eslint-disable-next-line testing-library/no-container, testing-library/no-node-access
-    const pictures = () => container.querySelectorAll('.emp-person img')
+    const pictures = () => container.querySelectorAll('.ux-person img')
     expect(pictures()).toHaveLength(1)
     expect(pictures()[0].getAttribute('src')).toBe('/files/photo-1')
     fireEvent.error(pictures()[0])
@@ -131,4 +132,13 @@ test('someone who is not an admin is told pay is hidden, and cannot blank it', a
     fireEvent.click(screen.getByRole('button', { name: 'Save Employee' }))
     await waitFor(() => expect(updatesSent(fetchServer)).toHaveLength(1))
     expect(updatesSent(fetchServer)[0].prop[1]).not.toHaveProperty('salary')
+})
+
+test('a link from another page opens the person it names, once', async () => {
+    const { value } = mount({}, { pathname: '/employees', search: '?person=EMP-7', state: { from: 'Departments' } })
+    expect(await screen.findByRole('button', { name: 'Back to Departments' })).toBeTruthy()
+    expect(screen.getByRole('dialog', { name: 'Ada Obi' })).toBeTruthy()
+    fireEvent.click(screen.getAllByRole('button', { name: 'Close' }).pop())
+    expect(screen.queryByRole('dialog')).toBe(null)
+    expect(value.setAlert).not.toHaveBeenCalled()
 })

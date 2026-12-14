@@ -1,0 +1,39 @@
+/* Parts shared by the list pages: sortable headings, filters, people with
+   their photo, record details, import and export. The rest is in ui/kit.css. */
+
+.ux .ux-person { display: flex; align-items: center; gap: 12px; min-width: 200px; }
+.ux .ux-person > div { min-width: 0; }
+.ux .ux-avatar { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 50%; background: #e3efe8; font-size: var(--ux-note); font-weight: 600; color: var(--brand-primary); }
+.ux .ux-avatar { position: relative; overflow: hidden; }
+.ux .ux-avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 25%; opacity: 0; }
+.ux .ux-avatar img.is-ready { opacity: 1; }
+.ux .ux-avatar.is-large { width: 48px; height: 48px; font-size: var(--ux-section); }
+.ux table.ux-table td.ux-date { white-space: nowrap; }
+.ux table.ux-table td.ux-id { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ux button.ux-heading { display: inline-flex; align-items: center; gap: 4px; min-height: 28px; margin: 0; padding: 0; border: 0; background: none; font: inherit; color: inherit; white-space: nowrap; cursor: pointer; }
+.ux button.ux-heading:hover, .ux th:not([aria-sort='none']) button.ux-heading { color: var(--brand-primary); }
+.ux button.ux-heading .is-idle { opacity: 0; }
+.ux button.ux-heading:hover .is-idle, .ux button.ux-heading:focus-visible .is-idle { opacity: .5; }
+.ux .ux-toolbar > select.ux-sort-select { display: none; }
+.ux .ux-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 14px; }
+
+/* ---- Import and export ---- */
+.ux .ux-import-step { margin-bottom: 24px; }
+.ux .ux-import-step > .ux-note { margin: 4px 0 12px; }
+.ux .ux-import-step > .ux-check { margin-bottom: 12px; }
+.ux .ux-import-rows { margin-top: 12px; }
+.ux table.ux-table td.ux-import-what { min-width: 220px; white-space: normal; }
+.ux .ux-choice { margin: 0 0 18px; padding: 0; border: 0; }
+.ux .ux-choice legend { margin-bottom: 4px; padding: 0; font-size: var(--ux-label); font-weight: 600; }
+.ux .ux-message { margin-bottom: 16px; }
+.ux .ux-form { min-width: 0; margin: 0; padding: 0; border: 0; }
+.ux .ux-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 28px; margin: 0; }
+.ux .ux-facts > div { min-width: 0; padding: 10px 0; border-bottom: 1px solid var(--gray-100); }
+.ux .ux-facts > .is-wide { grid-column: 1 / -1; }
+.ux .ux-facts dt { font-size: var(--ux-note); font-weight: 400; color: var(--ux-muted); }
+.ux .ux-facts dd { margin: 2px 0 0; overflow-wrap: anywhere; }
+
+@media (max-width: 640px) {
+    .ux .ux-toolbar > select.ux-sort-select { display: block; }
+    .ux .ux-facts { grid-template-columns: minmax(0, 1fr); }
+}

@@ -4246,7 +4246,7 @@ const Sales = () => {
                                         }
                                         return false
                                     }).map((employee) => {
-                                        return (employee.department === 'KITCHEN' &&
+                                        return (/kitchen/i.test(employee.department || '') &&
                                             <option
                                                 key={employee.i_d}
                                                 value={employee.i_d}

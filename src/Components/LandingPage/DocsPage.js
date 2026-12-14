@@ -455,7 +455,7 @@ const DocsPage = () => {
             <p>Group employees by function (e.g., Accounts, Operations, Kitchen).</p>
 
             <h3>Positions</h3>
-            <p>Define job roles and their base salary rates. These feed directly into the Payroll engine.</p>
+            <p>Name the job roles. Pay is kept on each employee, so two people in one position can earn differently.</p>
           </article>
         )
 

@@ -2,6 +2,7 @@ import { cloneElement, useEffect, useId, useLayoutEffect, useRef, useState } fro
 import { createPortal } from 'react-dom'
 import { IoChevronBack, IoChevronForward, IoClose, IoSearch } from 'react-icons/io5'
 import { pageNumbers, pageOf } from './paging'
+import { useKept } from './place'
 import './kit.css'
 
 // The parts every internal page is built from. Looks live in kit.css; the
@@ -244,17 +245,21 @@ const Pager = ({ label, page, pages, from, to, total, size, sizes, more, busy, o
  * show: { index } or { find }, a new object each time a row has to be brought
  *   into view, such as one that needs fixing.
  * followNew: for lists that add at the end, open the page a new row lands on.
+ * keepAs: a name for this list on its page, so Back finds the same page of rows
+ *   (place.js).
  * more/onMore: the server holds older rows; going past the last page gets them.
  */
-export const Paged = ({ rows, label, size: firstSize = 20, resetKey = '', show, followNew = false, more = false, onMore, children }) => {
-    const [page, setPage] = useState(1)
-    const [size, setSize] = useState(firstSize)
+export const Paged = ({ rows, label, size: firstSize = 20, resetKey = '', show, followNew = false, keepAs = '', more = false, onMore, children }) => {
+    const [page, setPage] = useKept(keepAs && `${keepAs}.page`, 1)
+    const [size, setSize] = useKept(keepAs && `${keepAs}.size`, firstSize)
     const [busy, setBusy] = useState(false)
     const ref = useRef(null)
-    useEffect(() => { setPage(1) }, [resetKey])
+    // Changes only: a page of rows found again on Back must not be put to 1.
+    const last = useRef({ resetKey, firstSize })
+    useEffect(() => { if (last.current.resetKey !== resetKey) { last.current.resetKey = resetKey; setPage(1) } }, [resetKey, setPage])
     // A list that changes its usual size starts again from it. Kept, the old
     // smaller size hid rows and, with them, the buttons that reach them.
-    useEffect(() => { setSize(firstSize) }, [firstSize])
+    useEffect(() => { if (last.current.firstSize !== firstSize) { last.current.firstSize = firstSize; setSize(firstSize) } }, [firstSize, setSize])
     const before = useRef({ resetKey, count: rows.length })
     const goToRow = (index) => { if (index >= 0) setPage(Math.floor(index / size) + 1) }
     useEffect(() => { if (show) goToRow(show.find ? rows.findIndex(show.find) : show.index) }, [show]) // eslint-disable-line react-hooks/exhaustive-deps

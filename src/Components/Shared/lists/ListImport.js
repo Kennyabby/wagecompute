@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { IoDownloadOutline } from 'react-icons/io5'
-import { Button, Empty, Field, LoadFailed, Loading, Notice, Paged, SlideOver, Tabs, Tag } from '../Shared/ui/kit'
-import { downloadTemplate, readEmployeeFile } from './employeeSheets'
+import { Button, Empty, Field, LoadFailed, Loading, Notice, Paged, SlideOver, Tabs, Tag } from '../ui/kit'
+import { downloadTemplate, readListFile } from './listSheets'
+import './lists.css'
 
 const GROUPS = [
     ['problem', 'To correct', 'bad'],
@@ -9,8 +10,6 @@ const GROUPS = [
     ['update', 'Changes', ''],
     ['same', 'No change', ''],
 ]
-const people = (count) => `${count.toLocaleString()} ${count === 1 ? 'person' : 'people'}`
-
 const ResultTable = ({ rows, resetKey }) => (
     <Paged rows={rows} label='rows' resetKey={resetKey}>{(shown) => (
         <table className='ux-table'>
@@ -21,7 +20,7 @@ const ResultTable = ({ rows, resetKey }) => (
                         <td data-label='Row'>{row.line}</td>
                         <td data-label='ID'>{row.id || '-'}</td>
                         <td data-label='Name'>{row.name || '-'}</td>
-                        <td data-label='What happens' className='is-stack emp-import-what'>
+                        <td data-label='What happens' className='is-stack ux-import-what'>
                             {row.problems?.length ? row.problems.map((problem) => <div key={problem}>{problem}.</div>)
                                 : row.action === 'add' ? 'Added to the list'
                                     : row.action === 'update' ? `Changes ${row.changes.join(', ')}`
@@ -37,8 +36,13 @@ const ResultTable = ({ rows, resetKey }) => (
 /**
  * Import from Excel. Nothing is saved until the rows have been checked and
  * shown here, and Import is pressed.
+ *
+ * path: where the server keeps this list's import, such as 'employees'.
+ * words: { sheet, one, many, leftOut } for the files (listSheets.js), and for
+ *   this window { title, subtitle, steps, details, added, twice }.
  */
-const EmployeeImport = ({ ask, onDone, onClose }) => {
+const ListImport = ({ path, words, ask, onDone, onClose }) => {
+    const people = (count) => `${count.toLocaleString()} ${count === 1 ? words.one : words.many}`
     const [spec, setSpec] = useState(null)
     const [specFailed, setSpecFailed] = useState('')
     const [busy, setBusy] = useState('')
@@ -52,7 +56,7 @@ const EmployeeImport = ({ ask, onDone, onClose }) => {
 
     const loadSpec = async () => {
         setSpecFailed('')
-        const resp = await ask('employees/template', {})
+        const resp = await ask(`${path}/template`, {})
         if (resp.err || !resp.columns) setSpecFailed(resp.mess || 'The import could not be opened. Check the connection and try again.')
         else setSpec(resp)
     }
@@ -64,7 +68,7 @@ const EmployeeImport = ({ ask, onDone, onClose }) => {
 
     const template = async () => {
         setProblem('')
-        try { await downloadTemplate(spec) } catch (error) { setProblem('The template could not be made. Reload the page and try again.') }
+        try { await downloadTemplate(spec, words) } catch (error) { setProblem('The template could not be made. Reload the page and try again.') }
     }
 
     const choose = async (event) => {
@@ -76,9 +80,9 @@ const EmployeeImport = ({ ask, onDone, onClose }) => {
         setChanging(false)
         setBusy('Reading the file...')
         try {
-            const read = await readEmployeeFile(chosen, spec)
+            const read = await readListFile(chosen, spec, words)
             setBusy(`Checking ${people(read.rows.length)}...`)
-            const resp = await ask('employees/import/check', { rows: read.rows })
+            const resp = await ask(`${path}/import/check`, { rows: read.rows })
             if (resp.err || !resp.rows) { setProblem(resp.mess || 'The rows could not be checked. Please try again.'); return }
             setFile({ ...read, name: chosen.name })
             setPlan(resp.rows)
@@ -94,10 +98,10 @@ const EmployeeImport = ({ ask, onDone, onClose }) => {
     const run = async () => {
         setProblem('')
         setBusy(`Importing ${people(willSave)}...`)
-        const resp = await ask('employees/import', { rows: file.rows, updateExisting: changing })
+        const resp = await ask(`${path}/import`, { rows: file.rows, updateExisting: changing })
         setBusy('')
         if (resp.err || resp.added === undefined) {
-            setProblem(`${resp.mess || 'The import did not finish.'} Choose the file again to see what was saved. Nobody is added twice.`)
+            setProblem(`${resp.mess || 'The import did not finish.'} Choose the file again to see what was saved. ${words.twice}`)
             onDone()
             return
         }
@@ -110,9 +114,9 @@ const EmployeeImport = ({ ask, onDone, onClose }) => {
     return (
         <SlideOver
             wide
-            className='emp-import'
-            title='Import employees'
-            subtitle='Add people from Excel, or change many records at once. Nothing is saved until you press Import.'
+            className='ux-import'
+            title={words.title}
+            subtitle={words.subtitle}
             onClose={() => { if (!busy) onClose() }}
             footer={done ? (
                 <><Button onClick={restart}>Import another file</Button><Button variant='primary' onClick={onClose}>Done</Button></>
@@ -128,30 +132,30 @@ const EmployeeImport = ({ ask, onDone, onClose }) => {
                     : done ? (
                         <>
                             <Notice tone={done.notSaved?.length ? 'warn' : 'good'} title={`${people(done.added)} added${done.updated ? `, ${people(done.updated)} changed` : ''}`}>
-                                <span role='status'>{done.notSaved?.length ? `${people(done.notSaved.length)} could not be saved. They are listed below.` : 'Photos can be added on each person\'s record.'}</span>
+                                <span role='status'>{done.notSaved?.length ? `${people(done.notSaved.length)} could not be saved. They are listed below.` : words.added(done)}</span>
                             </Notice>
-                            {done.notSaved?.length ? <div className='ux-card emp-import-rows'><ResultTable rows={done.notSaved} resetKey='done' /></div> : null}
+                            {done.notSaved?.length ? <div className='ux-card ux-import-rows'><ResultTable rows={done.notSaved} resetKey='done' /></div> : null}
                         </>
                     ) : (
                         <>
-                            <section className='emp-import-step'>
+                            <section className='ux-import-step'>
                                 <h3 className='ux-section'>1. Fill in the template</h3>
-                                <p className='ux-note'>It has a guide and your own departments and positions. A file from Export also works. Photos are added on each record afterwards.</p>
+                                <p className='ux-note'>{words.steps}</p>
                                 <Button onClick={template}><IoDownloadOutline /> Download template</Button>
                             </section>
-                            <section className='emp-import-step'>
+                            <section className='ux-import-step'>
                                 <h3 className='ux-section'>2. Choose the filled file</h3>
                                 <Field label='Excel or CSV file' hint={`Up to ${people(spec.maxRows)} and 2 MB. Files with macros or passwords are refused.`}>
                                     <input key={round} type='file' accept='.xlsx,.csv' disabled={!!busy} onChange={choose} />
                                 </Field>
                             </section>
-                            {problem ? <div className='emp-message'><Notice tone='warn' title='This needs your attention'><span role='alert'>{problem}</span></Notice></div> : null}
+                            {problem ? <div className='ux-message'><Notice tone='warn' title='This needs your attention'><span role='alert'>{problem}</span></Notice></div> : null}
                             {busy ? <p role='status' className='ux-note'>{busy}</p> : null}
                             {plan ? (
-                                <section className='emp-import-step'>
+                                <section className='ux-import-step'>
                                     <h3 className='ux-section'>3. Check what will happen</h3>
-                                    <p className='ux-note'>{file.name}, {people(plan.length)}.{file.ignored.length ? ` Columns left out because they are not employee details you can import: ${file.ignored.slice(0, 8).join(', ')}${file.ignored.length > 8 ? ` and ${file.ignored.length - 8} more` : ''}.` : ''}</p>
-                                    {count.problem ? <div className='emp-message'><Notice tone='warn' title={`${people(count.problem)} will be left out`}>Correct these rows in the file and choose it again, or import the others now.</Notice></div> : null}
+                                    <p className='ux-note'>{file.name}, {people(plan.length)}.{file.ignored.length ? ` Columns left out because they are not ${words.details} you can import: ${file.ignored.slice(0, 8).join(', ')}${file.ignored.length > 8 ? ` and ${file.ignored.length - 8} more` : ''}.` : ''}</p>
+                                    {count.problem ? <div className='ux-message'><Notice tone='warn' title={`${people(count.problem)} will be left out`}>Correct these rows in the file and choose it again, or import the others now.</Notice></div> : null}
                                     {count.update ? (
                                         <label className='ux-check'>
                                             <input type='checkbox' checked={changing} disabled={!!busy} onChange={(event) => setChanging(event.target.checked)} />
@@ -165,7 +169,7 @@ const EmployeeImport = ({ ask, onDone, onClose }) => {
                                         onChange={setGroup}
                                     />
                                     {group === 'update' && !changing ? <p className='ux-note'><Tag>Not included</Tag> Tick the box above to save these changes.</p> : null}
-                                    <div className='ux-card emp-import-rows'>
+                                    <div className='ux-card ux-import-rows'>
                                         {count[group] ? <ResultTable rows={plan.filter((row) => row.action === group)} resetKey={`${round}|${group}`} /> : <Empty title='Nothing here' />}
                                     </div>
                                 </section>
@@ -176,4 +180,4 @@ const EmployeeImport = ({ ask, onDone, onClose }) => {
     )
 }
 
-export default EmployeeImport
+export default ListImport

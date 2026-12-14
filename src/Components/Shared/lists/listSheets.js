@@ -1,12 +1,14 @@
-// The employee spreadsheets: the template, reading a filled one, and the
+// A list in and out of Excel: the template, reading a filled one, and the
 // export. Files are opened here in the browser and only their rows go to the
 // server, which checks every value again (wageserver
-// UserModule/Users/employeeFiles.js).
+// UserModule/Users/employeeFiles.js and orgLists.js).
+//
+// `words` says what the list is of: sheet (its name, also the file's), one
+// and many ('person', 'people'), and for the guide, leftOut, a last line.
 
 export const MAX_FILE_BYTES = 2 * 1024 * 1024
 // What the file may unpack to. A small zip can hold gigabytes of nothing.
 const MAX_UNPACKED_BYTES = 80 * 1024 * 1024
-const SHEET = 'Employees'
 
 // Large, and only needed once someone imports or exports.
 const sheets = () => import('xlsx')
@@ -30,7 +32,7 @@ const save = (XLSX, book, name) => {
 const widths = (columns) => columns.map(({ heading, type }) => ({ wch: Math.max(heading.length + 2, type === 'date' ? 14 : 18) }))
 
 /** An empty sheet to fill in, with a guide and the workspace's own lists. */
-export const makeTemplate = (XLSX, { columns, maxRows }) => {
+export const makeTemplate = (XLSX, { columns, maxRows }, words) => {
     const sheet = XLSX.utils.aoa_to_sheet([columns.map((column) => column.heading)])
     // Blank cells set to Text. Otherwise Excel drops the first zero of a phone
     // or account number and may turn 3/4/2026 into the 4th of March.
@@ -44,9 +46,9 @@ export const makeTemplate = (XLSX, { columns, maxRows }) => {
     const what = { date: 'A date, day first, like 31/12/2026', number: 'A number', digits: 'Numbers only', phone: 'A phone number', email: 'An email address' }
     const guide = XLSX.utils.aoa_to_sheet([
         ['How to fill this in'],
-        ['Put one person on each row of the Employees sheet, under the headings. Keep the headings as they are.'],
+        [`Put one ${words.one} on each row of the ${words.sheet} sheet, under the headings. Keep the headings as they are.`],
         ['Leave a cell blank when you do not have the detail. A blank never removes something already on a record.'],
-        [`One file can have up to ${maxRows.toLocaleString('en-GB')} people. Photos are added on each person's record after the import.`],
+        [`One file can have up to ${maxRows.toLocaleString('en-GB')} ${words.many}. ${words.leftOut || ''}`.trim()],
         [],
         ['Column', 'What to enter', 'Notes'],
         ...columns.map((column) => [
@@ -62,15 +64,15 @@ export const makeTemplate = (XLSX, { columns, maxRows }) => {
     choices['!cols'] = lists.map(() => ({ wch: 32 }))
 
     const book = XLSX.utils.book_new()
-    XLSX.utils.book_append_sheet(book, sheet, SHEET)
+    XLSX.utils.book_append_sheet(book, sheet, words.sheet)
     XLSX.utils.book_append_sheet(book, guide, 'Guide')
-    XLSX.utils.book_append_sheet(book, choices, 'Lists')
+    if (lists.length) XLSX.utils.book_append_sheet(book, choices, 'Lists')
     return book
 }
 
-export const downloadTemplate = async (spec) => {
+export const downloadTemplate = async (spec, words) => {
     const XLSX = await sheets()
-    save(XLSX, makeTemplate(XLSX, spec), 'Employee import template.xlsx')
+    save(XLSX, makeTemplate(XLSX, spec, words), `${words.sheet} import template.xlsx`)
 }
 
 // Reads the zip's own list of its parts, without unpacking any of them.
@@ -88,7 +90,7 @@ const checkZip = (bytes) => {
         if (/vbaproject|macrosheets/i.test(String.fromCharCode(...bytes.subarray(at + 46, at + 46 + length)))) stop('This file contains macros. Save it as a normal Excel workbook (.xlsx) and choose that.')
         at += 46 + length + view.getUint16(at + 30, true) + view.getUint16(at + 32, true)
     }
-    if (unpacked > MAX_UNPACKED_BYTES) stop('This file is far larger inside than an employee list should be. Copy the rows into a new template and choose that.')
+    if (unpacked > MAX_UNPACKED_BYTES) stop('This file is far larger inside than a list like this should be. Copy the rows into a new template and choose that.')
 }
 
 /** The cell as text. Excel keeps dates and typed numbers as numbers. */
@@ -108,17 +110,17 @@ const cellText = (XLSX, cell, column, date1904, where) => {
 }
 
 /**
- * The people in a chosen file: { rows, ignored }. A row is keyed by field
+ * The rows of a chosen file: { rows, ignored }. A row is keyed by field
  * name and carries `line`, its row number in the sheet. `ignored` lists the
- * headings that are not employee columns. Throws a sentence to show when the
+ * headings that are not columns of the list. Throws a sentence to show when the
  * file cannot be used.
  */
-export const readEmployeeFile = async (file, { columns, maxRows }) => {
+export const readListFile = async (file, { columns, maxRows }, words) => {
     const name = String(file?.name || '')
     const csv = /\.csv$/i.test(name)
     if (!csv && !/\.xlsx$/i.test(name)) stop('Choose an Excel (.xlsx) or CSV file. Other kinds, including .xls and .xlsm, are not accepted.')
     if (!file.size) stop('This file is empty.')
-    if (file.size > MAX_FILE_BYTES) stop('This file is larger than 2 MB. An employee list is much smaller, so check that it is the right file.')
+    if (file.size > MAX_FILE_BYTES) stop('This file is larger than 2 MB. A list like this is much smaller, so check that it is the right file.')
     const bytes = new Uint8Array(await file.arrayBuffer())
     const zip = bytes[0] === 0x50 && bytes[1] === 0x4b
     if (!csv && bytes[0] === 0xd0 && bytes[1] === 0xcf) stop('This workbook is protected with a password or saved in an old format. Remove the password, save it as .xlsx and choose it again.')
@@ -133,7 +135,7 @@ export const readEmployeeFile = async (file, { columns, maxRows }) => {
     } catch (error) {
         stop('This file could not be read. Save it again in Excel and retry.')
     }
-    const sheet = book.Sheets[book.SheetNames.find((entry) => plain(entry) === plain(SHEET)) || book.SheetNames[0]]
+    const sheet = book.Sheets[book.SheetNames.find((entry) => plain(entry) === plain(words.sheet)) || book.SheetNames[0]]
     if (!sheet?.['!ref']) stop('This file has no rows in it.')
     const range = XLSX.utils.decode_range(sheet['!ref'])
     range.e.c = Math.min(range.e.c, 200)
@@ -154,7 +156,8 @@ export const readEmployeeFile = async (file, { columns, maxRows }) => {
             if (column) here.set(c, column)
             else if (text) other.push(text.slice(0, 60))
         }
-        if (here.size >= 2) { top = r; found = here; ignored = other }
+        // One heading is enough for a short list: a file of names alone is fine.
+        if (here.size >= Math.min(2, columns.length - 2)) { top = r; found = here; ignored = other }
     }
     if (top < 0) stop('The headings were not recognised. Download the template, copy the rows into it and choose that file.')
 
@@ -167,8 +170,8 @@ export const readEmployeeFile = async (file, { columns, maxRows }) => {
         })
         if (Object.keys(row).length) rows.push({ ...row, line: r + 1 })
     }
-    if (!rows.length) stop('There are no people under the headings in this file.')
-    if (rows.length > maxRows) stop(`This file has more than ${maxRows.toLocaleString('en-GB')} people. Split it and import the parts one at a time.`)
+    if (!rows.length) stop(`There are no ${words.many} under the headings in this file.`)
+    if (rows.length > maxRows) stop(`This file has more than ${maxRows.toLocaleString('en-GB')} ${words.many}. Split it and import the parts one at a time.`)
     return { rows, ignored }
 }
 
@@ -178,7 +181,7 @@ const dayFirst = (value) => {
 }
 
 /** The same headings as the template, so an exported file can be changed and imported. */
-export const makeExport = (XLSX, { columns, rows }) => {
+export const makeExport = (XLSX, { columns, rows }, words) => {
     const sheet = XLSX.utils.aoa_to_sheet([columns.map((column) => column.heading)])
     rows.forEach((row, index) => columns.forEach((column, c) => {
         const value = row[column.name]
@@ -193,11 +196,11 @@ export const makeExport = (XLSX, { columns, rows }) => {
     sheet['!cols'] = widths(columns)
     sheet['!autofilter'] = { ref: sheet['!ref'] }
     const book = XLSX.utils.book_new()
-    XLSX.utils.book_append_sheet(book, sheet, SHEET)
+    XLSX.utils.book_append_sheet(book, sheet, words.sheet)
     return book
 }
 
-export const downloadEmployees = async (answer, day) => {
+export const downloadList = async (answer, day, words) => {
     const XLSX = await sheets()
-    save(XLSX, makeExport(XLSX, answer), `Employees ${day}.xlsx`)
+    save(XLSX, makeExport(XLSX, answer, words), `${words.sheet} ${day}.xlsx`)
 }

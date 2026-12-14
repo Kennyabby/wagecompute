@@ -76,10 +76,6 @@ export const blankEmployee = () => Object.fromEntries([
 ].map((name) => [name, '']))
 
 export const nameOf = (employee) => [employee?.firstName, employee?.otherName, employee?.lastName].map((part) => String(part || '').trim()).filter(Boolean).join(' ')
-export const initialsOf = (name) => {
-    const words = String(name || '').split(/\s+/).filter(Boolean)
-    return (words.length > 1 ? words[0][0] + words[words.length - 1][0] : (words[0] || '?').slice(0, 2)).toUpperCase()
-}
 export const isDismissed = (employee) => !!employee?.dismissalDate
 export const showDate = (value) => {
     if (!value) return ''
@@ -107,9 +103,6 @@ export const LIST_COLUMNS = [
     { key: 'reason', label: 'Reason', dismissed: true, text: (employee) => employee.dismissalReason },
 ]
 export const FIRST_SORT = { key: 'id', down: true }
-
-/** Pressing a heading: A to Z first, then the other way. */
-export const nextSort = (sort, key) => (sort.key === key ? { key, down: !sort.down } : { key, down: false })
 
 const inOrder = ({ key, down }) => {
     const { text } = LIST_COLUMNS.find((column) => column.key === key) || LIST_COLUMNS[0]

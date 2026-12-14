@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import { IoPrintOutline } from 'react-icons/io5'
+import { IoArrowBack, IoPrintOutline } from 'react-icons/io5'
 import { Button, Dialog, Field, Notice, Picture, SlideOver, Tabs, Tag } from '../Shared/ui/kit'
-import Avatar from './Avatar'
+import Avatar from '../Shared/lists/Avatar'
+import { useKept } from '../Shared/ui/place'
 import { TABS, isDismissed, nameOf, naira, photoField, showDate } from './employeeFields'
 import { DOCUMENTS } from './employeeDocuments'
 
@@ -47,9 +48,9 @@ const EditField = ({ field, value, options, isNew, onField }) => {
 const EmployeePanel = ({
     employee, fields, isNew, editing, canEdit, canSeePay, photos, avatar, pending, choices,
     saving, status, problem, changed,
-    onField, onPhoto, onEdit, onDiscard, onSave, onCheckDelete, onDelete, onPrint, onClose,
+    onField, onPhoto, onEdit, onDiscard, onSave, onCheckDelete, onDelete, onPrint, from, onBack, onClose,
 }) => {
-    const [tab, setTab] = useState('basic')
+    const [tab, setTab] = useKept(isNew ? '' : `tab ${employee.i_d}`, 'basic')
     const [asking, setAsking] = useState('')
     // null while the server looks for records naming this person.
     const [verdict, setVerdict] = useState(null)
@@ -82,6 +83,7 @@ const EmployeePanel = ({
                     </>
                 ) : (
                     <>
+                        {from ? <Button className='ux-push' onClick={onBack}><IoArrowBack /> Back to {from}</Button> : null}
                         <Button onClick={onClose}>Close</Button>
                         {canEdit ? <Button variant='primary' onClick={onEdit}>Edit</Button> : null}
                     </>
@@ -101,7 +103,7 @@ const EmployeePanel = ({
                         </div>
                     </div>
                 ) : null}
-                {problem || status ? <div className='emp-message'><Notice tone={problem ? 'warn' : 'plain'} title={problem ? 'This needs your attention' : ''}><span role='status'>{problem || status}</span></Notice></div> : null}
+                {problem || status ? <div className='ux-message'><Notice tone={problem ? 'warn' : 'plain'} title={problem ? 'This needs your attention' : ''}><span role='status'>{problem || status}</span></Notice></div> : null}
                 <Tabs label='Parts of the employee record' items={TABS} value={tab} onChange={setTab} />
                 {photo ? (
                     <div className='emp-photo'>
@@ -114,7 +116,7 @@ const EmployeePanel = ({
                     </div>
                 ) : null}
                 {editing ? (
-                    <fieldset className='emp-form' disabled={saving}>
+                    <fieldset className='ux-form' disabled={saving}>
                         <div className='ux-grid'>
                             {visible.filter((field) => canSeePay || !field.pay || isNew).map((field) => (field.fixed
                                 ? <Field key={field.name} label={field.label}><input disabled value={shownValue(field, held[field.name])} readOnly /></Field>
@@ -122,7 +124,7 @@ const EmployeePanel = ({
                         </div>
                     </fieldset>
                 ) : (
-                    <dl className='emp-facts'>
+                    <dl className='ux-facts'>
                         {visible.filter((field) => canSeePay || !field.pay).map((field) => (
                             <div key={field.name} className={field.wide ? 'is-wide' : undefined}>
                                 <dt>{field.label}</dt>
