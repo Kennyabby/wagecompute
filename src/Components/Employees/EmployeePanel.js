@@ -47,12 +47,20 @@ const EditField = ({ field, value, options, isNew, onField }) => {
 const EmployeePanel = ({
     employee, fields, isNew, editing, canEdit, canSeePay, photos, avatar, pending, choices,
     saving, status, problem, changed,
-    onField, onPhoto, onEdit, onDiscard, onSave, onDelete, onPrint, onClose,
+    onField, onPhoto, onEdit, onDiscard, onSave, onCheckDelete, onDelete, onPrint, onClose,
 }) => {
     const [tab, setTab] = useState('basic')
     const [asking, setAsking] = useState('')
+    // null while the server looks for records naming this person.
+    const [verdict, setVerdict] = useState(null)
     const { photo, fields: list } = TABS.find((entry) => entry.key === tab)
     const name = nameOf(isNew ? fields : employee)
+    const askDelete = async () => {
+        setVerdict(null)
+        setAsking('delete')
+        const resp = await onCheckDelete()
+        setVerdict(resp.err || resp.allowed === undefined ? { failed: true, reason: resp.mess || 'Their history could not be checked. Please try again.' } : resp)
+    }
     const leave = (then) => { if (editing && changed) setAsking(then); else if (then === 'close') onClose(); else onDiscard() }
     const held = isNew || !employee ? fields : employee
     const visible = list.filter((field) => !field.fixed || Number(held[field.name]))
@@ -68,7 +76,7 @@ const EmployeePanel = ({
                 onClose={() => { if (!saving) leave('close') }}
                 footer={editing ? (
                     <>
-                        {!isNew ? <Button variant='danger' className='ux-push' disabled={saving} onClick={() => setAsking('delete')}>Delete</Button> : null}
+                        {!isNew ? <Button variant='danger' className='ux-push' disabled={saving} onClick={askDelete}>Delete</Button> : null}
                         <Button disabled={saving} onClick={() => leave(isNew ? 'close' : 'discard')}>{isNew ? 'Cancel' : 'Discard'}</Button>
                         <Button variant='primary' disabled={saving} onClick={onSave}>{saving ? 'Saving...' : 'Save Employee'}</Button>
                     </>
@@ -127,12 +135,24 @@ const EmployeePanel = ({
             </SlideOver>
             {asking === 'delete' ? (
                 <Dialog
-                    title={`Delete ${name || 'this employee'}?`}
+                    title={verdict && !verdict.allowed ? `${name || 'This employee'} cannot be deleted` : `Delete ${name || 'this employee'}?`}
                     onClose={() => setAsking('')}
-                    onSubmit={() => { setAsking(''); onDelete() }}
-                    footer={<><Button onClick={() => setAsking('')}>Keep</Button><Button variant='danger' type='submit'>Delete employee</Button></>}
+                    onSubmit={() => { if (verdict?.allowed) { setAsking(''); onDelete() } }}
+                    footer={verdict && !verdict.allowed ? (
+                        <>
+                            {verdict.failed ? <Button onClick={askDelete}>Try again</Button> : <Button onClick={() => { setAsking(''); setTab('hr') }}>Enter a dismissal date</Button>}
+                            <Button variant='primary' onClick={() => setAsking('')}>Close</Button>
+                        </>
+                    ) : (
+                        <>
+                            <Button onClick={() => setAsking('')}>Keep</Button>
+                            <Button variant='danger' type='submit' disabled={!verdict}>{verdict ? 'Delete employee' : 'Checking...'}</Button>
+                        </>
+                    )}
                 >
-                    <p>The record is removed for good. Someone who has left should be given a dismissal date instead, which keeps their history.</p>
+                    {!verdict ? <p role='status'>Checking whether any sale, payment, attendance or other record names them...</p>
+                        : verdict.allowed ? <p role='status'>No record names employee {employee.i_d}, so they can be deleted. Their record is removed for good and cannot be brought back.</p>
+                            : <p role='alert'>{verdict.reason}</p>}
                 </Dialog>
             ) : null}
             {asking === 'close' || asking === 'discard' ? (

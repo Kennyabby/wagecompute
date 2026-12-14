@@ -19,8 +19,8 @@ const mount = (overrides = {}) => {
         setAlert: jest.fn(), setAlertState: jest.fn(), setAlertTimeout: jest.fn(), setActionMessage: jest.fn(), fileSrc: (id) => (id ? `/files/${id}` : ''),
         ...overrides,
     }
-    const { container } = render(<ContextProvider.Provider value={value}><Employees /></ContextProvider.Provider>)
-    return { fetchServer, value, container }
+    const { container, unmount } = render(<ContextProvider.Provider value={value}><Employees /></ContextProvider.Provider>)
+    return { fetchServer: value.fetchServer, value, container, unmount }
 }
 
 const editSalary = (amount, again = false) => {
@@ -80,11 +80,11 @@ test('after a save the list is read again from the server, not the old cached co
 
 test('an employee with history is not removed from the list when the server refuses', async () => {
     const reason = 'Ada Obi cannot be deleted because they are named in sales.'
-    const { value } = mount({ fetchServer: jest.fn(async () => ({ err: true, status: 409, mess: reason })) })
+    const { value } = mount({ fetchServer: jest.fn(async () => ({ allowed: false, places: ['sales'], reason })) })
     fireEvent.click(screen.getByRole('button', { name: 'Edit Ada Obi' }))
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Delete employee' }))
     await screen.findByText(reason)
+    expect(screen.queryByRole('button', { name: 'Delete employee' })).toBe(null)
     expect(value.setEmployees).not.toHaveBeenCalled()
 })
 
@@ -99,6 +99,27 @@ test('the list shows a photo where there is one, and initials when it fails or i
     expect(pictures()).toHaveLength(0)
     expect(screen.getByText('AO')).toBeTruthy()
     expect(screen.getByText('BA')).toBeTruthy()
+})
+
+test('a deletion waits for the check, then for the person to confirm', async () => {
+    const { fetchServer } = mount({ fetchServer: jest.fn(async (method, body, path) => (path === 'employees/deleteCheck' ? { allowed: true, places: [] } : { isRemoved: true })) })
+    const asked = () => fetchServer.mock.calls.map(([, , path]) => path)
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Ada Obi' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    expect(screen.getByRole('button', { name: 'Checking...' }).disabled).toBe(true)
+    const confirm = await screen.findByRole('button', { name: 'Delete employee' })
+    expect(asked()).not.toContain('removeDoc')
+    fireEvent.click(confirm)
+    await waitFor(() => expect(asked()).toContain('removeDoc'))
+})
+
+test('Import is offered only to people who can edit employees', () => {
+    const { unmount } = mount({ companyRecord: { status: 'user', emailid: '5', permissions: ['employees'] }, editAccess: {} })
+    expect(screen.queryByRole('button', { name: 'Import' })).toBe(null)
+    expect(screen.getByRole('button', { name: 'Export' })).toBeTruthy()
+    unmount()
+    mount()
+    expect(screen.getByRole('button', { name: 'Import' })).toBeTruthy()
 })
 
 test('someone who is not an admin is told pay is hidden, and cannot blank it', async () => {

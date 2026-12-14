@@ -1,12 +1,14 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { IoAdd } from 'react-icons/io5'
+import { IoAdd, IoArrowDown, IoArrowUp, IoCloudUploadOutline, IoDownloadOutline, IoFunnelOutline } from 'react-icons/io5'
 import ContextProvider from '../../Resources/ContextProvider'
 import { uploadFile } from '../../Resources/ClientServerAPIConn/API/fileCrudApi'
-import { Button, Card, Empty, LoadFailed, Loading, Paged, SearchBox, SectionHead, Tabs } from '../Shared/ui/kit'
+import { Button, Card, Empty, Field, LoadFailed, Loading, Paged, SearchBox, SectionHead, Tabs } from '../Shared/ui/kit'
 import Avatar from './Avatar'
+import EmployeeExport from './EmployeeExport'
+import EmployeeImport from './EmployeeImport'
 import EmployeePanel from './EmployeePanel'
 import { printEmployeeDocument } from './employeeDocuments'
-import { SORTS, blankEmployee, isDismissed, listEmployees, nameOf, nextEmployeeId, photoField, showDate } from './employeeFields'
+import { FIRST_SORT, LIST_COLUMNS, MISSING, NO_FILTERS, blankEmployee, isDismissed, listEmployees, nameOf, nextEmployeeId, nextSort, photoField, showDate } from './employeeFields'
 import './Employees.css'
 
 const NO_PHOTOS = { profile: null, guarantor: null }
@@ -29,8 +31,10 @@ const Employees = () => {
     } = useContext(ContextProvider)
     const [side, setSide] = useState('current')
     const [query, setQuery] = useState('')
-    const [department, setDepartment] = useState('')
-    const [sort, setSort] = useState('name')
+    const [filters, setFilters] = useState(NO_FILTERS)
+    const [filtersOpen, setFiltersOpen] = useState(false)
+    const [sort, setSort] = useState(FIRST_SORT)
+    const [moving, setMoving] = useState('') // 'import' or 'export' while that window is open
     const [load, setLoad] = useState('loading')
     // The record in the side panel. `null` is closed, 'new' a blank one.
     const [openId, setOpenId] = useState(null)
@@ -201,6 +205,9 @@ const Employees = () => {
         }
     }
 
+    // Whether the record may go at all, asked before the person confirms.
+    const checkDelete = () => fetchServer('POST', { i_d: opened.i_d }, 'employees/deleteCheck', server)
+
     const remove = async () => {
         setSaving(true)
         setProblem('')
@@ -236,15 +243,22 @@ const Employees = () => {
     }
 
     const dismissedCount = people.filter(isDismissed).length
-    const rows = useMemo(() => listEmployees(people, { side, query, department, sort }), [people, side, query, department, sort])
-    const departmentNames = useMemo(() => [...new Set([...(departments || []).map((entry) => entry.name), ...people.map((entry) => entry.department)].filter(Boolean))].sort(), [departments, people])
+    const rows = useMemo(() => listEmployees(people, { ...filters, side, query, sort }), [people, side, query, filters, sort])
+    const namesOf = (list, field) => [...new Set([...(list || []).map((entry) => entry.name), ...people.map((entry) => entry[field])].filter(Boolean))].sort()
+    const departmentNames = useMemo(() => namesOf(departments, 'department'), [departments, people]) // eslint-disable-line react-hooks/exhaustive-deps
+    const positionNames = useMemo(() => namesOf(positions, 'position'), [positions, people]) // eslint-disable-line react-hooks/exhaustive-deps
     const choices = { departments: (departments || []).map((entry) => entry.name).filter(Boolean), positions: (positions || []).map((entry) => entry.name).filter(Boolean) }
     const showingDismissed = side === 'dismissed'
-    const narrowed = query.trim() || department
+    const filterCount = Object.values(filters).filter(Boolean).length
+    const narrowed = query.trim() || filterCount
+    const columns = LIST_COLUMNS.filter((column) => showingDismissed || !column.dismissed)
+    const onFilter = (event) => { const { name, value } = event.target; setFilters((current) => ({ ...current, [name]: value })) }
+    const clearFilters = () => { setFilters(NO_FILTERS); setQuery('') }
     const changeSide = (next) => {
         setSide(next)
-        if (next === 'dismissed' && sort === 'name') setSort('dismissed')
-        if (next === 'current' && sort === 'dismissed') setSort('name')
+        // The dates mean hired on one side and dismissed on the other.
+        setFilters((current) => ({ ...current, from: '', to: '' }))
+        if (next === 'current' && LIST_COLUMNS.find((column) => column.key === sort.key)?.dismissed) setSort(FIRST_SORT)
     }
 
     return (
@@ -252,7 +266,13 @@ const Employees = () => {
             <SectionHead
                 title='Employees'
                 description={`Everyone who works here or used to, across ${(departments || []).length} ${(departments || []).length === 1 ? 'department' : 'departments'}.`}
-                actions={<Button variant='primary' onClick={openNew}><IoAdd /> Add Employee</Button>}
+                actions={(
+                    <>
+                        {canEdit ? <Button onClick={() => setMoving('import')}><IoCloudUploadOutline /> Import</Button> : null}
+                        <Button disabled={!people.length} onClick={() => setMoving('export')}><IoDownloadOutline /> Export</Button>
+                        <Button variant='primary' onClick={openNew}><IoAdd /> Add Employee</Button>
+                    </>
+                )}
             />
             <Tabs
                 label='Current or dismissed'
@@ -262,29 +282,57 @@ const Employees = () => {
             />
             <div className='ux-toolbar'>
                 <SearchBox label='Search by name, ID, role or phone' value={query} onChange={(event) => setQuery(event.target.value)} />
-                <select className='ux-input' aria-label='Department' value={department} onChange={(event) => setDepartment(event.target.value)}>
+                <select className='ux-input' aria-label='Department' name='department' value={filters.department} onChange={onFilter}>
                     <option value=''>All departments</option>
                     {departmentNames.map((name) => <option key={name} value={name}>{name}</option>)}
                 </select>
-                <select className='ux-input' aria-label='Sort employees' value={sort} onChange={(event) => setSort(event.target.value)}>
-                    {Object.entries(SORTS).filter(([key]) => key !== 'dismissed' || showingDismissed).map(([key, [label]]) => <option key={key} value={key}>{label}</option>)}
+                <select className='ux-input' aria-label='Position' name='position' value={filters.position} onChange={onFilter}>
+                    <option value=''>All positions</option>
+                    {positionNames.map((name) => <option key={name} value={name}>{name}</option>)}
                 </select>
+                <Button aria-expanded={filtersOpen} onClick={() => setFiltersOpen((open) => !open)}><IoFunnelOutline /> More filters</Button>
+                {/* On a phone the headings are hidden, so the order is chosen here. */}
+                <select className='ux-input emp-sort' aria-label='Sort employees' value={`${sort.key}|${sort.down ? 1 : 0}`} onChange={(event) => { const [key, down] = event.target.value.split('|'); setSort({ key, down: down === '1' }) }}>
+                    {columns.flatMap((column) => [[0, column.key === 'id' ? 'earliest first' : column.date ? 'oldest first' : 'A to Z'], [1, column.key === 'id' ? 'latest first' : column.date ? 'newest first' : 'Z to A']].map(([down, text]) => <option key={`${column.key}${down}`} value={`${column.key}|${down}`}>{column.label}, {text}</option>))}
+                </select>
+                {narrowed ? <Button variant='quiet' onClick={clearFilters}>Clear</Button> : null}
                 <span className='ux-count' role='status'>{rows.length} {rows.length === 1 ? 'person' : 'people'}</span>
             </div>
+            {filtersOpen ? (
+                <div className='emp-filters'>
+                    <Field label='Gender'>
+                        <select name='gender' value={filters.gender} onChange={onFilter}><option value=''>Any</option><option>Male</option><option>Female</option></select>
+                    </Field>
+                    <Field label='Details missing'>
+                        <select name='missing' value={filters.missing} onChange={onFilter}>
+                            <option value=''>Show everyone</option>
+                            {Object.entries(MISSING).map(([key, [label]]) => <option key={key} value={key}>{label}</option>)}
+                        </select>
+                    </Field>
+                    <Field label={showingDismissed ? 'Dismissed from' : 'Hired from'}><input type='date' name='from' max={filters.to || undefined} value={filters.from} onChange={onFilter} /></Field>
+                    <Field label={showingDismissed ? 'Dismissed to' : 'Hired to'}><input type='date' name='to' min={filters.from || undefined} value={filters.to} onChange={onFilter} /></Field>
+                </div>
+            ) : null}
             <Card flush>
                 {!people.length && load === 'loading' ? <Loading label='Loading employees' rows={6} />
                     : !people.length && load === 'failed' ? <LoadFailed onRetry={() => { setLoad('loading'); refresh(true) }}>The employees could not be loaded. Check the connection and try again.</LoadFailed>
                         : !rows.length ? (
                             <Empty title={narrowed ? 'No one matches' : showingDismissed ? 'No one has been dismissed' : 'No employees yet'}>
-                                {narrowed ? 'Try another name, or look under the other tab.' : showingDismissed ? null : 'Add the first person with Add Employee.'}
+                                {narrowed ? 'Try another name or fewer filters, or look under the other tab.' : showingDismissed ? null : 'Add the first person with Add Employee.'}
                             </Empty>
                         ) : (
-                            <Paged rows={rows} label='employees' resetKey={`${side}|${query}|${department}|${sort}`}>{(shown) => (
+                            <Paged rows={rows} label='employees' resetKey={`${side}|${query}|${Object.values(filters).join('|')}|${sort.key}|${sort.down}`}>{(shown) => (
                                 <table className='ux-table'>
                                     <thead>
                                         <tr>
-                                            <th>Employee</th><th>Department</th><th>Position</th><th>Phone</th><th>Email</th><th>Hired</th>
-                                            {showingDismissed ? <><th>Dismissed</th><th>Reason</th></> : null}
+                                            {columns.map((column) => (
+                                                <th key={column.key} aria-sort={sort.key === column.key ? (sort.down ? 'descending' : 'ascending') : 'none'}>
+                                                    <button type='button' className='emp-heading' onClick={() => setSort(nextSort(sort, column.key))}>
+                                                        {column.label}
+                                                        {sort.key === column.key ? (sort.down ? <IoArrowDown aria-hidden='true' /> : <IoArrowUp aria-hidden='true' />) : <IoArrowUp aria-hidden='true' className='is-idle' />}
+                                                    </button>
+                                                </th>
+                                            ))}
                                             {canEdit ? <th className='is-end' aria-label='Edit' /> : null}
                                         </tr>
                                     </thead>
@@ -293,10 +341,11 @@ const Employees = () => {
                                             const name = nameOf(person) || 'Unnamed employee'
                                             return (
                                                 <tr key={person.i_d} className={`is-link${openId === person.i_d ? ' is-selected' : ''}`} onClick={() => openPerson(person)}>
+                                                    <td data-label='ID' className='emp-id'>{person.i_d}</td>
                                                     <td>
                                                         <div className='emp-person'>
                                                             <Avatar name={name} photo={fileSrc(person.profilePhotoId, 'small')} />
-                                                            <div><button type='button' className='ux-row-button'>{name}</button><small>ID {person.i_d}</small></div>
+                                                            <button type='button' className='ux-row-button'>{name}</button>
                                                         </div>
                                                     </td>
                                                     <td data-label='Department'>{person.department || '-'}</td>
@@ -336,11 +385,14 @@ const Employees = () => {
                     onEdit={startEditing}
                     onDiscard={discard}
                     onSave={save}
+                    onCheckDelete={checkDelete}
                     onDelete={remove}
                     onPrint={print}
                     onClose={close}
                 />
             ) : null}
+            {moving === 'import' ? <EmployeeImport ask={(path, body) => fetchServer('POST', body, path, server)} onDone={() => refresh(true)} onClose={() => setMoving('')} /> : null}
+            {moving === 'export' ? <EmployeeExport ask={(path, body) => fetchServer('POST', body, path, server)} shown={rows} people={people} company={companyRecord?.name || company} canSeePay={canSeePay} onClose={() => setMoving('')} /> : null}
         </main>
     )
 }

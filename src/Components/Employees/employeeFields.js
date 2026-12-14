@@ -91,23 +91,70 @@ export const naira = (value) => `₦${Number(value || 0).toLocaleString()}`
 /** One past the highest number in use. IDs that are words are left out. */
 export const nextEmployeeId = (employees) => String(employees.reduce((top, { i_d }) => (/^\d+$/.test(String(i_d)) ? Math.max(top, Number(i_d)) : top), 0) + 1)
 
-export const SORTS = {
-    name: ['Name, A to Z', (a, b) => nameOf(a).localeCompare(nameOf(b))],
-    nameDown: ['Name, Z to A', (a, b) => nameOf(b).localeCompare(nameOf(a))],
-    id: ['ID, lowest first', (a, b) => String(a.i_d).localeCompare(String(b.i_d), undefined, { numeric: true })],
-    idDown: ['ID, highest first', (a, b) => String(b.i_d).localeCompare(String(a.i_d), undefined, { numeric: true })],
-    hired: ['Hired, newest first', (a, b) => String(b.hiredDate || '').localeCompare(String(a.hiredDate || ''))],
-    dismissed: ['Dismissed, newest first', (a, b) => String(b.dismissalDate || '').localeCompare(String(a.dismissalDate || ''))],
+const byText = (read) => (a, b) => String(read(a) ?? '').localeCompare(String(read(b) ?? ''), undefined, { numeric: true, sensitivity: 'base' })
+const byId = byText((employee) => employee.i_d)
+
+/** The columns of the list. `text` is what it is sorted by. */
+export const LIST_COLUMNS = [
+    { key: 'id', label: 'ID', text: (employee) => employee.i_d },
+    { key: 'name', label: 'Employee', text: nameOf },
+    { key: 'department', label: 'Department', text: (employee) => employee.department },
+    { key: 'position', label: 'Position', text: (employee) => employee.position },
+    { key: 'phone', label: 'Phone', text: (employee) => employee.phoneNo },
+    { key: 'email', label: 'Email', text: (employee) => employee.email || employee.emailid },
+    { key: 'hired', label: 'Hired', date: true, text: (employee) => employee.hiredDate },
+    { key: 'dismissed', label: 'Dismissed', date: true, dismissed: true, text: (employee) => employee.dismissalDate },
+    { key: 'reason', label: 'Reason', dismissed: true, text: (employee) => employee.dismissalReason },
+]
+export const FIRST_SORT = { key: 'id', down: true }
+
+/** Pressing a heading: A to Z first, then the other way. */
+export const nextSort = (sort, key) => (sort.key === key ? { key, down: !sort.down } : { key, down: false })
+
+const inOrder = ({ key, down }) => {
+    const { text } = LIST_COLUMNS.find((column) => column.key === key) || LIST_COLUMNS[0]
+    const compare = byText(text)
+    // Blanks go last whichever way the list runs, and so do IDs that are
+    // words: they were not given out in order, so they are not the latest.
+    const last = (employee) => { const value = String(text(employee) ?? '').trim(); return !value || (key === 'id' && !/^\d+$/.test(value)) ? 1 : 0 }
+    return (a, b) => last(a) - last(b) || (down ? -compare(a, b) : compare(a, b)) || byId(a, b)
 }
 
-/** The list on screen: one side, the search and a department, in order. */
-export const listEmployees = (employees, { side, query = '', department = '', sort = 'name' }) => {
+const blank = (value) => !String(value ?? '').trim()
+/** What a record can be short of. */
+export const MISSING = {
+    photo: ['No photo', (employee) => blank(employee.profilePhotoId)],
+    phone: ['No phone number', (employee) => blank(employee.phoneNo)],
+    department: ['No department', (employee) => blank(employee.department)],
+    position: ['No position', (employee) => blank(employee.position)],
+    hired: ['No hired date', (employee) => blank(employee.hiredDate)],
+    guarantor: ['No guarantor', (employee) => blank(employee.guarantorName)],
+    guarantorPhoto: ['No guarantor photo', (employee) => blank(employee.guarantorPhotoId)],
+}
+
+export const NO_FILTERS = { department: '', position: '', gender: '', missing: '', from: '', to: '' }
+
+const within = (value, from, to) => {
+    if (!from && !to) return true
+    const day = String(value || '').slice(0, 10)
+    return !!day && (!from || day >= from) && (!to || day <= to)
+}
+
+/** The list on screen: one side, the search and the filters, in order. */
+export const listEmployees = (employees, { side, query = '', sort = FIRST_SORT, ...filters }) => {
+    const { department, position, gender, missing, from, to } = { ...NO_FILTERS, ...filters }
     const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean)
+    const dismissed = side === 'dismissed'
     return employees
-        .filter((employee) => isDismissed(employee) === (side === 'dismissed') && (!department || employee.department === department))
+        .filter((employee) => isDismissed(employee) === dismissed
+            && (!department || employee.department === department)
+            && (!position || employee.position === position)
+            && (!gender || String(employee.gender || '').toLowerCase() === gender.toLowerCase())
+            && (!missing || MISSING[missing][1](employee))
+            && within(dismissed ? employee.dismissalDate : employee.hiredDate, from, to))
         .filter((employee) => {
             const text = [employee.i_d, nameOf(employee), employee.lastName, employee.firstName, employee.department, employee.position, employee.phoneNo, employee.email, employee.emailid].filter(Boolean).join(' ').toLowerCase()
             return words.every((word) => text.includes(word))
         })
-        .sort(SORTS[sort]?.[1] || SORTS.name[1])
+        .sort(inOrder(sort))
 }
