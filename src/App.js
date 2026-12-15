@@ -26,6 +26,7 @@ import Dashboard from './Components/Dashboard/Dashboard';
 import DashView from './Components/DashView/DashView';
 import FormPage from './Components/FormPage/FormPage';
 import Notify from './Resources/Notify/Notify';
+import { ConfirmHost } from './Resources/confirmAction';
 import AuthNotify from './Resources/Notify/AuthNotify';
 import AboutPage from './Components/LandingPage/AboutPage';
 import CareersPage from './Components/LandingPage/CareersPage';
@@ -62,6 +63,7 @@ import { syncPendingChanges, setSyncTransport, startBackgroundSync, reportDevice
 import { buildPaymentReceipts } from './Resources/paymentReceipts';
 import { canSeeBacklog, isInCurrentDay, backlogActive } from './Resources/viewWindow';
 import { useConnectionStatus } from './Resources/useConnectionStatus';
+import { soldFrom } from './Resources/locations';
 import {
   getAppCache,
   setAppCache,
@@ -1152,7 +1154,7 @@ function App() {
       let wrhsPosObj = {}
       let wrhsDeliveryObj = {}
       wrhs.forEach((wrh) => {
-        if (!wrh.purchase) {
+        if (soldFrom(wrh)) {
           wrhsPosObj[wrh.name] = (companyRecord.permissions.includes(`pos_${wrh.name}`) || companyRecord.permissions.includes('all'))
           wrhsDeliveryObj[wrh.name] = (companyRecord.permissions.includes(`delivery_${wrh.name}`) || companyRecord.permissions.includes('all'))
         }
@@ -4425,6 +4427,7 @@ function App() {
             />
           )
         )}
+        <ConfirmHost />
         {updateDownloadProgress && (
           <div style={{
             position: 'fixed', bottom: 16, right: 16, zIndex: 99999, maxWidth: 300,

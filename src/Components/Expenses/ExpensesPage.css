@@ -1,0 +1,44 @@
+/* The Expenses page. The rest comes from Shared/ui/kit.css and
+   Shared/lists/lists.css. */
+
+.ux.exp { min-height: 100%; padding: 20px 24px 88px; background: var(--brand-bg-soft); }
+.ux.exp .ux-stats { margin-bottom: 16px; }
+.ux .exp-tags { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.ux.exp table.ux-table td.is-number, .ux.exp table.ux-table th.is-number,
+.ux .exp-lines td.is-number, .ux .exp-lines th.is-number { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ux.exp table.ux-table tr.exp-salary td { background: var(--color-info-bg, #eef4fb); }
+
+/* Dates in the toolbar */
+.ux .exp-date { display: inline-flex; align-items: center; gap: 6px; font-size: var(--ux-label); color: var(--ux-muted); }
+.ux .exp-date input, .ux .exp-date select { min-height: 40px; }
+
+/* Panel and form */
+.ux .exp-facts { margin-bottom: 20px; }
+.ux .exp-heading { margin: 22px 0 10px; font-size: var(--ux-section, 15px); font-weight: 600; }
+.ux .exp-said { margin: 0 0 10px; white-space: pre-wrap; }
+.ux .exp-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.ux .exp-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px 16px; margin-bottom: 8px; }
+.ux .exp-totals { margin: 16px 0 4px; }
+.ux .exp-lines-card { overflow-x: auto; }
+.ux table.exp-lines input.ux-input { min-height: 36px; width: 100%; min-width: 160px; }
+.ux table.exp-lines input.exp-num { width: 110px; min-width: 0; text-align: right; }
+.ux .exp-pay-row { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto; align-items: end; gap: 10px; margin-bottom: 10px; }
+.ux .exp-more { margin: 8px 0 14px; }
+.ux .exp-pay-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.ux .exp-error { margin: 0 0 12px; font-size: var(--ux-label); color: #a93226; }
+/* Read by screen readers only. */
+.ux .exp-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
+
+/* The menu button sits over the top left corner at these widths. */
+@media (max-width: 1024px) {
+    .ux.exp { padding-top: 14px; }
+    .ux.exp > .ux-head .ux-head-text { min-height: 44px; padding-left: 56px; }
+}
+@media (max-width: 640px) {
+    .ux.exp { padding: 14px 12px 88px; }
+    .ux .exp-pay-row { grid-template-columns: minmax(0, 1fr); }
+    .ux .exp-pay-facts { grid-template-columns: minmax(0, 1fr); }
+    .ux table.exp-lines input.exp-num { width: 100%; }
+    .ux .exp-date { width: 100%; }
+    .ux .exp-date input, .ux .exp-date select { flex: 1; }
+}

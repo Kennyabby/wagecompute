@@ -21,6 +21,7 @@ import { PILLARS } from '../LandingPage/content/blog/pillars'
 import { AUTHORS } from '../LandingPage/content/blog/authors'
 import { SOURCES } from '../LandingPage/content/blog/sources'
 import { imageNames } from '../LandingPage/ds/landingImages'
+import { confirmAction } from '../../Resources/confirmAction'
 
 const BLOCK_LABELS = {
   p: 'Paragraph',
@@ -252,7 +253,7 @@ const BlogAdminPanel = ({ requestAdmin, setNotice }) => {
   }
 
   const removePost = async (slug) => {
-    if (!window.confirm(`Permanently delete "${slug}"? This cannot be undone.`)) return
+    if (!await confirmAction(`Permanently delete "${slug}"? This cannot be undone.`)) return
     const response = await requestAdmin('DELETE', `central-admin/blog/posts/${slug}`)
     if (!response.ok) { setNotice('error', response.error || 'Could not delete.'); return }
     setNotice('success', 'Deleted.')

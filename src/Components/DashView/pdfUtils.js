@@ -155,7 +155,10 @@ export async function exportPurchaseDocumentToPDF({
   curApproval = null,
   getDate = (value) => value || '',
   server = null,
-  fetchServer = null
+  fetchServer = null,
+  // Facts the page knows and the record alone does not, such as people
+  // named beside their IDs. Left out by callers that have none.
+  moreFacts = []
 }) {
   const letterhead = await letterheadFor(reachOf(companyRecord), { location: fields.location }, title);
   if (!letterhead) return false;
@@ -168,13 +171,14 @@ export async function exportPurchaseDocumentToPDF({
   return saveDocument({
     title, letterhead, companyRecord, fetchServer, server,
     approval: curApproval,
-    documentNo: text(fields.productsRef || fields.purchaseReference || curApproval?.createdAt),
+    documentNo: text(fields.documentNo || fields.productsRef || fields.purchaseReference || curApproval?.createdAt),
     date: text(getDate(purchaseDate || fields.postingDate || '')),
     facts: [
       ['Vendor', fields.purchaseVendor || fields.vendorName],
       ['Department', fields.purchaseDepartment],
       ['Quantity', fields.purchaseQuantity ? `${fields.purchaseQuantity} ${unit}`.trim() : ''],
       ['Total amount', isGrn || !fields.purchaseAmount ? '' : whole(fields.purchaseAmount)],
+      ...(Array.isArray(moreFacts) ? moreFacts : []),
     ],
     head: ['Product', 'Product ID', 'Qty', 'UOM', ...(isGrn ? [] : ['Unit Cost', 'Total'])],
     numeric: [false, false, true, false, true, true],
@@ -204,25 +208,31 @@ export async function exportExpenseDocumentToPDF({
   curApproval = null,
   getDate = (value) => value || '',
   server = null,
-  fetchServer = null
+  fetchServer = null,
+  // Extra [name, value] facts from the page, such as who handled it by name
+  // and the date of each stage.
+  moreFacts = []
 }) {
   const letterhead = await letterheadFor(reachOf(companyRecord), {}, title);
   if (!letterhead) return false;
   const paid = type === 'expenseInvoice';
+  const named = (moreFacts || []).some(([name]) => name === 'Handled by');
+  const legs = Array.isArray(fields.paymentMethods) && fields.paymentMethods.length ? fields.paymentMethods : [];
   const lines = (Array.isArray(entries) ? entries : []).filter((entry) => entry && (entry.description || entry.quantity || entry.unitPrice));
   const amountOf = (entry) => (Number(entry.quantity) || 0) * (Number(entry.unitPrice) || 0);
   return saveDocument({
     title, letterhead, companyRecord, fetchServer, server,
     approval: curApproval,
-    documentNo: text(fields.createdAt || curApproval?.createdAt),
+    documentNo: text(fields.documentNo || fields.createdAt || curApproval?.createdAt),
     date: text(getDate(expenseDate || fields.postingDate || '')),
     facts: [
       ['Vendor or payee', fields.expensesVendor],
       ['Department', fields.expensesDepartment],
       ['Category', fields.expenseCategory],
-      ['Handler', fields.expensesHandler],
-      ['Payment method', paid ? fields.expensesBank : ''],
+      ['Handler', named ? '' : fields.expensesHandler],
+      ['Payment method', paid ? (legs.length > 1 ? legs.map((leg) => leg.payPoint).filter(Boolean).join(', ') : fields.expensesBank) : ''],
       ['Total amount', whole(fields.expensesAmount)],
+      ...(moreFacts || []),
     ],
     head: ['Description', 'Qty', 'Unit Price', 'Amount'],
     numeric: [false, true, true, true],

@@ -9,6 +9,7 @@ import AnalyticsPanel from './AnalyticsPanel'
 import { AuthenticationPanel, BlockedIpsPanel } from './SecurityPanels'
 import QRCode from 'qrcode'
 import { passwordProblem } from '../../Resources/passwordRule'
+import { ConfirmHost, confirmAction } from '../../Resources/confirmAction'
 
 // Same single source of truth as the tenant app (App.js), REACT_APP_API_URL.
 // Previously fell back to the hardcoded "https://api.epxcentral.com", a
@@ -691,7 +692,7 @@ const CentralAdminApp = () => {
       setNotice('error', 'Select a tenant, or check "Run for all tenants".')
       return
     }
-    if (migrationDropOldIndexes && !window.confirm(
+    if (migrationDropOldIndexes && !await confirmAction(
       'Dropping old indexes is a one-way step. Only do this once you have confirmed the new app build (with clientTxnId/documentNo) is live for the affected tenant(s). Continue?'
     )) {
       return
@@ -1037,7 +1038,7 @@ const CentralAdminApp = () => {
   }
 
   const handleCleanupTestData = async () => {
-    if (!window.confirm("Are you sure you want to delete ALL test-mode subscription orders and payments? This action will affect both central and tenant databases and cannot be undone.")) return;
+    if (!await confirmAction("Are you sure you want to delete ALL test-mode subscription orders and payments? This action will affect both central and tenant databases and cannot be undone.")) return;
     
     setIsCleaningTestData(true)
     setNotice('', '')
@@ -1056,7 +1057,7 @@ const CentralAdminApp = () => {
   }
 
   const handleDeleteTransaction = async (reference, database) => {
-    if (!window.confirm(`Delete test transaction ${reference}?`)) return;
+    if (!await confirmAction(`Delete test transaction ${reference}?`)) return;
     setIsBusy(true);
     try {
       const response = await requestAdmin('POST', 'admin/billing/delete-single-transaction', { reference, database });
@@ -1104,7 +1105,7 @@ const CentralAdminApp = () => {
   }
 
   const handleDeletePlan = async (key) => {
-    if (!window.confirm(`Are you sure you want to delete the plan "${key}"?`)) return;
+    if (!await confirmAction(`Are you sure you want to delete the plan "${key}"?`)) return;
     setIsBusy(true);
     try {
       const response = await requestAdmin('POST', 'admin/billing/delete-plan', { key });
@@ -1167,7 +1168,7 @@ const CentralAdminApp = () => {
   }
 
   const handleDeleteDesktopRelease = async (version) => {
-    if (!window.confirm(
+    if (!await confirmAction(
       `Permanently delete desktop release v${version}? This removes its installer and blockmap from Google Drive and its record from the database. This cannot be undone.` +
       (desktopReleases[0]?.version === version ? '\n\nThis is the CURRENT version. Deleting it means the next most recent release becomes what desktop installs auto-update to.' : '')
     )) return;
@@ -3851,4 +3852,12 @@ const CentralAdminApp = () => {
   )
 }
 
-export default CentralAdminApp
+// Every screen here asks its questions through the same dialog.
+const CentralAdminRoot = () => (
+  <>
+    <CentralAdminApp />
+    <ConfirmHost />
+  </>
+)
+
+export default CentralAdminRoot

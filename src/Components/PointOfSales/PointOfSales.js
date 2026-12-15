@@ -32,6 +32,8 @@ import SessionNotice from '../Shared/SessionNotice/SessionNotice';
 import { namesFrom, notSyncedNotice, orderLines, sessionLines, unfinishedOrdersNotice, humanise, whenText } from '../../Resources/sessionNotices';
 import { isUnfinishedOrder } from '../../Resources/openSessionSales';
 import { BlindCountFields, BlindReview, CountHistory, countsLocked, lastCounts, takeCount, withLatestCount } from './SessionCount';
+import { sellsNow, soldFrom } from '../../Resources/locations'
+import { confirmAction } from '../../Resources/confirmAction'
 
 // Which locations set in Settings, POS Reconciliation, still have no closing
 // stock saved for a session's business day. Asked of the server when the
@@ -59,7 +61,7 @@ const reconciliationGap = async ({ settings, fetchServer, server, formatDateToDe
 const reconciliationAllowsEnd = async (args, { isAdmin, say }) => {
     const gap = await reconciliationGap(args)
     if (gap.unchecked) {
-        if (isAdmin && window.confirm(`Could not check the inventory reconciliation for ${gap.postingDate}: ${gap.unchecked}\n\nEnd the session anyway?`)) return true
+        if (isAdmin && await confirmAction(`Could not check the inventory reconciliation for ${gap.postingDate}: ${gap.unchecked}\n\nEnd the session anyway?`)) return true
         say({
             title: 'The session was not ended',
             message: `Could not check the inventory reconciliation for ${gap.postingDate}, so the session was not ended. ${gap.unchecked}`,
@@ -498,7 +500,7 @@ const PointOfSales = () => {
             setWrhCategories((wrhCategories) => {
                 const cat = {}
                 wrhs.forEach((wrh) => {
-                    if (!wrh.purchase) {
+                    if (soldFrom(wrh)) {
                         cat[wrh.name] = wrh.productCategories
                     }
                 })
@@ -1403,7 +1405,7 @@ const PointOfSales = () => {
             // checking in without signing out, so it may hold sales it could
             // not send. Whoever is ending the session decides.
             const quiet = describeQuiet(check)
-            if (quiet && !window.confirm(`${quiet}\n\nEnd the ${what} anyway?`)) {
+            if (quiet && !await confirmAction(`${quiet}\n\nEnd the ${what} anyway?`)) {
                 say({
                     tone: 'info',
                     title: `The ${what} was not ended`,
@@ -1416,7 +1418,7 @@ const PointOfSales = () => {
             return true
         }
         const message = describeNotReady(check)
-        if (companyRecord?.status === 'admin' && window.confirm(`${message}\n\nEnd the ${what} anyway? Anything still on those devices will not be in its totals.`)) {
+        if (companyRecord?.status === 'admin' && await confirmAction(`${message}\n\nEnd the ${what} anyway? Anything still on those devices will not be in its totals.`)) {
             return true
         }
         say(notSyncedNotice(check, what, nameOf))
@@ -3986,7 +3988,7 @@ const PointOfSales = () => {
             let wrhsPosObj = {}
             let wrhsDeliveryObj = {}
             wrhs.forEach((wrh) => {
-                if (wrh.purchase) return
+                if (!sellsNow(wrh)) return
                 wrhsPosObj[wrh.name] = ((sessionUser.profile).permissions.includes(`pos_${wrh.name}`) || (sessionUser.profile).permissions.includes('all'))
                 wrhsDeliveryObj[wrh.name] = ((sessionUser.profile).permissions.includes(`delivery_${wrh.name}`) || (sessionUser.profile).permissions.includes('all'))
             })
@@ -4065,7 +4067,7 @@ const PointOfSales = () => {
                                     >
                                         <option value={''}>Select Sales Post</option>
                                         {sessionUser === null ? wrhs.map((warehouse, index) => (
-                                            posWrhAccess[warehouse.name] && warehouse?.productCategories?.length && <option key={index} value={warehouse.name}>
+                                            posWrhAccess[warehouse.name] && sellsNow(warehouse) && warehouse?.productCategories?.length && <option key={index} value={warehouse.name}>
                                                 {warehouse.name}
                                             </option>
                                         )) :
@@ -4584,7 +4586,7 @@ const PointOfSales = () => {
                         }}>
                             {
                                 wrhs.map((wh, id) => {
-                                    if (!wh.purchase && wh.productCategories.length && (curSession?.wrh === wh.name || companyRecord?.status === 'admin' || companyRecord?.permissions.includes('access_pos_sessions'))) {
+                                    if (wh.productCategories?.length && (curSession?.wrh === wh.name || (sellsNow(wh) && (companyRecord?.status === 'admin' || companyRecord?.permissions.includes('access_pos_sessions'))))) {
                                         return (posWrhAccess[wh.name] && <div key={id} className={'slprwh ' + (wrh === wh.name ? 'slprwh-clicked' : '')} name={wh.name}>{wh.name}</div>)
                                     }
                                     return undefined
@@ -5300,7 +5302,7 @@ const OrdersModal = ({
     const handleCancelOrder = async (order) => {
 
         if (order.delivery !== 'completed' || curPosSettings?.type === 'shop' || true) {            
-            const cancelOrder = window.confirm(
+            const cancelOrder = await confirmAction(
                 `Are you sure you want to Cancel Order #${order.orderNumber}?`
             );
             if (!cancelOrder) return;
@@ -5557,7 +5559,7 @@ const POSDashboard = ({
 
     // For a device that is gone for good. The server keeps what it listed.
     const clearDeviceList = async (till) => {
-        if (!window.confirm(`Clear the ${till.count} change(s) listed for ${till.user}'s device ${till.terminalId}?\n\nDo this only if the device is lost, reset or replaced. If it comes back online, anything still on it is listed again.`)) return
+        if (!await confirmAction(`Clear the ${till.count} change(s) listed for ${till.user}'s device ${till.terminalId}?\n\nDo this only if the device is lost, reset or replaced. If it comes back online, anything still on it is listed again.`)) return
         const resp = await fetchServer("POST", { user: till.user, terminalId: till.terminalId }, "pos/outbox/dismiss", server).catch(() => null)
         setAlertState(resp?.ok ? 'success' : 'error')
         setAlert(resp?.ok ? 'Device list cleared.' : (resp?.mess || 'Could not clear the device list.'))
@@ -6029,7 +6031,7 @@ const POSDashboard = ({
                                 let wrhsPosObj = {}
                                 let wrhsDeliveryObj = {}
                                 wrhs.forEach((wrh) => {
-                                    if (wrh.purchase) return
+                                    if (!soldFrom(wrh)) return
                                     wrhsPosObj[wrh.name] = (profile.permissions.includes(`pos_${wrh.name}`) || profile.permissions.includes('all'))
                                     wrhsDeliveryObj[wrh.name] = (profile.permissions.includes(`delivery_${wrh.name}`) || profile.permissions.includes('all'))
                                 })

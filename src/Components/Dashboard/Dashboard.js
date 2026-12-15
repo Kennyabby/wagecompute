@@ -25,6 +25,7 @@ import BusinessPartners from '../BusinessPartners/BusinessPartners'
 import BusinessCentral from '../BusinessCentral/BusinessCentral'
 import { Button, Card, Loading, Paged } from '../Shared/ui/kit'
 import { getLedgerSetupStatus } from './moduleSetup'
+import SubscriptionBanner from './SubscriptionBanner'
 
 const SetupCheckingBlock = ({ title }) => (
     <main className='ux shell-block' role='status' aria-live='polite'>
@@ -55,7 +56,7 @@ const LedgerConfigurationBlock = ({ status, onOpenAccounting, onOpenCOA }) => (
 
 const Dashboard = ()=>{
     const {
-        dashList, companyRecord, subscriptionState, showSubscriptionBanner,
+        dashList, company, companyRecord, subscriptionState, showSubscriptionBanner,
         settings, chartOfAccounts, settingsLoadState, chartOfAccountsLoadState,
         enabledModules
     } = useContext(ContextProvider)
@@ -156,25 +157,12 @@ const Dashboard = ()=>{
                 <SideNav/>  
                 <div className='mainview'>
                     {showSubscriptionBanner && (
-                        <div className={`ux shell-banner ${subscriptionState?.isSuspended ? 'critical' : 'warning'}`}>
-                            <div>
-                                <strong>
-                                {subscriptionState?.trialActive && !subscriptionState?.hasConfiguredSubscription
-                                    ? `Free trial ends in ${subscriptionState?.trialDaysRemaining ?? '--'} day(s).`
-                                    : (subscriptionState?.isSuspended
-                                      ? 'Workspace subscription is inactive.'
-                                      : `Subscription expires in ${subscriptionState?.daysToExpiry ?? '--'} day(s).`)}
-                                </strong>
-                                <span>
-                                {subscriptionState?.trialActive && !subscriptionState?.hasConfiguredSubscription
-                                    ? `Your ${subscriptionState?.trialDaysRemaining ?? '--'}-day trial is active until ${subscriptionState?.trialExpiresAt ? new Date(Number(subscriptionState.trialExpiresAt)).toLocaleDateString() : '--'}. Subscribe now to avoid interruption.`
-                                    : (subscriptionState?.isSuspended
-                                      ? 'Renew or reactivate this tenant from Settings to restore full access.'
-                                      : `Current plan ends on ${subscriptionState?.expiresAt ? new Date(Number(subscriptionState.expiresAt)).toLocaleDateString() : '--'}.`)}
-                                </span>
-                            </div>
-                            {companyRecord?.status === 'admin' && <Button small onClick={() => Navigate('/settings?view=billing')}>Open Billing</Button>}
-                        </div>
+                        <SubscriptionBanner
+                            state={subscriptionState}
+                            company={company}
+                            admin={companyRecord?.status === 'admin'}
+                            onOpenBilling={() => Navigate('/settings?view=billing')}
+                        />
                     )}
                     {view}
                 </div>

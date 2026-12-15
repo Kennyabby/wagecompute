@@ -4,6 +4,7 @@ import {useContext, useRef, useEffect} from 'react'
 import ContextProvider from '../../../Resources/ContextProvider'
 import html2pdf from 'html2pdf.js';
 import { withReportAddress } from '../../../utils/exportAddress';
+import { orderedOn, receivedOn } from '../purchaseFields'
 
 const PurchaseReport = ({
     reportPurchases,
@@ -88,7 +89,8 @@ const PurchaseReport = ({
                                                     <table className="table payeetable">   
                                                         <thead>
                                                             <tr>
-                                                                <th><h8 className='theader'>DATE</h8></th>
+                                                                <th><h8 className='theader'>ORDERED</h8></th>
+                                                                <th><h8 className='theader'>RECEIVED</h8></th>
                                                                 <th><h8 className='theader'>SUPPLIERS</h8></th>
                                                                 <th><h8 className='theader'>DETAIL OF ITEMS</h8></th>
                                                                 <th><h8 className='theader'>AMOUNT</h8></th>
@@ -104,7 +106,8 @@ const PurchaseReport = ({
                                                                             if (pur.purchaseDepartment === department && pur.itemCategory.toUpperCase() === cat){
                                                                                 return(
                                                                                     <tr>
-                                                                                        <td><h8 className='ttrow'>{getDate(pur.postingDate)}</h8></td>                                                        
+                                                                                        <td><h8 className='ttrow'>{getDate(orderedOn(pur))}</h8></td>
+                                                                                        <td><h8 className='ttrow'>{receivedOn(pur) ? getDate(receivedOn(pur)) : 'NOT YET'}</h8></td>                                                        
                                                                                         <td><h8 className='ttrow'>{pur.purchaseVendor}</h8></td>                                                        
                                                                                         <td><h8 className='ttrow'>{pur.itemCategory.toUpperCase()}</h8></td>                                                        
                                                                                         <td><h8 className='ttrow'>{'₦'+Number(pur.purchaseAmount).toLocaleString()}</h8></td>                                                        
@@ -115,7 +118,8 @@ const PurchaseReport = ({
                                                                         })}      
                                                             
                                                                         <tr>
-                                                                            <td className='ttrow'>{`${cat} SUB-TOTAL`}</td>                                                        
+                                                                            <td className='ttrow'>{`${cat} SUB-TOTAL`}</td>
+                                                                            <td className='ttrow'></td>                                                        
                                                                             <td className='ttrow'></td>                                                        
                                                                             <td className='ttrow'></td>                                                        
                                                                             <td className='ttrow'>{'₦'+totalCatAmount.toLocaleString()}</td>                                                      
@@ -126,6 +130,7 @@ const PurchaseReport = ({
                                                             })}
                                                             <tr>
                                                                 <td className='ttrow'>TOTAL</td>                                                        
+                                                                <td className='ttrow'></td>
                                                                 <td className='ttrow'></td>                                                        
                                                                 <td className='ttrow'></td>                                                        
                                                                 <td className='ttrow'>{'₦'+totalPurchaseAmont.toLocaleString()}</td>                                                      

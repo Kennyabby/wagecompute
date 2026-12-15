@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useBCAccess } from './bcAccess'
+import { confirmAction } from '../../Resources/confirmAction'
 
 /**
  * The editor for a report that comes with the module. What the report works
@@ -144,7 +145,7 @@ const BCCustomise = ({ api, definition, report, values, onSaved, onClose, notify
         } catch (failure) { notify('error', failure.message) } finally { setBusy(false) }
     }
     const reset = async () => {
-        if (!window.confirm('Put this report back as it came, undoing every change made to it?')) return
+        if (!await confirmAction('Put this report back as it came, undoing every change made to it?')) return
         setBusy(true)
         try {
             await api.resetReport(definition.key)

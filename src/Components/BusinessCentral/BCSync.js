@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import StatCard from '../Shared/ui/StatCard'
 import StatCardGrid from '../Shared/ui/StatCardGrid'
 import { formatAgo, formatDateTime, formatDuration } from './bcFormat'
+import { confirmAction } from '../../Resources/confirmAction'
 
 const RUN_STATUS = {
     running: 'Running',
@@ -76,8 +77,8 @@ const BCSync = ({ api, connection, datasets, status, history, canManage, onStart
     const outOfStep = outOfStepKeys.length
     // One table read again from the start. A ledger can hold millions of
     // entries, so that one is confirmed first; setup and master tables are small.
-    const reloadTable = (dataset) => {
-        if (dataset.group === 'ledger' && !window.confirm(`Read every row of "${dataset.label}" again from Business Central? On a large company this can take a long time.`)) return
+    const reloadTable = async (dataset) => {
+        if (dataset.group === 'ledger' && !await confirmAction(`Read every row of "${dataset.label}" again from Business Central? On a large company this can take a long time.`)) return
         onStart('full', [dataset.key])
     }
     const canReload = can('sync.full')

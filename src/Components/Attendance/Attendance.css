@@ -17,3 +17,6 @@
     .ux.att { padding: 14px 12px 88px; }
     .ux .att-choose > .ux-btn { margin-top: 0; }
 }
+
+/* Room above the button inside an empty list message. */
+.ux .att-more { margin-top: 12px; }

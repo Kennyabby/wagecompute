@@ -14,6 +14,7 @@ import { letterheadFor } from '../../utils/exportAddress'
 import * as XLSX from 'xlsx'
 import { getAppCache, setAppCache } from '../../Resources/offlineDb'
 import { generateOperationId, checkPostingOperationStatus, usePostingOperationProgress } from '../../Resources/postingOperations'
+import { confirmAction } from '../../Resources/confirmAction'
 
 const round2 = (value) => Math.round((Number(value || 0) + Number.EPSILON) * 100) / 100
 
@@ -1638,7 +1639,7 @@ const Journals = () => {
     }
 
     const handleDeleteCOA = async (acc) => {
-        if (!window.confirm(`Are you sure you want to delete ${acc.name}?`)) return;
+        if (!await confirmAction(`Are you sure you want to delete ${acc.name}?`)) return;
         
         setIsSaving(true)
         try {
@@ -2222,7 +2223,7 @@ const Journals = () => {
                         </div>
 
                         <div style={simpleCardStyle}>
-                            <h3 style={{ margin: '0 0 12px 0' }}>Direct Purchase</h3>
+                            <h3 style={{ margin: '0 0 12px 0' }}>Purchases</h3>
                             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px' }}>
                                 {renderMappingSelect(modules.purchase?.directExpenseAccount, (value) => updateMappingField('purchase', 'directExpenseAccount', value), 'Default Purchase Account')}
                                 {renderMappingSelect(modules.purchase?.payableAccount, (value) => updateMappingField('purchase', 'payableAccount', value), 'Purchase Payable')}
@@ -3560,7 +3561,7 @@ const Journals = () => {
             ? 'This posting is part of a linked Journal batch. Reversing it will reverse every posting in that batch together. Continue?'
             : 'Reverse this Journal entry? This posts a new offsetting entry; nothing is edited or deleted.'
         // eslint-disable-next-line no-alert
-        if (!window.confirm(confirmMsg)) return;
+        if (!await confirmAction(confirmMsg)) return;
         setGlReversing(true)
         try {
             const resp = await fetchServer("POST", { entryId: row._id }, "reverseGeneralLedgerEntry", server)

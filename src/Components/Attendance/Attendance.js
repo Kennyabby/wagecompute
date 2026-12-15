@@ -2,7 +2,8 @@ import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { IoCloudUploadOutline, IoDownloadOutline, IoFunnelOutline } from 'react-icons/io5'
 import ContextProvider from '../../Resources/ContextProvider'
 import useOpenApproval from '../../Resources/useOpenApproval'
-import { Button, Card, Dialog, Empty, Field, LoadFailed, Loading, Notice, Paged, SearchBox, SectionHead, Tabs, Tag } from '../Shared/ui/kit'
+import { Button, Card, Empty, Field, LoadFailed, Loading, Notice, Paged, SearchBox, SectionHead, Tabs, Tag } from '../Shared/ui/kit'
+import ApprovalBox from '../../Resources/ApprovalBox/ApprovalBox'
 import { useAskedFor, useKept, useModuleLink, withPlace } from '../Shared/ui/place'
 import { SortHeading, SortSelect } from '../Shared/lists/sorting'
 import SheetExport from '../Shared/lists/SheetExport'
@@ -35,23 +36,12 @@ const requestRow = (approval) => {
     }
 }
 
-const ApproveDialog = ({ title, busy, approve, reason, onApprove, onReason, onSubmit, onClose }) => (
-    <Dialog title={title} onClose={onClose} onSubmit={onSubmit} footer={<><Button disabled={busy} onClick={onClose}>Cancel</Button><Button variant={approve ? 'primary' : 'danger'} type='submit' disabled={busy || (!approve && !reason.trim())}>{approve ? 'Approve' : 'Reject'}</Button></>}>
-        <fieldset className='ux-choice' disabled={busy}>
-            <legend>Your answer</legend>
-            <label className='ux-check'><input type='radio' name='answer' checked={approve} onChange={() => onApprove(true)} /><span>Approve<small>The days can then be posted, or are posted at once if Settings says so.</small></span></label>
-            <label className='ux-check'><input type='radio' name='answer' checked={!approve} onChange={() => onApprove(false)} /><span>Reject<small>The person who sent it sees your reason and can send it again.</small></span></label>
-        </fieldset>
-        {approve ? null : <Field label='Reason'><textarea rows={3} maxLength={500} value={reason} onChange={(event) => onReason(event.target.value)} /></Field>}
-    </Dialog>
-)
-
 const Attendance = () => {
     const {
         storePath, fetchServer, server, intervalPeriod, company, companyRecord, employees, getEmployees, fileSrc, years,
         attendance, getAttendance, settings, setAlert, setAlertState, setAlertTimeout,
         approvals, getApprovals, removeApproval, requestApproval, postApprovalUpdate, canApproveSection, isOwnApproval,
-        curApproval, setCurApproval, approvalStatus, setApprovalStatus, approvalMessage, setApprovalMessage,
+        curApproval, setCurApproval, setApprovalStatus, setApprovalMessage,
     } = useContext(ContextProvider)
 
     const [answer, setAnswer] = useState(null)
@@ -381,14 +371,18 @@ const Attendance = () => {
                 />
             ) : null}
             {answering && request ? (
-                <ApproveDialog
-                    title={`Attendance, ${monthText(request.data)}`}
+                <ApprovalBox
+                    module={MODULE}
+                    section={SECTION}
+                    title={`Approve or reject attendance for ${monthText(request.data)}`}
+                    details={[
+                        ['Month', monthText(request.data)],
+                        ['People', String((request.data?.payees || []).length)],
+                        ['Days', String((request.data?.payees || []).reduce((sum, payee) => sum + Number(payee['Total Days'] || 0), 0))],
+                    ]}
+                    waits
                     busy={saving}
-                    approve={!!approvalStatus}
-                    reason={approvalMessage || ''}
-                    onApprove={setApprovalStatus}
-                    onReason={setApprovalMessage}
-                    onSubmit={() => during(async () => { await postApprovalUpdate(company, MODULE, SECTION, request); setAnswering(false); return '' })}
+                    postApprovalUpdate={() => during(async () => { await postApprovalUpdate(company, MODULE, SECTION, request); setAnswering(false); return '' })}
                     onClose={() => { if (!saving) setAnswering(false) }}
                 />
             ) : null}

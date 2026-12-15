@@ -4,6 +4,7 @@ import {useContext, useRef, useEffect} from 'react'
 import ContextProvider from '../../../Resources/ContextProvider'
 import html2pdf from 'html2pdf.js';
 import { withReportAddress } from '../../../utils/exportAddress';
+import { approvedOn, personName } from '../expenseFields';
 
 const ExpensesReport = ({
     reportExpense,
@@ -77,8 +78,8 @@ const ExpensesReport = ({
                                             const categories = []
                                             reportExpense.forEach((exp)=>{
                                                 if (exp.expensesDepartment===department){
-                                                    if (!categories.includes(exp.expenseCategory.toUpperCase())){
-                                                        categories.push(exp.expenseCategory.toUpperCase())
+                                                    if (!categories.includes(String(exp.expenseCategory || '').toUpperCase())){
+                                                        categories.push(String(exp.expenseCategory || '').toUpperCase())
                                                     }
                                                 }                                       
                                             })
@@ -88,7 +89,8 @@ const ExpensesReport = ({
                                                     <table className="table payeetable">   
                                                         <thead>
                                                             <tr>
-                                                                <th><h8 className='theader'>DATE</h8></th>
+                                                                <th><h8 className='theader'>EXPENSE DATE</h8></th>
+                                                                <th><h8 className='theader'>APPROVED</h8></th>
                                                                 <th><h8 className='theader'>HANDLER</h8></th>
                                                                 <th><h8 className='theader'>VENDOR</h8></th>
                                                                 <th><h8 className='theader'>CATEGORY</h8></th>
@@ -99,23 +101,22 @@ const ExpensesReport = ({
                                                         </thead>
                                                         <tbody>
                                                             {categories.map((cat)=>{
-                                                                const totalCatAmount = reportExpense?reportExpense.filter(exp=>exp.expenseCategory.toUpperCase()===cat && exp.expensesDepartment===department).reduce((acc, exp)=> acc + Number(exp.expensesAmount), 0):0                                                                
+                                                                const totalCatAmount = reportExpense?reportExpense.filter(exp=>String(exp.expenseCategory || '').toUpperCase()===cat && exp.expensesDepartment===department).reduce((acc, exp)=> acc + Number(exp.expensesAmount), 0):0                                                                
                                                                 // console.log(cat, totalCatAmount)
                                                                 return(
                                                                     <>
                                                                         {reportExpense?.sort((a,b)=>{
                                                                             return a.postingDate - b.postingDate
                                                                         }).map((exp)=>{
-                                                                            if (exp.expensesDepartment === department && exp.expenseCategory.toUpperCase()===cat){
+                                                                            if (exp.expensesDepartment === department && String(exp.expenseCategory || '').toUpperCase()===cat){
                                                                                 return(
                                                                                     <tr>
-                                                                                        <td><h8 className='ttrow'>{getDate(exp.postingDate)}</h8></td>                                                        
-                                                                                        <td><h8 className='ttrow'>{employees.filter((emp)=>{
-                                                                                            return emp.i_d === exp.expensesHandler
-                                                                                        })[0].firstName}</h8></td>                                                        
+                                                                                        <td><h8 className='ttrow'>{getDate(exp.postingDate)}</h8></td>
+                                                                                        <td><h8 className='ttrow'>{approvedOn(exp) ? getDate(approvedOn(exp)) : '-'}</h8></td>                                                        
+                                                                                        <td><h8 className='ttrow'>{exp.expensesHandler ? personName(employees, exp.expensesHandler) : 'Attendance'}</h8></td>                                                        
                                                                                         <td><h8 className='ttrow'>{exp.expensesVendor}</h8></td>                                                        
-                                                                                        <td><h8 className='ttrow'>{exp.expenseCategory.toUpperCase()}</h8></td>                                                        
-                                                                                        <td><h8 className='ttrow exp-dets'>{exp.expensesDescription.toUpperCase()}</h8></td>                                                        
+                                                                                        <td><h8 className='ttrow'>{String(exp.expenseCategory || '').toUpperCase()}</h8></td>                                                        
+                                                                                        <td><h8 className='ttrow exp-dets'>{String(exp.expensesDescription || '').toUpperCase()}</h8></td>                                                        
                                                                                         <td><h8 className='ttrow'>{'₦'+Number(exp.expensesAmount).toLocaleString()}</h8></td>                                                        
                                                                                     </tr>
                                                                                 )                                                                                                                
@@ -123,7 +124,8 @@ const ExpensesReport = ({
                                                                             return undefined
                                                                         })}       
                                                                         <tr>
-                                                                            <td className='ttrow'>{`${cat} SUB-TOTAL`}</td>                                                        
+                                                                            <td className='ttrow'>{`${cat} SUB-TOTAL`}</td>
+                                                                            <td className='ttrow'></td>                                                        
                                                                             <td className='ttrow'></td>                                                        
                                                                             <td className='ttrow'></td>                                                        
                                                                             <td className='ttrow'></td>                                                        
@@ -134,7 +136,8 @@ const ExpensesReport = ({
                                                                 )
                                                             })}
                                                             <tr>
-                                                                <td className='ttrow'>TOTAL</td>                                                        
+                                                                <td className='ttrow'>TOTAL</td>
+                                                                <td className='ttrow'></td>                                                        
                                                                 <td className='ttrow'></td>                                                        
                                                                 <td className='ttrow'></td>                                                        
                                                                 <td className='ttrow'></td>                                                        

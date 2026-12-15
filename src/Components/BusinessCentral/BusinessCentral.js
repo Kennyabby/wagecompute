@@ -19,6 +19,7 @@ import BCAccessUsers from './BCAccessUsers'
 import BCTransfer from './BCTransfer'
 import { BCAccessProvider, makeAccess } from './bcAccess'
 import { SUB_KEYS, updateUrl, useUrlState } from './bcUrl'
+import { confirmAction } from '../../Resources/confirmAction'
 
 const POLL_MS = 5000
 // How often Business Central is looked at for changes while the module is open.
@@ -231,7 +232,7 @@ const BusinessCentral = () => {
     // `datasets` limits the run to those tables. Reloading one table is quick
     // for setup tables and is not worth a warning; the whole company is.
     const startSync = async (mode, datasets) => {
-        if (mode === 'full' && !datasets?.length && !window.confirm('A full reload reads every table again from the start. On a large company this can take a long time and puts load on the Business Central server. Continue?')) return
+        if (mode === 'full' && !datasets?.length && !await confirmAction('A full reload reads every table again from the start. On a large company this can take a long time and puts load on the Business Central server. Continue?')) return
         setBusy(true)
         try {
             const response = await api.startSync(mode, datasets)

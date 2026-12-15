@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
-import { IoArrowBack } from 'react-icons/io5'
+import { IoArrowBack, IoDownloadOutline, IoFunnelOutline } from 'react-icons/io5'
 import { useKept } from '../Shared/ui/place'
-import { Button, Dialog, Empty, LoadFailed, Loading, Notice, Paged, SearchBox, SlideOver, Tabs, Tag } from '../Shared/ui/kit'
+import { Button, Dialog, Empty, Field, LoadFailed, Loading, Notice, Paged, SearchBox, SlideOver, Tabs, Tag } from '../Shared/ui/kit'
 import Avatar from '../Shared/lists/Avatar'
 import { SortHeading, SortSelect } from '../Shared/lists/sorting'
 import SheetExport from '../Shared/lists/SheetExport'
@@ -18,11 +18,39 @@ const inOrder = (people, { key, down }) => [...people].sort((a, b) => {
     return down ? -order : order
 })
 
+// How the days went, for the People filter. Pay only shows to those who see pay.
+const HOW = {
+    absent: ['Some days absent', (entry) => Number(entry.absent) > 0],
+    none: ['No days worked', (entry) => !Number(entry.days)],
+    full: ['Every expected day worked', (entry) => Number(entry.days) > 0 && !Number(entry.absent)],
+    unlisted: ['Not on the employee list', (entry) => !entry.listed],
+    nopay: ['Pay missing', (entry) => entry.pay === null],
+}
+const NO_PEOPLE_FILTERS = { department: '', position: '', how: '' }
+const NO_ROW_FILTERS = { person: '', day: '', kind: '' }
+const choicesOf = (list, key) => [...new Set(list.map((entry) => String(entry[key] || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }))
+const blank = (value) => value === '' || value === null || value === undefined || String(value).trim() === ''
+// Clocks write the day with or without the time after it. Only the day part
+// groups the rows.
+const dayOf = (value) => String(value ?? '').trim().split(/[ T]/)[0]
+const digits = (value) => String(value ?? '').replace(/\D/g, '').replace(/^0+/, '') || keyOf(value)
+
+const Choice = ({ label, value, onChange, options }) => (
+    <Field label={label}>
+        <select value={value} onChange={(event) => onChange(event.target.value)}>
+            {options.map(([key, text]) => <option key={key} value={key}>{text}</option>)}
+        </select>
+    </Field>
+)
+
 /** The file's own rows, all of them or one person's. */
-const ClockRows = ({ ask, what, person, onClear }) => {
+const ClockRows = ({ ask, what, keep, people, person, onPerson, onExport }) => {
     const [sheet, setSheet] = useState(null)
     const [failed, setFailed] = useState('')
-    const [query, setQuery] = useState('')
+    const [query, setQuery] = useKept(keep && `${keep} row query`, '')
+    const [filters, setFilters] = useKept(keep && `${keep} row filters`, NO_ROW_FILTERS)
+    const [filtersOpen, setFiltersOpen] = useKept(keep && `${keep} row filters open`, false)
+    const [sort, setSort] = useKept(keep && `${keep} row sort`, { key: '', down: false })
     const load = async () => {
         setFailed('')
         const resp = await ask('attendance/rows', what)
@@ -30,32 +58,73 @@ const ClockRows = ({ ask, what, person, onClear }) => {
         else setSheet(resp)
     }
     useEffect(() => { load() }, []) // eslint-disable-line react-hooks/exhaustive-deps
+    // The person picked with the Days button wins over one picked here before.
+    useEffect(() => { if (person) setFilters((was) => ({ ...was, person: person.id })) }, [person?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+    const at = (name) => (sheet && sheet.columns?.[name] ? sheet.headings.indexOf(sheet.columns[name]) : -1)
+    const idAt = sheet ? sheet.headings.indexOf(sheet.columns?.id || 'Person ID') : -1
+    const dateAt = at('date')
+    const inAt = at('in')
+    const outAt = at('out')
+    const hoursAt = at('duration')
+    const days = useMemo(() => (dateAt < 0 ? [] : [...new Set(sheet.rows.map((row) => dayOf(row[dateAt])).filter(Boolean))]), [sheet, dateAt])
+    const kinds = [
+        ...(inAt >= 0 && outAt >= 0 ? [['half', 'Clocked in without clocking out', (row) => blank(row[inAt]) !== blank(row[outAt])]] : []),
+        ...(hoursAt >= 0 ? [['nohours', 'No hours on the row', (row) => blank(row[hoursAt]) || !Number(String(row[hoursAt]).replace(/[^0-9.]/g, ''))]] : []),
+    ]
+    const narrowed = !!query || Object.values(filters).some(Boolean)
     const rows = useMemo(() => {
         if (!sheet) return []
-        const at = sheet.headings.indexOf(sheet.columns?.id || 'Person ID')
-        const digits = (value) => String(value ?? '').replace(/\D/g, '').replace(/^0+/, '') || keyOf(value)
         const words = keyOf(query).split(/\s+/).filter(Boolean)
-        return sheet.rows.filter((row) => (!person || at < 0 || digits(row[at]) === digits(person.id)) && words.every((word) => keyOf(row.join(' ')).includes(word)))
-    }, [sheet, person, query])
+        const kind = kinds.find(([key]) => key === filters.kind)
+        const kept = sheet.rows.filter((row) => (!filters.person || idAt < 0 || digits(row[idAt]) === digits(filters.person))
+            && (!filters.day || dateAt < 0 || dayOf(row[dateAt]) === filters.day)
+            && (!kind || kind[2](row))
+            && words.every((word) => keyOf(row.join(' ')).includes(word)))
+        if (sort.key === '') return kept
+        const index = Number(sort.key)
+        return [...kept].sort((a, b) => {
+            const x = a[index]; const y = b[index]
+            const order = typeof x === 'number' && typeof y === 'number' ? x - y : String(x ?? '').localeCompare(String(y ?? ''), undefined, { numeric: true, sensitivity: 'base' })
+            return sort.down ? -order : order
+        })
+    }, [sheet, query, filters, sort, idAt, dateAt]) // eslint-disable-line react-hooks/exhaustive-deps
     if (failed) return <LoadFailed onRetry={load}>{failed}</LoadFailed>
     if (!sheet) return <Loading label='Loading the file' rows={5} />
     if (!sheet.rows.length) return <Empty title='The file was not kept'>Months posted before October 2025 hold only the totals.</Empty>
+    const set = (name) => (value) => { setFilters((was) => ({ ...was, [name]: value })); if (name === 'person' && !value) onPerson(null) }
+    const clear = () => { setFilters(NO_ROW_FILTERS); setQuery(''); onPerson(null) }
+    const makeShown = async () => {
+        // Asked of the server as well, so the export is recorded and limited
+        // the same way as the export of the whole file.
+        const resp = await ask('attendance/rows', { ...what, exporting: true })
+        if (resp.err || !resp.rows) throw new Error(resp.mess || 'The rows could not be loaded. Please try again.')
+        return { columns: sheet.headings.map((heading, index) => ({ name: String(index), heading })), rows: rows.map((row) => Object.fromEntries(row.map((cell, index) => [index, cell]))) }
+    }
     return (
         <>
             <div className='ux-toolbar'>
                 <SearchBox label='Search the rows' value={query} onChange={(event) => setQuery(event.target.value)} />
-                {person ? <Button small onClick={onClear}>Only {person.name || person.id}. Show everyone</Button> : null}
-                <span className='ux-count' role='status'>{countOf(rows.length, 'row', 'rows')}</span>
+                <Button aria-expanded={filtersOpen} onClick={() => setFiltersOpen((was) => !was)}><IoFunnelOutline /> Filters</Button>
+                {narrowed ? <Button variant='quiet' onClick={clear}>Clear</Button> : null}
+                <Button disabled={!rows.length} onClick={() => onExport({ label: narrowed ? 'The rows shown' : 'Every row', count: countOf(rows.length, 'row', 'rows'), make: makeShown })}><IoDownloadOutline /> Export these rows</Button>
+                <span className='ux-count' role='status'>{countOf(rows.length, 'row', 'rows')}{narrowed ? ` of ${sheet.rows.length}` : ''}</span>
             </div>
+            {filtersOpen ? (
+                <div className='ux-filters'>
+                    {idAt >= 0 ? <Choice label='Person' value={filters.person} onChange={set('person')} options={[['', 'Everyone'], ...people.map((entry) => [String(entry.id), `${entry.name || 'Unnamed'} (${entry.id})`])]} /> : null}
+                    {days.length ? <Choice label='Day' value={filters.day} onChange={set('day')} options={[['', 'Every day'], ...days.map((day) => [day, day])]} /> : null}
+                    {kinds.length ? <Choice label='Rows' value={filters.kind} onChange={set('kind')} options={[['', 'All rows'], ...kinds.map(([key, label]) => [key, label])]} /> : null}
+                </div>
+            ) : null}
             <div className='ux-card'>
                 {rows.length ? (
-                    <Paged rows={rows} label='rows' resetKey={`${person?.id}|${query}`}>{(shown, start) => (
+                    <Paged rows={rows} label='rows' keepAs={keep && `${keep} rows`} resetKey={`${query}|${Object.values(filters).join('|')}|${sort.key}|${sort.down}`}>{(shown, start) => (
                         <table className='ux-table'>
-                            <thead><tr>{sheet.headings.map((heading) => <th key={heading}>{heading}</th>)}</tr></thead>
-                            <tbody>{shown.map((row, index) => <tr key={start + index}>{row.map((cell, at) => <td key={sheet.headings[at]} data-label={sheet.headings[at]}>{String(cell) || '-'}</td>)}</tr>)}</tbody>
+                            <thead><tr>{sheet.headings.map((heading, index) => <SortHeading key={heading} column={{ key: String(index), label: heading }} sort={sort} onSort={setSort} />)}</tr></thead>
+                            <tbody>{shown.map((row, index) => <tr key={start + index}>{row.map((cell, column) => <td key={sheet.headings[column]} data-label={sheet.headings[column]}>{String(cell) || '-'}</td>)}</tr>)}</tbody>
                         </table>
                     )}</Paged>
-                ) : <Empty title='Nothing matches' />}
+                ) : <Empty title='Nothing matches'>Try another word or fewer filters.{narrowed ? <div className='att-more'><Button small onClick={clear}>Clear the filters</Button></div> : null}</Empty>}
             </div>
         </>
     )
@@ -71,7 +140,10 @@ const AttendancePanel = ({ ask, post, approval, stateOf, pay, photoOf, openPerso
     const [side, setSide] = useKept(keep && `${keep} side`, 'people')
     const [query, setQuery] = useKept(keep && `${keep} query`, '')
     const [sort, setSort] = useKept(keep && `${keep} sort`, { key: 'id', down: false })
+    const [filters, setFilters] = useKept(keep && `${keep} filters`, NO_PEOPLE_FILTERS)
+    const [filtersOpen, setFiltersOpen] = useKept(keep && `${keep} filters open`, false)
     const [person, setPerson] = useState(null)
+    const [shownExport, setShownExport] = useState(null)
     const [detail, setDetail] = useState(null)
     const [failed, setFailed] = useState('')
     const [asking, setAsking] = useState('')
@@ -87,8 +159,14 @@ const AttendancePanel = ({ ask, post, approval, stateOf, pay, photoOf, openPerso
 
     const people = useMemo(() => {
         const words = keyOf(query).split(/\s+/).filter(Boolean)
-        return inOrder((detail?.people || []).filter((entry) => words.every((word) => keyOf(`${entry.id} ${entry.name} ${entry.department} ${entry.position}`).includes(word))), sort)
-    }, [detail, query, sort])
+        const how = HOW[filters.how]?.[1]
+        return inOrder((detail?.people || []).filter((entry) => (!filters.department || String(entry.department || '').trim() === filters.department)
+            && (!filters.position || String(entry.position || '').trim() === filters.position)
+            && (!how || how(entry))
+            && words.every((word) => keyOf(`${entry.id} ${entry.name} ${entry.department} ${entry.position}`).includes(word))), sort)
+    }, [detail, query, sort, filters])
+    const narrowed = !!query || Object.values(filters).some(Boolean)
+    const setFilter = (name) => (value) => setFilters((was) => ({ ...was, [name]: value }))
     const extra = useMemo(() => [...new Set((detail?.people || []).flatMap((entry) => Object.keys(entry.more || {})))], [detail])
     const columns = COLUMNS.filter((column) => pay || column.key !== 'pay')
     const total = (field) => (detail?.people || []).reduce((sum, entry) => sum + Number(entry[field] || 0), 0)
@@ -152,18 +230,28 @@ const AttendancePanel = ({ ask, post, approval, stateOf, pay, photoOf, openPerso
                     {format ? <div><dt>Hours were written as</dt><dd>{format[1]}</dd></div> : null}
                 </dl>
                 <Tabs label='People or the file' items={[{ key: 'people', label: `People${detail ? ` (${detail.people.length})` : ''}` }, { key: 'rows', label: 'The clock\'s rows' }]} value={side} onChange={(key) => { setSide(key); setPerson(null) }} />
-                {side === 'rows' ? <ClockRows ask={ask} what={what} person={person} onClear={() => setPerson(null)} />
+                {side === 'rows' ? <ClockRows ask={ask} what={what} keep={keep} people={detail?.people || []} person={person} onPerson={setPerson} onExport={setShownExport} />
                     : failed ? <LoadFailed onRetry={load}>{failed}</LoadFailed>
                         : !detail ? <Loading label='Loading the people' rows={6} /> : (
                             <>
                                 <div className='ux-toolbar'>
                                     <SearchBox label='Search by name, ID, department or position' value={query} onChange={(event) => setQuery(event.target.value)} />
+                                    <Button aria-expanded={filtersOpen} onClick={() => setFiltersOpen((was) => !was)}><IoFunnelOutline /> Filters</Button>
                                     <SortSelect label='Sort people' columns={columns} sort={sort} onSort={setSort} />
-                                    <span className='ux-count' role='status'>{peopleText(people.length)}</span>
+                                    {narrowed ? <Button variant='quiet' onClick={() => { setFilters(NO_PEOPLE_FILTERS); setQuery('') }}>Clear</Button> : null}
+                                    <Button disabled={!people.length} onClick={() => setShownExport({ label: narrowed ? 'The people shown' : 'Everyone on this month', count: peopleText(people.length), make: makeTotals })}><IoDownloadOutline /> Export these people</Button>
+                                    <span className='ux-count' role='status'>{peopleText(people.length)}{narrowed ? ` of ${detail.people.length}` : ''}</span>
                                 </div>
+                                {filtersOpen ? (
+                                    <div className='ux-filters'>
+                                        <Choice label='Department' value={filters.department} onChange={setFilter('department')} options={[['', 'Any department'], ...choicesOf(detail.people, 'department').map((name) => [name, name])]} />
+                                        <Choice label='Position' value={filters.position} onChange={setFilter('position')} options={[['', 'Any position'], ...choicesOf(detail.people, 'position').map((name) => [name, name])]} />
+                                        <Choice label='Days' value={filters.how} onChange={setFilter('how')} options={[['', 'Everyone'], ...Object.entries(HOW).filter(([key]) => pay || key !== 'nopay').map(([key, [label, test]]) => [key, `${label} (${detail.people.filter(test).length})`])]} />
+                                    </div>
+                                ) : null}
                                 <div className='ux-card'>
-                                    {!people.length ? <Empty title={query ? 'Nothing matches' : 'Nobody is on it'} /> : (
-                                        <Paged rows={people} label='people' keepAs={keep && `${keep} people`} resetKey={`${query}|${sort.key}|${sort.down}`}>{(shown) => (
+                                    {!people.length ? <Empty title={narrowed ? 'Nothing matches' : 'Nobody is on it'}>{narrowed ? <div className='att-more'><Button small onClick={() => { setFilters(NO_PEOPLE_FILTERS); setQuery('') }}>Clear the filters</Button></div> : null}</Empty> : (
+                                        <Paged rows={people} label='people' keepAs={keep && `${keep} people`} resetKey={`${query}|${Object.values(filters).join('|')}|${sort.key}|${sort.down}`}>{(shown) => (
                                             <table className='ux-table'>
                                                 <thead><tr>{columns.map((column) => <SortHeading key={column.key} column={column} sort={sort} onSort={setSort} />)}{extra.map((name) => <th key={name}>{name}</th>)}<th aria-label='Days' /></tr></thead>
                                                 <tbody>
@@ -199,10 +287,18 @@ const AttendancePanel = ({ ask, post, approval, stateOf, pay, photoOf, openPerso
                     title={`Export ${title}`}
                     file={title}
                     choices={[
-                        { key: 'totals', sheet: 'Attendance', label: 'Days for each person', note: `${peopleText(people.length)}, in the order on screen.`, make: makeTotals },
+                        { key: 'totals', sheet: 'Attendance', label: 'Days for each person', note: `${peopleText(people.length)}${narrowed ? ', as filtered on screen' : ''}, in the order on screen.`, make: makeTotals },
                         { key: 'record', sheet: 'Attendance record', label: 'The clock\'s own rows', note: 'Every day, as in the file that was posted.', make: makeRecord },
                     ]}
                     onClose={() => setAsking('')}
+                />
+            ) : null}
+            {shownExport ? (
+                <SheetExport
+                    title={`Export from ${title}`}
+                    file={`${title} ${side === 'rows' ? 'rows' : 'people'}`}
+                    choices={[{ key: 'shown', sheet: side === 'rows' ? 'Attendance record' : 'Attendance', label: shownExport.label, note: `${shownExport.count}, in the order on screen.`, make: shownExport.make }]}
+                    onClose={() => setShownExport(null)}
                 />
             ) : null}
             {asking === 'recount' ? <AttendanceRecount ask={ask} post={post} pay={pay} title={title} onDone={() => { setAsking(''); load(); onRecounted() }} onClose={() => setAsking('')} /> : null}

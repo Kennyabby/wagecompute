@@ -15,6 +15,7 @@ import { sessionsForViewer, HIDDEN_AMOUNT } from '../../../Resources/openSession
 import { namesFrom } from '../../../Resources/sessionNotices';
 import { CountHistory } from '../../PointOfSales/SessionCount';
 import './TransactionReports.css';
+import { confirmAction } from '../../../Resources/confirmAction'
 
 const TransactionReports = ({
     type = 'sales', // 'sales' or 'delivery'
@@ -281,7 +282,7 @@ const TransactionReports = ({
         })
 
         // console.log(toDelete)
-        const confirmDelete = window.confirm(
+        const confirmDelete = await confirmAction(
             `Delete ${toDelete.length} duplicate ${type}${toDelete.length > 1 ? 's' : ''}?`
         );
         if (!confirmDelete) return;

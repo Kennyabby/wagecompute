@@ -5,6 +5,7 @@ import MODULE_ICONS from '../../Resources/moduleIcons'
 import { toggleModuleSelection, neededByNote } from '../../Resources/moduleSelection'
 import '../Login/Login.css'
 import './olp.css'
+import { confirmAction } from '../../Resources/confirmAction'
 
 const TOKEN_KEY = 'offline-portal-token'
 const ONE_MONTH_MS = 31 * 24 * 60 * 60 * 1000
@@ -99,7 +100,7 @@ const OfflineLicensePortal = () => {
   }
 
   const handleTerminate = async () => {
-    if (!window.confirm('Terminate your license? This cannot be undone from here.')) return
+    if (!await confirmAction('Terminate your license? This cannot be undone from here.')) return
     setBusy(true)
     const resp = await authedFetch('offline-license-portal/terminate', { method: 'POST' })
     setBusy(false)
@@ -108,7 +109,7 @@ const OfflineLicensePortal = () => {
   }
 
   const handleResetActivation = async () => {
-    if (!window.confirm('Reset device activation? Your current device will need to re-enter the license key.')) return
+    if (!await confirmAction('Reset device activation? Your current device will need to re-enter the license key.')) return
     setBusy(true)
     const resp = await authedFetch('offline-license-portal/reset-activation', { method: 'POST' })
     setBusy(false)

@@ -29,6 +29,8 @@ import { uploadFile, UPLOAD_ACCEPT } from '../../Resources/ClientServerAPIConn/A
 import { exportReconciliationExcel, exportReconciliationPDF } from '../../utils/reconciliationExport';
 import ReconciliationReview from './ReconciliationReview';
 import './Reconciliation.css';
+import { confirmAction } from '../../Resources/confirmAction'
+import { sellsNow, soldFrom } from '../../Resources/locations'
 
 const Delivery = () => {
     // =========================================
@@ -72,6 +74,13 @@ const Delivery = () => {
     const deepLinkLocation = useLocation()
     useEffect(() => {
         const params = new URLSearchParams(deepLinkLocation.search)
+        // Other pages send people here to count stock (a purchase whose
+        // opening stock is below zero, for one). The server still checks
+        // reconcile_inventory when the count is posted.
+        if (params.get('open') === 'reconcile' && (companyRecord?.status === 'admin' || companyRecord?.permissions?.includes('reconcile_inventory'))) {
+            setProductAdd(true)
+            return;
+        }
         const openGlSource = params.get('openGlSource')
         if (!openGlSource) return;
         const [sourceType] = openGlSource.split(':')
@@ -317,7 +326,7 @@ const Delivery = () => {
             setWrhCategories((wrhCategories) => {
                 const cat = {}
                 wrhs.forEach((wrh) => {
-                    if (!wrh.purchase) {
+                    if (soldFrom(wrh)) {
                         cat[wrh.name] = wrh.productCategories
                     }
                 })
@@ -1831,7 +1840,7 @@ const Delivery = () => {
             let wrhsPosObj = {}
             let wrhsDeliveryObj = {}
             wrhs.forEach((wrh) => {
-                if (wrh.purchase) return
+                if (!sellsNow(wrh)) return
                 wrhsPosObj[wrh.name] = ((sessionUser.profile).permissions.includes(`pos_${wrh.name}`) || (sessionUser.profile).permissions.includes('all'))
                 wrhsDeliveryObj[wrh.name] = ((sessionUser.profile).permissions.includes(`delivery_${wrh.name}`) || (sessionUser.profile).permissions.includes('all'))
             })
@@ -1928,7 +1937,7 @@ const Delivery = () => {
                                     >
                                         <option value={''}>Select Sales Post</option>
                                         {sessionUser === null ? wrhs.map((warehouse, index) => (
-                                            deliveryWrhAccess[warehouse.name] && <option key={index} value={warehouse.name}>
+                                            deliveryWrhAccess[warehouse.name] && sellsNow(warehouse) && <option key={index} value={warehouse.name}>
                                                 {warehouse.name}
                                             </option>
                                         )) :
@@ -2152,7 +2161,7 @@ const Delivery = () => {
                         }}>
                             {
                                 wrhs.map((wh, id) => {
-                                    if (!wh.purchase && wh?.productCategories?.length && (curSession?.wrh === wh.name || companyRecord?.status === 'admin' || companyRecord?.permissions.includes('access_pos_sessions'))) {
+                                    if (wh?.productCategories?.length && (curSession?.wrh === wh.name || (sellsNow(wh) && (companyRecord?.status === 'admin' || companyRecord?.permissions.includes('access_pos_sessions'))))) {
                                         return (deliveryWrhAccess[wh.name] && <div key={id} className={'slprwh ' + (wrh === wh.name ? 'slprwh-clicked' : '')} name={wh.name}>{wh.name}</div>)
                                     }
                                     return undefined
@@ -2454,7 +2463,7 @@ const OrdersModal = ({ tableOrders, wrh, wrhCategories, handleOrderSelect,
         }))
     }, [tableOrders])
     const handleCancelDelivery = async (order) => {
-        const cancelOrder = window.confirm(
+        const cancelOrder = await confirmAction(
             `Are you sure you want to Cancel Order Delivery #${order.orderNumber}?`
         );
         if (!cancelOrder) return;
@@ -2712,7 +2721,7 @@ const AddProduct = ({
     // yet, so the modal isn't briefly empty on first render.
     const posReconciliationSetting = settings.find((setting) => setting.name === 'posReconciliation')
     const configuredLocations = posReconciliationSetting?.locations
-    const reconciliationWrhs = wrhs.filter((wh) => !wh.purchase && (!Array.isArray(configuredLocations) || configuredLocations.includes(wh.name)))
+    const reconciliationWrhs = wrhs.filter((wh) => soldFrom(wh) && (!Array.isArray(configuredLocations) || configuredLocations.includes(wh.name)))
 
     const [category, setCategory] = useState('all')
     const [wrh1, setWrh1] = useState(reconciliationWrhs[0]?.name || 'default')
@@ -3221,7 +3230,7 @@ const DeliveryDashboard = ({
                                 let wrhsPosObj = {}
                                 let wrhsDeliveryObj = {}
                                 wrhs.forEach((wrh) => {
-                                    if (wrh.purchase) return
+                                    if (!soldFrom(wrh)) return
                                     wrhsPosObj[wrh.name] = (profile.permissions.includes(`pos_${wrh.name}`) || profile.permissions.includes('all'))
                                     wrhsDeliveryObj[wrh.name] = (profile.permissions.includes(`delivery_${wrh.name}`) || profile.permissions.includes('all'))
                                 })

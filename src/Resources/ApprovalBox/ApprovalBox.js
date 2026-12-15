@@ -1,195 +1,97 @@
-import {useContext} from 'react'
+import { useContext, useState } from 'react'
 import ContextProvider from '../ContextProvider'
+import { Button, Dialog, Field } from '../../Components/Shared/ui/kit'
+import './ApprovalBox.css'
 
-const ApprovalBox = ({ 
-    onClose, postApprovalUpdate, module, section, 
-}) => {
-    
-    const {approvalStatus, setApprovalStatus, 
-        setApprovalMessage, approvalMessage, companyRecord,
-    } = useContext(ContextProvider)
+// What each kind of request is called on screen. Sections are stored in
+// whatever case the module sent, so they are matched in lower case.
+const WHAT = {
+    postsales: 'a sales posting',
+    addsalesproduct: 'products added to a sale',
+    postrecovery: 'a debt recovery',
+    postrentals: 'a rental',
+    postaccommodation: 'an accommodation payment',
+    postpurchase: 'a purchase',
+    postexpense: 'an expense',
+    posttransfer: 'a stock transfer',
+    postattendance: 'an attendance month',
+    postpayroll: 'a payroll',
+}
+export const requestName = (section) => WHAT[String(section || '').toLowerCase()] || 'this request'
 
-    
+/**
+ * The answer to a request for approval, used by every module. The decision
+ * itself is sent by postApprovalUpdate (App.js), and the server checks again
+ * that the person deciding may approve it and did not send it.
+ *
+ * details: optional [label, value] pairs saying what is being decided.
+ * waits: postApprovalUpdate returns a promise, and the box stays open, busy,
+ * until it settles.
+ */
+const ApprovalBox = ({ onClose, postApprovalUpdate, module, section, title, details = [], waits = false, busy: outsideBusy = false }) => {
+    const { setApprovalStatus, approvalMessage, setApprovalMessage, companyRecord } = useContext(ContextProvider)
+    // Nothing is picked until the person picks it.
+    const [chosen, setChosen] = useState(null)
+    const [working, setWorking] = useState(false)
+    const [tried, setTried] = useState(false)
+    const busy = working || outsideBusy
+    const reason = approvalMessage || ''
+    const approving = chosen === 'approve'
 
-    const handleChange = (e) => {
-        const { name, value } = e.target
-
-        if (name === 'status'){
-            setApprovalStatus(value === 'yes')
-        }else if (name === 'message'){
-            setApprovalMessage(value)
-        }        
+    const pick = (answer) => {
+        setChosen(answer)
+        setApprovalStatus(answer === 'approve')
+        if (answer === 'approve') setApprovalMessage('')
     }
-
-    const handleSubmit = (e) => {
-        e.preventDefault()
-                
-        postApprovalUpdate()
-        onClose()
+    const submit = async () => {
+        setTried(true)
+        if (busy || !chosen || (!approving && !reason.trim())) return
+        if (!waits) {
+            postApprovalUpdate()
+            onClose()
+            return
+        }
+        setWorking(true)
+        try { await postApprovalUpdate() } finally { setWorking(false) }
     }
-
-    // if (!isOpen) return null
 
     return (
-        <div className="modal-overlay approval-box">
-            <div className="modal-content">
-                <div className="modal-header">
-                    <h2>Approvals</h2>
-                    <button className="close-btn" onClick={onClose}>&times;</button>
+        <Dialog
+            title={title || `Approve or reject ${requestName(section)}`}
+            onClose={() => { if (!busy) onClose() }}
+            onSubmit={submit}
+            footer={(
+                <div className='appr-foot'>
+                    <Button disabled={busy} onClick={onClose}>Cancel</Button>
+                    <Button variant={chosen === 'reject' ? 'danger' : 'primary'} type='submit' disabled={busy || !chosen}>
+                        {busy ? 'Sending...' : chosen === 'reject' ? 'Reject' : chosen === 'approve' ? 'Approve' : 'Choose an answer'}
+                    </Button>
                 </div>
-
-                <form onSubmit={handleSubmit}>
-                    <div className="form-group">
-                        <label>Approval ID</label>
-                        <input                             
-                            value={companyRecord?.emailid}
-                            type='text'
-                            disabled={true}
-                        />                            
-                    </div>
-                    <div className="form-group">
-                        <label>Module</label>
-                        <input                             
-                            value={module.toUpperCase()}
-                            type='text'
-                            disabled={true}
-                        />                            
-                    </div>
-                    <div className="form-group">
-                        <label>Approval Section</label>
-                        <input                             
-                            value={section.toUpperCase()}
-                            type='text'
-                            disabled={true}
-                        />                            
-                    </div>
-
-                    <div className="form-group">
-                        <label>Do You Approve?</label>
-                        <select
-                            name="status" 
-                            value={approvalStatus? 'yes' : 'no'}
-                            onChange={handleChange}
-                            required
-                        >
-                            <option value="">Do You Approve?</option>
-                            <option value="yes">YES</option>
-                            <option value="no">NO</option>
-                            
-                        </select>
-                    </div>
-
-                    {!approvalStatus && <div className="form-group">
-                        <label>Rejection Message</label>
-                        <textarea
-                            type="text"
-                            name="message"
-                            value={approvalMessage}
-                            onChange={handleChange}
-                            placeholder="Enter Reason For Rejection"
-                            required
-                        />
-                    </div>}
-
-                    <div className="modal-footer">
-                        <button type="button" onClick={onClose}>Cancel</button>
-                        <button type="submit">Update Approval</button>
-                    </div>
-                </form>
-            </div>
-
-            <style jsx>{`
-                .modal-overlay{
-                    position: absolute;
-                    top: 0;
-                    left: 0;
-                    right: 0;
-                    bottom: 0;
-                    width: 100%;
-                    height: 100vh;
-                    background-color: rgba(0, 0, 0, 0.5);
-                    display: flex;
-                    align-items: center;
-                    justify-content: center;
-                    z-index: 450000;
-                }
-
-                .modal-content {
-                    background: white;
-                    padding: 30px;
-                    border-radius: 8px;
-                    width: 100%;
-                    max-width: 600px;
-                    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
-                }
-
-                .modal-header {
-                    display: flex;
-                    justify-content: space-between;
-                    align-items: center;
-                    margin-bottom: 20px;
-                    font-weight: bold;
-                }
-
-                .close-btn {
-                    background: none;
-                    border: none;
-                    font-size: 35px;
-                    cursor: pointer;
-                    color: #666;
-                }
-
-                .form-group {
-                    margin-bottom: 15px;
-                }
-
-                label {
-                    display: block;
-                    margin-bottom: 5px;
-                    font-weight: 500;
-                }
-
-                input, select {
-                    width: 100%;
-                    padding: 8px 12px;
-                    border: 1px solid #ddd;
-                    border-radius: 4px;
-                    font-size: 14px;
-                }
-
-                textarea {
-                    width: 100%;
-                    height: 200px;
-                    padding: 8px 12px;
-                    border: 1px solid #ddd;
-                    border-radius: 4px;
-                    font-size: 14px;
-                }
-
-                .modal-footer {
-                    margin-top: 20px;
-                    display: flex;
-                    justify-content: flex-end;
-                    gap: 10px;
-                }
-
-                button {
-                    padding: 8px 16px;
-                    border-radius: 4px;
-                    border: none;
-                    cursor: pointer;
-                }
-
-                button[type="submit"] {
-                    background-color: #4CAF50;
-                    color: white;
-                }
-
-                button[type="button"] {
-                    background-color: #f1f1f1;
-                }
-            `}</style>
-        </div>
+            )}
+        >
+            {details.length ? (
+                <dl className='appr-details'>
+                    {details.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value || '-'}</dd></div>)}
+                </dl>
+            ) : null}
+            <fieldset className='appr-choice' disabled={busy}>
+                <legend>Your answer</legend>
+                <label className={`appr-option${chosen === 'approve' ? ' is-on' : ''}`}>
+                    <input type='radio' name='appr-answer' checked={chosen === 'approve'} onChange={() => pick('approve')} />
+                    <span><b>Approve</b><small>It can then be posted, or is posted at once where Settings says so.</small></span>
+                </label>
+                <label className={`appr-option${chosen === 'reject' ? ' is-on' : ''}`}>
+                    <input type='radio' name='appr-answer' checked={chosen === 'reject'} onChange={() => pick('reject')} />
+                    <span><b>Reject</b><small>The person who sent it sees your reason and can send it again.</small></span>
+                </label>
+            </fieldset>
+            {chosen === 'reject' ? (
+                <Field label='Reason' hint={tried && !reason.trim() ? 'Say why, so it can be put right.' : 'Shown to the person who sent it.'}>
+                    <textarea rows={3} maxLength={500} value={reason} disabled={busy} onChange={(event) => setApprovalMessage(event.target.value)} />
+                </Field>
+            ) : null}
+            <p className='ux-note appr-who'>Answering as {companyRecord?.emailid || 'you'}{module ? `, in ${String(module).toLowerCase()}` : ''}.</p>
+        </Dialog>
     )
 }
 

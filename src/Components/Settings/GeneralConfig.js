@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { IoAdd, IoChevronForward } from 'react-icons/io5'
 import { Button, Card, Check, Dialog, Empty, Field, Paged, SearchBox, SectionHead, SlideOver, Switch, Tabs, Tag } from '../Shared/ui/kit'
 import { AccountOptions } from './AccountingLinks'
+import { buysNow, sellsNow, soldFrom } from '../../Resources/locations'
 
 // What each list shows, and the one field that identifies a record in it.
 // Saving finds the record by that field, so it is fixed once created: a new
@@ -10,9 +11,10 @@ const LISTS = {
     warehouses: {
         noun: 'warehouse',
         identity: 'name',
-        about: 'The places you sell from and keep stock in.',
+        about: 'The places you sell from, receive purchases into and keep stock in.',
         columns: [
-            ['Purchase location', (row) => (row.purchase ? <Tag tone='good'>Primary</Tag> : 'No')],
+            ['Sales', (row) => (sellsNow(row) ? <Tag tone='good'>Sales made here</Tag> : 'No new sales')],
+            ['Purchases', (row) => (row.purchase ? <Tag tone='good'>Primary purchase location</Tag> : buysNow(row) ? <Tag>Goods received here</Tag> : 'No new purchases')],
             ['Categories', (row) => (row.productCategories || []).length, 'is-num'],
             ['Payment methods', (row) => (row.paymentMethods || []).length, 'is-num'],
         ],
@@ -119,7 +121,7 @@ const ItemPanel = ({
     const kind = setting.name
     const fixed = (field) => !isNew && field === list.identity
     const fixedHint = `The ${list.noun} is found by this, so it can't be changed after it is created.`
-    const toggle = (name, label, hint, checked = !!item[name]) => <Switch name={name} label={label} hint={hint} checked={checked} onChange={onItem} />
+    const toggle = (name, label, hint, checked = !!item[name], disabled = false) => <Switch name={name} label={label} hint={hint} checked={checked} disabled={disabled} onChange={onItem} />
     const activeMode = posModes.find((mode) => mode.active)
     const otherActive = posModes.find((mode) => mode.active && mode.name !== item.name)
     const restaurant = item.type === 'restaurant'
@@ -173,7 +175,9 @@ const ItemPanel = ({
                 {kind === 'warehouses' && (
                     <>
                         <div className='ux-block'>
-                            {toggle('purchase', 'Primary Purchase Location', item.purchase && warehouses.some((place) => place.purchase && place.name !== item.name) ? 'Saving will turn this off for the current primary purchase location.' : '')}
+                            {toggle('salesLocation', 'Sales can be made here', sellsNow(item) ? 'Shows in the sales post lists in POS, Delivery and Sales.' : 'Hidden from the sales post lists for new sales. Sales already made here still show in records and reports.', sellsNow(item))}
+                            {toggle('purchaseLocation', 'Purchases can be received here', item.purchase ? 'Always on for the primary purchase location.' : buysNow(item) ? 'Shows in the Goods go to list on purchases.' : 'Hidden from the Goods go to list for new purchases. Purchases already received here keep their location.', buysNow(item), !!item.purchase)}
+                            {toggle('purchase', 'Primary Purchase Location', item.purchase && warehouses.some((place) => place.purchase && place.name !== item.name) ? 'Saving will turn this off for the current primary purchase location. New purchases go here when no other location is chosen.' : 'New purchases go here when no other location is chosen.')}
                         </div>
                         <div className='ux-block'>
                             <h3 className='ux-section'>Allowed Categories</h3>
@@ -280,7 +284,7 @@ const BacklogAccess = ({ backlogHours, backlogDraft, setBacklogDraft, canConfigu
 )
 
 const PosReconciliation = ({ reconciliation, setReconciliation, onReconciliationLocation, warehouses, canConfigure, onSaveReconciliation }) => {
-    const places = warehouses.filter((place) => !place.purchase)
+    const places = warehouses.filter(soldFrom)
     return (
         <Card
             title='POS Reconciliation'
@@ -298,7 +302,7 @@ const PosReconciliation = ({ reconciliation, setReconciliation, onReconciliation
                 <div className='ux-checks'>
                     {places.map((place, index) => <Check key={`${place.name}-${index}`} label={place.name} checked={(reconciliation.locations || []).includes(place.name)} disabled={!canConfigure} onChange={() => onReconciliationLocation(place.name)} />)}
                 </div>
-            ) : <Empty>No non-purchase warehouses configured yet.</Empty>}
+            ) : <Empty>No sales locations set up yet. Turn on Sales can be made here for a warehouse first.</Empty>}
         </Card>
     )
 }

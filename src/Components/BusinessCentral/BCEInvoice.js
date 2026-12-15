@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { formatAgo, formatDateTime, formatValue, todayString } from './bcFormat'
 import { downloadTemplate, printInvoice, readSpreadsheet } from './bcEinvFiles'
 import { useUrlState } from './bcUrl'
+import { confirmAction } from '../../Resources/confirmAction'
 
 // How often the page asks the server to look at the ERP for new documents.
 const LIVE_POLL_MS = 45000
@@ -526,7 +527,7 @@ const ApiKeys = ({ api, keys, notify, onChanged }) => {
     const run = async (work) => { setBusy(true); try { await work() } catch (failure) { notify('error', failure.message) } finally { setBusy(false) } }
     const create = () => run(async () => { setMade(await api.einvCreateKey(name)); setName(''); onChanged() })
     const remove = (entry) => run(async () => {
-        if (!window.confirm(`Remove the key "${entry.name}"? Whatever system uses it will stop being able to hand invoices over.`)) return
+        if (!await confirmAction(`Remove the key "${entry.name}"? Whatever system uses it will stop being able to hand invoices over.`)) return
         await api.einvRemoveKey(entry.id)
         onChanged()
     })

@@ -14,6 +14,7 @@ import { loadPdfImage } from '../../../utils/pdfLogo';
 import { drawHeading, numberPages, printedOn, tableLook } from '../../../utils/pdfStyle';
 import { letterheadFor } from '../../../utils/exportAddress';
 import './TransactionHistory.css';
+import { confirmAction } from '../../../Resources/confirmAction'
 
 // Reusable checkbox-list multi-select dropdown for the filter bar. Options
 // can be searched internally (needed for the Product list, which can run
@@ -619,7 +620,7 @@ const TransactionHistory = () => {
 
     if (!selected.length) return;
 
-    const confirmDelete = window.confirm(
+    const confirmDelete = await confirmAction(
       `Delete ${selected.length} selected duplicate transaction${selected.length > 1 ? 's' : ''}?`
     );
     if (!confirmDelete) return;
@@ -697,7 +698,7 @@ const TransactionHistory = () => {
 
     if (!toDelete.length) return;
 
-    const confirmDelete = window.confirm(
+    const confirmDelete = await confirmAction(
       `Automatically delete ${toDelete.length} duplicate transaction${toDelete.length > 1 ? 's' : ''}, keeping one per group?`
     );
     if (!confirmDelete) return;
@@ -1769,7 +1770,7 @@ const TransactionHistory = () => {
     if (!isAdmin) return;
     if (!company || !tx) return;
 
-    const confirmDelete = window.confirm(
+    const confirmDelete = await confirmAction(
       `Are you sure you want to delete this transaction for ${tx.name || tx.productId} on ${tx.postingDate || tx.createdAt || ''
       }?`
     );

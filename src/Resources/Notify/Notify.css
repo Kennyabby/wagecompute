@@ -1,151 +1,46 @@
-.notify-container {
-  position: fixed;
-  top: 20px;
-  right: 20px;
-  z-index: 99999999999;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  pointer-events: none;
+/* The app's toasts and questions (Notify.js). Questions use the kit's Dialog. */
+
+.ux.ntf-stack { position: fixed; top: 16px; right: 16px; z-index: 100200; display: flex; flex-direction: column; gap: 8px; width: min(400px, calc(100vw - 32px)); pointer-events: none; }
+.ux .ntf-toast { position: relative; display: flex; align-items: flex-start; gap: 10px; padding: 12px 12px 14px 14px; overflow: hidden; border: 1px solid var(--gray-200); border-left: 4px solid var(--brand-secondary); border-radius: 10px; background: #fff; box-shadow: 0 12px 32px rgba(19, 26, 21, 0.18); color: var(--ux-ink); pointer-events: auto; animation: ntf-in 0.18s ease-out; }
+.ux .ntf-toast.is-success { border-left-color: #2b6a4b; }
+.ux .ntf-toast.is-error { border-left-color: #b03a2e; }
+.ux .ntf-toast.is-warning { border-left-color: #b7791f; }
+.ux .ntf-toast.is-info { border-left-color: #3a6d8c; }
+.ux .ntf-icon { flex: none; width: 20px; height: 20px; margin-top: 1px; }
+.ux .is-success .ntf-icon { color: #2b6a4b; }
+.ux .is-error .ntf-icon { color: #b03a2e; }
+.ux .is-warning .ntf-icon { color: #b7791f; }
+.ux .is-info .ntf-icon { color: #3a6d8c; }
+.ux .ntf-text { flex: 1; min-width: 0; margin: 0; font-size: 0.9rem; line-height: 1.45; overflow-wrap: anywhere; }
+/* Read out, not shown: the icon already says it to those who see it. */
+.ux .ntf-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.ux .ntf-close { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; margin: -4px -4px 0 0; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--ux-muted); cursor: pointer; }
+.ux .ntf-close:hover { background: var(--gray-100); color: var(--ux-ink); }
+.ux .ntf-close:focus-visible { outline: 2px solid var(--brand-secondary); outline-offset: 1px; }
+.ux .ntf-time, .ux .ntf-busy { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: currentColor; opacity: 0.25; }
+.ux .ntf-time { transform-origin: left; animation: ntf-shrink linear forwards; }
+.ux .ntf-busy { animation: ntf-pulse 1.2s ease-in-out infinite; }
+.ux .is-success .ntf-time, .ux .is-success .ntf-busy { color: #2b6a4b; }
+.ux .is-error .ntf-time, .ux .is-error .ntf-busy { color: #b03a2e; }
+.ux .is-warning .ntf-time, .ux .is-warning .ntf-busy { color: #b7791f; }
+.ux .is-info .ntf-time, .ux .is-info .ntf-busy { color: #3a6d8c; }
+
+.ux .ntf-question { margin: 0; line-height: 1.5; overflow-wrap: anywhere; }
+.ux .ntf-foot { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; width: 100%; }
+
+@keyframes ntf-in { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
+@keyframes ntf-shrink { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+@keyframes ntf-pulse { 0%, 100% { opacity: 0.12; } 50% { opacity: 0.4; } }
+
+/* On a phone the message sits along the bottom, where it does not cover the page title. */
+@media (max-width: 560px) {
+    .ux.ntf-stack { top: auto; bottom: 12px; right: 12px; left: 12px; width: auto; }
+    .ux .ntf-foot { flex-direction: column-reverse; }
+    .ux .ntf-foot .ux-btn { width: 100%; justify-content: center; min-height: 44px; }
 }
 
-.notify-toast-wrapper {
-  pointer-events: auto;
-}
-
-.notify-toast {
-  min-width: 340px;
-  max-width: 480px;
-  background: white;
-  border-radius: 16px;
-  box-shadow: 
-    0 20px 50px rgba(0, 0, 0, 0.12),
-    0 0 0 1px rgba(0, 0, 0, 0.04);
-  padding: 16px 20px;
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  overflow: hidden;
-  position: relative;
-  border: none;
-}
-
-.notify-toast-accent {
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: 5px;
-  border-radius: 5px 0 0 5px;
-}
-
-.notify-toast-icon-container {
-  width: 40px;
-  height: 40px;
-  min-width: 40px;
-  border-radius: 12px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 20px;
-}
-
-.notify-toast.success .notify-toast-accent { background: #22c55e; }
-.notify-toast.success .notify-toast-icon-container { background: #dcfce7; color: #15803d; }
-
-.notify-toast.error .notify-toast-accent { background: #ef4444; }
-.notify-toast.error .notify-toast-icon-container { background: #feebeb; color: #b91c1c; }
-
-.notify-toast.info .notify-toast-accent { background: #3b82f6; }
-.notify-toast.info .notify-toast-icon-container { background: #dbeafe; color: #1d4ed8; }
-
-.notify-toast.warning .notify-toast-accent { background: #f59e0b; }
-.notify-toast.warning .notify-toast-icon-container { background: #fef3c7; color: #b45309; }
-
-.notify-toast-content {
-  flex-grow: 1;
-}
-
-.notify-toast-message {
-  font-size: 14.5px;
-  color: #1f2937;
-  font-weight: 600;
-  line-height: 1.5;
-  margin: 0;
-  font-family: 'MontserratSemiBold', sans-serif;
-}
-
-.notify-toast-close {
-  background: none;
-  border: none;
-  color: #9ca3af;
-  cursor: pointer;
-  padding: 4px;
-  margin: -4px -4px 0 0;
-  border-radius: 6px;
-  transition: all 0.2s;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.notify-toast-close:hover {
-  background: #f3f4f6;
-  color: #4b5563;
-}
-
-.notify-toast-actions {
-  display: flex;
-  gap: 8px;
-  margin-top: 12px;
-  width: fit-content;
-}
-
-.notify-toast-btn {
-  padding: 6px 12px;
-  border-radius: 6px;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.2s;
-}
-
-.toast-btn-primary {
-  background: #173829;
-  color: white;
-  border: none;
-}
-
-.toast-btn-primary:hover {
-  background: #2b6a4b;
-}
-
-.toast-btn-secondary {
-  background: white;
-  color: #4b5563;
-  border: 1px solid #e5e7eb;
-}
-
-.toast-btn-secondary:hover {
-  background: #f9fafb;
-}
-
-.notify-toast-progress {
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  height: 4px;
-  background: rgba(0, 0, 0, 0.05);
-  width: 100%;
-}
-
-.notify-toast.success .notify-toast-progress-bar { background: #22c55e; opacity: 0.3; }
-.notify-toast.error .notify-toast-progress-bar { background: #ef4444; opacity: 0.3; }
-.notify-toast.info .notify-toast-progress-bar { background: #3b82f6; opacity: 0.3; }
-.notify-toast.warning .notify-toast-progress-bar { background: #f59e0b; opacity: 0.3; }
-
-.notify-toast-progress-bar {
-  height: 100%;
-  width: 100%;
-  transform-origin: left;
+@media (prefers-reduced-motion: reduce) {
+    .ux .ntf-toast { animation: none; }
+    .ux .ntf-time { animation: none; opacity: 0; }
+    .ux .ntf-busy { animation: none; }
 }

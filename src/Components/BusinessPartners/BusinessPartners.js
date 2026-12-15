@@ -166,7 +166,7 @@ const BusinessPartners = () => {
         if (kind === 'total') {
             if (isVendor) {
                 const bills = snapshot.vendorBills.filter((row) => row.vendorId === partnerId).map((row) => ({ date: row.postingDate, doc: row.billNo, type: 'Vendor Bill', amount: Number(row.total) || 0 }))
-                const purchases = snapshot.purchases.filter((row) => row.vendorId === partnerId).map((row) => ({ date: row.postingDate, doc: `PUR-${row.createdAt}`, type: 'Direct Purchase', amount: Number(row.purchaseAmount) || 0 }))
+                const purchases = snapshot.purchases.filter((row) => row.vendorId === partnerId).map((row) => ({ date: row.postingDate, doc: `PUR-${row.createdAt}`, type: 'Purchase', amount: Number(row.purchaseAmount) || 0 }))
                 return [...bills, ...purchases].sort((a, b) => String(a.date).localeCompare(String(b.date)))
             }
             return snapshot.invoices.filter((row) => row.customerId === partnerId).map((row) => ({ date: row.postingDate, doc: row.invoiceNo, type: 'Sales Invoice', amount: Number(row.total) || 0 }))
@@ -189,7 +189,7 @@ const BusinessPartners = () => {
         const debitDocs = isVendor
             ? [
                 ...snapshot.vendorBills.filter((r) => r.vendorId === partnerId).map((r) => ({ postingDate: r.postingDate, docNo: r.billNo, type: 'Vendor Bill', amount: Number(r.total) || 0 })),
-                ...snapshot.purchases.filter((r) => r.vendorId === partnerId).map((r) => ({ postingDate: r.postingDate, docNo: `PUR-${r.createdAt}`, type: 'Direct Purchase', amount: Number(r.purchaseAmount) || 0 })),
+                ...snapshot.purchases.filter((r) => r.vendorId === partnerId).map((r) => ({ postingDate: r.postingDate, docNo: `PUR-${r.createdAt}`, type: 'Purchase', amount: Number(r.purchaseAmount) || 0 })),
             ]
             : snapshot.invoices.filter((r) => r.customerId === partnerId).map((r) => ({ postingDate: r.postingDate, docNo: r.invoiceNo, type: 'Sales Invoice', amount: Number(r.total) || 0 }))
         const creditDocs = isVendor ? snapshot.vendorPayments.filter((r) => r.vendorId === partnerId) : snapshot.customerPayments.filter((r) => r.customerId === partnerId)
@@ -872,7 +872,7 @@ const BusinessPartners = () => {
             <>
                 <section className='bp-panel' style={{ marginTop: 20 }}>
                     <h2>Vendor Payments</h2>
-                    <p className='bp-muted'>Every payment recorded against a vendor bill or a direct purchase.</p>
+                    <p className='bp-muted'>Every payment recorded against a vendor bill or a purchase.</p>
                     <div className='bp-table-wrap'>
                         <table className='bp-table'>
                             <thead><tr><th>Date</th><th>Vendor</th><th>Amount</th><th>Method</th><th>Reference</th><th>Applied To</th></tr></thead>

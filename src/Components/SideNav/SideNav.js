@@ -400,7 +400,7 @@ const SideNav = () => {
         },
         hasModuleAccess('purchase') && {
             name: 'purchase',
-            label: 'Direct Purchase',
+            label: 'Purchases',
             meta: 'Procurement',
             icon: GiBuyCard,
             badge: hasPermission('approve_postpurchase') ? purchaseApprovals.length : 0,
@@ -408,7 +408,7 @@ const SideNav = () => {
         },
         hasModuleAccess('expenses') && {
             name: 'expenses',
-            label: 'Admin Expenses',
+            label: 'Expenses',
             meta: 'Overheads',
             icon: GiExpense,
             badge: hasPermission('approve_postexpense') ? expenseApprovals.length : 0,

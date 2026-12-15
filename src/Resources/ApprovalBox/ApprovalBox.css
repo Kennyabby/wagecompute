@@ -1,0 +1,26 @@
+/* The approval answer box. Built on the kit's Dialog (Shared/ui/kit.js). */
+
+.ux .appr-details { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 20px; margin: 0; }
+.ux .appr-details > div { min-width: 0; padding: 8px 0; border-bottom: 1px solid var(--gray-100); }
+.ux .appr-details dt { font-size: var(--ux-note); color: var(--ux-muted); }
+.ux .appr-details dd { margin: 2px 0 0; overflow-wrap: anywhere; }
+
+.ux .appr-choice { display: grid; gap: 8px; margin: 0; padding: 0; border: 0; }
+.ux .appr-choice legend { margin-bottom: 6px; padding: 0; font-size: var(--ux-label); font-weight: 600; }
+.ux .appr-option { display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px; border: 1px solid var(--gray-200); border-radius: 10px; cursor: pointer; }
+.ux .appr-option:hover { border-color: var(--brand-secondary); }
+.ux .appr-option.is-on { border-color: var(--brand-secondary); background: var(--brand-bg-soft, #f3f7f4); }
+.ux .appr-option:focus-within { outline: 2px solid var(--brand-secondary); outline-offset: 2px; }
+.ux .appr-option input { margin-top: 3px; flex: none; width: 18px; height: 18px; accent-color: var(--brand-secondary); }
+.ux .appr-option span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ux .appr-option small { font-size: var(--ux-note); color: var(--ux-muted); }
+.ux .appr-who { margin: 0; overflow-wrap: anywhere; }
+.ux .appr-foot { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; width: 100%; }
+
+/* On a phone the buttons take the full width, the answer first, where a thumb reaches. */
+@media (max-width: 560px) {
+    .ux .appr-details { grid-template-columns: minmax(0, 1fr); }
+    .ux .appr-foot { flex-direction: column-reverse; }
+    .ux .appr-foot .ux-btn { width: 100%; justify-content: center; min-height: 44px; }
+    .ux .appr-option { padding: 14px; }
+}

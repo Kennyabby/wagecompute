@@ -9,6 +9,7 @@ import { formatValue } from './bcFormat'
 import BCReconcileMapper from './BCReconcileMapper'
 import { useBCAccess } from './bcAccess'
 import { applySavedMapping, checkMapping, looksLikeTemplate, toSavedPart, toTemplateSheet } from './bcReconMap'
+import { confirmAction } from '../../Resources/confirmAction'
 
 // Reconciling a report against the person's own records. The server makes
 // the template for the report's period and does the comparing; this page
@@ -383,7 +384,7 @@ const BCReconcile = ({ api, definition, report, companyInfo }) => {
 
     // A past run from the list, or the one on screen.
     const removeRun = async (run) => {
-        if (!window.confirm(`Delete the reconciliation of ${run.file?.name || 'this file'}${run.createdAt ? ` from ${new Date(run.createdAt).toLocaleString()}` : ''}? Its file and result go for good.`)) return
+        if (!await confirmAction(`Delete the reconciliation of ${run.file?.name || 'this file'}${run.createdAt ? ` from ${new Date(run.createdAt).toLocaleString()}` : ''}? Its file and result go for good.`)) return
         try {
             await api.deleteReconcileRun(run.id)
             if (savedRunId === run.id) closeRun()

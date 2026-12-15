@@ -3,6 +3,7 @@ import ContextProvider from '../../Resources/ContextProvider'
 import PaymentReceiptsModal from '../DashView/PaymentReceiptsModal'
 import { humanise, whenText } from '../../Resources/sessionNotices'
 import { loadReconciliation, totalsOf, businessDateOf } from '../../Resources/reconciliationData'
+import { confirmAction } from '../../Resources/confirmAction'
 
 // The last step before a Session Manager starts: the money taken and the
 // debts and shortages incurred over the business day(s) the stopped Session
@@ -73,7 +74,7 @@ const SessionManagerReconcile = ({ manager, onApproved, onClose, say, nameOf }) 
         // case and must not keep the business closed; a decline has to
         // reach the other devices to mean anything, so it waits.
         if (decision === 'approved' && typeof navigator !== 'undefined' && navigator.onLine === false) {
-            if (window.confirm('You are offline, so the approval cannot be recorded on the server now. Start the Session Manager anyway?')) onApproved(null)
+            if (await confirmAction('You are offline, so the approval cannot be recorded on the server now. Start the Session Manager anyway?')) onApproved(null)
             return
         }
         say({

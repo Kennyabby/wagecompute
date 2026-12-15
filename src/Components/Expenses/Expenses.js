@@ -1,1497 +1,589 @@
-import './Expenses.css'
-import { useEffect, useContext, useState, useRef } from 'react'
-import { useLocation } from 'react-router-dom'
-import { syncPendingChanges } from '../../Resources/offlineSync';
-import useOpenApproval from '../../Resources/useOpenApproval'
+import { useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
+import { IoAdd, IoArrowBack, IoCloudUploadOutline, IoDocumentTextOutline, IoDownloadOutline, IoFunnelOutline } from 'react-icons/io5'
 import ContextProvider from '../../Resources/ContextProvider'
-import { currentDayWindow } from '../../Resources/viewWindow'
-import ApprovalDatesPanel from '../../Resources/ApprovalDatesPanel/ApprovalDatesPanel';
-// import { useInventory } from '../../Resources/InventoryContext';
-// import { useAttendance } from '../../Resources/AttendanceContext';
-// import { useApproval } from '../../Resources/ApprovalContext';
-
-import html2pdf from 'html2pdf.js';
-import { withReportAddress } from '../../utils/exportAddress';
-import { MdAdd, MdArrowBack } from 'react-icons/md'
-import { FaPlus } from "react-icons/fa";
-import { FaTableCells, FaPrint } from 'react-icons/fa6'
-import { FaAngleDown, FaAngleUp } from "react-icons/fa";
-import ExpensesReport from './ExpensesReport/ExpensesReport'
+import useOpenApproval from '../../Resources/useOpenApproval'
+import { canSeeBacklog, currentDayWindow } from '../../Resources/viewWindow'
+import { getQueueSummary, syncPendingChanges } from '../../Resources/offlineSync'
+import { postWithResumability, usePostingOperationProgress } from '../../Resources/postingOperations'
+import ApprovalBox from '../../Resources/ApprovalBox/ApprovalBox'
+import { Button, Card, Empty, Field, LoadFailed, Loading, Notice, Paged, SearchBox, SectionHead, Stat, Tabs, Tag } from '../Shared/ui/kit'
+import { useAskedFor, useKept, useModuleLink, withPlace } from '../Shared/ui/place'
+import { SortHeading, SortSelect } from '../Shared/lists/sorting'
+import SheetExport from '../Shared/lists/SheetExport'
+import { showDate } from '../Employees/employeeFields'
 import { exportExpenseDocumentToPDF } from '../DashView/pdfUtils'
-import { postWithResumability, usePostingOperationProgress } from '../../Resources/postingOperations';
-import ApprovalBox from '../../Resources/ApprovalBox/ApprovalBox';
+import ExpensesReport from './ExpensesReport/ExpensesReport'
+import ExpenseForm from './ExpenseForm'
+import ExpensePanel from './ExpensePanel'
+import ExpenseAccount from './ExpenseAccount'
+import {
+    COLUMNS, DATE_KINDS, FIRST_REQUEST_SORT, FIRST_SORT, KINDS, MODULE, NO_FILTERS, REQUEST_COLUMNS, SECTION, STATES,
+    choicesOf, countOf, expenseAccounts, expenseRow, inOrder, isExpenseRequest, keyOf, legsOf, linesOf, matches, money, personName, requestRow, salaryRows, stateOf, today, whoIs,
+} from './expenseFields'
+// Expenses.css stays imported: the Dashboard loads this page on every screen,
+// and Sales, Delivery and Accommodation still borrow its global rules until
+// they are redesigned.
+import './Expenses.css'
+import './ExpensesPage.css'
+
+// The list loads the last 60 days by when each expense was recorded. A start
+// date older than that, or going by another date, loads everything instead.
+const RECENT_DAYS = 60
+const recentFrom = () => new Date(Date.now() - RECENT_DAYS * 86400000).toISOString().slice(0, 10)
+const NO_REQUEST_FILTERS = { state: '' }
+const monthStart = () => { const now = new Date(); return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01` }
+const firstFilters = () => ({ ...NO_FILTERS, from: monthStart(), to: today() })
+const TITLES = { expensePO: 'PURCHASE ORDER', expenseInvoice: 'PAYMENT INVOICE' }
+const DEPARTMENTS = ['Admin']
 
 const Expenses = () => {
-
-    const { storePath,
-        server,
-        fetchServer, intervalPeriod,
-        companyRecord, paymentMethods,
-        company, getDate,
-        setAlert, setAlertState, setAlertTimeout, expenses, setExpenses, getExpenses, allowBacklogs, getSessionStart,
-        chartOfAccounts, attendance, getAttendance, months, monthDays, employees, getEmployees,
-        approvals, getApprovals, postApprovalUpdate, runApprovalWorkFlow, canApproveSection,
-        showApprovalBox, setShowApprovalBox,
-        removeApproval, curApproval, setCurApproval, setApprovalStatus, setApprovalMessage,
+    const {
+        storePath, server, intervalPeriod, fetchServer, companyRecord, allowBacklogs, getSessionStart, company, getDate,
+        expenses, getExpenses, employees, getEmployees, attendance, getAttendance, months, monthDays, chartOfAccounts, getChartOfAccounts,
+        setAlert, setAlertState, setAlertTimeout, setCurApproval, approvals, getApprovals, postApprovalUpdate,
+        requestApproval, removeApproval, canApproveSection, isOwnApproval, setApprovalStatus, setApprovalMessage, paymentMethods,
     } = useContext(ContextProvider)
 
-
-    const [expensesStatus, setExpensesStatus] = useState('Post Expenses')
-    const [expensesDate, setExpensesDate] = useState(new Date(Date.now()).toISOString().slice(0, 10))
-    const [curExpense, setCurExpense] = useState(null)
-    const [deleteCount, setDeleteCount] = useState(0)
-
-    // Deep-link from the General Ledger table (Journals module):
-    // ?openGlSource=Expenses:<expenseId> auto-opens that record's view panel.
-    const glLocation = useLocation()
-    const glDeepLinkAppliedRef = useRef(false)
-    const [glDeepLinkTargetKey, setGlDeepLinkTargetKey] = useState(null)
-    const expenseCardRefs = useRef({})
-    useEffect(() => {
-        if (glDeepLinkAppliedRef.current) return;
-        const params = new URLSearchParams(glLocation.search)
-        const openGlSource = params.get('openGlSource') || ''
-        if (!openGlSource.startsWith('Expenses:')) return;
-        const targetId = openGlSource.split(':')[1]
-        const match = (expenses || []).find((e) => String(e._id) === String(targetId))
-        if (match) {
-            glDeepLinkAppliedRef.current = true
-            handleViewClick(match)
-            setGlDeepLinkTargetKey(match.createdAt)
-        }
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [expenses])
-
-    // Runs after every render (no dep array) until the target card's ref
-    // shows up, since the list only renders once expenses is loaded.
-    // No dependency list on purpose: it runs after each render until the target
-    // row has been drawn (it may load later than the jump), then clears the
-    // target, which stops it. With a list, a late row would never scroll.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    useEffect(() => {
-        if (!glDeepLinkTargetKey) return;
-        const el = expenseCardRefs.current[glDeepLinkTargetKey]
-        if (!el) return;
-        el.scrollIntoView({ behavior: 'smooth', block: 'center' })
-        el.classList.add('gl-deep-link-highlight')
-        setTimeout(() => el.classList.remove('gl-deep-link-highlight'), 2500)
-        setGlDeepLinkTargetKey(null)
-    })
-    const [expensesPostingOperationId, setExpensesPostingOperationId] = useState(null)
-    const expensesPostingProgress = usePostingOperationProgress(expensesPostingOperationId)
-    const [isView, setIsView] = useState(false)
-    const [showReport, setShowReport] = useState(false)
-    const [isSyncing, setIsSyncing] = useState(false)
-    const [mobileDetailOpen, setMobileDetailOpen] = useState(false)
-    const [expenseFrom, setExpenseFrom] = useState(new Date(new Date().getFullYear(), new Date().getMonth(), 2).toISOString().slice(0, 10))
-    const [expenseTo, setExpenseTo] = useState(new Date(Date.now()).toISOString().slice(0, 10))
-    const [reportExpense, setReportExpense] = useState(null)
-    const [expenseCode, setExpenseCode] = useState(null)
-    const [allExpenseAccounts, setAllExpenseAccounts] = useState([])
-    const [showExpenseModal, setShowExpenseModal] = useState(false)
-    const [salaryDetails, setSalaryDetails] = useState(null)
-    const [expenseFilter, setExpenseFilter] = useState('')
-    const [expenseAccount, setExpenseAccount] = useState({})
-    const [expenseApprovals, setExpenseApprovals] = useState([])
-    // Split, badge-facing counterparts to expenseApprovals (left untouched,
-    // it deliberately mixes pending+approved for the existing merged list
-    // view). Approved is visible only to whoever raised the request or an
-    // admin, matching SideNav's green-badge visibility rule.
-    const [expensePending, setExpensePending] = useState([])
-    const [expenseApproved, setExpenseApproved] = useState([])
-    const isExpenseApprover = companyRecord?.status === 'admin' || canApproveSection('expense', 'postexpense')
-        || companyRecord?.permissions?.includes('all')
-        || companyRecord?.permissions?.includes('approve_postexpense')
-
-    const emptyExpenseLine = { description: '', quantity: 1, unitPrice: '' }
-    // Split-bill: an expense's payment can be divided across multiple
-    // payment methods in one submission, one {payPoint, amount} per leg,
-    // summing to expensesAmount (enforced in addExpenses). expensesBank is
-    // still set (to the first/primary leg) on submit for every existing
-    // reader of that single field (deriveExpenseEntries falls back to it
-    // for legacy docs, reports/pdfUtils display it), paymentMethods is the
-    // authoritative source once present.
-    const emptyPaymentMethod = { payPoint: '', amount: '' }
-    const defaultFields = {
-        expensesDepartment: '',
-        expensesHandler: '',
-        expenseCategory: '',
-        expensesAmount: '',
-        expensesBank: '',
-        paymentMethods: [{ ...emptyPaymentMethod }],
-        expensesVendor: '',
-        expensesDescription: '',
-        // Line items replace the old free-text-only description, each
-        // line's amount is derived (quantity * unitPrice), never entered
-        // directly, and the sum must equal expensesAmount before posting
-        // (enforced in addExpenses). expensesDescription is still populated
-        // (auto-joined from these lines) since deriveExpenseEntries and
-        // ExpensesReport already read it for the GL note/summary.
-        expenseLines: [{ ...emptyExpenseLine }],
-    }
-
-    const [payPoints, setPayPoints] = useState([])
-    const [fields, setFields] = useState({ ...defaultFields })
-    const departments = ['Admin']
-    const [expensesCategory, setExpensesCategory] = useState([])
+    const [records, setRecords] = useState(null)
+    const [failed, setFailed] = useState('')
+    const [pending, setPending] = useState(0)
+    const [tab, setTab] = useKept('tab', 'expenses')
+    const [query, setQuery] = useKept('query', '')
+    const [filters, setFilters] = useKept('filters', firstFilters())
+    const [requestFilters, setRequestFilters] = useKept('requestFilters', NO_REQUEST_FILTERS)
+    const [filtersOpen, setFiltersOpen] = useKept('filtersOpen', false)
+    const [sort, setSort] = useKept('sort', FIRST_SORT)
+    const [requestSort, setRequestSort] = useKept('requestSort', FIRST_REQUEST_SORT)
+    const [openKey, setOpenKey] = useKept('open', null)
+    const [wantedNo, setWantedNo] = useState('')
+    const [editing, setEditing] = useState(null)
+    const [answering, setAnswering] = useState(false)
+    const [adding, setAdding] = useState(false)
+    const [moving, setMoving] = useState('') // 'export' or 'report' while that window is open
+    const [saving, setSaving] = useState(false)
+    const [syncing, setSyncing] = useState(false)
+    const [problem, setProblem] = useState('')
+    const [operationId, setOperationId] = useState(null)
+    const progress = usePostingOperationProgress(operationId)
+    const turn = useRef(0)
+    const { asked, from, back, done } = useAskedFor('expense')
+    const linkTo = useModuleLink()
+    // The General Ledger opens the expense an entry came from with
+    // ?openGlSource=Expenses:<_id>.
+    const location = useLocation()
+    const navigate = useNavigate()
+    const glSource = new URLSearchParams(location.search).get('openGlSource') || ''
+    const glId = glSource.startsWith('Expenses:') ? glSource.slice('Expenses:'.length) : ''
 
     useEffect(() => {
         storePath('expenses')
         document.title = 'Expenses | Enterprise Compute Central'
     }, [storePath])
 
-    useEffect(() => {
-        // Only payment methods assigned to Expense in Settings show up here.
-        const expensePayPoints = paymentMethods.filter((pay) => !Array.isArray(pay.modules) || pay.modules.includes('expense'))
-        const payPoints = expensePayPoints.map((pay) => pay.name)
-        setPayPoints(payPoints)
-        setExpenseAccount(expensePayPoints.find((pay) => pay.isExpenseAccount) || expensePayPoints[0] || {})
-    }, [paymentMethods])
+    const ask = (path, body = {}) => fetchServer('POST', body, path, server)
+    const say = (text) => { setAlertState('success'); setAlert(text); setAlertTimeout(3000) }
+    const email = companyRecord?.emailid
+    const admin = companyRecord?.status === 'admin'
+    const held = companyRecord?.permissions || []
+    const seesAll = admin || companyRecord?.access === 'admin' || held.includes('all')
+    const approver = canApproveSection(MODULE, SECTION)
+    const mayPrint = admin || held.includes('print_purchase_doc')
+    const mayAddAccount = admin || held.includes('add_expense_category')
+    const backlog = canSeeBacklog(companyRecord, allowBacklogs)
 
-    useEffect(() => {
-        const expenseLedger = chartOfAccounts.find((acc) => {
-            return acc.name === 'Expenses'
+    const window_ = backlog ? { start: filters.from, end: filters.to } : currentDayWindow(getSessionStart)
+    const dateBy = DATE_KINDS.some((kind) => kind.key === filters.dateBy) ? filters.dateBy : 'date'
+    const wide = !!glId || !!asked || (backlog && !!filters.from && (filters.from < recentFrom() || dateBy !== 'date'))
+
+    const load = async () => {
+        const name = company || window.localStorage.getItem('sessn-cmp')
+        if (!name) return
+        const mine = turn.current + 1
+        turn.current = mine
+        const resp = await ask('getDocsDetails', {
+            database: name, collection: 'Expenses',
+            prop: wide ? {} : { createdAt: { $gte: Date.now() - RECENT_DAYS * 86400000 } },
         })
-        if (expenseLedger) {
-            setExpenseCode(expenseLedger['g/l code'])
-            var allExpenseAccounts = expenseLedger.accounts
-            setAllExpenseAccounts(allExpenseAccounts)
-            var expensesCategory = allExpenseAccounts.filter((account) => {
-                return ![null, undefined].includes(account.type)
-            })
-            setExpensesCategory(expensesCategory)
-        }
-    }, [chartOfAccounts])
+        if (turn.current !== mine) return
+        if (resp?.err || !Array.isArray(resp?.record)) setFailed(resp?.mess || 'Expenses could not be loaded. Check the connection and try again.')
+        else { setRecords(resp.record); setFailed('') }
+    }
+    const countPending = async () => {
+        const name = company || window.localStorage.getItem('sessn-cmp')
+        if (!name || !email) return
+        try { setPending((await getQueueSummary(name, email)).pending || 0) } catch { setPending(0) }
+    }
 
-    const storedCompany = window.localStorage.getItem('sessn-cmp')
+    // Again when someone else changes an expense: the live update changes `expenses`.
     useEffect(() => {
-        var cmp_val = window.localStorage.getItem('sessn-cmp')
-        // getEmployees(cmp_val)
-        // getExpenses(cmp_val)
-        // getAttendance(cmp_val)
-        const intervalId = setInterval(() => {
-            if (cmp_val) {
-                getEmployees(cmp_val)
-                getExpenses(cmp_val)
-                getAttendance(cmp_val)
-            }
-        }, intervalPeriod)
-        return () => clearInterval(intervalId);
-        // getAttendance, getEmployees, getExpenses are remade on every render, so
-        // listing them would rerun this each render. The listed values are the real
-        // triggers.
+        if (company) load()
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [storedCompany, intervalPeriod])
-
-    // An approval the server posted the moment it was finally approved
-    // (Settings > Approval Rules) shows up in the list straight away.
+    }, [company, expenses, wide])
     useEffect(() => {
-        const refresh = (event) => { if (event.detail?.module === 'expense' && company) getExpenses(company) }
-        window.addEventListener('wc:approval-auto-posted', refresh)
-        return () => window.removeEventListener('wc:approval-auto-posted', refresh)
-        // getExpenses is remade on every render, so listing it would rerun this each
-        // render. The listed values are the real triggers.
+        const name = company || window.localStorage.getItem('sessn-cmp')
+        if (!name) return undefined
+        const refresh = () => {
+            countPending()
+            getApprovals(name, companyRecord)
+            getEmployees(name, companyRecord)
+            getAttendance(name)
+        }
+        refresh()
+        const timer = setInterval(() => { refresh(); load() }, intervalPeriod)
+        return () => clearInterval(timer)
+        // The helpers are remade on every render; these are what it depends on.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [company])
+    }, [company, intervalPeriod])
 
+    // Posted by the server the moment it was finally approved (Settings,
+    // Approval Rules), so it shows up straight away.
     useEffect(() => {
-        setExpenseApprovals((approvals || []).filter((approval) => (
-            approval.module === 'expense' &&
-            approval.section === 'postexpense'
-        )))
-    }, [approvals])
-
-    useEffect(() => {
-        const isMine = (appr) => (
-            companyRecord?.status === 'admin'
-            || companyRecord?.access === 'admin'
-            || companyRecord?.permissions?.includes('all')
-            || appr.handlerId === companyRecord?.emailid
-        )
-        setExpensePending((approvals || []).filter((appr) => (
-            appr.module === 'expense' && appr.section === 'postexpense'
-            && !appr.approved && !appr.message
-        )))
-        setExpenseApproved((approvals || []).filter((appr) => (
-            appr.module === 'expense' && appr.section === 'postexpense'
-            && appr.approved && isMine(appr)
-        )))
-    }, [approvals, companyRecord?.emailid, companyRecord?.status, companyRecord?.access, companyRecord?.permissions])
-
-    const handleSyncOfflineExpenses = async () => {
-        if (!company || !companyRecord?.emailid) return;
-        setIsSyncing(true);
-        setAlertState('info');
-        setAlert('Syncing offline Expenses changes...');
-        setAlertTimeout(10000);
-        try {
-            const results = await syncPendingChanges(company, companyRecord.emailid, fetchServer, server);
-            const cmp_val = window.localStorage.getItem('sessn-cmp');
-            if (cmp_val) {
-                await Promise.all([
-                    getExpenses(cmp_val),
-                    getEmployees(cmp_val),
-                    getAttendance(cmp_val)
-                ]).catch(() => { });
-            };
-
-            if (Array.isArray(results)) {
-                const failed = results.filter(r => r.status === 'error');
-                if (failed.length) {
-                    setAlertState('error');
-                    setAlert(`${failed.length} change(s) failed to sync; retry later.`);
-                    setAlertTimeout(5000);
-                } else {
-                    setAlertState('success');
-                    setAlert('Offline Expenses Sync complete');
-                    setAlertTimeout(1000);
-                }
-            } else {
-                setAlertState('success');
-                setAlert('Offline Expenses Sync complete');
-                setAlertTimeout(1000);
-            }
-        } catch (e) {
-            setAlertState('error');
-            setAlert('Offline Expenses Sync failed. Please try again.');
-            setAlertTimeout(1000);
-        } finally {
-            setIsSyncing(false);
-        }
-    }
-
-    useEffect(() => {
-        const isNonAdmin = companyRecord?.status !== 'admin' && !allowBacklogs
-        const today = currentDayWindow(getSessionStart).end
-        const dayStart = currentDayWindow(getSessionStart).start
-        if (isNonAdmin) {
-            setExpenseFrom(dayStart)
-            setExpenseTo(today)
-        } else {
-            if (!expenseFrom) setExpenseFrom(new Date(new Date().getFullYear(), new Date().getMonth(), 2).toISOString().slice(0, 10))
-            if (!expenseTo) setExpenseTo(today)
-        }
-        // Sets the default date range when the user or backlog access changes.
-        // Listing the dates would reset a non-admin's range each time it is set.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [companyRecord, allowBacklogs])
-
-    useEffect(() => {
-        const selectedMonthFrom = expenseFrom.split('-')[1]
-        const selectedYearFrom = expenseFrom.split('-')[0]
-        const selectedMonthTo = expenseTo.split('-')[1]
-        const selectedYearTo = expenseTo.split('-')[0]
-
-        const monthsList = []
-        for (let year = Number(selectedYearFrom); year <= Number(selectedYearTo); year++) {
-            const startMonth = year === Number(selectedYearFrom) ? Number(selectedMonthFrom) : 1
-            const endMonth = year === Number(selectedYearTo) ? Number(selectedMonthTo) : 12
-            for (let month = startMonth; month <= endMonth; month++) {
-                monthsList.push({ year, month: months[month - 1] })
-            }
-        }
-
-        const details = []
-        monthsList.forEach((monthDetail) => {
-            let monthlySalary = 0
-            const { year, month } = monthDetail
-            const salaryPostingDate = new Date(Number(year), months.indexOf(month), monthDays[month] + 1).toISOString().slice(0, 10)
-
-            attendance.forEach((att) => {
-                const { year, month, payees } = att
-                payees.forEach((payee) => {
-                    const postingDate = new Date(Number(year), months.indexOf(month), monthDays[month] + 1).toISOString().slice(0, 10)
-                    if (monthDetail.month === month && monthDetail.year === Number(year)) {
-                        var reportSalary = {}
-                        const totalPay = Number(payee['Total Pay'] ? payee['Total Pay'] : 0)
-                        const adjustment = Number(payee.adjustment) ? Number(payee.adjustment) : 0
-                        const bonus = Number(payee['bonus']) ? Number(payee['bonus']) : 0
-                        const penalties = Number(payee['penalties']) ? Number(payee['penalties']) : 0
-                        const shortages = Number(payee['shortages']) ? Number(payee['shortages']) : 0
-                        const debtDue = Number(payee['debtDue']) ? Number(payee['debtDue']) : 0
-                        const prevDebt = Number(payee['prevDebt']) ? Number(payee['prevDebt']) : 0
-                        const salaryAmount = totalPay + adjustment + bonus
-                            - penalties - shortages - debtDue - prevDebt
-
-                        reportSalary.postingDate = postingDate
-                        reportSalary.docType = 'salary'
-                        reportSalary.salaryAmount = Number(salaryAmount || 0)
-                        monthlySalary += Number(salaryAmount || 0)
-                    }
-                })
-            })
-
-            const detail = {
-                "expensesDepartment": "Admin",
-                "expensesHandler": "1",
-                "expenseCategory": "Salary & Wages",
-                "expensesBank": expenseAccount?.name || '',
-                "expensesAmount": monthlySalary,
-                "expensesVendor": "EMPLOYEES / STAFFS",
-                "expensesDescription": `Salary and Wages for ${month} ${year}`,
-                "postingDate": salaryPostingDate,
-                "createdAt": Date.now()
-            }
-            details.push(detail)
-        })
-        setSalaryDetails(details)
-        // monthDays, months are remade on every render, so listing them would rerun
-        // this each render. The listed values are the real triggers.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [attendance, expenseFrom, expenseTo, expenseAccount])
-
-    const handleExpensesEntry = (e) => {
-        const name = e.target.getAttribute('name')
-        const value = e.target.value
-
-        if (name) {
-            setFields((fields) => {
-                return { ...fields, [name]: value }
-            })
-        }
-    }
-
-    const round2 = (value) => Math.round((Number(value || 0) + Number.EPSILON) * 100) / 100
-
-    const updateExpenseLine = (index, field, value) => {
-        setFields((prev) => {
-            const lines = [...(prev.expenseLines || [])]
-            lines[index] = { ...lines[index], [field]: value }
-            return { ...prev, expenseLines: lines }
-        })
-    }
-
-    const addExpenseLine = () => {
-        setFields((prev) => ({ ...prev, expenseLines: [...(prev.expenseLines || []), { ...emptyExpenseLine }] }))
-    }
-
-    const removeExpenseLine = (index) => {
-        setFields((prev) => {
-            const lines = (prev.expenseLines || []).filter((_, i) => i !== index)
-            return { ...prev, expenseLines: lines.length ? lines : [{ ...emptyExpenseLine }] }
-        })
-    }
-
-    const getExpenseLinesTotal = (lines = []) => round2(
-        lines.reduce((sum, line) => sum + (Number(line.quantity) || 0) * (Number(line.unitPrice) || 0), 0)
-    )
-
-    const addPaymentMethodRow = () => {
-        setFields((prev) => ({ ...prev, paymentMethods: [...(prev.paymentMethods || []), { ...emptyPaymentMethod }] }))
-    }
-
-    const removePaymentMethodRow = (index) => {
-        setFields((prev) => {
-            const rows = (prev.paymentMethods || []).filter((_, i) => i !== index)
-            return { ...prev, paymentMethods: rows.length ? rows : [{ ...emptyPaymentMethod }] }
-        })
-    }
-
-    const updatePaymentMethodRow = (index, field, value) => {
-        setFields((prev) => {
-            const rows = [...(prev.paymentMethods || [])]
-            rows[index] = { ...rows[index], [field]: value }
-            return { ...prev, paymentMethods: rows }
-        })
-    }
-
-    const getPaymentMethodsTotal = (rows = []) => round2(
-        rows.reduce((sum, row) => sum + (Number(row.amount) || 0), 0)
-    )
-
-    const handleViewClick = (exp) => {
-        setIsView(true)
-        setCurApproval(null)
-        setCurExpense(exp)
-        // Legacy expenses (posted before split-bill existed) only have the
-        // single expensesBank field, synthesize a one-row paymentMethods
-        // array so they still display correctly instead of showing an
-        // empty payment methods list.
-        const paymentMethods = Array.isArray(exp.paymentMethods) && exp.paymentMethods.length
-            ? exp.paymentMethods
-            : (exp.expensesBank ? [{ payPoint: exp.expensesBank, amount: exp.expensesAmount }] : [{ ...emptyPaymentMethod }])
-        setFields({ ...exp, paymentMethods })
-    }
-
-    useEffect(() => {
-        if (curExpense) {
-            setExpensesDate(curExpense.postingDate)
-            setIsView(true)
-        } else {
-            if (curApproval) {
-                setExpensesDate(curApproval.postingDate)
-            } else {
-                setExpensesDate(new Date(Date.now()).toISOString().slice(0, 10))
-            }
-        }
-    }, [curExpense, curApproval])
-
-    useEffect(() => {
-        if (isView || curExpense) {
-            setMobileDetailOpen(true)
-        }
-    }, [isView, curExpense])
-
-    useEffect(() => {
-        if (curApproval) {
-            setCurExpense(null)
-            setFields({ ...curApproval.data})
-            setIsView(true)         
-            setExpensesDate(curApproval.postingDate)               
-        }
-    }, [curApproval])
-    useOpenApproval('expense', setCurApproval)
-
-    const postExpense = async () => {
-        setExpensesStatus('Posting Expenses...')
-        setAlertState('info')
-        setAlert('Posting Expenses...')
-        setAlertTimeout(5000)
-        const newExpense = {
-            ...fields,
-            postingDate: expensesDate,
-            createdAt: Date.now()
-        }
-        const newExpenses = [newExpense, ...expenses]
-        const resps = await fetchServer("POST", {
-            database: company,
-            collection: "Expenses",
-            update: {
-                ...newExpense,
-                approvedBy: curApproval?.approvedBy || companyRecord?.emailid
-            }
-        }, "createDoc", server)
-
-        if (resps.err) {
-            console.log(resps.mess)
-            setAlertState('info')
-            setAlert(resps.mess)
-            setAlertTimeout(5000)
-            setExpensesStatus('Post Expenses')
-        } else {
-            setExpensesStatus('Post Expenses')
-            setExpenses(newExpenses)
-            setCurExpense(newExpense)
-            setIsView(true)
-            setFields({ ...newExpense })
-            setCurApproval(null)
-            setAlertState('success')
-            setAlert('Expenses Record Posted Successfully!')
-            setAlertTimeout(1000)
-            getExpenses(company)
+        const refresh = (event) => {
+            if (event.detail?.module !== MODULE) return
+            load()
             getApprovals(company, companyRecord)
         }
-    }
-    const addExpenses = async () => {
-        const paymentRows = (fields.paymentMethods || []).filter((row) => row.payPoint || Number(row.amount))
-        if (fields.expensesAmount && fields.expenseCategory &&
-            fields.expensesDepartment && fields.expensesHandler &&
-            fields.expensesVendor && paymentRows.length
-        ) {
-            const lines = (fields.expenseLines || []).filter((line) => line.description || Number(line.quantity) || Number(line.unitPrice))
-            if (!lines.length) {
-                setAlertState('error')
-                setAlert('Add at least one item line (Description, Qty, Unit Price).')
-                setAlertTimeout(4000)
-                return
-            }
-            const linesTotal = getExpenseLinesTotal(lines)
-            const expenseAmount = round2(fields.expensesAmount)
-            if (Math.abs(linesTotal - expenseAmount) > 0.01) {
-                setAlertState('error')
-                setAlert(`Item lines total ₦${linesTotal.toLocaleString()} but Expenses Amount is ₦${expenseAmount.toLocaleString()}. They must match before posting.`)
-                setAlertTimeout(6000)
-                return
-            }
-            if (paymentRows.some((row) => !row.payPoint || !(Number(row.amount) > 0))) {
-                setAlertState('error')
-                setAlert('Select a payment method and enter an amount greater than zero for every payment row.')
-                setAlertTimeout(4000)
-                return
-            }
-            const paymentTotal = getPaymentMethodsTotal(paymentRows)
-            if (Math.abs(paymentTotal - expenseAmount) > 0.01) {
-                setAlertState('error')
-                setAlert(`Payment methods total ₦${paymentTotal.toLocaleString()} but Expenses Amount is ₦${expenseAmount.toLocaleString()}. They must match before posting.`)
-                setAlertTimeout(6000)
-                return
-            }
-            // expensesDescription is auto-derived from the lines (rather than
-            // typed separately), deriveExpenseEntries (GL note) and
-            // ExpensesReport still read this field, so keep it populated.
-            const derivedDescription = lines.map((line) => line.description).filter(Boolean).join(', ')
-            const nextFields = {
-                ...fields,
-                expenseLines: lines,
-                expensesDescription: derivedDescription || fields.expensesDescription,
-                paymentMethods: paymentRows,
-                // Kept in sync (first/primary leg) for every existing reader
-                // of this single field, deriveExpenseEntries's legacy
-                // fallback, reports, printed documents.
-                expensesBank: paymentRows[0].payPoint,
-            }
-            setFields(nextFields)
-            const newExpense = {
-                ...nextFields,
-                postingDate: expensesDate,
-                createdAt: Date.now()
-            }
-            await runApprovalWorkFlow(expensesDate, curApproval, 'expense', 'postexpense', newExpense, postExpense)
-            setExpensesStatus('Post Expenses')
-        } else {
-            setAlertState('error')
-            setAlert('All Fields Are Required! Kindly Fill All.')
-            setAlertTimeout(5000)
-        }
+        window.addEventListener('wc:approval-auto-posted', refresh)
+        return () => window.removeEventListener('wc:approval-auto-posted', refresh)
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [company, companyRecord])
+    useOpenApproval(MODULE, (approval) => { setTab('requests'); setOpenKey(`r:${approval.createdAt}`) })
+    useEffect(() => () => setCurApproval(null), []) // eslint-disable-line react-hooks/exhaustive-deps
+
+    // A method with no module list is offered everywhere, as Settings has always treated it.
+    const methods = (paymentMethods || []).filter((method) => !Array.isArray(method.modules) || method.modules.includes('expense'))
+    const accounts = useMemo(() => expenseAccounts(chartOfAccounts), [chartOfAccounts])
+
+    const expenseRows = useMemo(() => (records || []).map((record) => expenseRow(record, { employees })), [records, employees])
+    // Salary months follow the dates chosen, as they always did on this page.
+    const salaries = useMemo(() => (dateBy === 'date' ? salaryRows(attendance, { from: window_.start, to: window_.end, months, monthDays }) : []),
+        [attendance, window_.start, window_.end, dateBy]) // eslint-disable-line react-hooks/exhaustive-deps
+    const allRows = useMemo(() => [...expenseRows, ...salaries], [expenseRows, salaries])
+    const inRange = (date) => !!date && (!window_.start || date >= window_.start) && (!window_.end || date <= window_.end)
+    const dated = useMemo(() => allRows.filter((row) => inRange(row[dateBy])), [allRows, dateBy, window_.start, window_.end]) // eslint-disable-line react-hooks/exhaustive-deps
+    const words = keyOf(query).split(/\s+/).filter(Boolean)
+    const rows = useMemo(() => inOrder(dated.filter((row) => (
+        (!filters.kind || row.kind === filters.kind) && (!filters.category || row.category === filters.category)
+        && (!filters.department || row.department === filters.department) && (!filters.handler || row.handler === filters.handler)
+        && (!filters.paidFrom || row.paidFrom.split(', ').includes(filters.paidFrom))
+        && matches(row, words)
+    )), sort), [dated, filters, query, sort]) // eslint-disable-line react-hooks/exhaustive-deps
+
+    const visibleRequests = useMemo(() => (approvals || []).filter(isExpenseRequest)
+        // Anyone here may know a request is waiting. The rest is for whoever
+        // sent it and whoever can act on it.
+        .filter((approval) => stateOf(approval).key === 'waiting' || seesAll || approver || isOwnApproval(approval))
+        .map((approval) => requestRow(approval, { employees })),
+    // isOwnApproval only reads the signed-in person.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [approvals, seesAll, approver, email, employees])
+    const requestRows = useMemo(() => {
+        const { key, down } = requestSort
+        return visibleRequests
+            .filter((row) => inRange(row.date) && (!requestFilters.state || row.state === requestFilters.state)
+                && (!filters.category || row.category === filters.category) && matches(row, words))
+            .sort((a, b) => { const order = typeof a[key] === 'number' ? a[key] - b[key] : String(a[key]).localeCompare(String(b[key]), undefined, { numeric: true }); return (down ? -order : order) || b.createdAt - a.createdAt })
+    }, [visibleRequests, requestFilters, filters.category, query, requestSort, window_.start, window_.end]) // eslint-disable-line react-hooks/exhaustive-deps
+
+    // A link from another module names the expense by its number or createdAt,
+    // and the General Ledger by its _id.
+    useEffect(() => {
+        if ((!asked && !glId) || !records) return
+        const found = expenseRows.find((row) => (asked && (row.id === asked || String(row.createdAt) === String(asked))) || (glId && String(row.record._id) === glId))
+        setTab('expenses')
+        setOpenKey(found ? found.key : `e:${asked || glId}`)
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [asked, glId, !!records])
+    useEffect(() => {
+        if (!wantedNo) return
+        const found = expenseRows.find((row) => row.id === wantedNo)
+        if (found) { setOpenKey(found.key); setWantedNo('') }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [wantedNo, expenseRows])
+
+    const openRow = !openKey ? null : openKey.startsWith('r:')
+        ? visibleRequests.find((row) => row.key === openKey) || null
+        : allRows.find((row) => row.key === openKey) || null
+    const missing = !!openKey && !openRow && (openKey.startsWith('r:') || (openKey.startsWith('e:') && !!records))
+    const request = openRow?.approval || null
+    const record = openRow?.record || null
+
+    const open = (row) => { setProblem(''); setOpenKey(row.key) }
+    // A ledger link is dropped from the address once its expense is closed,
+    // so it does not open again.
+    const close = () => { setProblem(''); setOpenKey(null); setAnswering(false); done(); if (glId) navigate(location.pathname, { replace: true, state: location.state }) }
+    const changed = async () => { getExpenses(company); getApprovals(company, companyRecord); await load() }
+    const during = async (work) => {
+        if (saving) return
+        setSaving(true)
+        setProblem('')
+        let problemWith
+        try { problemWith = await work() } catch (error) { problemWith = error?.message || 'Something went wrong. Check the connection and try again.' }
+        setSaving(false)
+        if (problemWith) setProblem(problemWith)
     }
 
-    const deleteExpenses = async (expense) => {
-        if (deleteCount === expense.createdAt) {
-            setAlertState('info')
-            setAlert('Deleting Expenses...')
-            const resps = await postWithResumability({
-                database: company,
-                collection: "Expenses",
-                update: { createdAt: expense.createdAt }
-            }, "removeDoc", server)
-            setExpensesPostingOperationId(resps.operationId || null)
-            if (resps.err) {
-                console.log(resps.mess)
-                setAlertState('info')
-                setAlert(resps.mess)
-                setAlertTimeout(5000)
-            } else {
-                setIsView(false)
-                setCurExpense(null)
-                setFields({ ...defaultFields })
-                setAlertState('success')
-                // /removeDoc reverses any posted GL entries for this expense
-                // before deleting it (server-side, aborts the delete instead
-                // of ever leaving the ledger inconsistent), the original
-                // toast gave no indication of that, reading identically to
-                // "deleted, ledger untouched".
-                setAlert('Expense deleted and its ledger entries reversed.')
-                setAlertTimeout(2000)
-                setDeleteCount(0)
-                getExpenses(company)
-            }
-        } else {
-            setDeleteCount(expense.createdAt)
-            setTimeout(() => {
-                setDeleteCount(0)
-            }, 12000)
-        }
-    }
-
-    const calculateReportExpense = () => {
-        var filteredReportExpenses = [...(salaryDetails || []), ...expenses].sort((a, b) => {
-            const first = new Date(a.postingDate)
-            const second = new Date(b.postingDate)
-            return second - first
-        }).filter((ftrexpense) => {
-            const expPostingDate = new Date(ftrexpense.postingDate).getTime()
-            const fromDate = new Date(expenseFrom).getTime()
-            const toDate = new Date(expenseTo).getTime()
-            if (expPostingDate >= fromDate && expPostingDate <= toDate
-            ) {
-                if (expenseFilter) {
-                    if (ftrexpense.expenseCategory === expenseFilter) {
-                        return ftrexpense
-                    }
-                } else {
-                    return ftrexpense
-                }
-            }
-            return false
+    const send = async ({ fields, date }, previous) => {
+        const createdAt = Date.now()
+        const resp = await requestApproval(company, MODULE, SECTION, {
+            data: { ...fields, postingDate: date, createdAt }, createdAt, postingDate: date, isApproval: true, handlerId: email,
+            messages: previous ? [...(Array.isArray(previous.messages) ? previous.messages : []), { message: previous.message, createdAt: Date.now() }] : [],
         })
-        setReportExpense(filteredReportExpenses)
+        if (!resp?.completed) return resp?.mess || 'The request could not be sent. Please try again.'
+        if (previous) await removeApproval(company, MODULE, SECTION, { createdAt: previous.createdAt, postingDate: previous.postingDate })
+        setEditing(null)
+        setOpenKey(null)
+        getApprovals(company, companyRecord)
+        setTab('requests')
+        say('Sent for approval. Once approved, post it to record the expense.')
+        return ''
     }
-
-    const addExpenseCategory = async (newExpenseAccount) => {
-        setAlertState('info')
-        setAlert('Creating New Expense Account...')
-        setAlertTimeout(100000)
-        const resp = await fetchServer("POST", {
-            database: company,
-            collection: "ChartOfAccounts",
-            prop: [{ 'name': 'Expenses' }, { accounts: [...allExpenseAccounts || [], newExpenseAccount] }]
-        }, "updateOneDoc", server)
-        if (resp.err) {
-            setAlertState('error')
-            setAlert(resp.mess || 'Could not create new category. No internet connection!')
-            setAlertTimeout(5000)
-            return
-        } else {
-            setAlertState('success')
-            setAlert('New Expense Account Has Been Added!')
-            setAlertTimeout(3000)
-            return
-        }
+    const record_ = async ({ fields, date }, previous) => {
+        const createdAt = Date.now()
+        const resp = await ask('createDoc', { database: company, collection: 'Expenses', update: { ...fields, postingDate: date, createdAt } })
+        if (resp?.err) return resp.mess || 'The expense could not be recorded. Nothing was saved. Please try again.'
+        if (previous) await removeApproval(company, MODULE, SECTION, { createdAt: previous.createdAt, postingDate: previous.postingDate })
+        setEditing(null)
+        setTab('expenses')
+        setOpenKey(`e:${createdAt}`)
+        await changed()
+        say(`Expense of ${money(fields.expensesAmount)} recorded and paid.`)
+        return ''
     }
+    const save = (form) => during(() => (approver ? record_(form, editing.previous) : send(form, editing.previous)))
 
-    const printToPDF = (e) => {
-        const element = e.target.parentElement.parentElement
-        const options = {
-            margin: 0.1,
-            filename: `EXPENSE DESCRIPTION.pdf`,
-            image: { type: 'jpeg', quality: 0.98 },
-            html2canvas: { scale: 2, useCORS: true },
-            jsPDF: { unit: 'in', format: 'A4', orientation: 'portrait' }
-        };
-        return withReportAddress(element, {}, 'Expense Description', () => html2pdf().set(options).from(element).save());
-    };
-
-    // PO is available as soon as the expense exists; Payment Invoice too.
-    // Per the confirmed one-step flow, an Expense settles in full the moment
-    // it's submitted, so there's no separate "mark as paid" gate here (unlike
-    // Purchase, which now has one). Both print together once saved.
-    const printExpenseDocument = async (expenseRecord, type) => {
-        setAlertState('info')
-        setAlert('Generating expense document...')
-        setAlertTimeout(100000)
+    // The server posts it, with the figures that were approved.
+    const postRequest = () => during(async () => {
+        const resp = await ask('approvals/postApproved', { module: MODULE, section: SECTION, createdAt: request.createdAt })
+        if (resp?.err || !resp?.posted) return resp?.mess || 'It could not be posted. Please try again.'
+        setOpenKey(null)
+        setTab('expenses')
+        if (resp.documentNo) setWantedNo(resp.documentNo)
+        await changed()
+        say(`Posted as ${resp.documentNo || 'an expense'}.`)
+        return ''
+    })
+    const removeRequest = () => during(async () => {
+        const resp = await removeApproval(company, MODULE, SECTION, { createdAt: request.createdAt, postingDate: request.postingDate })
+        if (!resp?.completed) return resp?.mess || 'The request could not be removed. Please try again.'
+        close()
+        getApprovals(company, companyRecord)
+        say('Request removed.')
+        return ''
+    })
+    const remove = () => during(async () => {
+        const resp = await postWithResumability({ database: company, collection: 'Expenses', update: { createdAt: record.createdAt } }, 'removeDoc', server)
+        setOperationId(resp?.operationId || null)
+        if (resp?.err) return resp.mess || 'It could not be deleted. Nothing was changed. Please try again.'
+        const name = record.documentNo || 'The expense'
+        close()
+        await changed()
+        say(`${name} deleted, and its ledger entries reversed.`)
+        return ''
+    })
+    const addAccount = (account) => during(async () => {
+        const resp = await ask('updateOneDoc', { database: company, collection: 'ChartOfAccounts', prop: [{ name: 'Expenses' }, { accounts: [...accounts.all, account] }] })
+        if (resp?.err || resp?.updated === false) return resp?.mess || 'The account could not be added. Please try again.'
+        setAdding(false)
+        getChartOfAccounts(company)
+        say(`${account.name} added. It can be chosen as a category now.`)
+        return ''
+    })
+    const print = (type) => during(async () => {
+        const fields = record || { ...(request.data || {}) }
+        const who = (login) => whoIs(employees || [], login)
+        const date = record ? record.postingDate : request?.postingDate
+        const moreFacts = [
+            ['Handled by', personName(employees || [], fields.expensesHandler)],
+            ...(record ? [
+                ['Approved', openRow.approved ? `${showDate(openRow.approved)}${record.approvedBy ? ` by ${who(record.approvedBy)}` : ''}` : ''],
+                ['Recorded', showDate(openRow.recorded)],
+                ['Paid from', legsOf(record).map((leg) => `${leg.payPoint} ${money(leg.amount)}`).join(', ')],
+            ] : [['Sent by', who(request?.handlerId)]]),
+        ]
+        const made = await exportExpenseDocumentToPDF({
+            type, title: TITLES[type], companyRecord, fields, entries: linesOf(fields), expenseDate: date,
+            curApproval: request ? { ...request, approvedBy: (request.approvers || []).map(who).join(', ') || who(request.approvedBy) } : null,
+            getDate, server, fetchServer, moreFacts,
+        })
+        if (made !== false) say('Document downloaded.')
+        return ''
+    })
+    const sync = async () => {
+        if (syncing || !company || !email) return
+        setSyncing(true)
         try {
-            const made = await exportExpenseDocumentToPDF({
-                type,
-                title: type === 'expenseInvoice' ? 'PAYMENT INVOICE' : 'PURCHASE ORDER',
-                companyRecord,
-                fields: expenseRecord,
-                entries: expenseRecord.expenseLines || [],
-                expenseDate: expenseRecord.postingDate,
-                curApproval,
-                getDate,
-                server,
-                fetchServer,
-            })
-            if (made === false) {
-                setAlertState('info')
-                setAlert('Export cancelled.')
-                setAlertTimeout(1500)
-                return
-            }
-            setAlertState('success')
-            setAlert('Document generated successfully!')
-            setAlertTimeout(1000)
-        } catch (error) {
-            console.error('Error generating expense document:', error)
-            setAlertState('error')
-            setAlert('Failed to generate expense document. Please try again.')
-            setAlertTimeout(5000)
+            const results = await syncPendingChanges(company, email, fetchServer, server)
+            const bad = Array.isArray(results) ? results.filter((result) => result.status === 'error').length : 0
+            await changed()
+            if (bad) { setAlertState('error'); setAlert(`${countOf(bad, 'change', 'changes')} could not be sent. They are tried again on their own.`); setAlertTimeout(6000) }
+            else say('Offline changes sent.')
+        } catch {
+            setAlertState('error'); setAlert('The offline changes could not be sent. Check the connection and try again.'); setAlertTimeout(5000)
+        } finally {
+            setSyncing(false)
+            countPending()
         }
-    };
+    }
 
-    const displayExpenses = [...expenseApprovals, ...(salaryDetails || []), ...expenses]
+    const onFilter = (event) => { const { name, value } = event.target; setFilters((current) => ({ ...current, [name]: value })) }
+    const asking = tab === 'requests'
+    const first = firstFilters()
+    const narrowed = !!query.trim() || Object.entries(filters).some(([key, value]) => (key === 'from' || key === 'to' ? backlog && value !== first[key] : key === 'dateBy' ? !!value && value !== 'date' : !!value)) || (asking && !!requestFilters.state)
+    const clear = () => { setFilters(first); setRequestFilters(NO_REQUEST_FILTERS); setQuery('') }
+    const spent = dated.filter((row) => row.kind === 'expense')
+    const spentTotal = spent.reduce((sum, row) => sum + row.amount, 0)
+    const salaryTotal = salaries.filter((row) => inRange(row.date)).reduce((sum, row) => sum + row.amount, 0)
+    const byCategory = Object.entries(spent.reduce((all, row) => ({ ...all, [row.category || 'No category']: (all[row.category || 'No category'] || 0) + row.amount }), {})).sort((a, b) => b[1] - a[1])
+    const waitingRequests = visibleRequests.filter((row) => row.state === 'waiting').length
+    const approvedRequests = visibleRequests.filter((row) => row.state === 'approved').length
+    const dateWord = dateBy === 'date' ? '' : `${DATE_KINDS.find((kind) => kind.key === dateBy).label.toLowerCase()} `
+    const range = !backlog ? 'today' : window_.start || window_.end ? `${dateWord}from ${showDate(window_.start) || 'the start'} to ${showDate(window_.end) || 'today'}` : `in the last ${RECENT_DAYS} days`
+    const handlerLink = (id) => (id ? linkTo('employees', { person: id }, 'Expenses') : undefined)
+    const minDate = backlog ? '' : currentDayWindow(getSessionStart).start
+
+    const exportRows = () => ({
+        columns: [
+            { name: 'kind', heading: 'Kind' },
+            ...COLUMNS.map((column) => ({ name: column.key, heading: column.label, type: column.number ? 'number' : column.date ? 'date' : 'text' })),
+            { name: 'lines', heading: 'What it was for' },
+        ],
+        rows: rows.map((row) => ({ ...row, kind: KINDS[row.kind].label, lines: row.record ? (linesOf(row.record).map((line) => line.description).join(', ') || row.record.expensesDescription || '') : `Pay on the attendance posts for ${row.month}` })),
+    })
+    const exportRequests = () => ({
+        columns: [...REQUEST_COLUMNS.map((column) => ({ name: column.key, heading: column.label, type: column.number ? 'number' : column.date ? 'date' : 'text' })), { name: 'handler', heading: 'Handled by' }],
+        rows: requestRows.map((row) => ({ ...row, createdAt: new Date(row.createdAt).toISOString().slice(0, 10), state: STATES[row.state].label })),
+    })
+    // The report keeps the shape it always printed, salary months included.
+    const reportRows = () => rows.map((row) => row.record || {
+        expensesDepartment: row.department, expenseCategory: row.category, expensesHandler: '', expensesVendor: 'EMPLOYEES / STAFFS',
+        expensesDescription: `Salary and Wages for ${row.month}`, expensesAmount: row.amount, postingDate: row.date,
+    })
 
     return (
-        <>
-            <div className={`expenses expenses-page${mobileDetailOpen ? ' mobile-detail-open' : ''}`}>
-                {showApprovalBox && <ApprovalBox
-                    onClose={() => {
-                        setShowApprovalBox(false)
-                        setApprovalStatus(false)
-                        setApprovalMessage('')
-                    }}
-                    module={'expense'}
-                    section={'postexpense'}
-                    postApprovalUpdate={() => {
-                        postApprovalUpdate(company, 'expense', 'postexpense', curApproval)
-                    }}
-                />}
-                {showReport && <ExpensesReport
-                    reportExpense={reportExpense}
-                    multiple={true}
-                    setShowReport={(value) => {
-                        setShowReport(value)
-                    }}
-                    fromDate={expenseFrom}
-                    toDate={expenseTo}
-                // selectedMonth={selectedMonth}
-                // selectedYear={selectedYear}
-                />}
-                <div className='purlst'>
-                    <div className='expenses-sidebar-intro'>
-                        <button
-                            type='button'
-                            className='mobile-detail-trigger'
-                            onClick={() => {
-                                setMobileDetailOpen(true)
-                            }}
-                        >
-                            Open Workspace
-                        </button>
-                        <div className='expenses-kicker'>Admin Costs</div>
-                        <h2 className='expenses-title'>Expenses</h2>
-                        <p className='expenses-copy'>
-                            Review posted costs, sync offline changes, and filter the ledger window from a cleaner split layout.
-                        </p>
-                        <div className='expenses-stat-row'>
-                            <div className='expenses-stat-card'>
-                                <span>Posted Records</span>
-                                <strong>{expenses.length}</strong>
-                            </div>
-                            {expensePending.length > 0 && <div className='expenses-stat-card'>
-                                <span>Pending Approvals</span>
-                                <strong>{expensePending.length}</strong>
-                            </div>}
-                            {expenseApproved.length > 0 && <div className='expenses-stat-card'>
-                                <span>Approved (awaiting posting)</span>
-                                <strong style={{ color: '#1d6b2f' }}>{expenseApproved.length}</strong>
-                            </div>}
-                            {/* <div className='expenses-stat-card'>
-                                <span>Salary Entries</span>
-                                <strong>{salaryDetails?.length || 0}</strong>
-                            </div> */}
-                        </div>
-                        <ApprovalDatesPanel sections={[
-                            { label: 'Expenses', pending: expensePending, approved: expenseApproved },
-                        ]} />
-                    </div>
-                    {companyRecord.status === 'admin' && <FaTableCells
-                        className='allslrepicon'
-                        onClick={() => {
-                            calculateReportExpense()
-                            if (expenseTo && expenseFrom) {
-                                setShowReport(true)
-                            }
-                        }}
-                    />}
-                    <div className='expenses-left-filter-bar'>
-                        <div className='expenses-left-filter-card'>
-                            <div className='expenses-left-filter-label'>Date From</div>
-                            <input
-                                className='expenses-left-date-input'
-                                name='expensesfrom'
-                                type='date'
-                                placeholder='From'
-                                value={expenseFrom}
-                                disabled={!(companyRecord?.status === 'admin' || allowBacklogs)}
-                                min={companyRecord?.status !== 'admin' && !allowBacklogs ? currentDayWindow(getSessionStart).start : undefined}
-                                max={companyRecord?.status !== 'admin' && !allowBacklogs ? currentDayWindow(getSessionStart).end : undefined}
-                                onChange={(e) => {
-                                    const val = e.target.value
-                                    if (companyRecord?.status !== 'admin' && !allowBacklogs) {
-                                        const dayStart = currentDayWindow(getSessionStart).start
-                                        const today = currentDayWindow(getSessionStart).end
-                                        if (new Date(val).getTime() < new Date(dayStart).getTime()) {
-                                            setExpenseFrom(dayStart)
-                                        } else if (new Date(val).getTime() > new Date(today).getTime()) {
-                                            setExpenseFrom(today)
-                                        } else {
-                                            setExpenseFrom(val)
-                                        }
-                                    } else {
-                                        setExpenseFrom(val)
-                                    }
-                                }}
-                            />
-                        </div>
-                        <div className='expenses-left-filter-card'>
-                            <div className='expenses-left-filter-label'>Date To</div>
-                            <input
-                                className='expenses-left-date-input'
-                                name='expensesto'
-                                type='date'
-                                placeholder='To'
-                                value={expenseTo}
-                                disabled={!(companyRecord?.status === 'admin' || allowBacklogs)}
-                                min={companyRecord?.status !== 'admin' && !allowBacklogs ? currentDayWindow(getSessionStart).start : undefined}
-                                max={companyRecord?.status !== 'admin' && !allowBacklogs ? currentDayWindow(getSessionStart).end : undefined}
-                                onChange={(e) => {
-                                    const val = e.target.value
-                                    if (companyRecord?.status !== 'admin' && !allowBacklogs) {
-                                        const dayStart = currentDayWindow(getSessionStart).start
-                                        const today = currentDayWindow(getSessionStart).end
-                                        if (new Date(val).getTime() < new Date(dayStart).getTime()) {
-                                            setExpenseTo(dayStart)
-                                        } else if (new Date(val).getTime() > new Date(today).getTime()) {
-                                            setExpenseTo(today)
-                                        } else {
-                                            setExpenseTo(val)
-                                        }
-                                    } else {
-                                        setExpenseTo(val)
-                                    }
-                                }}
-                            />
-                        </div>
-                    </div>
-                    <div className='expenses-left-action-row'>
-                        <button className="expenses-left-sync-btn" onClick={handleSyncOfflineExpenses} disabled={isSyncing}>{isSyncing ? 'Syncing...' : 'Sync()'}</button>
-                    </div>
-                    {companyRecord.status === 'admin' && <div className='expenses-left-select-wrap'>
-                        <select
-                            className='expenses-left-select'
-                            name='employeeId'
-                            type='text'
-                            value={expenseFilter}
-                            onChange={(e) => {
-                                setExpenseFilter(e.target.value)
-                            }}
-                        >
-                            <option value=''>Select Expense Filter</option>
-                            {expensesCategory.sort((a, b) => a - b).map((category, index) => {
-                                return (
-                                    <option key={index} value={category.name}>{`${category.name} ${category['g/l code']}`}</option>
-                                )
-                            })}
+        <main className='ux exp'>
+            <SectionHead
+                title='Expenses'
+                description={records ? `${money(spentTotal)} spent ${range}${salaryTotal ? `, and ${money(salaryTotal)} in salaries from attendance` : ''}.` : 'Money spent on running the business, from the request to the payment.'}
+                actions={(
+                    <>
+                        {(asked || glId) && from ? <Button onClick={back}><IoArrowBack /> Back to {from}</Button> : null}
+                        {pending ? <Button disabled={syncing} onClick={sync}><IoCloudUploadOutline /> {syncing ? 'Sending...' : `Send offline changes (${pending})`}</Button> : null}
+                        <Button disabled={asking ? !requestRows.length : !rows.length} onClick={() => setMoving('export')}><IoDownloadOutline /> Export</Button>
+                        {admin ? <Button disabled={!rows.length} onClick={() => setMoving('report')}><IoDocumentTextOutline /> Print report</Button> : null}
+                        <Button variant='primary' onClick={() => { setProblem(''); setEditing({}) }}><IoAdd /> New expense</Button>
+                    </>
+                )}
+            />
+            {failed && records ? <div className='ux-message'><Notice tone='warn' title='This may be out of date' action={<Button small onClick={load}>Try again</Button>}>{failed}</Notice></div> : null}
+            {missing ? <div className='ux-message'><Notice tone='warn' title={openKey.startsWith('r:') ? 'That request is no longer there' : 'That expense was not found'} action={<Button small onClick={close}>Close</Button>}>{openKey.startsWith('r:') ? 'It may have been posted or removed.' : 'It may have been deleted. Its ledger entries were reversed when it was.'}</Notice></div> : null}
+
+            <div className='ux-stats'>
+                <Stat label='Spent' value={money(spentTotal)} loading={!records} note={`${countOf(spent.length, 'expense', 'expenses')} ${range}`} />
+                <Stat label='Biggest category' value={byCategory[0]?.[0] || '-'} loading={!records} note={byCategory[0] ? `${money(byCategory[0][1])} ${range}` : 'Nothing spent in these dates'} onOpen={byCategory[0] ? () => { setTab('expenses'); setFilters((current) => ({ ...current, category: byCategory[0][0] })); setFiltersOpen(true) } : undefined} openLabel='Show only that category' />
+                <Stat label='Salaries from attendance' value={money(salaryTotal)} note={dateBy === 'date' ? 'Worked out from the attendance posts' : 'Shown when going by expense date'} onOpen={salaryTotal ? () => { setTab('expenses'); setFilters((current) => ({ ...current, kind: 'salary' })); setFiltersOpen(true) } : undefined} openLabel='Show the salary months' />
+                <Stat label='Requests' value={countOf(waitingRequests, 'waiting', 'waiting')} tone={waitingRequests && approver ? 'warn' : ''} note={approvedRequests ? `${approvedRequests} approved, not yet posted` : 'For approval'} onOpen={visibleRequests.length ? () => setTab('requests') : undefined} openLabel='Show the requests' />
+            </div>
+
+            <Tabs label='Expenses or requests' items={[{ key: 'expenses', label: `Expenses (${dated.length})` }, { key: 'requests', label: `Requests (${visibleRequests.length})` }]} value={asking ? 'requests' : 'expenses'} onChange={(key) => setTab(key)} />
+            <div className='ux-toolbar'>
+                <SearchBox label={asking ? 'Search by payee, category or sender' : 'Search by ID, payee, category, person or what it was for'} value={query} onChange={(event) => setQuery(event.target.value)} />
+                {!asking ? (
+                    <label className='exp-date'><span>Dates by</span>
+                        <select className='ux-input' name='dateBy' aria-label='Which date the From and To dates go by' value={dateBy} onChange={onFilter}>
+                            {DATE_KINDS.map((kind) => <option key={kind.key} value={kind.key}>{kind.label}</option>)}
                         </select>
-                    </div>}
-                    {displayExpenses.filter((expfltr) => {
-                        // Allow approval records through regardless of date bounds
-                        if (expfltr?.module === 'expense' && expfltr?.section === 'postexpense') {
-                            return expfltr
-                        }
-
-                        if (expfltr.postingDate >= expenseFrom && expfltr.postingDate <= expenseTo) {
-                            if (expenseFilter) {
-                                if (expfltr.expenseCategory === expenseFilter) {
-                                    return expfltr
-                                }
-                            } else {
-                                return expfltr
-                            }
-                        }
-                        return false
-                    }).sort((a, b) => {
-                        const first = new Date(a.postingDate)
-                        const second = new Date(b.postingDate)
-                        return second - first
-                    }).map((exp, index) => {
-                        if (exp.isApproval) {
-                            const { createdAt, postingDate, message, handlerId, approved, approvers } = exp
-                            var textColor = 'red'
-                            if (approved) {
-                                textColor = 'green'
-                            }
-                            return (
-                                <div className={'dept sldept' + (curApproval?.createdAt === createdAt ? ' curview' : '')} key={index}
-                                    onClick={(e) => {
-                                        setCurApproval(exp)
-                                    }}
-                                >
-                                    <div className='dets sldets'>
-                                        <div>Approval Type: <b>{'EXPENSE'}</b></div>
-                                        <div>Posting Date: <b>{getDate(postingDate)}</b></div>
-                                        <div>Approval Status: <b style={{ color: textColor }}>{message ? 'REJECTED' : (approved ? 'APPROVED' : 'AWAITING APPROVAL')}</b></div>
-                                        {message && <div>Message: <b>{message}</b></div>}
-                                        <div className='deptdesc'>{`Requested By ID:`} <b>{`${handlerId}`}</b></div>
-                                        {approvers?.length &&
-                                            <div
-                                                className='deptdesc'
-                                                style={{
-                                                    fontWeight: 'bold',
-                                                    fontSize: '13px',
-                                                    color: 'greenyellow',
-                                                    background: 'rgba(0,0,0,0.7)',
-                                                    width: 'fit-content',
-                                                    padding: '5px',
-                                                    borderRadius: '8px',
-                                                    border: 'solid greenyellow 3px',
-                                                }}
-                                            >
-                                                ## EXPENSE VERIFIED ##
-                                            </div>
-                                        }
-                                    </div>
-                                    {(curApproval?.createdAt === createdAt) &&
-                                        (companyRecord?.status === 'admin' || companyRecord?.permissions.includes('print_purchase_doc')) && (
-                                        <div className='purchase-doc-print-actions' onClick={(e) => e.stopPropagation()}>
-                                            <button type='button' onClick={() => printExpenseDocument({ ...(exp.data || {}), createdAt, postingDate: postingDate || exp.data?.postingDate }, 'expensePO')}>Print PO</button>
-                                            <button type='button' onClick={() => printExpenseDocument({ ...(exp.data || {}), createdAt, postingDate: postingDate || exp.data?.postingDate }, 'expenseInvoice')}>Print Invoice</button>
-                                        </div>
-                                    )}
-                                    {(companyRecord.status === 'admin') && <div
-                                        className='edit'
-                                        name='delete'
-                                        style={{ color: 'red', background: 'white', borderRadius: '8px', padding: '5px 10px', border: 'solid red 1.3px' }}
-                                        onClick={async () => {
-                                            setAlertState('info')
-                                            setAlert('Deleting Approval Data...')
-                                            setAlertTimeout(100000)
-
-                                            const resp = await removeApproval(company, 'expense', postExpense, {
-                                                createdAt: createdAt,
-                                                postingDate: postingDate
-                                            })
-
-                                            if (resp.completed) {
-                                                setAlertState('success')
-                                                setAlert('Deleted Approval Data Successfully!')
-                                                setAlertTimeout(1000)
-                                                setCurExpense(null)
-                                                setCurApproval(null)
-                                            }
-
-                                        }}
-                                    >
-                                        Delete
-                                    </div>}
-                                </div>
-                            )
-                        } else {                        
-                            const {
-                                createdAt, postingDate,
-                                expensesAmount, expensesDepartment,
-                                expenseCategory, expensesHandler, expensesVendor,
-                                expensesDescription
-                            } = exp
-                            var handlerName = ''
-                            employees.forEach((emp) => {
-                                if (emp.i_d === expensesHandler) {
-                                    handlerName = `${emp.firstName} ${emp.lastName}`
-                                }
-                            })
-                            return (
-                                <div className={'dept' + (curExpense?.createdAt === createdAt ? ' curview' : '')} key={index}
-                                    ref={(el) => { if (el && createdAt) expenseCardRefs.current[createdAt] = el; }}
-                                    onClick={(e) => {
-                                        handleViewClick(exp)
-                                    }}
-                                >
-                                    <div className='dets sldets'>
-                                        <p data-report-address style={{ display: 'none', margin: '0 0 6px', fontSize: 12 }} />
-                                        {(curExpense?.createdAt === createdAt && curExpense.showDetails) &&
-                                            <FaPrint
-                                                className='desc-btn-top'
-                                                onClick={(e) => { printToPDF(e) }}
-                                            />
-                                        }
-                                        {(companyRecord?.status === 'admin' || companyRecord?.permissions.includes('print_purchase_doc')) && (
-                                            // Available on every posted expense card directly, printing a PO/
-                                            // Payment Invoice shouldn't require first expanding the card's details.
-                                            <div className='purchase-doc-print-actions' onClick={(e) => e.stopPropagation()}>
-                                                <button type='button' onClick={() => printExpenseDocument(exp, 'expensePO')}>Print PO</button>
-                                                <button type='button' onClick={() => printExpenseDocument(exp, 'expenseInvoice')}>Print Invoice</button>
-                                            </div>
-                                        )}
-                                        {(curExpense?.createdAt === createdAt && curExpense.showDetails) ?
-                                            (<FaAngleUp
-                                                className='desc-btn-bottom'
-                                                onClick={() => {
-                                                    setCurExpense((curExpense) => {
-                                                        return { ...curExpense, showDetails: false }
-                                                    })
-                                                }}
-                                            />)
-                                            : (curExpense?.createdAt === createdAt && <FaAngleDown
-                                                className='desc-btn-bottom'
-                                                onClick={() => {
-                                                    setCurExpense((curExpense) => {
-                                                        return { ...curExpense, showDetails: true }
-                                                    })
-                                                }}
-                                            />)}
-                                        <div>Posting Date: <b>{getDate(postingDate)}</b></div>                                       
-                                        <div>Expenses Department: <b>{expensesDepartment}</b></div>
-                                        <div>Expenses Category: <b>{expenseCategory}</b></div>
-                                        <div>Expenses Amount: <b>{'₦' + (Number(expensesAmount)).toLocaleString()}</b></div>
-                                        <div className='deptdesc'>{`Expenses Handled By:`} <b>{`${handlerName}`}</b></div>
-                                        {(curExpense?.createdAt === createdAt && curExpense?.showDetails) && <div>
-                                            <div>Expenses Vendor: <b>{expensesVendor}</b></div>
-                                            <div className='exp-desc'>Description of Items:</div>
-                                            <pre className='exp-dets'>{expensesDescription}</pre>
-                                        </div>}
-                                    </div>
-                                    {(companyRecord.status === 'admin') && <div
-                                        className='edit'
-                                        name='delete'
-                                        style={{ color: 'red', background: 'white', borderRadius: '8px', padding: '5px 10px', border: 'solid red 1.3px' }}
-                                        onClick={() => {
-                                            setAlertState('info')
-                                            setAlert('You are about to delete the selected Expense Record. Please Delete again if you are sure!')
-                                            setAlertTimeout(5000)
-                                            deleteExpenses(exp)
-                                        }}
-                                    >
-                                        Delete
-                                    </div>}
-                                </div>
-                            )
-                        }
-                    })}
-                    {expensesPostingProgress && expensesPostingProgress.status === 'in-progress' && (
-                        <div className='posting-progress-note' style={{ fontSize: '0.85em', color: '#666', marginTop: 4 }}>
-                            {expensesPostingProgress.kind === 'removeDoc_reversal' ? 'Reversing ledger entries...' : 'Posting ledger entries...'} ({expensesPostingProgress.completed || 0}/{expensesPostingProgress.total || 1})
-                        </div>
+                    </label>
+                ) : null}
+                <label className='exp-date' title={backlog ? undefined : 'Only today shows without backlog access.'}><span>From</span><input className='ux-input' type='date' name='from' max={filters.to || today()} disabled={!backlog} value={backlog ? filters.from : window_.start} onChange={onFilter} /></label>
+                <label className='exp-date' title={backlog ? undefined : 'Only today shows without backlog access.'}><span>To</span><input className='ux-input' type='date' name='to' min={filters.from || undefined} max={today()} disabled={!backlog} value={backlog ? filters.to : window_.end} onChange={onFilter} /></label>
+                <Button aria-expanded={filtersOpen} onClick={() => setFiltersOpen((was) => !was)}><IoFunnelOutline /> Filters</Button>
+                {asking ? <SortSelect label='Sort requests' columns={REQUEST_COLUMNS} sort={requestSort} onSort={setRequestSort} /> : <SortSelect label='Sort expenses' columns={COLUMNS} sort={sort} onSort={setSort} />}
+                {narrowed ? <Button variant='quiet' onClick={clear}>Clear</Button> : null}
+                <span className='ux-count' role='status'>{asking ? `${countOf(requestRows.length, 'request', 'requests')} of ${visibleRequests.length}` : `${countOf(rows.length, 'entry', 'entries')} of ${dated.length}`}</span>
+            </div>
+            {filtersOpen ? (
+                <div className='ux-filters'>
+                    <Field label='Category'>
+                        <select name='category' value={filters.category} onChange={onFilter}>
+                            <option value=''>Any category</option>
+                            {choicesOf([...allRows, ...visibleRequests], 'category').map((name) => <option key={name} value={name}>{name}</option>)}
+                        </select>
+                    </Field>
+                    {asking ? (
+                        <Field label='State'>
+                            <select value={requestFilters.state} onChange={(event) => setRequestFilters({ state: event.target.value })}>
+                                <option value=''>Any state</option>
+                                {Object.values(STATES).map((state) => <option key={state.key} value={state.key}>{state.label}</option>)}
+                            </select>
+                        </Field>
+                    ) : (
+                        <>
+                            <Field label='Kind'>
+                                <select name='kind' value={filters.kind} onChange={onFilter}>
+                                    <option value=''>Both</option>
+                                    {Object.values(KINDS).map((kind) => <option key={kind.key} value={kind.key}>{kind.label}</option>)}
+                                </select>
+                            </Field>
+                            <Field label='Department'>
+                                <select name='department' value={filters.department} onChange={onFilter}>
+                                    <option value=''>Any department</option>
+                                    {choicesOf(allRows, 'department').map((name) => <option key={name} value={name}>{name}</option>)}
+                                </select>
+                            </Field>
+                            <Field label='Handled by'>
+                                <select name='handler' value={filters.handler} onChange={onFilter}>
+                                    <option value=''>Anyone</option>
+                                    {choicesOf(allRows, 'handler').map((name) => <option key={name} value={name}>{name}</option>)}
+                                </select>
+                            </Field>
+                            <Field label='Paid from'>
+                                <select name='paidFrom' value={filters.paidFrom} onChange={onFilter}>
+                                    <option value=''>Any method</option>
+                                    {[...new Set(expenseRows.flatMap((row) => legsOf(row.record).map((leg) => leg.payPoint)).filter(Boolean))].sort().map((name) => <option key={name} value={name}>{name}</option>)}
+                                </select>
+                            </Field>
+                        </>
                     )}
                 </div>
-                <div className='purinfo'>
-                    <div className='expenses-detail-intro'>
-                        <button
-                            type='button'
-                            className='detail-mobile-back'
-                            onClick={() => {
-                                setMobileDetailOpen(false)
-                            }}
-                        >
-                            <MdArrowBack />
-                            Back to list
-                        </button>
-                        <div className='expenses-kicker'>Entry Workspace</div>
-                        <h2 className='expenses-detail-title'>{curApproval ? 'Expense Approval Request' : (isView ? 'Expense Details' : 'Post New Expense')}</h2>
-                        <p className='expenses-copy'>
-                            {isView
-                                ? 'Inspect the selected expense details without changing the underlying posting behavior.'
-                                : 'Capture vendor, handler, category, and bank details in the refreshed entry form.'}
-                        </p>
-                        {curExpense && <div className='expenses-active-meta'>
-                            <span>{getDate(curExpense.postingDate)}</span>
-                            <span>{curExpense.expenseCategory || 'No category'}</span>
-                            <span>{'N' + Number(curExpense.expensesAmount || 0).toLocaleString()}</span>
-                            <span>{curExpense.expensesDepartment || 'Admin'}</span>
-                        </div>}
-                    </div>
-                    <div className='purinfocontent' onChange={handleExpensesEntry}>
-                        <div className='formtitle padtitle'>
-                            <div className={'frmttle'}>
-                                {`EXPENSES ENTRY`}
-                            </div>
-                        </div>
-                        <div className='inpcov'>
-                            <div>Select Department</div>
-                            <select
-                                className='forminp'
-                                name='expensesDepartment'
-                                type='text'
-                                value={fields.expensesDepartment}
-                                disabled={isView}
-                            >
-                                <option value=''>Select Department</option>
-                                {departments.map((dept, index) => {
-                                    return (
-                                        <option key={index} value={dept}>{dept}</option>
-                                    )
-                                })}
-                            </select>
-                        </div>
-                        <div className='inpcov'>
-                            <div>Vendor</div>
-                            <input
-                                className='forminp'
-                                name='expensesVendor'
-                                type='text'
-                                placeholder='Vendor'
-                                value={fields.expensesVendor}
-                                disabled={isView}
-                            />
-                        </div>
-                        <div className='inpcov'>
-                            <div>Select Expenses Handler</div>
-                            <select
-                                className='forminp'
-                                name='expensesHandler'
-                                type='text'
-                                value={fields.expensesHandler}
-                                disabled={isView}
-                            >
-                                <option value=''>Select Expenses Handler</option>
-                                {employees.map((employee) => {
-                                    if (!isView) {
-                                        if (!employee.dismissalDate) {
-                                            return (
-                                                <option
-                                                    key={employee.i_d}
-                                                    value={employee.i_d}
-                                                >
-                                                    {`(${employee.i_d}) ${employee.firstName.toUpperCase()} ${employee.lastName.toUpperCase()} - ${employee.position}`}
-                                                </option>
-                                            )
-                                        }
-                                    } else {
+            ) : null}
+
+            <Card flush>
+                {asking ? (
+                    !requestRows.length ? <Empty title={narrowed ? 'Nothing matches' : 'No requests'}>{narrowed ? 'Try another word or fewer filters.' : approver ? 'Expenses sent for approval show here.' : 'A new expense is sent here for approval first.'}</Empty> : (
+                        <Paged rows={requestRows} label='requests' keepAs='requests' resetKey={`${query}|${Object.values(filters).join('|')}|${requestFilters.state}|${requestSort.key}|${requestSort.down}`}>{(page) => (
+                            <table className='ux-table'>
+                                <thead><tr>{REQUEST_COLUMNS.map((column) => <SortHeading key={column.key} column={column} sort={requestSort} onSort={setRequestSort} className={column.number ? 'is-number' : undefined} />)}</tr></thead>
+                                <tbody>
+                                    {page.map((row) => {
+                                        const state = stateOf(row.approval)
                                         return (
-                                            <option
-                                                key={employee.i_d}
-                                                value={employee.i_d}
-                                            >
-                                                {`(${employee.i_d}) ${employee.firstName.toUpperCase()} ${employee.lastName.toUpperCase()} - ${employee.position}`}
-                                            </option>
+                                            <tr key={row.key} className={`is-link${openKey === row.key ? ' is-selected' : ''}`} onClick={() => open(row)}>
+                                                <td data-label='Sent' className='ux-date'>{showDate(row.createdAt)}</td>
+                                                <td data-label='Expense date' className='ux-date'>{showDate(row.date) || '-'}</td>
+                                                <td><button type='button' className='ux-row-button'>{row.vendor || 'No payee'}</button></td>
+                                                <td data-label='Category'>{row.category || '-'}</td>
+                                                <td data-label='Amount' className='is-number'>{money(row.amount)}</td>
+                                                <td data-label='Sent by'>{row.sentBy || '-'}</td>
+                                                <td data-label='State'><span className='exp-tags'><Tag tone={state.tone}>{state.label}</Tag>{state.key === 'waiting' && row.approval.approvers?.length ? <Tag tone='info'>Verified once</Tag> : null}</span></td>
+                                            </tr>
                                         )
-                                    }
-                                    return undefined
-                                })}
-                            </select>
-                        </div>
-                        <div className='inpcov'>
-                            {(companyRecord.status === 'admin' || companyRecord?.permissions.includes('add_expense_category')) && <div><FaPlus
-                                className='add-expense'
-                                onClick={() => {
-                                    setShowExpenseModal(true)
-                                }}
-                            /> Expense Account</div>}
-                            <select
-                                className='forminp'
-                                name='expenseCategory'
-                                type='text'
-                                value={fields.expenseCategory}
-                                disabled={isView}
-                            >
-                                <option value=''>Expense Category</option>
-                                {expensesCategory.sort((a, b) => a - b).map((category, index) => {
-                                    return (
-                                        <option key={index} value={category.name}>{`${category.name} ${category['g/l code']}`}</option>
-                                    )
-                                })}
-                            </select>
-                        </div>
-                        <div className='inpcov' style={{ gridColumn: '1 / -1' }}>
-                            <div>Items</div>
-                            <div className='exp-lines-table'>
-                                <div className='exp-lines-header' style={{ display: 'grid', gridTemplateColumns: '3fr 1fr 1fr 1fr auto', gap: '8px', fontWeight: 'bold', fontSize: '0.85rem', marginBottom: '6px' }}>
-                                    <div>Description</div>
-                                    <div>Qty</div>
-                                    <div>Unit Price</div>
-                                    <div>Amount</div>
-                                    <div></div>
-                                </div>
-                                {(fields.expenseLines || []).map((line, index) => (
-                                    <div key={index} className='exp-line-row' style={{ display: 'grid', gridTemplateColumns: '3fr 1fr 1fr 1fr auto', gap: '8px', marginBottom: '6px' }}>
-                                        <input
-                                            className='forminp'
-                                            placeholder='Description'
-                                            value={line.description}
-                                            disabled={isView}
-                                            onChange={(e) => updateExpenseLine(index, 'description', e.target.value)}
-                                        />
-                                        <input
-                                            className='forminp'
-                                            type='number'
-                                            placeholder='Qty'
-                                            value={line.quantity}
-                                            disabled={isView}
-                                            onChange={(e) => updateExpenseLine(index, 'quantity', e.target.value)}
-                                        />
-                                        <input
-                                            className='forminp'
-                                            type='number'
-                                            placeholder='Unit Price'
-                                            value={line.unitPrice}
-                                            disabled={isView}
-                                            onChange={(e) => updateExpenseLine(index, 'unitPrice', e.target.value)}
-                                        />
-                                        <input
-                                            className='forminp'
-                                            value={((Number(line.quantity) || 0) * (Number(line.unitPrice) || 0)).toLocaleString()}
-                                            disabled
-                                        />
-                                        {!isView && (fields.expenseLines || []).length > 1 && (
-                                            <button type='button' className='edit' onClick={() => removeExpenseLine(index)}>✕</button>
-                                        )}
-                                    </div>
-                                ))}
-                                {!isView && (
-                                    <button type='button' className='exp-line-add-btn' onClick={addExpenseLine}>+ Add Item</button>
-                                )}
-                                <div style={{ marginTop: '8px', fontWeight: 'bold' }}>
-                                    Items Total: ₦{getExpenseLinesTotal(fields.expenseLines || []).toLocaleString()}
-                                    {' '}(must match Expenses Amount below)
-                                </div>
-                            </div>
-                        </div>
-                        <div className='inpcov'>
-                            <div>Expenses Amount</div>
-                            <input
-                                className='forminp'
-                                name='expensesAmount'
-                                type='number'
-                                placeholder='Expenses Amount'
-                                value={fields.expensesAmount}
-                                disabled={isView}
-                            />
-                        </div>
-                        <div className='inpcov' style={{ gridColumn: '1 / -1' }}>
-                            <div>Payment Method(s)</div>
-                            <div className='exp-lines-table'>
-                                {(fields.paymentMethods || []).map((row, index) => (
-                                    <div key={index} className='exp-line-row' style={{ display: 'grid', gridTemplateColumns: '2fr 1fr auto', gap: '8px', marginBottom: '6px' }}>
-                                        <select
-                                            className='forminp'
-                                            value={row.payPoint}
-                                            disabled={isView}
-                                            onChange={(e) => updatePaymentMethodRow(index, 'payPoint', e.target.value)}
-                                        >
-                                            <option value={''}>Select Expenses Bank</option>
-                                            {payPoints.map((payPoint, id) => (
-                                                <option key={id} value={payPoint}>{payPoint.toUpperCase()}</option>
-                                            ))}
-                                        </select>
-                                        <input
-                                            className='forminp'
-                                            type='number'
-                                            placeholder='Amount'
-                                            value={row.amount}
-                                            disabled={isView}
-                                            onChange={(e) => updatePaymentMethodRow(index, 'amount', e.target.value)}
-                                        />
-                                        {!isView && (fields.paymentMethods || []).length > 1 && (
-                                            <button type='button' className='edit' onClick={() => removePaymentMethodRow(index)}>✕</button>
-                                        )}
-                                    </div>
-                                ))}
-                                {!isView && (
-                                    <button type='button' className='exp-line-add-btn' onClick={addPaymentMethodRow}>+ Split Across Another Payment Method</button>
-                                )}
-                                <div style={{ marginTop: '8px', fontWeight: 'bold' }}>
-                                    Payment Methods Total: ₦{getPaymentMethodsTotal(fields.paymentMethods || []).toLocaleString()}
-                                    {' '}(must match Expenses Amount above)
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                    {(!isView || curApproval) && <div className='expensesbuttom'>
-                        <div className='inpcov'>
-                            <input
-                                className='forminp'
-                                name='expensesdate'
-                                type='date'
-                                placeholder='Expenses Date'
-                                value={expensesDate}
-                                onChange={(e) => {
-                                    setExpensesDate(e.target.value)
-                                }}
-                            />
-                        </div>
-                        <div
-                            className='expensesbutton'
-                            onClick={addExpenses}
-                        >{curApproval ? (curApproval.approved ? expensesStatus : (isExpenseApprover ? 'Approve Request' : 'Request Approval')) : (isExpenseApprover ? 'Post Expenses' : 'Request Approval')}</div>
-                    </div>}
-                    <MdAdd
-                        className='add slsadd expenses-detail-add'
-                        onClick={() => {
-                            setIsView(false)
-                            setFields({ ...defaultFields })
-                            setCurExpense(null)
-                            setCurApproval(null)
-                        }}
-                    />
-                </div>
-            </div>
-            {showExpenseModal && <AddExpenseAccount
-                isOpen={showExpenseModal}
-                onClose={() => {
-                    setShowExpenseModal(false)
-                }}
-                expenseCode={expenseCode}
-                addExpenseCategory={addExpenseCategory}
-                allExpenseAccounts={allExpenseAccounts}
-            />}
-        </>
+                                    })}
+                                </tbody>
+                            </table>
+                        )}</Paged>
+                    )
+                ) : !records && failed ? <LoadFailed onRetry={() => { setFailed(''); load() }}>{failed}</LoadFailed>
+                    : !records ? <Loading label='Loading expenses' rows={6} />
+                        : !rows.length ? (
+                            <Empty title={narrowed ? 'Nothing matches' : 'No expenses yet'}>
+                                {narrowed ? 'Try another word or fewer filters.' : backlog ? `Nothing was ${{ date: 'spent', approved: 'approved', recorded: 'recorded' }[dateBy]} ${range.replace(dateWord, '')}. Press New expense to record one, or set an earlier From date.` : 'Nothing was spent today. Press New expense to record one.'}
+                                {narrowed ? <div className='exp-more'><Button small onClick={clear}>Clear search and filters</Button></div> : null}
+                            </Empty>
+                        ) : (
+                            <Paged rows={rows} label='expenses' keepAs='list' resetKey={`${query}|${Object.values(filters).join('|')}|${sort.key}|${sort.down}`}>{(page) => (
+                                <table className='ux-table'>
+                                    <thead><tr>{COLUMNS.map((column) => <SortHeading key={column.key} column={column} sort={sort} onSort={setSort} className={column.number ? 'is-number' : undefined} />)}</tr></thead>
+                                    <tbody>
+                                        {page.map((row) => (
+                                            <tr key={row.key} className={`is-link${openKey === row.key ? ' is-selected' : ''}${row.kind === 'salary' ? ' exp-salary' : ''}`} onClick={() => open(row)}>
+                                                <td data-label='ID' className='ux-id'>{row.kind === 'salary' ? <Tag tone='info'>Salaries</Tag> : row.id || '-'}</td>
+                                                <td data-label='Expense date' className='ux-date'>{showDate(row.date) || '-'}</td>
+                                                <td data-label='Approved' className='ux-date'>{row.kind === 'salary' ? '-' : showDate(row.approved) || 'Not recorded'}</td>
+                                                <td data-label='Recorded' className='ux-date'>{showDate(row.recorded) || '-'}</td>
+                                                <td><button type='button' className='ux-row-button'>{row.kind === 'salary' ? `Salaries and wages, ${row.month}` : row.vendor || 'No payee'}</button></td>
+                                                <td data-label='Category'>{row.category || '-'}</td>
+                                                <td data-label='Department'>{row.department || '-'}</td>
+                                                <td data-label='Handled by'>{row.handler || '-'}</td>
+                                                <td data-label='Paid from'>{row.paidFrom || '-'}</td>
+                                                <td data-label='Amount' className='is-number'>{money(row.amount)}</td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            )}</Paged>
+                        )}
+            </Card>
+
+            {openRow && !editing ? (
+                <ExpensePanel
+                    key={openRow.key}
+                    row={openRow}
+                    whoIs={(login) => whoIs(employees || [], login)}
+                    handlerLink={handlerLink}
+                    admin={admin}
+                    approver={approver}
+                    mine={!!request && isOwnApproval(request)}
+                    mayPrint={mayPrint}
+                    busy={saving}
+                    problem={problem}
+                    progress={progress?.status === 'in-progress' ? progress : null}
+                    from={asked || glId ? from : ''}
+                    onBack={back}
+                    onDelete={remove}
+                    onPrint={print}
+                    onApprove={() => { setProblem(''); setApprovalStatus(true); setApprovalMessage(''); setAnswering(true) }}
+                    onPost={postRequest}
+                    onResend={() => { setProblem(''); setEditing({ previous: request, start: { fields: request.data || {}, date: request.postingDate } }) }}
+                    onRemoveRequest={removeRequest}
+                    onOpenAttendance={linkTo('attendance', {}, 'Expenses')}
+                    onClose={close}
+                />
+            ) : null}
+            {editing ? (
+                <ExpenseForm
+                    start={editing.start || null}
+                    approver={approver}
+                    departments={DEPARTMENTS}
+                    employees={employees || []}
+                    accounts={accounts.usable}
+                    methods={methods}
+                    minDate={minDate}
+                    busy={saving}
+                    problem={adding ? '' : problem}
+                    onSave={save}
+                    onClose={() => { setProblem(''); setEditing(null) }}
+                    onAddAccount={mayAddAccount ? () => { setProblem(''); setAdding(true) } : undefined}
+                    onSetMethods={admin ? linkTo('settings', {}, 'Expenses') : undefined}
+                />
+            ) : null}
+            {adding ? (
+                <ExpenseAccount code={accounts.code} accounts={accounts.all} subHeaders={accounts.subHeaders} busy={saving} problem={problem} onSave={addAccount} onClose={() => { if (!saving) { setAdding(false); setProblem('') } }} />
+            ) : null}
+            {answering && request ? (
+                <ApprovalBox
+                    module={MODULE}
+                    section={SECTION}
+                    title={`Approve or reject the expense paid to ${openRow.vendor || 'this payee'}`}
+                    details={[['Paid to', openRow.vendor], ['Amount', money(openRow.amount)], ['Category', openRow.category], ['Sent by', openRow.sentBy], ['Expense date', showDate(openRow.date)]]}
+                    waits
+                    busy={saving}
+                    postApprovalUpdate={() => during(async () => { await postApprovalUpdate(company, MODULE, SECTION, request); setAnswering(false); getApprovals(company, companyRecord); return '' })}
+                    onClose={() => { if (!saving) setAnswering(false) }}
+                />
+            ) : null}
+            {moving === 'export' ? (
+                <SheetExport
+                    title={asking ? 'Export expense requests' : 'Export expenses'}
+                    file={today()}
+                    choices={asking
+                        ? [{ key: 'requests', sheet: 'Expense requests', label: 'The requests on screen', note: `${countOf(requestRows.length, 'request', 'requests')}, as filtered on screen.`, make: exportRequests }]
+                        : [{ key: 'shown', sheet: 'Expenses', label: 'The expenses on screen', note: `${countOf(rows.length, 'entry', 'entries')}, as filtered on screen, salary months included. Open an expense to download its documents.`, make: exportRows }]}
+                    onClose={() => setMoving('')}
+                />
+            ) : null}
+            {moving === 'report' ? (
+                <ExpensesReport
+                    reportExpense={reportRows()}
+                    multiple
+                    fromDate={window_.start || [...rows].map((row) => row.date).sort()[0] || today()}
+                    toDate={window_.end || today()}
+                    setShowReport={(value) => { if (!value) setMoving('') }}
+                />
+            ) : null}
+        </main>
     )
 }
 
-export default Expenses
-
-const AddExpenseAccount = ({
-    isOpen, onClose, expenseCode,
-    addExpenseCategory, allExpenseAccounts
-}) => {
-    const [defaultGLCode, setDefaultGLCode] = useState(Number(expenseCode) + 20)
-    const [accountDetails, setAccountDetails] = useState({
-        'header-code': expenseCode,
-        'sub-header-code': null,
-        'g/l code': defaultGLCode,
-        'name': '',
-        'type': ''
-    })
-
-    const subHeaders = allExpenseAccounts.filter((account) => {
-        return account['header-type'] === 'sub-header'
-    })
-
-    const accountTypes = [
-        'Balance Sheet',
-        'Income Statement'
-    ]
-
-    const subHeaderCode = accountDetails['sub-header-code']
-    useEffect(() => {
-        if (accountDetails['sub-header-code']) {
-            var allCategoryCodes = allExpenseAccounts.filter((account) => {
-                return Number(account['sub-header-code']) === Number(accountDetails['sub-header-code'])
-            })
-            var lastCode = allCategoryCodes[allCategoryCodes.length - 1]?.['g/l code']
-            console.log(lastCode)
-            if (lastCode) {
-                setDefaultGLCode(Number(lastCode) + 10)
-                setAccountDetails((accountDetails) => {
-                    return { ...accountDetails, 'g/l code': Number(lastCode) + 10 }
-                })
-            } else {
-                setDefaultGLCode(Number(expenseCode) + 20)
-            }
-        }
-        // It sets the value it reads, so listing that value would make it run
-        // forever.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [subHeaderCode])
-
-    const handleChange = (e) => {
-        const { name, value } = e.target
-        setAccountDetails(prev => ({
-            ...prev,
-            [name]: value
-        }))
-    }
-
-    const handleSubmit = (e) => {
-        e.preventDefault()
-        // Add logic to save new expense account
-        addExpenseCategory(accountDetails)
-        onClose()
-    }
-
-    if (!isOpen) return null
-
-    return (
-        <div className="modal-overlay add-expense">
-            <div className="modal-content">
-                <div className="modal-header">
-                    <h2>Add New Expense Account</h2>
-                    <button className="close-btn" onClick={onClose}>&times;</button>
-                </div>
-
-                <form onSubmit={handleSubmit}>
-                    <div className="form-group">
-                        <label>Sub Header</label>
-                        <select
-                            name="sub-header-code"
-                            value={accountDetails['sub-header-code']}
-                            onChange={handleChange}
-                            required
-                        >
-                            <option value="">Select Sub Header</option>
-                            {subHeaders.map((header, idx) => (
-                                <option key={idx} value={header['g/l code']}>{`${header.name} ${header['g/l code']}`}</option>
-                            ))}
-                        </select>
-                    </div>
-
-                    <div className="form-group">
-                        <label>Account Type</label>
-                        <select
-                            name="type"
-                            value={accountDetails.type}
-                            onChange={handleChange}
-                            required
-                        >
-                            <option value="">Select Account Type</option>
-                            {accountTypes.map((type, idx) => (
-                                <option key={idx} value={type}>{type}</option>
-                            ))}
-                        </select>
-                    </div>
-
-                    <div className="form-group">
-                        <label>G/L Code</label>
-                        <input
-                            type="number"
-                            name="g/l code"
-                            value={accountDetails['g/l code']}
-                            onChange={handleChange}
-                            placeholder="Enter G/L code"
-                            required
-                        />
-                    </div>
-
-                    <div className="form-group">
-                        <label>Account Name</label>
-                        <input
-                            type="text"
-                            name="name"
-                            value={accountDetails.name}
-                            onChange={handleChange}
-                            placeholder="Enter account name"
-                            required
-                        />
-                    </div>
-
-                    <div className="modal-footer">
-                        <button type="button" onClick={onClose}>Cancel</button>
-                        <button type="submit">Add Account</button>
-                    </div>
-                </form>
-            </div>
-
-            <style jsx>{`
-                .modal-overlay add-expense {
-                    position: absolute;
-                    top: 0;
-                    left: 0;
-                    right: 0;
-                    bottom: 0;
-                    width: 100%;
-                    height: 100vh;
-                    background-color: rgba(0, 0, 0, 0.5);
-                    display: flex;
-                    align-items: center;
-                    justify-content: center;
-                    z-index: 450000;
-                }
-
-                .modal-content {
-                    background: white;
-                    padding: 20px;
-                    border-radius: 8px;
-                    width: 90%;
-                    max-width: 500px;
-                    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
-                }
-
-                .modal-header {
-                    display: flex;
-                    justify-content: space-between;
-                    align-items: center;
-                    margin-bottom: 20px;
-                }
-
-                .close-btn {
-                    background: none;
-                    border: none;
-                    font-size: 24px;
-                    cursor: pointer;
-                    color: #666;
-                }
-
-                .form-group {
-                    margin-bottom: 15px;
-                }
-
-                label {
-                    display: block;
-                    margin-bottom: 5px;
-                    font-weight: 500;
-                }
-
-                input, select {
-                    width: 100%;
-                    padding: 8px 12px;
-                    border: 1px solid #ddd;
-                    border-radius: 4px;
-                    font-size: 14px;
-                }
-
-                .modal-footer {
-                    margin-top: 20px;
-                    display: flex;
-                    justify-content: flex-end;
-                    gap: 10px;
-                }
-
-                button {
-                    padding: 8px 16px;
-                    border-radius: 4px;
-                    border: none;
-                    cursor: pointer;
-                }
-
-                button[type="submit"] {
-                    background-color: #4CAF50;
-                    color: white;
-                }
-
-                button[type="button"] {
-                    background-color: #f1f1f1;
-                }
-            `}</style>
-        </div>
-    )
-}
+export default withPlace(Expenses)

@@ -4,6 +4,7 @@ import { useState, useContext, useRef, useEffect } from 'react'
 import ContextProvider from '../../../Resources/ContextProvider'
 import html2pdf from 'html2pdf.js';
 import { withReportAddress } from '../../../utils/exportAddress';
+import { soldFrom } from '../../../Resources/locations';
 
 const SalesReport = ({
     reportSales, multiple,
@@ -46,7 +47,7 @@ const SalesReport = ({
         setPayPointAccounts({ ...payAccounts, 'Employee': 'EMPLOYEE' })
         setPayPoints({ ...payPointz })
 
-        const sunits = wrhs.filter((wh)=>!wh.purchase).reduce((sunit, wrh) => {
+        const sunits = wrhs.filter(soldFrom).reduce((sunit, wrh) => {
             sunit[wrh.name] = { ...payPointz };
             return sunit;   
         }, {})

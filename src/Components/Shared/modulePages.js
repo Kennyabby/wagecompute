@@ -18,8 +18,8 @@ export const MODULE_PAGES = [
     { key: 'pos', label: 'POS', modules: ['pos'] },
     { key: 'delivery', label: 'Order Delivery', modules: ['delivery'] },
     { key: 'accommodations', label: 'Accommodation', modules: ['accommodations'] },
-    { key: 'purchase', label: 'Direct Purchase', modules: ['purchase'] },
-    { key: 'expenses', label: 'Admin Expenses', modules: ['expenses'] },
+    { key: 'purchase', label: 'Purchases', modules: ['purchase'] },
+    { key: 'expenses', label: 'Expenses', modules: ['expenses'] },
     { key: 'business-central', label: 'Business Central', modules: ['business-central'] },
     { key: 'settings', label: 'Settings', modules: ['settings'] },
 ]

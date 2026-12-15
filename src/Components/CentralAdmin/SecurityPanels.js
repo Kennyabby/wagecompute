@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import './SecurityPanels.css'
 import FilterBar, { applyFilters, optionsOf } from '../Shared/FilterBar'
+import { confirmAction } from '../../Resources/confirmAction'
 
 // setNotice is a new function on every render of CentralAdminApp; held in a
 // ref so the loaders below do not rerun each time the parent renders.
@@ -123,15 +124,15 @@ export const AuthenticationPanel = ({ requestAdmin, setNotice }) => {
   }
   const setRolePolicy = (role, on) => send('policy', 'admin/security/policy', { [role]: on })
   const setWorkspaceRule = (db, role, value) => send(`ws|${db}|${role}`, 'admin/security/two-step/workspace-policy', { db, role, value })
-  const setPersonMode = (row, mode) => {
-    if (mode === 'off' && !window.confirm(`Turn two-step sign-in off for ${row.account} in ${row.workspace}? They will sign in with their password only.`)) return
+  const setPersonMode = async (row, mode) => {
+    if (mode === 'off' && !await confirmAction(`Turn two-step sign-in off for ${row.account} in ${row.workspace}? They will sign in with their password only.`)) return
     send(`${row.db}|${row.account}`, 'admin/security/two-step/user', { db: row.db, account: row.account, mode })
   }
 
   const removeAuthenticator = async (row) => {
     const who = row.scope === 'central-admin' ? `Central Admin ${row.account}` : `${row.account} in ${row.workspace}`
     const name = row.device?.name
-    if (!window.confirm(`Remove ${name ? `the device "${name}"` : 'the enrolled device'} for ${who}?\n\nConfirm who they are first. Codes from that device stop working and their open sessions end. At their next sign-in they enter their password and scan a new QR code with another device.`)) return
+    if (!await confirmAction(`Remove ${name ? `the device "${name}"` : 'the enrolled device'} for ${who}?\n\nConfirm who they are first. Codes from that device stop working and their open sessions end. At their next sign-in they enter their password and scan a new QR code with another device.`)) return
     setBusy(`${row.scope}|${row.db || ''}|${row.account}`)
     const res = await requestAdmin('POST', 'admin/security/authenticators/remove', { scope: row.scope, db: row.db, account: row.account })
     setBusy('')
@@ -445,7 +446,7 @@ export const BlockedIpsPanel = ({ requestAdmin, setNotice }) => {
   }
 
   const lift = async (ip) => {
-    if (!window.confirm(`Lift the ban on ${ip}? It can connect again straight away.`)) return
+    if (!await confirmAction(`Lift the ban on ${ip}? It can connect again straight away.`)) return
     setBusy(true)
     const res = await requestAdmin('POST', 'admin/security/unban', { ip })
     setBusy(false)

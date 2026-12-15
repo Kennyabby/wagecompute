@@ -18,6 +18,7 @@ import heic2any from 'heic2any'
 import { MODULE_PAGES, openablePages } from '../Shared/modulePages'
 import LicenseExpired from '../LandingPage/LicenseExpired'
 import { passwordProblem } from '../../Resources/passwordRule'
+import { soldFrom, withSwitches } from '../../Resources/locations'
 // After the kit, whose styles it adjusts.
 import './Settings.css'
 
@@ -627,8 +628,10 @@ const Settings = () => {
         let deliveryPostsPerms = []
         let overridePerms = []
         if (wrhs.length) {
+            // Past sales locations keep their keys, so access to their records
+            // can still be given or taken away after sales there stop.
             wrhs.forEach((wrh) => {
-                if (!wrh.purchase) {
+                if (soldFrom(wrh)) {
                     salesPostsPerms.push(`pos_${wrh.name}`)
                     deliveryPostsPerms.push(`delivery_${wrh.name}`)
                     overridePerms.push(`override_${wrh.name}`)
@@ -1060,16 +1063,19 @@ const Settings = () => {
         switch (currentSetting.name) {
             case 'warehouses':
                 if (propState === 'new') {
-                    const newWarehouse = {
+                    const newWarehouse = withSwitches({
                         ...curPropSet,
                         productCategories: selectedCategories,
                         paymentMethods: selectedPaymentMethods
-                    }
+                    })
                     // Only one warehouse can be the Primary Purchase Location.
                     // Making this one primary demotes any other that held it.
+                    // The switches are filled in before the demotion so the old
+                    // primary keeps working as it did, rather than becoming a
+                    // sales location because its purchase flag went false.
                     const existingWarehouses = newWarehouse.purchase
-                        ? wrhs.map((wrh) => (wrh.purchase ? { ...wrh, purchase: false } : wrh))
-                        : wrhs
+                        ? wrhs.map(withSwitches).map((wrh) => (wrh.purchase ? { ...wrh, purchase: false } : wrh))
+                        : wrhs.map(withSwitches)
                     const resps = await fetchServer("POST", {
                         prop: [{ name: 'warehouses' }, {
                             ...currentSetting,
@@ -1093,13 +1099,13 @@ const Settings = () => {
                 } else {
                     // Only one warehouse can be the Primary Purchase Location.
                     // Making this one primary demotes any other that held it.
-                    const updatedWarehouses = wrhs.map((wrh) => {
+                    const updatedWarehouses = wrhs.map(withSwitches).map((wrh) => {
                         if (wrh.name === curPropSet.name) {
-                            return {
+                            return withSwitches({
                                 ...curPropSet,
                                 productCategories: selectedCategories,
                                 paymentMethods: selectedPaymentMethods
-                            }
+                            })
                         }
                         if (curPropSet.purchase && wrh.purchase) {
                             return { ...wrh, purchase: false }
@@ -1781,7 +1787,7 @@ const Settings = () => {
         { title: 'Inventory Logistics', keys: stockTransferPermissions },
         { title: 'Data Handling', keys: importExportPermissions },
     ]
-    const salesPoints = wrhs.filter((wrh) => !wrh.purchase).map((wrh) => wrh.name)
+    const salesPoints = wrhs.filter(soldFrom).map((wrh) => wrh.name)
 
     // The two slide-over panels. Closing one with changes not saved asks
     // first; the record as it was opened is what the form is compared with.

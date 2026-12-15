@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { formatDateTime } from './bcFormat'
 import { MultiSelect } from './BCFilterBar'
+import { confirmAction } from '../../Resources/confirmAction'
 
 /**
  * Who may do what in the module, user by user. For admins.
@@ -113,7 +114,7 @@ const BCAccessUsers = ({ api, notify = () => {}, lookups = null }) => {
         } catch (failure) { notify('error', failure.message) } finally { setBusy(false) }
     }
     const reset = async () => {
-        if (!window.confirm(`Put ${user.name} back to what everyone had before access was set per user?`)) return
+        if (!await confirmAction(`Put ${user.name} back to what everyone had before access was set per user?`)) return
         setBusy(true)
         try {
             await api.resetAccess(user.email)

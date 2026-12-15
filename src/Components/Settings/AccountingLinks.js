@@ -6,7 +6,7 @@ import { Button, Card, Empty, Field, Loading, Notice, Paged, SectionHead, Tag } 
 const GROUPS = [
     ['orders', 'Orders', 'Default order posting', [['revenueAccount', 'Revenue Account'], ['receivableAccount', 'Receivable Account']]],
     ['inventory', 'Inventory and Costing', 'Stock movement links', [['inventoryAccount', 'Inventory Account'], ['payableAccount', 'Inventory Payable'], ['costOfSalesAccount', 'Cost of Sales'], ['adjustmentAccount', 'Adjustment Account'], ['workInProgressAccount', 'Production WIP'], ['productionVarianceAccount', 'Production Variance']]],
-    ['purchase', 'Direct Purchase', 'Default purchase links', [['directExpenseAccount', 'Default Purchase Account'], ['payableAccount', 'Purchase Payable']]],
+    ['purchase', 'Purchases', 'Default purchase links', [['directExpenseAccount', 'Default Purchase Account'], ['payableAccount', 'Purchase Payable']]],
     ['vendors', 'Vendors', 'AP subsidiary ledger links', [['payableAccount', 'Vendor Payable'], ['expenseAccount', 'Default Bill Expense']]],
     ['expenses', 'Expenses', 'Default expense liabilities', [['payableAccount', 'Expense Payable']]],
     ['sales', 'Sales and Recovery', 'Credit sales and employee debt', [['productRevenueAccount', 'Product Revenue'], ['serviceRevenueAccount', 'Service Revenue'], ['employeeReceivableAccount', 'Employee Receivable'], ['salaryPayableAccount', 'Salary Payable']]],

@@ -1,0 +1,68 @@
+/* The Purchase page. The rest comes from Shared/ui/kit.css and
+   Shared/lists/lists.css. Purchase.css stays imported because Expenses, Sales
+   and Delivery still borrow its older rules until they are redesigned. */
+
+.ux.pur { min-height: 100%; padding: 20px 24px 88px; background: var(--brand-bg-soft); }
+.ux.pur .ux-stats { margin-bottom: 16px; }
+.ux .pur-tags { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.ux .pur-sub { display: block; font-size: var(--ux-note); color: var(--ux-muted); }
+.ux table.ux-table td.is-number, .ux table.ux-table th.is-number { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ux table.ux-table tr.is-warn td { background: var(--color-warning-bg); }
+
+/* Panel and form */
+.ux .pur-facts { margin-bottom: 20px; }
+.ux .pur-heading { margin: 22px 0 10px; font-size: var(--ux-section, 15px); font-weight: 600; }
+.ux .pur-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.ux .pur-docs { margin-top: 4px; }
+.ux .pur-waybill .ux-picture { max-width: 420px; }
+.ux .pur-waybill .ux-picture img { max-height: 260px; }
+.ux .pur-open { display: inline-block; margin-top: 8px; font-size: var(--ux-label); color: var(--brand-secondary); }
+/* Hidden from sight but still reachable by keyboard through its label. */
+.ux .pur-file { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
+.ux label.ux-btn:focus-within { outline: 2px solid var(--brand-secondary); outline-offset: 2px; }
+.ux label.ux-btn.is-disabled { opacity: .55; pointer-events: none; }
+.ux .pur-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px 16px; margin-bottom: 16px; }
+.ux .pur-totals { margin-bottom: 16px; }
+.ux table.pur-lines input.pur-qty, .ux table.pur-lines input.pur-amount { width: 110px; min-height: 36px; text-align: right; }
+
+/* Payment */
+.ux .pur-pay-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) auto; align-items: end; gap: 10px; margin-bottom: 10px; }
+.ux .pur-more { margin: 4px 0 14px; }
+.ux .pur-pay-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.ux .pur-pay-facts > .ux-field.is-wide, .ux .pur-pay-facts > .is-wide { grid-column: 1 / -1; }
+.ux .pur-error { margin: 0 0 12px; font-size: var(--ux-label); color: #a93226; }
+
+/* The menu button sits over the top left corner at these widths. */
+@media (max-width: 1024px) {
+    .ux.pur { padding-top: 14px; }
+    .ux.pur > .ux-head .ux-head-text { min-height: 44px; padding-left: 56px; }
+}
+@media (max-width: 640px) {
+    .ux.pur { padding: 14px 12px 88px; }
+    .ux .pur-pay-row { grid-template-columns: minmax(0, 1fr); }
+    .ux .pur-pay-facts { grid-template-columns: minmax(0, 1fr); }
+    .ux table.pur-lines input.pur-qty, .ux table.pur-lines input.pur-amount { width: 100%; }
+}
+
+/* From and To sit on the toolbar so the dates in force are always in view. */
+.ux .pur-date { display: inline-flex; align-items: center; gap: 6px; font-size: var(--ux-label); color: var(--ux-muted); }
+.ux .pur-date input { width: auto; min-width: 150px; }
+@media (max-width: 640px) {
+    .ux .pur-date { flex: 1 1 140px; }
+    .ux .pur-date input { min-width: 0; flex: 1; }
+}
+.ux table.pur-since td { vertical-align: top; }
+
+/* Other stock changes since a purchase came in */
+.pur-moves-sum { display: flex; flex-wrap: wrap; gap: 8px 24px; margin-bottom: 12px; color: var(--ux-muted); }
+.pur-moves-sum b { color: var(--gray-800); }
+.pur-kinds { margin-bottom: 16px; }
+.pur-moves-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; }
+.pur-moves-list > li { padding: 16px; }
+.pur-move-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; }
+.pur-move-qty { font-size: 1.05rem; }
+.pur-move-part { margin: 16px 0 6px; font-size: 0.9rem; font-weight: 600; }
+.pur-moves-list p { margin: 0; line-height: 1.5; }
+.pur-ledger { margin-top: 8px; }
+.pur-since .ux-row-button { text-align: right; }
+.pur-since .ux-row-button .pur-sub { display: block; white-space: normal; max-width: 220px; margin-left: auto; }

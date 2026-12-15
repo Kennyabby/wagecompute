@@ -79,7 +79,7 @@ const LEDGER_REQUIREMENTS = {
             ['inventory', 'costOfSalesAccount', 'Cost of sales'],
             ['inventory', 'workInProgressAccount', 'Production WIP'],
             ['inventory', 'productionVarianceAccount', 'Production variance'],
-            ['purchase', 'directExpenseAccount', 'Direct purchase account'],
+            ['purchase', 'directExpenseAccount', 'Purchase account'],
             ['purchase', 'payableAccount', 'Purchase payable'],
             ['vendors', 'payableAccount', 'Vendor payable'],
             ['vendors', 'expenseAccount', 'Vendor bill expense'],
@@ -189,7 +189,7 @@ const LEDGER_REQUIREMENTS = {
         ],
     },
     purchase: {
-        title: 'Direct purchase',
+        title: 'Purchases',
         fields: [
             ['purchase', 'directExpenseAccount', 'Default purchase account'],
             ['purchase', 'payableAccount', 'Purchase payable'],
@@ -212,7 +212,7 @@ const LEDGER_REQUIREMENTS = {
         ],
     },
     expenses: {
-        title: 'Admin expenses',
+        title: 'Expenses',
         fields: [
             ['expenses', 'payableAccount', 'Expense payable'],
         ],

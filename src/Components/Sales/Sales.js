@@ -23,6 +23,7 @@ import { RxReset } from "react-icons/rx";
 import { MdDelete } from "react-icons/md";
 import { postWithResumability, usePostingOperationProgress } from '../../Resources/postingOperations';
 import ApprovalDatesPanel from '../../Resources/ApprovalDatesPanel/ApprovalDatesPanel';
+import { sellsNow, soldFrom } from '../../Resources/locations'
 
 const Sales = () => {
     const { storePath,
@@ -418,7 +419,7 @@ const Sales = () => {
         setPayPointAccounts({ ...payAccounts, 'Employee': 'EMPLOYEE' })
         setPayPoints({ ...payPointz })
 
-        const sunits = wrhs.filter((wh)=>!wh.purchase).reduce((sunit, wrh) => {
+        const sunits = wrhs.filter(soldFrom).reduce((sunit, wrh) => {
             sunit[wrh.name] = { ...payPointz };
             return sunit;
         }, {})
@@ -497,7 +498,7 @@ const Sales = () => {
             setWrhCategories((wrhCategories) => {
                 const cat = {}
                 wrhs.forEach((wrh) => {
-                    if (!wrh.purchase) {
+                    if (soldFrom(wrh)) {
                         cat[wrh.name] = wrh.productCategories
                     }
                 })
@@ -681,7 +682,7 @@ const Sales = () => {
         var sessionSalesRecord = []
         var wrhPoints = []
         wrhs.forEach((wh) => {
-            if (!wh.purchase) {
+            if (soldFrom(wh)) {
                 wrhPoints.push(wh.name)
             }
         })
@@ -1071,7 +1072,7 @@ const Sales = () => {
         var sessionSalesRecord = []
         var wrhPoints = []
         wrhs.forEach((wh) => {
-            if (!wh.purchase) {
+            if (soldFrom(wh)) {
                 wrhPoints.push(wh.name)
             }
         })
@@ -5633,7 +5634,7 @@ const AddProduct = ({
     runApprovalWorkFlow, isProductApprover
 }) => {
     const [category, setCategory] = useState('all')
-    const [wrh, setWrh] = useState(isProductView ? Object.keys(salesEntries)[0] : (wrhs.find((wr) => { return !wr.purchase })?.name || 'default'))
+    const [wrh, setWrh] = useState(isProductView ? Object.keys(salesEntries)[0] : (wrhs.find(sellsNow)?.name || 'default'))
     const [totalSalesAmount, setTotalSalesAmount] = useState(0)
     const [totalAmount, setTotalAmount] = useState(0)
     const targetRef = useRef(null)
@@ -5679,7 +5680,7 @@ const AddProduct = ({
 
 
         wrhs.forEach((wrh) => {
-            if (!wrh.purchase) {
+            if (sellsNow(wrh)) {
                 allEntries[wrh.name] = [...wrhEntries]
             }
         })
@@ -5714,7 +5715,7 @@ const AddProduct = ({
         })
 
         wrhs.forEach((wrh) => {
-            if (!wrh.purchase) {
+            if (soldFrom(wrh)) {
                 if (approval.data[wrh.name]) {
                     allEntries[wrh.name] = approval.data[wrh.name]
                 } else {
@@ -5856,7 +5857,7 @@ const AddProduct = ({
                     }}>
                         {
                             wrhs.map((wh, id) => {
-                                if (!wh.purchase && wh?.productCategories?.length) {
+                                if (wh?.productCategories?.length && (isProductView ? soldFrom(wh) : sellsNow(wh))) {
                                     if (isProductView) {
                                         return Object.keys(salesEntries).includes(wh.name) && <div key={id} className={'slprwh ' + (wrh === wh.name ? 'slprwh-clicked' : '')} name={wh.name}>{wh.name}</div>
                                     } else {
