@@ -3,7 +3,7 @@ import TwoStepPrompt from './TwoStepPrompt'
 import { useState, useEffect, useContext, useRef, useCallback } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { IoEyeOutline, IoEyeOffOutline, IoFingerPrintOutline } from 'react-icons/io5';
-import { HiLogin, HiLogout, HiClock, HiShieldCheck } from 'react-icons/hi';
+import { HiLogin, HiLogout, HiClock, HiArrowRight, HiShieldCheck } from 'react-icons/hi';
 import { MdOutlineKeyboardAlt, MdBackspace } from 'react-icons/md';
 import ContextProvider from '../../Resources/ContextProvider';
 import { motion, AnimatePresence } from "framer-motion";
@@ -18,6 +18,13 @@ const Login = () => {
     loginMessage, setLoginMessage, loadPage
   } = useContext(ContextProvider)
   const [viewType, setViewType] = useState('')
+  // Read before storePath('login') below overwrites it, so Resume work can
+  // reopen the page the cashier left.
+  const [resumePath] = useState(() => {
+    const kept = window.localStorage.getItem('curr-path') || ''
+    return ['', 'login', 'signup', 'forgot-password', 'loading'].includes(kept) ? '' : kept
+  })
+  const [resuming, setResuming] = useState(false)
   const [currentTime, setCurrentTime] = useState(new Date());
   const [field, setField] = useState({
     emailid: "",
@@ -371,6 +378,21 @@ const Login = () => {
   const [showKeypad, setShowKeypad] = useState(false);
   const isLoggedIn = window.localStorage.getItem('sessn-cmp') !== null;
 
+  // The session is checked again by loadPage, which signs out a session the
+  // server no longer knows and sends anyone who may not open the old page to
+  // their own start page.
+  const resumeWork = async () => {
+    const sessionId = window.localStorage.getItem('sessn-id')
+    if (!sessionId || resuming) return
+    setResuming(true)
+    try {
+      await loadPage(sessionId, resumePath || 'dashboard', { fresh: !resumePath })
+    } finally {
+      setResuming(false)
+    }
+  };
+  const pressable = (action) => ({ role: 'button', tabIndex: 0, onClick: action, onKeyDown: (event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); action() } } });
+
 
 
   // Virtual keyboard component
@@ -485,11 +507,7 @@ const Login = () => {
 
         <div className="user-login-grid">
           {/* Status Card */}
-          <motion.div
-            className="user-card info-card"
-            whileHover={{ translateY: -5 }}
-            transition={{ type: "spring", stiffness: 300 }}
-          >
+          <div className="user-card info-card">
             <div className="card-icon-box">
               <HiClock className="card-icon" />
             </div>
@@ -498,13 +516,13 @@ const Login = () => {
               <span className="card-value primary">{formatTime(currentTime)}</span>
               <span className="card-subvalue">{formatDate(currentTime)}</span>
             </div>
-          </motion.div>
+          </div>
 
           {/* Action Card */}
           {!isLoggedIn ? (
             <motion.div
               className="user-card action-card login-card"
-              onClick={() => setShowKeypad(true)}
+              {...pressable(() => setShowKeypad(true))}
               whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.98 }}
             >
@@ -518,9 +536,26 @@ const Login = () => {
               </div>
             </motion.div>
           ) : (
+            <>
+            <motion.div
+              className={'user-card action-card resume-card' + (resuming ? ' is-busy' : '')}
+              aria-busy={resuming}
+              {...pressable(resumeWork)}
+              whileHover={{ scale: 1.02 }}
+              whileTap={{ scale: 0.98 }}
+            >
+              <div className="card-icon-box primary">
+                <HiArrowRight className="card-icon" />
+              </div>
+              <div className="card-text">
+                <span className="card-label">Your session is open</span>
+                <span className="card-value">{resuming ? 'Opening...' : 'Resume work'}</span>
+                <span className="card-subvalue">Back to where you left off</span>
+              </div>
+            </motion.div>
             <motion.div
               className="user-card action-card logout-card"
-              onClick={handleLogout}
+              {...pressable(handleLogout)}
               whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.98 }}
             >
@@ -528,26 +563,14 @@ const Login = () => {
                 <HiLogout className="card-icon" />
               </div>
               <div className="card-text">
-                <span className="card-label">Session Active</span>
-                <span className="card-value">Terminate Session</span>
-                <span className="card-subvalue">Secure Sign Off</span>
+                <span className="card-label">Finished for now</span>
+                <span className="card-value">Sign out</span>
+                <span className="card-subvalue">Ends your session on this terminal</span>
               </div>
             </motion.div>
+            </>
           )}
 
-          <motion.div
-            className="user-card system-card"
-            whileHover={{ translateY: -5 }}
-          >
-            <div className="card-icon-box success">
-              <HiShieldCheck className="card-icon" />
-            </div>
-            <div className="card-text">
-              <span className="card-label">System Status</span>
-              <span className="card-value">Encrypted & Secure</span>
-              <span className="card-subvalue">v2.4.0 Active</span>
-            </div>
-          </motion.div>
         </div>
       </motion.div>
 

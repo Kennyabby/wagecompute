@@ -2965,7 +2965,10 @@ function App() {
   // `skipCache` is for a reload right after a save, when the cached copy is
   // known to be out of date.
   const getEmployees = async (company, _unused, useCache = false, skipCache = false) => {
-    const cached = skipCache ? null : await getCached(company, 'employees', companyRecord?.emailid, useCache ? CACHE_TTL_MS : undefined);
+    const stored = skipCache ? null : await getCached(company, 'employees', companyRecord?.emailid, useCache ? CACHE_TTL_MS : undefined);
+    // Only a list is kept: a failed read once came back as an error object
+    // and every screen that maps over employees crashed on it.
+    const cached = Array.isArray(stored) ? stored : null
     if (cached) {
       setEmployees(cached);
       if (useCache) return true
@@ -2975,12 +2978,13 @@ function App() {
       collection: "Employees",
       prop: {}
     }, "getDocsDetails", SERVER)
-    if (resp.record) {
-      setEmployees(resp.record)
-      setCached(company, 'employees', resp.record, companyRecord?.emailid)
+    const listed = Array.isArray(resp.record) ? resp.record : null
+    if (listed) {
+      setEmployees(listed)
+      setCached(company, 'employees', listed, companyRecord?.emailid)
     }
     // Lets the Employees page tell a failed load from an empty workspace.
-    return !!(resp.record || cached)
+    return !!(listed || cached)
   };
 
   const getCustomers = async (company) => {

@@ -237,7 +237,7 @@ const useDashboard = () => {
         return (id) => names.get(String(id)) || String(id)
     }, [catalog, products])
 
-    const ownStaff = useMemo(() => (employees || []).map((e) => {
+    const ownStaff = useMemo(() => (Array.isArray(employees) ? employees : []).map((e) => {
         const parts = [e.firstName, e.otherName, e.lastName].filter(Boolean)
         const name = (parts.length ? parts.join(' ') : (e.fullName || e.name || 'Employee')).trim()
         return { value: String(e.i_d || ''), email: String(e.emailid || '').toLowerCase(), label: `${name} (${e.i_d || e.emailid || ''})` }

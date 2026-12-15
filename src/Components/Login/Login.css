@@ -533,6 +533,16 @@
   cursor: default;
 }
 
+.action-card:focus-visible {
+  outline: 3px solid var(--login-primary);
+  outline-offset: 3px;
+}
+
+.resume-card.is-busy {
+  opacity: 0.7;
+  cursor: progress;
+}
+
 /* ========== Keypad Modal ========== */
 .keypad-modal {
   position: fixed;
