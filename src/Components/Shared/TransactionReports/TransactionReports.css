@@ -1629,19 +1629,21 @@
     padding: 0 20px 20px;
 }
 
-table {
+/* Scoped to the results grid: bare table, th and td rules here restyled every
+   table in the app once this page had been opened. */
+.results-grid table {
     width: 100%;
     border-collapse: collapse;
     font-size: 0.9rem;
 }
 
-th, td {
+.results-grid th, .results-grid td {
     padding: 12px 15px;
     text-align: left;
     border-bottom: 1px solid #dee2e6;
 }
 
-th {
+.results-grid th {
     background-color: #f8f9fa;
     font-weight: 600;
     color: #495057;
@@ -1651,7 +1653,7 @@ th {
     background-color: #f8f9fa;
 }
 
-tbody tr:hover {
+.results-grid tbody tr:hover {
     background-color: #f8f9fa;
 }
 
@@ -1721,7 +1723,9 @@ tbody tr:hover {
         overflow-x: auto;
     }
     
-    table {
+    /* Only the report grid: a bare table selector here widened every table in the
+       app, pay slips included, once this page had been opened. */
+    .results-grid table {
         min-width: 900px;
     }
 }
@@ -1752,12 +1756,12 @@ tbody tr:hover {
         overflow: visible;
     }
     
-    table {
+    .results-grid table {
         width: 100%;
         font-size: 10pt;
     }
     
-    th, td {
+    .results-grid th, .results-grid td {
         padding: 6px 8px;
     }
 }

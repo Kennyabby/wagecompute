@@ -1,7 +1,8 @@
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import * as XLSX from 'xlsx';
-import { loadPdfImage, fitImageBox } from './pdfLogo';
+import { loadPdfImage } from './pdfLogo';
+import { drawHeading, numberPages, printable, printedOn, tableLook } from './pdfStyle';
 import { letterheadFor, whereFromFilters } from './exportAddress';
 
 // Column widths in millimetres, at a given font size, for a table that must
@@ -24,8 +25,8 @@ const measureColumns = (doc, headers, rows, fontSize) => {
         let longestWord = 0;
         const take = (text, bold) => {
             doc.setFont('helvetica', bold ? 'bold' : 'normal');
-            String(text).split('\n').forEach((line) => { widest = Math.max(widest, doc.getTextWidth(line)); });
-            String(text).split(/\s+/).forEach((word) => { longestWord = Math.max(longestWord, doc.getTextWidth(word)); });
+            printable(text).split('\n').forEach((line) => { widest = Math.max(widest, doc.getTextWidth(line)); });
+            printable(text).split(/\s+/).forEach((word) => { longestWord = Math.max(longestWord, doc.getTextWidth(word)); });
         };
         take(header, true);
         sample.forEach((row) => take(row[index] ?? '', false));
@@ -81,24 +82,13 @@ const drawTable = (doc, headers, data, startY, { numeric = [], totalsRow = false
         head: [headers.map((header) => String(header ?? ''))],
         body: data.map((row) => headers.map((header, index) => (row[index] === undefined || row[index] === null ? '' : String(row[index])))),
         startY,
-        // The foot of each page is kept clear for the page number and the
-        // "generated on" line.
-        margin: { left: margin, right: margin, top: 14, bottom: 16 },
+        // Its margins keep the foot of each page clear for the page number.
+        ...tableLook({ numeric, totals: totalsRow ? 1 : 0, rows: data.length, margin, fontSize }),
         tableWidth: fits ? available : 'wrap',
         horizontalPageBreak: !fits,
         horizontalPageBreakRepeat: 0,
-        rowPageBreak: 'avoid',
-        theme: 'grid',
-        styles: { font: 'helvetica', fontSize, cellPadding: CELL_PADDING_MM, overflow: 'linebreak', valign: 'middle', lineColor: [205, 210, 216], lineWidth: 0.1, textColor: [25, 30, 36] },
-        headStyles: { fillColor: [236, 239, 243], textColor: [25, 30, 36], fontStyle: 'bold', valign: 'bottom' },
+        styles: { font: 'helvetica', fontSize, cellPadding: CELL_PADDING_MM, overflow: 'linebreak', valign: 'middle', textColor: [33, 43, 36], lineColor: [226, 232, 228], lineWidth: { bottom: 0.15 } },
         columnStyles: Object.fromEntries(columnWidths.map((width, index) => [index, { cellWidth: width, halign: numeric[index] ? 'right' : 'left' }])),
-        didParseCell: (cell) => {
-            if (cell.section === 'head' && numeric[cell.column.index]) cell.cell.styles.halign = 'right';
-            if (totalsRow && cell.section === 'body' && cell.row.index === data.length - 1) {
-                cell.cell.styles.fontStyle = 'bold';
-                cell.cell.styles.fillColor = [244, 246, 248];
-            }
-        },
     });
     return doc.lastAutoTable ? doc.lastAutoTable.finalY : startY;
 };
@@ -122,69 +112,18 @@ export const generatePDF = async (data, columns, companyInfo, dateRange, reportT
             orientation: 'landscape'
         });
 
-        // Logo, only if the tenant actually uploaded one via companyInfo.logoUrl
-        // (never a platform default; this is the tenant's own document).
+        // The tenant's own logo, and none when they have not uploaded one.
         const logo = await loadPdfImage(companyInfo.logoUrl);
-        const textX = 14 + (logo ? 20 : 0);
-        if (logo) {
-            try {
-                const { w, h } = fitImageBox(logo, 16, 16);
-                doc.addImage(logo.dataUrl, logo.format, 14, 10, w, h);
-            } catch (e) { /* ignore */ }
-        }
+        const period = dateRange && dateRange.startDate && dateRange.endDate ? `${dateRange.startDate} to ${dateRange.endDate}` : dateRange && typeof dateRange === 'string' ? dateRange : '';
+        const startY = drawHeading(doc, {
+            company: companyInfo,
+            logo,
+            margin: 10,
+            title: String(reportTitle || ''),
+            lines: period ? [period, printedOn()] : [printedOn()],
+            filters: Object.entries(filters || {}),
+        });
 
-        // Add company info
-        doc.setFontSize(12);
-        doc.setFont('helvetica', 'bold');
-        doc.text(companyInfo.name || '', textX, 15);
-        doc.setFont('helvetica', 'normal');
-        doc.setFontSize(10);
-
-        // Add company details
-        // A long address wraps, and everything under it moves down to make room.
-        const addressLines = doc.splitTextToSize(String(companyInfo.address || ''), doc.internal.pageSize.width - textX - 14);
-        const addressPush = Math.max(addressLines.length - 1, 0) * 5;
-        doc.text(addressLines, textX, 22);
-        doc.text(`Phone: ${companyInfo.phone || ''}`, textX, 29 + addressPush);
-        doc.text(`Email: ${companyInfo.email || ''}`, textX, 36 + addressPush);
-
-        // Add report title and date range
-        doc.setFontSize(16);
-        doc.setFont('helvetica', 'bold');
-        // A long title wraps instead of running off the page.
-        const pageWidth = doc.internal.pageSize.width;
-        const titleLines = doc.splitTextToSize(String(reportTitle || ''), pageWidth - 28);
-        doc.text(titleLines, 14, 50 + addressPush);
-        const pushed = addressPush + (titleLines.length - 1) * 7;
-        
-        doc.setFontSize(10);
-        doc.setFont('helvetica', 'normal');
-        if (dateRange && dateRange.startDate && dateRange.endDate) {
-            doc.text(`Period: ${dateRange.startDate} to ${dateRange.endDate}`, 14, 58 + pushed);
-        } else if (dateRange) {
-            doc.text(`Date Range: ${dateRange}`, 14, 58 + pushed);
-        }
-        
-        // Add filter information if any
-        let startY = 65 + pushed;
-        if (filters && Object.keys(filters).length > 0) {
-            doc.setFont('helvetica', 'bold');
-            doc.text('Filters Applied:', 14, startY);
-            doc.setFont('helvetica', 'normal');
-            startY += 7;
-            
-            // Add each filter
-            Object.entries(filters).forEach(([key, value]) => {
-                if (value !== undefined && value !== null && value !== '') {
-                    // A filter with many values ticked wraps onto more lines.
-                    const lines = doc.splitTextToSize(`${key}: ${value}`, pageWidth - 34);
-                    doc.text(lines, 20, startY);
-                    startY += 5 * lines.length + 2;
-                }
-            });
-            startY += 3; // Add some space after filters
-        }
-        
         // Prepare headers and data
         const headers = columns.map(col => col.name);
         // Figures are printed with thousands separators. A column where any
@@ -209,28 +148,8 @@ export const generatePDF = async (data, columns, companyInfo, dateRange, reportT
         // Draw the table
         drawTable(doc, headers, tableData, startY, { numeric: columns.map((col) => !!col.numeric), totalsRow: !!options.totalsRow });
         
-        // Add page numbers
-        const pageCount = doc.internal.getNumberOfPages();
-        for (let i = 1; i <= pageCount; i++) {
-            doc.setPage(i);
-            doc.setFontSize(8);
-            doc.text(
-                `Page ${i} of ${pageCount}`,
-                doc.internal.pageSize.width - 30,
-                doc.internal.pageSize.height - 10
-            );
-        }
-        
-        // Add generated timestamp on the first page
-        doc.setPage(1);
-        doc.setFontSize(8);
-        doc.text(
-            `Generated on: ${new Date().toLocaleString()}`,
-            14,
-            // On the same line as the page number, so the table can use the room above.
-            doc.internal.pageSize.height - 10
-        );
-        
+        numberPages(doc, [companyInfo.name, reportTitle].filter(Boolean).join(', '), { margin: 10 });
+
         // Save the PDF
         doc.save(`${reportTitle.replace(/\s+/g, '_')}_${new Date().toISOString().split('T')[0]}.pdf`);
         return true;

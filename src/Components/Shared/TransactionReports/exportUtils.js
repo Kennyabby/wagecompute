@@ -1,7 +1,8 @@
 import * as XLSX from 'xlsx';
 import { jsPDF } from 'jspdf';
-import 'jspdf-autotable';
-import { loadPdfImage, fitImageBox } from '../../../utils/pdfLogo';
+import autoTable from 'jspdf-autotable';
+import { loadPdfImage } from '../../../utils/pdfLogo';
+import { drawFigures, drawHeading, drawSection, numberPages, printedOn, tableLook } from '../../../utils/pdfStyle';
 import { letterheadFor } from '../../../utils/exportAddress';
 import { HIDDEN_AMOUNT } from '../../../Resources/openSessionSales';
 
@@ -139,120 +140,38 @@ export const exportToPDF = async (data, filename, type = 'sales', logoUrl = null
             format: 'a4'
         });
 
-        // Logo, only if the tenant actually uploaded one (never a platform default)
-        const logo = await loadPdfImage(logoUrl);
-        const titleX = 14 + (logo ? 20 : 0);
-        if (logo) {
-            try {
-                const { w, h } = fitImageBox(logo, 16, 16);
-                doc.addImage(logo.dataUrl, logo.format, 14, 10, w, h);
-            } catch (e) { /* ignore */ }
-        }
-
-        // Add title and metadata
         const title = `${type === 'sales' ? 'POS' : 'Delivery'} Transaction Report`;
-        const date = new Date().toLocaleString();
+        let y = drawHeading(doc, { company: letterhead, logo: await loadPdfImage(logoUrl), title, lines: [printedOn()] });
+        const orders = data.orders || [];
+        const sessions = data.sessions || [];
+        const totalSales = orders.reduce((sum, order) => sum + (order.paymentHidden ? 0 : (order.totalSales || 0)), 0);
+        y = drawFigures(doc, [
+            ['Sessions', sessions.length.toLocaleString()],
+            ['Orders', orders.length.toLocaleString()],
+            [data.hiddenSessions ? `Sales, without ${data.hiddenSessions} open session${data.hiddenSessions === 1 ? '' : 's'}` : 'Total sales', formatCurrency(totalSales)],
+        ], y);
+        const table = (heading, head, body) => {
+            if (!body.length) return;
+            y = drawSection(doc, heading, y);
+            autoTable(doc, { ...tableLook({ numeric: head.map((name, index) => index === head.length - 1) }), head: [head], body, startY: y });
+            y = doc.lastAutoTable.finalY + 8;
+        };
+        table('Sessions', ['ID', 'Date', 'Employee', 'Status', 'Total Sales'], sessions.map(session => [
+            String(session.i_d || ''),
+            new Date(session.start).toLocaleDateString(),
+            session.employee_id?.split('@')[0] || 'N/A',
+            session.active ? 'Active' : 'Ended',
+            money(session.totalSales || 0, session.salesHidden)
+        ]));
+        table('Orders', ['Order #', 'Date', 'Employee', 'Status', 'Total'], orders.map(order => [
+            `#${order.orderNumber}`,
+            new Date(order.createdAt).toLocaleDateString(),
+            order.handlerId?.split('@')[0] || 'N/A',
+            order.status,
+            money(order.totalSales || 0, order.amountHidden)
+        ]));
+        numberPages(doc, [letterhead.name, title].filter(Boolean).join(', '));
 
-        // Set font for title
-        doc.setFont('helvetica', 'bold');
-        doc.setFontSize(18);
-
-        // Add title
-        doc.text(title, titleX, 20);
-        
-        // Add date and page number
-        doc.setFontSize(10);
-        doc.setTextColor(100);
-        doc.text(`Generated on: ${date}`, 14, 28);
-        if (letterhead.address) doc.text(String(letterhead.address), 14, 34);
-        
-        // Add summary information
-        doc.setFontSize(12);
-        doc.setTextColor(0);
-        let yPos = 40;
-        
-        // Add summary section
-        doc.setFont('helvetica', 'bold');
-        doc.text('Summary', 14, yPos);
-        yPos += 8;
-        
-        doc.setFont('helvetica', 'normal');
-        doc.text(`Total Orders: ${data.orders?.length || 0}`, 14, yPos);
-        yPos += 6;
-        
-        const totalSales = data.orders?.reduce((sum, order) => sum + (order.paymentHidden ? 0 : (order.totalSales || 0)), 0) || 0;
-        doc.text(`Total Sales: ${formatCurrency(totalSales)}${data.hiddenSessions ? ` (leaves out ${data.hiddenSessions} open session${data.hiddenSessions === 1 ? '' : 's'})` : ''}`, 14, yPos);
-        yPos += 10;
-        
-        // Add sessions table if available
-        if (data.sessions?.length > 0) {
-            doc.setFont('helvetica', 'bold');
-            doc.text('Sessions', 14, yPos);
-            yPos += 8;
-            
-            const sessionsData = data.sessions.map(session => [
-                session.i_d.toString().substring(0, 8) + '...',
-                new Date(session.start).toLocaleDateString(),
-                session.employee_id?.split('@')[0] || 'N/A',
-                session.active ? 'Active' : 'Ended',
-                money(session.totalSales || 0, session.salesHidden)
-            ]);
-            
-            doc.autoTable({
-                head: [['ID', 'Date', 'Employee', 'Status', 'Total Sales']],
-                body: sessionsData,
-                startY: yPos,
-                theme: 'grid',
-                headStyles: { fillColor: [41, 128, 185] },
-                margin: { left: 14 }
-            });
-            
-            yPos = doc.lastAutoTable.finalY + 10;
-        }
-        
-        // Add orders table
-        if (data.orders?.length > 0) {
-            doc.setFont('helvetica', 'bold');
-            doc.text('Orders', 14, yPos);
-            yPos += 8;
-            
-            const ordersData = data.orders.map(order => [
-                `#${order.orderNumber}`,
-                new Date(order.createdAt).toLocaleDateString(),
-                order.handlerId?.split('@')[0] || 'N/A',
-                order.status,
-                money(order.totalSales || 0, order.amountHidden)
-            ]);
-            
-            doc.autoTable({
-                head: [['Order #', 'Date', 'Employee', 'Status', 'Total']],
-                body: ordersData,
-                startY: yPos,
-                theme: 'grid',
-                headStyles: { fillColor: [41, 128, 185] },
-                margin: { left: 14 },
-                pageBreak: 'auto',
-                didDrawPage: function(data) {
-                    yPos = data.cursor.y + 10;
-                }
-            });
-            
-            yPos = doc.lastAutoTable.finalY + 10;
-        }
-        
-        // Add page numbers
-        const pageCount = doc.internal.getNumberOfPages();
-        for (let i = 1; i <= pageCount; i++) {
-            doc.setPage(i);
-            doc.setFontSize(10);
-            doc.setTextColor(150);
-            doc.text(
-                `Page ${i} of ${pageCount}`,
-                doc.internal.pageSize.getWidth() - 20,
-                doc.internal.pageSize.getHeight() - 10
-            );
-        }
-        
         // Save the PDF
         doc.save(`${filename}.pdf`);
         return true;

@@ -3,6 +3,7 @@ import autoTable from 'jspdf-autotable'
 import * as XLSX from 'xlsx'
 import { readAmount, readDate } from './bcStatement'
 import { formatValue } from './bcFormat'
+import { drawFacts, drawHeading, drawTotals, fileName, LINE, numberPages, penFor, SOFT, tableLook } from '../../utils/pdfStyle'
 
 // ---------------------------------------------------- Spreadsheet import ----
 
@@ -122,67 +123,58 @@ const money = (value) => formatValue(value, 'money')
  * since an invoice without a reference is not yet a tax invoice.
  */
 export const printInvoice = ({ document: doc, seller, qrImage }) => {
-    const pdf = new jsPDF({ unit: 'pt', format: 'a4' })
-    const width = pdf.internal.pageSize.getWidth()
-    const left = 40
-    const right = width - 40
+    const pdf = new jsPDF({ unit: 'mm', format: 'a4' })
+    const write = penFor(pdf)
+    const margin = 12
+    const right = pdf.internal.pageSize.getWidth() - margin
     const sent = doc.payload || {}
     const buyer = sent.accounting_customer_party || { party_name: doc.buyerName, postal_address: {} }
     const cleared = doc.status === 'signed'
     const title = doc.docType === 'creditNote' ? 'CREDIT NOTE' : 'TAX INVOICE'
 
-    pdf.setFont('helvetica', 'bold').setFontSize(15).text(String(seller?.name || '').trim(), left, 50, { maxWidth: 330 })
-    pdf.setFont('helvetica', 'normal').setFontSize(9)
-    const sellerLines = [[seller?.street, seller?.city].filter(Boolean).join(', '), seller?.tin ? `TIN: ${seller.tin}` : '', [seller?.telephone, seller?.email].filter(Boolean).join('  ')].filter(Boolean)
-    sellerLines.forEach((line, index) => pdf.text(String(line), left, 84 + index * 12, { maxWidth: 330 }))
-
-    pdf.setFont('helvetica', 'bold').setFontSize(14).text(cleared ? title : `${title} (DRAFT)`, right, 50, { align: 'right' })
-    pdf.setFont('helvetica', 'normal').setFontSize(9)
-    ;[`No: ${doc.documentNo}`, `Date: ${doc.issueDate}`, sent.due_date ? `Due: ${sent.due_date}` : '', sent.billing_reference?.[0]?.irn ? `Corrects: ${sent.billing_reference[0].irn}` : ''].filter(Boolean)
-        .forEach((line, index) => pdf.text(line, right, 68 + index * 12, { align: 'right' }))
-
-    pdf.setFont('helvetica', 'bold').text('Bill to', left, 140)
-    pdf.setFont('helvetica', 'normal')
+    let y = drawHeading(pdf, {
+        company: {
+            name: String(seller?.name || '').trim(),
+            address: [seller?.street, seller?.city].filter(Boolean).join(', '),
+            email: [seller?.tin ? `TIN: ${seller.tin}` : '', seller?.telephone, seller?.email].filter(Boolean).join('   '),
+        },
+        title: cleared ? title : `${title} (DRAFT)`,
+        lines: [`No: ${doc.documentNo}`, `Date: ${doc.issueDate}`, sent.due_date ? `Due: ${sent.due_date}` : '', sent.billing_reference?.[0]?.irn ? `Corrects: ${sent.billing_reference[0].irn}` : ''],
+        margin,
+    })
     const address = buyer.postal_address || {}
-    ;[buyer.party_name, [address.street_name, address.city_name].filter(Boolean).join(', '), buyer.tin ? `TIN: ${buyer.tin}` : '', buyer.email].filter(Boolean)
-        .forEach((line, index) => pdf.text(String(line), left, 153 + index * 12, { maxWidth: 300 }))
+    y = drawFacts(pdf, [['Bill to', buyer.party_name], ['TIN', buyer.tin], ['Address', [address.street_name, address.city_name].filter(Boolean).join(', ')], ['Email', buyer.email]], y, { margin }) + 3
 
     const lines = doc.invoice?.lines || []
     autoTable(pdf, {
-        startY: 215,
-        margin: { left, right: 40 },
+        ...tableLook({ numeric: [false, false, true, false, true, true, true], margin, fontSize: 8 }),
+        startY: y,
         head: [['Item', 'Description', 'Quantity', 'Unit', 'Price', 'Amount', 'VAT']],
         body: lines.map((line) => [line.itemRef, line.name, formatValue(line.quantity, 'number'), line.unitSource || line.unit, money(line.unitPrice), money(line.lineAmount), money(line.vatAmount)]),
-        styles: { fontSize: 8, cellPadding: 4, overflow: 'linebreak' },
-        headStyles: { fillColor: [38, 50, 56] },
-        columnStyles: { 2: { halign: 'right' }, 4: { halign: 'right' }, 5: { halign: 'right' }, 6: { halign: 'right' } },
     })
 
-    let y = pdf.lastAutoTable.finalY + 18
+    y = pdf.lastAutoTable.finalY + 5
     const totals = sent.legal_monetary_total
     const subtotal = totals ? totals.tax_exclusive_amount : doc.total - doc.tax
-    ;[['Subtotal', subtotal], ['VAT', doc.tax], [`Total (${doc.currency})`, totals ? totals.payable_amount : doc.total]].forEach(([label, value], index) => {
-        pdf.setFont('helvetica', index === 2 ? 'bold' : 'normal').setFontSize(index === 2 ? 11 : 9)
-        pdf.text(label, right - 150, y)
-        pdf.text(money(value), right, y, { align: 'right' })
-        y += 15
-    })
+    y = drawTotals(pdf, [['Subtotal', money(subtotal)], ['VAT', money(doc.tax)], [`Total (${doc.currency})`, money(totals ? totals.payable_amount : doc.total)]], y, { margin })
 
     // The stamp sits at the foot, moved to a new page if the lines ran long.
-    if (y > pdf.internal.pageSize.getHeight() - 170) { pdf.addPage(); y = 50 }
-    y += 14
-    pdf.setDrawColor(200).line(left, y, right, y)
-    y += 16
+    if (y > pdf.internal.pageSize.getHeight() - 60) { pdf.addPage(); y = 14 }
+    pdf.setDrawColor(...LINE)
+    pdf.setLineWidth(0.3)
+    pdf.line(margin, y, right, y)
+    y += 5
     if (cleared) {
-        if (qrImage) pdf.addImage(qrImage, 'PNG', left, y, 96, 96)
-        const textLeft = qrImage ? left + 110 : left
-        pdf.setFont('helvetica', 'bold').setFontSize(9).text('Cleared by the Nigeria Revenue Service', textLeft, y + 12)
-        pdf.setFont('helvetica', 'normal')
-        pdf.text(`Invoice reference (IRN): ${doc.irn}`, textLeft, y + 28, { maxWidth: right - textLeft })
-        if (doc.signedAt) pdf.text(`Cleared on ${new Date(doc.signedAt).toISOString().slice(0, 16).replace('T', ' ')} UTC`, textLeft, y + 42)
-        pdf.text(qrImage ? 'Scan the code with the MBS 360 app to check this invoice.' : 'The QR code could not be made. Load the keys file on the setup page.', textLeft, y + 56, { maxWidth: right - textLeft })
+        if (qrImage) pdf.addImage(qrImage, 'PNG', margin, y, 34, 34)
+        const x = qrImage ? margin + 39 : margin
+        const width = right - x
+        write('Cleared by the Nigeria Revenue Service', x, y + 5, { size: 10, bold: true })
+        write(`Invoice reference (IRN): ${doc.irn}`, x, y + 11, { width })
+        if (doc.signedAt) write(`Cleared on ${new Date(doc.signedAt).toISOString().slice(0, 16).replace('T', ' ')} UTC`, x, y + 20)
+        write(qrImage ? 'Scan the code with the MBS 360 app to check this invoice.' : 'The QR code could not be made. Load the keys file on the setup page.', x, y + 26, { color: SOFT, width })
     } else {
-        pdf.setFont('helvetica', 'normal').setFontSize(9).text('This document has not been cleared by the Nigeria Revenue Service yet and is not a tax invoice.', left, y + 12, { maxWidth: right - left })
+        write('This document has not been cleared by the Nigeria Revenue Service yet and is not a tax invoice.', margin, y + 4, { width: right - margin })
     }
-    pdf.save(`${doc.documentNo}.pdf`)
+    numberPages(pdf, `${title} ${doc.documentNo}`, { margin })
+    pdf.save(`${fileName(doc.documentNo)}.pdf`)
 }

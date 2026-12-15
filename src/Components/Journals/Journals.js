@@ -5,7 +5,9 @@ import ContextProvider from '../../Resources/ContextProvider'
 import { MdSearch, MdAdd, MdEdit, MdDelete, MdFilterList, MdOutlineAccountBalance, MdOutlineReceiptLong, MdClose, MdRefresh, MdAnalytics, MdPictureAsPdf, MdDeleteSweep } from 'react-icons/md'
 import { FaFileExcel } from 'react-icons/fa'
 import jsPDF from 'jspdf'
-import { loadPdfImage, fitImageBox } from '../../utils/pdfLogo'
+import autoTable from 'jspdf-autotable'
+import { loadPdfImage } from '../../utils/pdfLogo'
+import { drawHeading, fileName, GREEN, numberPages, printedOn, tableLook, TINT } from '../../utils/pdfStyle'
 import { generateExcel } from '../../utils/exportUtils'
 import { exportGlToExcel, exportGlToPDF } from '../../utils/glExport'
 import { letterheadFor } from '../../utils/exportAddress'
@@ -82,6 +84,7 @@ const Journals = () => {
     }, [storePath])
 
     const navigate = useNavigate()
+    const [payrollGap, setPayrollGap] = useState(null)
 
     const [activeTab, setActiveTab] = useState('COA') // 'COA', 'JOURNALS', or 'REPORTS'
     
@@ -388,6 +391,11 @@ const Journals = () => {
                 setAlertState('success')
                 setAlert(resp.mess || 'Status updated')
                 setAlertTimeout(3000)
+                setPayrollGap(null)
+            } else if (resp?.code === 'PAYROLL_NOT_IN_ACCOUNTS') {
+                // Stays on the page with the way to put it right. An alert
+                // would be gone before it was read.
+                setPayrollGap({ text: resp.mess, period: resp.period || '' })
             } else {
                 setAlertState('error')
                 setAlert(resp?.mess || 'Failed to update status')
@@ -895,158 +903,69 @@ const Journals = () => {
             : reportType === 'BS'
                 ? 'Balance Sheet'
                 : 'Trial Balance';
-        const pageWidth = doc.internal.pageSize.getWidth();
-        const pageHeight = doc.internal.pageSize.getHeight();
-        const margin = 12;
-        let y = 16;
-        const fmt = (value) => Number(value || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-        const safeFileName = (name) => String(name || 'Report').replace(/[\\/:*?"<>|]+/g, '_');
-
-        // Loaded once up front (addHeader below runs synchronously, repeated
-        // on every page), only drawn if the tenant actually uploaded a logo,
-        // never this platform's own.
-        const logo = await loadPdfImage(centralCompany?.logoUrl);
-        const headerTextX = margin + (logo ? 18 : 0);
-
-        const addHeader = () => {
-            y = 16;
-            if (logo) {
-                try {
-                    const { w, h } = fitImageBox(logo, 14, 14);
-                    doc.addImage(logo.dataUrl, logo.format, margin, y - 10, w, h);
-                } catch (e) { /* ignore */ }
-            }
-            doc.setFont('helvetica', 'bold');
-            doc.setFontSize(13);
-            doc.text(`${compName} - ${title}`, headerTextX, y);
-            y += 6;
-            doc.setFont('helvetica', 'normal');
-            doc.setFontSize(8.5);
-            doc.text(`Period: ${fromDate} to ${toDate}`, headerTextX, y);
-            if (letterhead.address) {
-                y += 4.5;
-                doc.text(doc.splitTextToSize(String(letterhead.address), pageWidth - headerTextX - margin)[0], headerTextX, y);
-            }
-            y += 9;
-        };
-
-        const ensureSpace = (height = 8) => {
-            if (y + height <= pageHeight - 12) return;
-            doc.addPage();
-            addHeader();
-        };
-
-        const drawStatementRow = (label, amount, bold = false) => {
-            doc.setFont('helvetica', bold ? 'bold' : 'normal');
-            doc.setFontSize(bold ? 9 : 8.5);
-            const valueText = fmt(amount);
-            const valueWidth = 42;
-            const labelLines = doc.splitTextToSize(String(label || ''), pageWidth - (margin * 2) - valueWidth - 8);
-            const rowHeight = Math.max(6, labelLines.length * 4.2);
-            ensureSpace(rowHeight + 2);
-            doc.text(labelLines, margin, y);
-            doc.text(valueText, pageWidth - margin, y, { align: 'right' });
-            y += rowHeight;
-        };
-
-        const drawSection = (label, rows = [], amountSide = 'amount') => {
-            ensureSpace(12);
-            doc.setFont('helvetica', 'bold');
-            doc.setFontSize(9);
-            doc.setTextColor(20, 83, 45);
-            doc.text(label, margin, y);
-            doc.setTextColor(0, 0, 0);
-            y += 6;
-            rows.forEach((row) => drawStatementRow(`${row.code ? `${row.code} - ` : ''}${row.name}`, row[amountSide]));
-            y += 2;
-        };
-
-        addHeader();
-
-        if (reportType === 'PL') {
-            const { revenue, costOfSales, expenses, totals } = reportData.profitLoss;
-            drawSection('REVENUE', revenue);
-            drawStatementRow('Total Revenue', totals.revenue, true);
-            drawSection('COST OF SALES', costOfSales);
-            drawStatementRow('Total Cost of Sales', totals.costOfSales, true);
-            drawStatementRow('Gross Profit', totals.grossProfit, true);
-            drawSection('EXPENSES', expenses);
-            drawStatementRow('Total Operating Expenses', totals.expenses, true);
-            drawStatementRow('Net Income / (Loss)', totals.netIncome, true);
-            doc.save(`${safeFileName(`ProfitLoss_${compName}`)}.pdf`);
-            return;
-        }
-
-        if (reportType === 'BS') {
-            const { assets, liabilities, equity, totals } = reportData.balanceSheet;
-            drawSection('ASSETS', assets);
-            drawStatementRow('Total Assets', totals.assets, true);
-            drawSection('LIABILITIES', liabilities);
-            drawStatementRow('Total Liabilities', totals.liabilities, true);
-            drawSection('EQUITY', equity);
-            drawStatementRow('Total Equity', totals.equity, true);
-            drawStatementRow('Total Liabilities + Equity', totals.liabilitiesAndEquity, true);
-            doc.save(`${safeFileName(`BalanceSheet_${compName}`)}.pdf`);
-            return;
-        }
-
-        const columns = [
-            { label: 'G/L Code', x: margin, width: 22, align: 'left' },
-            { label: 'Account Name', x: margin + 24, width: 70, align: 'left' },
-            { label: 'Opening', x: margin + 112, width: 30, align: 'right' },
-            { label: 'Debit', x: margin + 143, width: 30, align: 'right' },
-            { label: 'Credit', x: margin + 174, width: 30, align: 'right' },
-            { label: 'Period Net', x: margin + 205, width: 30, align: 'right' },
-            { label: 'Closing Net', x: margin + 238, width: 32, align: 'right' },
-        ];
-
-        const drawTbHeader = () => {
-            ensureSpace(12);
-            doc.setFillColor(20, 83, 45);
-            doc.rect(margin, y - 4, pageWidth - (margin * 2), 8, 'F');
-            doc.setTextColor(255, 255, 255);
-            doc.setFont('helvetica', 'bold');
-            doc.setFontSize(7.5);
-            columns.forEach((col) => {
-                doc.text(col.label, col.align === 'right' ? col.x + col.width : col.x, y + 1, { align: col.align });
-            });
-            doc.setTextColor(0, 0, 0);
-            y += 8;
-        };
-
-        drawTbHeader();
-        doc.setFontSize(7);
-        reportData.trialBalance.rows.forEach((row) => {
-            const nameLines = doc.splitTextToSize(String(row.name || ''), columns[1].width);
-            const rowHeight = Math.max(5.5, nameLines.length * 3.5);
-            if (y + rowHeight > pageHeight - 12) {
-                doc.addPage();
-                addHeader();
-                drawTbHeader();
-            }
-            doc.setFont('helvetica', 'normal');
-            doc.text(String(row.code || ''), columns[0].x, y);
-            doc.text(nameLines, columns[1].x, y);
-            doc.text(fmt(row.openingBalance || 0), columns[2].x + columns[2].width, y, { align: 'right' });
-            doc.text(fmt(row.debit), columns[3].x + columns[3].width, y, { align: 'right' });
-            doc.text(fmt(row.credit), columns[4].x + columns[4].width, y, { align: 'right' });
-            doc.text(fmt(row.periodNet || 0), columns[5].x + columns[5].width, y, { align: 'right' });
-            doc.text(fmt(row.net), columns[6].x + columns[6].width, y, { align: 'right' });
-            y += rowHeight;
+        const fmt = (value) => Number(value || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        const y = drawHeading(doc, {
+            company: { ...letterhead, name: compName }, logo: await loadPdfImage(centralCompany?.logoUrl),
+            title, lines: [reportType === 'BS' ? `As at ${toDate}` : `${fromDate} to ${toDate}`, printedOn()],
         });
+        const finish = (name) => {
+            numberPages(doc, `${compName}, ${title}`);
+            doc.save(`${fileName(`${name} ${compName} ${toDate}`)}.pdf`);
+        };
 
-        ensureSpace(9);
-        doc.line(margin, y - 2, pageWidth - margin, y - 2);
-        doc.setFont('helvetica', 'bold');
-        doc.setFontSize(7.2);
+        if (!isTrialBalance) {
+            // kind: 'section' for a heading, 'sum' for a total, 'result' for the
+            // figure the statement is read for.
+            const rows = [];
+            const section = (label, list = []) => { rows.push({ kind: 'section', cells: [label, '', ''] }); list.forEach((row) => rows.push({ cells: [row.code || '', row.name, fmt(row.amount)] })); };
+            const sum = (label, amount, kind = 'sum') => rows.push({ kind, cells: ['', label, fmt(amount)] });
+            if (reportType === 'PL') {
+                const { revenue, costOfSales, expenses, totals } = reportData.profitLoss;
+                section('Revenue', revenue); sum('Total Revenue', totals.revenue);
+                section('Cost of sales', costOfSales); sum('Total Cost of Sales', totals.costOfSales);
+                sum('Gross Profit', totals.grossProfit, 'result');
+                section('Expenses', expenses); sum('Total Operating Expenses', totals.expenses);
+                sum('Net Income / (Loss)', totals.netIncome, 'result');
+            } else {
+                const { assets, liabilities, equity, totals } = reportData.balanceSheet;
+                section('Assets', assets); sum('Total Assets', totals.assets, 'result');
+                section('Liabilities', liabilities); sum('Total Liabilities', totals.liabilities);
+                section('Equity', equity); sum('Total Equity', totals.equity);
+                sum('Total Liabilities + Equity', totals.liabilitiesAndEquity, 'result');
+            }
+            const look = tableLook({ numeric: [false, false, true] });
+            autoTable(doc, {
+                ...look,
+                alternateRowStyles: {},
+                head: [['G/L Code', 'Account', 'Amount']],
+                body: rows.map((row) => row.cells),
+                startY: y,
+                columnStyles: { 0: { cellWidth: 26 }, 2: { cellWidth: 44 } },
+                didParseCell: (data) => {
+                    look.didParseCell(data);
+                    const kind = data.section === 'body' ? rows[data.row.index].kind : '';
+                    if (!kind) return;
+                    data.cell.styles.fontStyle = 'bold';
+                    if (kind === 'section') { data.cell.styles.textColor = GREEN; data.cell.styles.fontSize = 10; if (data.column.index === 0) data.cell.colSpan = 3; }
+                    if (kind === 'sum') data.cell.styles.fillColor = TINT;
+                    if (kind === 'result') { data.cell.styles.fillColor = GREEN; data.cell.styles.textColor = 255; data.cell.styles.fontSize = 9.5; }
+                },
+            });
+            finish(reportType === 'PL' ? 'Profit and Loss' : 'Balance Sheet');
+            return;
+        }
+
         const totals = reportData.trialBalance.totals || {};
-        doc.text('TOTALS', columns[1].x, y + 2);
-        doc.text(fmt(totals.openingBalance || 0), columns[2].x + columns[2].width, y + 2, { align: 'right' });
-        doc.text(fmt(totals.debit), columns[3].x + columns[3].width, y + 2, { align: 'right' });
-        doc.text(fmt(totals.credit), columns[4].x + columns[4].width, y + 2, { align: 'right' });
-        doc.text(fmt(totals.periodNet || 0), columns[5].x + columns[5].width, y + 2, { align: 'right' });
-        doc.text(fmt(totals.net), columns[6].x + columns[6].width, y + 2, { align: 'right' });
-        doc.save(`${safeFileName(`TrialBalance_${compName}`)}.pdf`);
+        const figures = (row) => [row.openingBalance, row.debit, row.credit, row.periodNet, row.net].map(fmt);
+        const body = [...reportData.trialBalance.rows.map((row) => [row.code || '', row.name || '', ...figures(row)]), ['', 'Totals', ...figures(totals)]];
+        autoTable(doc, {
+            ...tableLook({ numeric: [false, false, true, true, true, true, true], totals: 1, rows: body.length, fontSize: 8 }),
+            head: [['G/L Code', 'Account Name', 'Opening', 'Debit', 'Credit', 'Period Net', 'Closing Net']],
+            body,
+            startY: y,
+            columnStyles: { 0: { cellWidth: 24 } },
+        });
+        finish('Trial Balance');
     };
 
     const exportToExcel = () => {
@@ -2047,6 +1966,7 @@ const Journals = () => {
                         <button className="journals-modal-close" onClick={() => setShowClosingsModal(false)}><MdClose /></button>
                     </div>
                     <div className="journals-modal-body">
+                        {renderPayrollGap()}
                         <div className="closing-list-actions">
                             <button className="j-btn-secondary" onClick={loadMonthlyClosings} disabled={isClosingLoading}>Refresh List</button>
                             <button className="j-btn-primary" onClick={() => handleBuildMissingMonthlyClosings(false)} disabled={isClosingAction}>Build Missing Months</button>
@@ -4015,9 +3935,21 @@ const Journals = () => {
         )
     }
 
+    const renderPayrollGap = () => (payrollGap ? (
+        <div className="closing-payroll-gap" role="alert">
+            <p>{payrollGap.text}</p>
+            <div>
+                {payrollGap.period && (companyRecord?.status === 'admin' || companyRecord?.permissions?.includes('all') || companyRecord?.permissions?.includes('payroll'))
+                    ? <button className="j-btn-primary btn-sm" onClick={() => navigate(`/payroll?month=${payrollGap.period}`, { state: { from: 'Journals' } })}>Open that month in Payroll</button> : null}
+                <button className="j-btn-secondary btn-sm" onClick={() => setPayrollGap(null)}>Dismiss</button>
+            </div>
+        </div>
+    ) : null)
+
     const renderClosingPanel = () => {
         return (
             <div className="header-closing-panel">
+                {renderPayrollGap()}
                 <div className={`closing-toolbar ${closingToolbarOpen ? '' : 'collapsed'}`}>
                     <button
                         className="closing-toggle"

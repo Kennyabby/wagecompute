@@ -1,545 +1,88 @@
-.payroll{
-    display: flex;
-    padding: 10px;
-    height: 100%;
-    justify-content: center;
-    align-items: center;
-    overflow: auto;
-}
-.payroll-page {
-    gap: 24px;
-    align-items: stretch;
-    min-height: 100%;
-    padding: 24px;
-    background:
-        radial-gradient(circle at top left, rgba(255, 201, 87, 0.16), transparent 24%),
-        radial-gradient(circle at top right, rgba(61, 153, 112, 0.12), transparent 22%),
-        linear-gradient(180deg, #f7f4eb 0%, #eef3ef 100%);
-}
-.payview{
-    justify-content: center;
-    align-items: center;
-    .formtitle{
-        width: fit-content;
-        margin: 10px auto;
-    }
-    .paydesc{
-        display: flex;
-        width: 90%;
-        margin: 20px auto;
-        flex-wrap: wrap;
-        justify-content: space-around;
-    }
-    .pyrl{
-        width: 90%;
-        margin: 20px auto;
-        border-radius: 10px;
-        background: whitesmoke;
-        padding: 10px;
-        box-shadow: 2px 4px 4px 2px rgba(0,0,0,0.1);
-        .calatr{
-            margin: 20px auto;
-            div{
-                text-align: center;
-                font-size: .9em;
-                display: flex;
-                flex-wrap: wrap;
-                justify-content: space-around;
-                div{
-                    padding: 7px 10px;
-                    border-radius: 5px;
-                    margin: 10px auto;
-                    width: fit-content;
-                    box-shadow: 2px 4px 4px 2px rgba(0,0,0,0.1);
-                }
-            }
-        }
+/* Payroll. The rest comes from Shared/ui/kit.css and Shared/lists/lists.css.
+   The rules other modules' receipts share are in Shared/receiptSheet.css. */
 
-        .viewslip{
-            width: fit-content;
-            margin-left: auto;
-            padding: 8px 12px;
-            color: white;
-            font-weight: bold;
-            background: rgb(127, 193, 27);
-            cursor: pointer;
-            border-radius: 7px;
-            font-size: .9em;
-        }
-    }
-}
+.ux.pay { min-height: 100%; padding: 20px 24px 88px; background: var(--brand-bg-soft); }
+.ux .pay-top { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 0 16px; }
+.ux .pay-top > select.ux-input { width: auto; min-width: 220px; margin-bottom: 14px; }
+.ux.pay > .ux-stats { margin-bottom: 20px; }
+.ux .pay-more { margin-top: 12px; }
+.ux .pay-beside { margin-left: 10px; }
+.ux .ux-person small { display: block; font-size: var(--ux-note); white-space: normal; }
+.ux .ux-person small.pay-worry { color: #a33a2a; }
+.ux .pay-who { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 18px; }
+.ux .pay-who > div { min-width: 0; }
+.ux .pay-who > div:nth-child(2) { flex: 1 1 180px; }
+.ux .pay-who strong, .ux .pay-who > div > span { display: block; overflow-wrap: anywhere; }
+.ux .pay-who > div > span { color: var(--ux-muted); }
+.ux .pay-buttons { display: flex; flex-wrap: nowrap; justify-content: flex-end; gap: 8px; }
+.ux .pay-fixes { margin: 0 0 20px; padding: 0; border: 1px solid #ecd9a8; border-radius: 10px; background: #fffaf0; list-style: none; }
+.ux .pay-fixes > li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 12px 16px; }
+.ux .pay-fixes > li + li { border-top: 1px solid #f1e4c3; }
+.ux .pay-fixes > li > div:first-child { flex: 1 1 220px; min-width: 0; }
+.ux .pay-fixes strong { display: block; }
+.ux .pay-fix-do { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ux .pay-fix-do > .ux-input { width: auto; max-width: 240px; }
+.ux .pay-fix-do > input.ux-input { width: 84px; }
+.ux .pay-facts { margin-bottom: 24px; }
+.ux .pay-panel .ux-form > .ux-section { margin: 0 0 12px; }
+.ux .pay-panel .ux-form > .ux-grid { margin-bottom: 24px; }
+.ux .pay-panel input[readonly] { background: var(--gray-50, #f7f8f7); color: var(--ux-muted); }
+.ux .pay-sums { margin: 0; padding: 14px 16px; border: 1px solid var(--gray-200); border-radius: 10px; }
+.ux .pay-sums > div { display: flex; justify-content: space-between; gap: 16px; padding: 5px 0; }
+.ux .pay-sums dt { font-weight: 400; color: var(--ux-muted); }
+.ux .pay-sums dd { margin: 0; font-variant-numeric: tabular-nums; }
+.ux .pay-sums > .is-total { margin-top: 6px; padding-top: 11px; border-top: 1px solid var(--gray-200); font-weight: 600; }
+.ux .pay-sums > .is-total dt { font-weight: 600; color: inherit; }
 
-.payslip{
-    position: fixed;
-    width: 100vw;
-    height: 100vh;
-    top: 0px;
-    left: 0px;
-    z-index: 4000;
-    background: rgba(255,255,255,0.95);
-    overflow: auto;
-    .cancelslip{
-        position: fixed;
-        top:10px;
-        left: 10px;
-        width: fit-content;
-        padding: 8px 12px;
-        border-radius: 5px;
-        border: solid brown 1.5px;
-        font-size: .8em;
-        background: white;
-        cursor:pointer;
-        z-index: 2;
-        .mainslip{
-            width: 90%;
-            margin: auto;
-            background: white;
-            overflow: auto;
-        }
-    }
-    
-}
+/* ---- The slip as it prints (payrollPdf.js draws the same one) ---- */
+.ux .pay-slip { padding: 24px; border: 1px solid var(--gray-200); border-top: 5px solid var(--brand-secondary); border-radius: 10px; background: #fff; }
+.ux .pay-slip p { margin: 0; }
+.ux .pay-slip header { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 14px 16px; padding-bottom: 16px; border-bottom: 1px solid var(--gray-200); }
+.ux .pay-slip header > div:not(.pay-slip-title) { flex: 1 1 200px; min-width: 0; }
+.ux .pay-slip header p, .ux .pay-slip-who p, .ux .pay-slip-net p, .ux .pay-slip-notes p, .ux .pay-slip-code p { font-size: var(--ux-note); color: var(--ux-muted); }
+.ux .pay-slip-logo { max-width: 90px; max-height: 60px; object-fit: contain; }
+.ux .pay-slip h3 { margin: 0 0 4px; font-size: 1.1rem; }
+.ux .pay-slip-title { text-align: right; }
+.ux .pay-slip-title h4 { margin: 0; font-size: 1.15rem; color: var(--brand-secondary); }
+.ux .pay-slip-title strong { display: block; margin: 2px 0; }
+.ux .pay-slip-who { display: flex; flex-wrap: wrap; gap: 16px; margin: 16px 0; padding: 16px; border-radius: 8px; background: #f0f6f2; }
+.ux .pay-slip-who > img { width: 84px; height: 106px; object-fit: cover; object-position: 50% 25%; border-radius: 8px; }
+.ux .pay-slip-who > div { flex: 1 1 260px; min-width: 0; }
+.ux .pay-slip-who strong { font-size: 1.05rem; }
+.ux .pay-slip-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0 20px; margin-top: 10px; }
+.ux .pay-slip-facts dl { margin: 0; }
+.ux .pay-slip-facts dl > div { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 8px; padding: 2px 0; }
+.ux .pay-slip-facts dt { font-weight: 400; color: var(--ux-muted); }
+.ux .pay-slip-facts dd { margin: 0; overflow-wrap: anywhere; }
+.ux .pay-slip-days { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-bottom: 16px; }
+.ux .pay-slip-days > div { padding: 9px 12px; border: 1px solid var(--gray-200); border-radius: 8px; }
+.ux .pay-slip-days span { display: block; font-size: var(--ux-note); color: var(--ux-muted); }
+.ux .pay-slip-sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; align-items: start; }
+.ux .pay-slip table { width: 100%; min-width: 0; border-collapse: collapse; }
+.ux .pay-slip th, .ux .pay-slip td { padding: 8px 10px; border-bottom: 1px solid var(--gray-200); text-align: right; font-variant-numeric: tabular-nums; }
+.ux .pay-slip th:first-child, .ux .pay-slip td:first-child { text-align: left; }
+.ux .pay-slip th { background: var(--brand-primary); font-weight: 600; color: #fff; }
+.ux .pay-slip tfoot td { font-weight: 600; background: #f0f6f2; }
+.ux .pay-slip-net { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 20px; margin: 16px 0 8px; padding: 14px 18px; border-radius: 8px; background: var(--brand-secondary); color: #fff; }
+.ux .pay-slip-net > div { flex: 1 1 200px; }
+.ux .pay-slip-net span { font-weight: 600; }
+.ux .pay-slip-net p { color: #d6e9de; }
+.ux .pay-slip-net > b { font-size: 1.4rem; font-variant-numeric: tabular-nums; }
+.ux .pay-slip-sign { display: flex; justify-content: space-between; gap: 24px; margin: 72px 0 20px; }
+.ux .pay-slip-sign span { flex: 0 1 240px; padding-top: 6px; border-top: 1px solid #333; font-size: var(--ux-note); }
+.ux .pay-slip-notes { padding: 12px 14px; border-radius: 8px; background: #f0f6f2; }
+.ux .pay-slip-notes b { font-size: var(--ux-note); }
+.ux .pay-slip-code { margin-top: 18px; text-align: center; }
+.ux .pay-slip-code svg { max-width: 100%; }
 
-.payroll-employee-photo {
-    width: 86px;
-    height: 86px;
-    object-fit: cover;
-    border-radius: 14px;
-    border: 1px solid #dbe7df;
-    margin-bottom: 8px;
+/* The menu button sits over the top left corner at these widths. */
+@media (max-width: 1024px) {
+    .ux.pay { padding-top: 14px; }
+    .ux.pay > .ux-head .ux-head-text { min-height: 44px; padding-left: 56px; }
 }
-.deptetr{
-    width: 90%;
-    margin: auto;
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    div{
-        margin: auto 0;
-    }
-}
-.prinp{
-    background: white;
-    border: solid black 1px;
-}
-.invhead{
-    width: 100%;
-    display: flex;
-    margin: 20px auto;
-    justify-content: center;
-    margin-bottom: 50px;
-    text-align: center;
-    border-bottom: solid grey 1px;
-}
-.invlogo{
-    width: 100px;
-    margin-right: auto;
-}
-.company{
-    /* text-align: left; */
-    margin-bottom: 30px;
-    font-size: 3em;
-}
-.payeecompany{
-    /* text-align: left; */
-    margin-bottom: 10px;
-    font-size: 2em;
-}
-.billfrom{
-    text-align: center;
-    justify-content: center;
-    text-align: center;
-}
-.billfrompayee{
-    /* text-align: left; */
-    font-size: .8em;
-}
-.billtoview{
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-around;
-    margin: 10px auto;
-    margin-bottom: 10px;
-    border-bottom: solid grey 1px;
-}
-.billto{
-    width: fit-content;
-    margin-right: auto;
-}
-.ttlrow{
-    width: fit-content; 
-    margin: auto;
-    margin-top: 15px;
-    text-align: center;
-}
-.invnum{
-    width: fit-content;
-    margin-top: 30px;
-    margin: auto;
-}
-.billtoitem{
-    text-align: left;
-}
-.payeeinpcov{
-    display: flex;
-    width: 95%;
-    margin: 10px auto;
-    text-align: center;
-    .inpcov{
-        font-weight: bold;
-        width: 100%;
-        margin: auto;
-        display: block;
-        select{
-            width: 70%;
-            /* margin: auto 10px; */
-        }
-    }
-}
-.viewpayeebtn{
-    padding: 8px 15px;
-    width: 90%;
-    margin: 10px auto;
-    background: rgb(127, 193, 27);
-    cursor: pointer;
-    font-weight: bold;
-    text-align: center;
-    border-radius: 10px;
-}
-.payeerow{
-    margin: 0px;
-    justify-content: left;
-}
-td, th {
-    page-break-inside: avoid;
-    /* white-space: nowrap; */
-  }
-.tablecover{
-    justify-content: left;
-    margin: 0px;
-}
-.pr-table {
-    margin: 10px auto;
-    width: 95%;
-    page-break-inside: auto;
-}
-
-.theader{
-    font-size: .75em;
-    padding: 0;
-    margin: 0px;
-    padding: 0px;
-}
-.pr-row{
-    width: 95%;
-    margin: auto;
-}
-.trow{
-    font-size: .75em;
-    margin: 0px;
-    padding: 2px;
-    padding-left: 3px;
-}
-.ttrow{
-    font-weight: bold;
-    font-size: .7em;
-    margin: 0px;
-}
-.payeerow{
-    margin-bottom: 0px;
-}
-.payeetable{
-    margin-bottom: 20px;
-}
-.payeetable tr {
-    page-break-inside: avoid;
-}
-.main thead {
-    background: #1E1F23;
-    color: #fff;
-    }
-.img{
-    height: 100px;}
-h1{
-   text-align: center;
-}
-
-.brcode{
-    margin-top: 90px;
-}
-
-.bbc{
-    margin-left: 900px;
-}
-
-.containers{
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    /* height: 100vh; */
-    width: 100%;
-}
-
-.payroll-page .emplist,
-.payroll-page .empview {
-    min-width: 0;
-    min-height: calc(100vh - 140px);
-    border-radius: 28px;
-    border: 1px solid rgba(29, 53, 40, 0.08);
-    background: rgba(255, 255, 255, 0.92);
-    box-shadow: 0 22px 60px rgba(29, 53, 40, 0.08);
-    backdrop-filter: blur(8px);
-    overflow: auto;
-}
-
-.payroll-sidebar-intro,
-.payroll-detail-intro {
-    padding: 28px;
-    border-bottom: 1px solid rgba(29, 53, 40, 0.08);
-    background: linear-gradient(135deg, rgba(255, 250, 236, 0.94), rgba(239, 247, 243, 0.94));
-}
-
-.payroll-kicker,
-.payroll-stat-card span {
-    display: block;
-    font-size: 0.74rem;
-    font-weight: 700;
-    letter-spacing: 0.14em;
-    text-transform: uppercase;
-    color: #6a7d6f;
-}
-
-.payroll-title,
-.payroll-detail-title {
-    margin: 10px 0 8px;
-    color: #173829;
-    line-height: 1;
-}
-
-.payroll-title {
-    font-size: clamp(1.85rem, 2vw, 2.4rem);
-}
-
-.payroll-copy {
-    margin: 0;
-    color: #607064;
-    line-height: 1.6;
-}
-
-.payroll-stat-row {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 12px;
-    margin-top: 20px;
-}
-
-.payroll-stat-card {
-    padding: 14px 16px;
-    border-radius: 18px;
-    border: 1px solid rgba(29, 53, 40, 0.08);
-    background: rgba(255, 255, 255, 0.9);
-}
-
-.payroll-stat-card strong {
-    display: block;
-    margin-top: 6px;
-    font-size: 1.35rem;
-    color: #173829;
-}
-
-.payroll-page .payeeinpcov {
-    width: calc(100% - 40px);
-    margin: 18px auto 10px;
-    padding: 16px;
-    border-radius: 20px;
-    border: 1px solid rgba(29, 53, 40, 0.08);
-    background: #f9fbf8;
-}
-
-.payroll-page .viewpayeebtn,
-.payroll-page .viewslip,
-.payroll-page .invbutton {
-    width: fit-content;
-    padding: 11px 18px;
-    border-radius: 16px;
-    background: linear-gradient(135deg, #173829, #2b6a4b);
-    color: #fffdf7;
-    box-shadow: 0 14px 28px rgba(23, 56, 41, 0.14);
-}
-
-.payroll-page .viewpayeebtn {
-    margin: 0 20px 18px;
-}
-
-.payroll-page .dept {
-    width: calc(100% - 36px);
-    margin: 0 18px 12px;
-    padding: 16px;
-    border-radius: 22px;
-    border: 1px solid rgba(23, 56, 41, 0.08);
-    background: linear-gradient(180deg, #ffffff, #f8faf8);
-}
-
-.payroll-page .dept:hover,
-.payroll-page .curview {
-    border-color: rgba(43, 106, 75, 0.28);
-    box-shadow: 0 16px 34px rgba(23, 56, 41, 0.08);
-}
-
-.payroll-page .formtitle,
-.payroll-page .paydesc {
-    width: calc(100% - 48px);
-    margin-left: auto;
-    margin-right: auto;
-}
-
-.payroll-page .pyrl {
-    border-radius: 24px;
-    border: 1px solid rgba(29, 53, 40, 0.08);
-    background: #f9fbf8;
-    box-shadow: none;
-    padding: 18px;
-}
-
-.payroll-page .forminp {
-    min-height: 48px;
-    border-radius: 16px;
-    border: 1px solid rgba(40, 70, 53, 0.12);
-    background: #ffffff;
-}
-
-.payroll-page .payslip {
-    background: rgba(242, 244, 241, 0.96);
-}
-
-.detail-mobile-back {
-    display: none;
-}
-
-@media (max-width: 1080px) {
-    .payroll-page {
-        position: relative;
-    }
-
-    .payroll-page .emplist,
-    .payroll-page .empview {
-        width: 100%;
-        min-height: calc(100vh - 32px);
-    }
-    
-    .payroll-page .empview {
-        position: fixed;
-        inset: 16px 12px;
-        width: auto !important;
-        height: calc(100dvh - 32px);
-        max-height: calc(100dvh - 32px);
-        margin: 0;
-        z-index: 3501;
-        opacity: 0;
-        pointer-events: none;
-        transform: translateY(24px);
-        transition: opacity 0.25s ease, transform 0.25s ease;
-        overflow-y: auto;
-        -webkit-overflow-scrolling: touch;
-    }
-
-    .payroll-page.mobile-detail-open .empview {
-        opacity: 1;
-        pointer-events: auto;
-        transform: translateY(0);
-    }
-
-    .payroll-page::after {
-        content: '';
-        position: fixed;
-        inset: 0;
-        background: rgba(16, 31, 24, 0);
-        pointer-events: none;
-        transition: background 0.25s ease;
-        z-index: 3500;
-    }
-
-    .payroll-page.mobile-detail-open::after {
-        background: rgba(16, 31, 24, 0.42);
-        pointer-events: auto;
-    }
-
-    .detail-mobile-back {
-        display: inline-flex;
-        align-items: center;
-        gap: 8px;
-        padding: 10px 14px;
-        border-radius: 999px;
-        border: 1px solid rgba(23, 56, 41, 0.12);
-        background: rgba(255, 255, 255, 0.9);
-        color: #173829;
-        font-weight: 700;
-        cursor: pointer;
-        margin: 18px 28px 0;
-    }
-}
-
-@media (max-width: 720px) {
-    .payroll-page {
-        padding: 16px;
-    }
-
-    .payroll-sidebar-intro,
-    .payroll-detail-intro {
-        padding: 20px;
-    }
-
-    .payroll-stat-row {
-        grid-template-columns: 1fr;
-    }
-}
-
-.form{
-    border: 0.5px solid orange;
-}
-
-/* input{
-    margin: 10px;
-    border: 0.5px solid rgb(34, 131, 200);
-    height: 50px;
-    width: 150px;
-    text-indent: 10px;
-    border-radius: 5px;
-} */
-
-.invbutton{
-    padding: 10px;
-    width: fit-content;
-    background: #325aa8;
-    color: white;
-    border-style: solid;
-    border-radius: 5px;
-    border-color: #325aa8;
-    margin: 10px;
-    margin-right: auto;
-    cursor: pointer;
-}
-.buttons button:hover{
-    background: #1E1F23;
-    color: #ffffff;
-    transition: 0.5s;
-}
-
-.signature{
-    display: flex;
-    width: 95%;
-    justify-content: space-between;
-    margin: 30px auto;
-    .sign{
-        width: 300px;
-        padding-bottom: 80px;
-        border-bottom: solid black 2px;
-    }
-}
-.pr-info{
-    width: 95%;
-    margin: auto;
-}
-.ddclbl{
-    width: 100px;
+@media (max-width: 640px) {
+    .ux .pay-buttons { flex-wrap: wrap; justify-content: flex-start; }
+    .ux.pay { padding: 14px 12px 88px; }
+    .ux .pay-top > select.ux-input { width: 100%; }
+    .ux .pay-slip { padding: 14px; }
 }

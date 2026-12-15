@@ -17,9 +17,10 @@ const plain = (text) => String(text ?? '').toLowerCase().replace(/[^a-z0-9]/g, '
 const two = (number) => String(number).padStart(2, '0')
 const stop = (message) => { throw new Error(message) }
 
-const save = (XLSX, book, name) => {
-    const bytes = XLSX.write(book, { type: 'array', bookType: 'xlsx', bookSST: true })
-    const address = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }))
+const save = (XLSX, book, name) => give(new Blob([XLSX.write(book, { type: 'array', bookType: 'xlsx', bookSST: true })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), name)
+
+const give = (blob, name) => {
+    const address = URL.createObjectURL(blob)
     const link = document.createElement('a')
     link.href = address
     link.download = name
@@ -93,6 +94,13 @@ const checkZip = (bytes) => {
     if (unpacked > MAX_UNPACKED_BYTES) stop('This file is far larger inside than a list like this should be. Copy the rows into a new template and choose that.')
 }
 
+// Names inside an old workbook are stored two bytes to a letter.
+const includesWide = (bytes, text) => {
+    const wanted = [...text].flatMap((letter) => [letter.charCodeAt(0), 0])
+    for (let at = bytes.indexOf(wanted[0]); at >= 0; at = bytes.indexOf(wanted[0], at + 1)) if (wanted.every((byte, i) => bytes[at + i] === byte)) return true
+    return false
+}
+
 /** The cell as text. Excel keeps dates and typed numbers as numbers. */
 const cellText = (XLSX, cell, column, date1904, where) => {
     if (!cell || cell.v === undefined || cell.v === null) return ''
@@ -110,31 +118,44 @@ const cellText = (XLSX, cell, column, date1904, where) => {
 }
 
 /**
+ * Opens a chosen workbook after checking that it is what its name says, not
+ * protected, without macros and not far larger inside than out. Returns
+ * { XLSX, book }, or throws a sentence to show.
+ * options are SheetJS's own. old: also take .xls, which time clocks still
+ * make; it is only read for its values, like the rest.
+ */
+export const openBook = async (file, { old = false, maxBytes = MAX_FILE_BYTES, ...options } = {}) => {
+    const name = String(file?.name || '')
+    const csv = /\.csv$/i.test(name)
+    const xls = old && /\.xls$/i.test(name)
+    if (!csv && !xls && !/\.xlsx$/i.test(name)) stop(old ? 'Choose an Excel (.xlsx or .xls) or CSV file. Other kinds, including .xlsm, are not accepted.' : 'Choose an Excel (.xlsx) or CSV file. Other kinds, including .xls and .xlsm, are not accepted.')
+    if (!file.size) stop('This file is empty.')
+    if (file.size > maxBytes) stop(`This file is larger than ${Math.round(maxBytes / 1024 / 1024)} MB. A list like this is much smaller, so check that it is the right file.`)
+    const bytes = new Uint8Array(await file.arrayBuffer())
+    const zip = bytes[0] === 0x50 && bytes[1] === 0x4b
+    const ole = bytes[0] === 0xd0 && bytes[1] === 0xcf
+    if (!csv && !xls && ole) stop('This workbook is protected with a password or saved in an old format. Remove the password, save it as .xlsx and choose it again.')
+    // Some clocks name a web page or an .xlsx ".xls". The first is refused.
+    if (csv ? (zip || ole || bytes.includes(0)) : xls ? !(ole || zip) : !zip) stop('What is inside this file does not match its name, so it was not opened. Open it in Excel, save it as .xlsx and choose that.')
+    if (zip) checkZip(bytes)
+    if (ole && includesWide(bytes, '_VBA_PROJECT')) stop('This file contains macros. Save it as a normal Excel workbook (.xlsx) and choose that.')
+    const XLSX = await sheets()
+    const reading = { cellFormula: false, cellHTML: false, cellDates: false, cellNF: false, ...options }
+    try {
+        return { XLSX, book: csv ? XLSX.read(new TextDecoder().decode(bytes), { ...reading, type: 'string', raw: true }) : XLSX.read(bytes, { ...reading, type: 'array' }) }
+    } catch (error) {
+        return stop(/password|encrypt/i.test(error?.message || '') ? 'This workbook is protected with a password. Remove the password and choose it again.' : 'This file could not be read. Save it again in Excel and retry.')
+    }
+}
+
+/**
  * The rows of a chosen file: { rows, ignored }. A row is keyed by field
  * name and carries `line`, its row number in the sheet. `ignored` lists the
  * headings that are not columns of the list. Throws a sentence to show when the
  * file cannot be used.
  */
 export const readListFile = async (file, { columns, maxRows }, words) => {
-    const name = String(file?.name || '')
-    const csv = /\.csv$/i.test(name)
-    if (!csv && !/\.xlsx$/i.test(name)) stop('Choose an Excel (.xlsx) or CSV file. Other kinds, including .xls and .xlsm, are not accepted.')
-    if (!file.size) stop('This file is empty.')
-    if (file.size > MAX_FILE_BYTES) stop('This file is larger than 2 MB. A list like this is much smaller, so check that it is the right file.')
-    const bytes = new Uint8Array(await file.arrayBuffer())
-    const zip = bytes[0] === 0x50 && bytes[1] === 0x4b
-    if (!csv && bytes[0] === 0xd0 && bytes[1] === 0xcf) stop('This workbook is protected with a password or saved in an old format. Remove the password, save it as .xlsx and choose it again.')
-    if (csv ? (zip || bytes.includes(0)) : !zip) stop('What is inside this file does not match its name, so it was not opened.')
-    if (zip) checkZip(bytes)
-
-    const XLSX = await sheets()
-    const options = { cellFormula: false, cellHTML: false, cellDates: false, cellNF: false, sheetRows: maxRows + 60 }
-    let book
-    try {
-        book = csv ? XLSX.read(new TextDecoder().decode(bytes), { ...options, type: 'string', raw: true }) : XLSX.read(bytes, { ...options, type: 'array' })
-    } catch (error) {
-        stop('This file could not be read. Save it again in Excel and retry.')
-    }
+    const { XLSX, book } = await openBook(file, { sheetRows: maxRows + 60 })
     const sheet = book.Sheets[book.SheetNames.find((entry) => plain(entry) === plain(words.sheet)) || book.SheetNames[0]]
     if (!sheet?.['!ref']) stop('This file has no rows in it.')
     const range = XLSX.utils.decode_range(sheet['!ref'])
@@ -198,6 +219,17 @@ export const makeExport = (XLSX, { columns, rows }, words) => {
     const book = XLSX.utils.book_new()
     XLSX.utils.book_append_sheet(book, sheet, words.sheet)
     return book
+}
+
+/** The same rows as a CSV file. A cell Excel would run gets a quote in front. */
+export const downloadCsv = ({ columns, rows }, day, words) => {
+    const cell = (value) => {
+        const text = String(value ?? '')
+        const safe = /^[=+@\t\r]/.test(text) || (/^-/.test(text) && !Number.isFinite(Number(text))) ? `'${text}` : text
+        return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe
+    }
+    const lines = [columns.map((column) => column.heading), ...rows.map((row) => columns.map((column) => row[column.name]))]
+    give(new Blob([`\ufeff${lines.map((line) => line.map(cell).join(',')).join('\r\n')}`], { type: 'text/csv;charset=utf-8' }), `${words.sheet} ${day}.csv`)
 }
 
 export const downloadList = async (answer, day, words) => {

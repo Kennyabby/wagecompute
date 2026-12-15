@@ -9,8 +9,8 @@ import { rowsToInvoices, printInvoice } from './bcEinvFiles'
 const mockDrawn = []
 jest.mock('jspdf', () => ({
     jsPDF: function MockPdf() {
-        const pdf = { internal: { pageSize: { getWidth: () => 595, getHeight: () => 842 } }, lastAutoTable: { finalY: 300 } }
-        ;['setFont', 'setFontSize', 'setDrawColor', 'line', 'addPage'].forEach((name) => { pdf[name] = () => pdf })
+        const pdf = { internal: { pageSize: { getWidth: () => 210, getHeight: () => 297 } }, lastAutoTable: { finalY: 120 }, splitTextToSize: (text) => [text], getNumberOfPages: () => 1, getTextWidth: () => 10 }
+        ;['setFont', 'setFontSize', 'setTextColor', 'setDrawColor', 'setFillColor', 'setLineWidth', 'line', 'rect', 'roundedRect', 'addPage', 'setPage'].forEach((name) => { pdf[name] = () => pdf })
         pdf.text = (text) => { mockDrawn.push(['text', String(text)]); return pdf }
         pdf.addImage = (image) => { mockDrawn.push(['image', image]); return pdf }
         pdf.save = (name) => { mockDrawn.push(['save', name]); return pdf }

@@ -1,7 +1,8 @@
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { generateExcel } from './exportUtils';
-import { loadPdfImage, fitImageBox } from './pdfLogo';
+import { loadPdfImage } from './pdfLogo';
+import { drawHeading, fileName, numberPages, printedOn, tableLook } from './pdfStyle';
 import { letterheadFor } from './exportAddress';
 
 // Every column the on-screen reconciliation table shows (ReconciliationReview.js's
@@ -81,46 +82,22 @@ export const exportReconciliationPDF = async ({ companyInfo: baseInfo, postingDa
     const allRows = [totalsRow, ...rows, totalsRow];
     const doc = new jsPDF({ orientation: 'landscape' });
 
-    // Logo, only if the tenant actually uploaded one (never a platform default)
-    const logo = await loadPdfImage(companyInfo?.logoUrl);
-    const textX = 14 + (logo ? 20 : 0);
-    if (logo) {
-        try {
-            const { w, h } = fitImageBox(logo, 16, 16);
-            doc.addImage(logo.dataUrl, logo.format, 14, 8, w, h);
-        } catch (e) { /* ignore */ }
-    }
-
-    doc.setFontSize(12);
-    doc.setFont('helvetica', 'bold');
-    doc.text(companyInfo?.name || '', textX, 15);
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(10);
-    doc.text(`Inventory Reconciliation: ${location}`, textX, 23);
-    doc.text(`Posting Date: ${postingDate}`, textX, 29);
-    let tableTop = 36;
-    if (companyInfo?.address) {
-        const lines = doc.splitTextToSize(String(companyInfo.address), doc.internal.pageSize.width - textX - 14);
-        doc.text(lines, textX, 35);
-        tableTop = 37 + 5 * lines.length;
-    }
-
-    autoTable(doc, {
-        head: [RECONCILIATION_COLUMNS.map((col) => col.name)],
-        body: allRows.map((row) => RECONCILIATION_COLUMNS.map((col) => row[col.reference])),
-        startY: tableTop,
-        margin: { top: 36 },
-        styles: { fontSize: 8 },
-        headStyles: { fillColor: [41, 128, 185] },
-        // Bold the first and last row (the TOTAL rows) to match the
-        // on-screen table's top/bottom totals rows visually standing apart
-        // from the product lines between them.
-        didParseCell: (data) => {
-            if (data.row.index === 0 || data.row.index === allRows.length - 1) {
-                data.cell.styles.fontStyle = 'bold';
-            }
-        },
+    const margin = 10;
+    const startY = drawHeading(doc, {
+        company: companyInfo, logo: await loadPdfImage(companyInfo?.logoUrl), margin,
+        title: 'Inventory Reconciliation', lines: [location, `Posted ${postingDate}`, printedOn()],
     });
+    const numeric = RECONCILIATION_COLUMNS.map((col) => !!col.numeric);
+    const figure = (value) => (typeof value === 'number' ? value.toLocaleString('en-US', { maximumFractionDigits: 2 }) : value);
+    autoTable(doc, {
+        // The totals stand first and last, as they do on the screen.
+        ...tableLook({ numeric, margin, fontSize: 7.5, strong: (index) => index === 0 || index === allRows.length - 1 }),
+        head: [RECONCILIATION_COLUMNS.map((col) => col.name)],
+        body: allRows.map((row) => RECONCILIATION_COLUMNS.map((col) => figure(row[col.reference]))),
+        startY,
+    });
+    numberPages(doc, `${companyInfo?.name || ''}, inventory reconciliation, ${location}`, { margin });
 
-    doc.save(`Inventory_Reconciliation_${location}_${postingDate}.pdf`);
+    doc.save(`${fileName(`Inventory Reconciliation ${location} ${postingDate}`)}.pdf`);
+    return true;
 };

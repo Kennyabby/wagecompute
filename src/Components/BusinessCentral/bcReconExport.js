@@ -7,7 +7,7 @@
 import { formatValue } from './bcFormat'
 
 const loadSpreadsheets = () => import('xlsx')
-const loadPdf = () => Promise.all([import('jspdf'), import('jspdf-autotable')])
+const loadPdf = () => Promise.all([import('jspdf'), import('jspdf-autotable'), import('../../utils/pdfStyle')])
 
 export const ACTION_LABELS = {
     fixSheet: 'Correct your sheet',
@@ -227,36 +227,44 @@ export const downloadReconExcel = async (result, meta = {}) => {
 
 /** The same content as a report to read and print, ready to save. */
 export const buildReconPdf = async (result, meta = {}) => {
-    const [{ jsPDF }, { default: autoTable }] = await loadPdf()
-    const pdf = new jsPDF({ unit: 'pt', format: 'a4', orientation: 'landscape' })
-    const margin = 36
+    const [{ jsPDF }, { default: autoTable }, { drawHeading, GREEN, INK, numberPages, printable, printedOn, tableLook }] = await loadPdf()
+    const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'landscape' })
+    const margin = 12
     const width = pdf.internal.pageSize.getWidth() - margin * 2
     const pageHeight = pdf.internal.pageSize.getHeight()
-    let y = margin
-    const room = (needed) => { if (y + needed > pageHeight - margin) { pdf.addPage(); y = margin } }
-    const text = (value, { size = 10, bold = false, gap = 4 } = {}) => {
+    const name = `${result.title}${result.report ? `: ${result.report}` : ''}`
+    const compared = meta.comparedAt || new Date()
+    let y = drawHeading(pdf, {
+        company: { name: meta.company || '', address: meta.address || '' },
+        title: name,
+        lines: [`${result.params.from} to ${result.params.to}`, `Compared with ${meta.fileName || 'your file'} on ${compared.toLocaleString('en-GB')}`, printedOn()],
+        margin,
+    })
+    const room = (needed) => { if (y + needed > pageHeight - 16) { pdf.addPage(); y = 14 } }
+    // Sizes are in points, as type is, and everything else in millimetres.
+    const text = (value, { size = 10, bold = false, gap = 1.5, color = INK } = {}) => {
+        const step = size * 0.44
         pdf.setFont('helvetica', bold ? 'bold' : 'normal')
         pdf.setFontSize(size)
-        const lines = pdf.splitTextToSize(String(value), width)
-        room(lines.length * size * 1.25)
-        pdf.text(lines, margin, y + size)
-        y += lines.length * size * 1.25 + gap
+        const lines = pdf.splitTextToSize(printable(value), width)
+        room(lines.length * step)
+        pdf.setTextColor(...color)
+        pdf.text(lines, margin, y + step * 0.8)
+        y += lines.length * step + gap
     }
     const table = (head, body, columnStyles = {}) => {
         if (!body.length) return
-        autoTable(pdf, { startY: y, head: [head], body, margin: { left: margin, right: margin }, styles: { fontSize: 8, cellPadding: 3, overflow: 'linebreak' }, headStyles: { fillColor: [40, 90, 70] }, columnStyles })
-        y = pdf.lastAutoTable.finalY + 10
+        autoTable(pdf, { ...tableLook({ margin, fontSize: 8 }), startY: y, head: [head], body, columnStyles })
+        y = pdf.lastAutoTable.finalY + 5
     }
+    const finish = () => { numberPages(pdf, [meta.company, name].filter(Boolean).join(', '), { margin }); return pdf }
 
-    text(`${result.title}${result.report ? `: ${result.report}` : ''}`, { size: 15, bold: true })
-    if (meta.address) text(meta.address, { size: 9 })
-    text(`${result.params.from} to ${result.params.to}${meta.company ? `, ${meta.company}` : ''}. Compared with ${meta.fileName || 'your file'} on ${(meta.comparedAt || new Date()).toLocaleString()}.`, { size: 9 })
-    text(verdictOf(result), { size: 11, bold: true, gap: 8 })
+    text(verdictOf(result), { size: 11, bold: true, gap: 3 })
     table(['Filter', 'Value'], (result.filters || []).length ? result.filters.map((entry) => [entry.label, entry.value]) : [['None', 'Everything in the period']])
 
     if (result.problems) {
         table(['Sheet', 'Row', 'Problem'], result.problems.map((problem) => [problem.sheet, problem.row, problem.message]))
-        return pdf
+        return finish()
     }
 
     const summarySheet = reconSheets(result, meta)[0].rows
@@ -267,7 +275,7 @@ export const buildReconPdf = async (result, meta = {}) => {
     const lineText = lineTextOf(result)
     const figures = result.figureColumns || []
     const differing = result.lines.filter((line) => line.status !== 'Agrees')
-    text(differing.length ? 'Lines that do not agree' : 'Every line agrees', { size: 12, bold: true })
+    text(differing.length ? 'Lines that do not agree' : 'Every line agrees', { size: 12, bold: true, color: GREEN })
     const shown = differing.length ? differing : result.lines
     table(
         ['Line', 'Status', ...figures.map((figure) => `${figure.label} (BC / yours / difference)`)],
@@ -283,26 +291,26 @@ export const buildReconPdf = async (result, meta = {}) => {
 
     if (result.findings.length) {
         pdf.addPage()
-        y = margin
-        text('What to do, finding by finding', { size: 13, bold: true, gap: 8 })
+        y = 14
+        text('What to do, finding by finding', { size: 13, bold: true, gap: 3, color: GREEN })
         result.findings.forEach((finding) => {
-            room(80)
-            text(`${finding.id}. ${lineText(finding.lineKey)}: ${FINDING_LABELS[finding.type] || finding.type}${finding.effect ? ` (${finding.effect > 0 ? '+' : ''}${formatValue(finding.effect, finding.measure === 'money' ? 'money' : 'qty')}, ${leaning(finding.effect).toLowerCase()})` : ''}`, { size: 10, bold: true, gap: 2 })
-            text(finding.detail || '', { size: 9, gap: 2 })
-            text(`${ACTION_LABELS[finding.resolution?.action] || ''}: ${finding.resolution?.headline || ''}`, { size: 9, bold: true, gap: 4 })
+            room(28)
+            text(`${finding.id}. ${lineText(finding.lineKey)}: ${FINDING_LABELS[finding.type] || finding.type}${finding.effect ? ` (${finding.effect > 0 ? '+' : ''}${formatValue(finding.effect, finding.measure === 'money' ? 'money' : 'qty')}, ${leaning(finding.effect).toLowerCase()})` : ''}`, { size: 10, bold: true, gap: 0.8 })
+            text(finding.detail || '', { size: 9, gap: 0.8 })
+            text(`${ACTION_LABELS[finding.resolution?.action] || ''}: ${finding.resolution?.headline || ''}`, { size: 9, bold: true, gap: 1.5 })
             const rows = []
             ;(finding.resolution?.options || []).forEach((entry, way) => {
                 const accounts = (entry.accounts || []).map((account) => `${account.role} ${account.no} ${account.name}`.trim()).join('; ')
                 rows.push([`${way + 1}${entry.lastResort ? ' (last resort)' : ''}`, entry.title, entry.page?.label || '', entry.steps.map((step, index) => `${index + 1}. ${step}`).join('\n'), accounts])
             })
-            table(['Way', 'Settle it by', 'Business Central page', 'Steps', 'Accounts'], rows, { 0: { cellWidth: 50 }, 1: { cellWidth: 150 }, 2: { cellWidth: 110 }, 4: { cellWidth: 120 } })
+            table(['Way', 'Settle it by', 'Business Central page', 'Steps', 'Accounts'], rows, { 0: { cellWidth: 18 }, 1: { cellWidth: 53 }, 2: { cellWidth: 39 }, 4: { cellWidth: 42 } })
             if (finding.candidates?.length) {
                 table(['Date', 'Document No.', 'Type', 'Effect', 'In or out'], finding.candidates.slice(0, 60).map((row) => [row.date, row.documentNo, row.type, formatValue(row.effect, finding.measure === 'money' ? 'money' : 'qty'), row.effect >= 0 ? 'In' : 'Out']))
                 if (finding.candidates.length > 60) text(`${finding.candidates.length - 60} more entries are in the Excel download.`, { size: 8 })
             }
         })
     }
-    return pdf
+    return finish()
 }
 
 export const reconFileName = (result, extension) => `${fileStem(result)}.${extension}`

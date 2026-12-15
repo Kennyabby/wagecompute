@@ -1,3 +1,4 @@
+import '../../Shared/receiptSheet.css'
 import './SalesReport.css'
 import { useState, useContext, useRef, useEffect } from 'react'
 import ContextProvider from '../../../Resources/ContextProvider'
@@ -172,10 +173,10 @@ const SalesReport = ({
                         setShowReport(false)
                     }}
                 >
-                    Cancel
+                    Close
                 </div>
                 <div className='mainslip'>
-                    <div className="" ref={targetRef}>
+                    <div className="paper-sheet" ref={targetRef}>
                         <div className="">
                             <div className="prr-row1">
                                 <div>
@@ -184,7 +185,7 @@ const SalesReport = ({
                                             <div className='invhead'>
                                                 <div className="billfrom">
                                                     {centralCompany?.logoUrl && <img src={centralCompany.logoUrl} alt="" className="payee-report-logo" crossOrigin="anonymous" />}
-                                                    <h4 className='payeecompany' style={{ color: '#325aa8' }}><strong>{companyRecord.name.toUpperCase()}</strong></h4>
+                                                    <h4 className='payeecompany'><strong>{companyRecord.name.toUpperCase()}</strong></h4>
                                                     {/* <p className='billfrompayee'>{`Address: ${companyRecord.address}, ${companyRecord.city}, ${companyRecord.state}, ${companyRecord.country}.`}</p>
                                                 <p className='billfrompayee'>{`Email: ${companyRecord.emailid}`}</p> */}
                                                     <p className='billfrompayee' data-report-address style={{ display: 'none' }} />
@@ -444,7 +445,7 @@ const SalesReport = ({
                             }
                         }
                     >
-                        PRINT REPORT
+                        Download report as PDF
                     </button>
                 </div>
             </div>}

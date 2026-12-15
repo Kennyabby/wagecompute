@@ -409,12 +409,13 @@ export const SlideOver = ({ title, subtitle, wide = false, className = '', foote
 }
 
 /** A short question over the page. Enter submits it when onSubmit is given. */
-export const Dialog = ({ title, footer, onClose, onSubmit, children }) => {
+/** wide: for a question that comes with a table to look at first. */
+export const Dialog = ({ title, footer, wide = false, onClose, onSubmit, children }) => {
     const { ref, onKeyDown } = useOverlay(onClose)
     const id = useId()
     return createPortal(
         <div className='ux ux-dialog-scrim'>
-            <form className='ux-dialog' role='dialog' aria-modal='true' aria-labelledby={id} tabIndex={-1} ref={ref} onKeyDown={onKeyDown} onSubmit={(event) => { event.preventDefault(); onSubmit?.() }}>
+            <form className={join('ux-dialog', wide && 'is-wide')} role='dialog' aria-modal='true' aria-labelledby={id} tabIndex={-1} ref={ref} onKeyDown={onKeyDown} onSubmit={(event) => { event.preventDefault(); onSubmit?.() }}>
                 <div className='ux-dialog-body'>
                     <h2 className='ux-section' id={id}>{title}</h2>
                     {children}

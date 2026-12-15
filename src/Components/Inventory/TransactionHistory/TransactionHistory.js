@@ -9,8 +9,9 @@ import { CSVLink } from 'react-csv';
 import { utils, writeFile } from 'xlsx';
 // Import jsPDF with autoTable
 import jsPDF from 'jspdf';
-import 'jspdf-autotable';
-import { loadPdfImage, fitImageBox } from '../../../utils/pdfLogo';
+import autoTable from 'jspdf-autotable';
+import { loadPdfImage } from '../../../utils/pdfLogo';
+import { drawHeading, numberPages, printedOn, tableLook } from '../../../utils/pdfStyle';
 import { letterheadFor } from '../../../utils/exportAddress';
 import './TransactionHistory.css';
 
@@ -915,7 +916,6 @@ const TransactionHistory = () => {
 
   // Helper function to split text into multiple lines if needed
 
-  // Export data to PDF without using autoTable
   const exportToPDF = async (title, type, data, summary, startDate, endDate) => {
     const letterhead = await letterheadFor({}, { location: filters.location }, title);
     if (!letterhead) return;
@@ -926,243 +926,30 @@ const TransactionHistory = () => {
       format: 'a4'
     });
 
-    // Logo, only if the tenant actually uploaded one (never a platform default)
-    const logo = await loadPdfImage(centralCompany?.logoUrl);
-    const textX = 15 + (logo ? 20 : 0);
-    if (logo) {
-      try {
-        const { w, h } = fitImageBox(logo, 16, 16);
-        doc.addImage(logo.dataUrl, logo.format, 15, 10, w, h);
-      } catch (e) { /* ignore */ }
-    }
-
-    // Set font
-    doc.setFont('helvetica');
-
-    // Add title
-    doc.setFontSize(18);
-    doc.text(title, textX, 20);
-
-    // Add date and date range
-    doc.setFontSize(10);
-    doc.setTextColor(100);
-    const addressPush = letterhead.address ? 5 : 0;
-    if (letterhead.address) doc.text(String(letterhead.address), textX, 27);
-    doc.text(`Generated on: ${new Date().toLocaleString()}`, textX, 28 + addressPush);
-
-    let startY = 35 + addressPush; // Default start position
-
-    // Add date range if available
-    if (startDate && endDate) {
-      const formattedStart = new Date(startDate).toLocaleDateString();
-      const formattedEnd = new Date(endDate).toLocaleDateString();
-      doc.text(`Date Range: ${formattedStart} to ${formattedEnd}`, textX, 34 + addressPush);
-      startY = 42 + addressPush; // Adjust startY if date range is shown
-    }
-
-    // Table settings
-    const pageWidth = doc.internal.pageSize.getWidth();
-    const margin = 15;
-    // Adjusted column widths to fit all columns properly
-    const colWidths = [
-      50,   // Product
-      25,   // Qty
-      35,   // Value
-      35,   // Unit Cost
-      35    // Total Cost
-    ];
-    const rowHeight = 7;
-    let currentY = startY;
-
-    // Draw table header
-    doc.setFillColor(41, 128, 185);
-    // doc.setTextColor(255, 255, 255);
-    doc.setFont('helvetica', 'bold');
-
-    // Set text color to white for all headers
-    // doc.setTextColor(255, 255, 255);
-
-    // Draw header cells
-    let xPos = margin;
-    ['Product', 'Qty', 'Sales Value', 'Unit Cost', 'Total Cost'].forEach((header, i) => {
-      // Reset text color after drawing headers
-      doc.setFillColor(41, 128, 185)
-      doc.setTextColor(255, 255, 255);
-      doc.rect(xPos, currentY, colWidths[i], rowHeight, 'F');
-      doc.text(header, xPos + 2, currentY + 5);
-      xPos += colWidths[i];
+    const day = (value) => new Date(value).toLocaleDateString('en-GB');
+    const startY = drawHeading(doc, {
+      company: { ...letterhead, name: letterhead.name || centralCompany?.name || '' },
+      logo: await loadPdfImage(centralCompany?.logoUrl),
+      title,
+      lines: [startDate && endDate ? `${day(startDate)} to ${day(endDate)}` : '', printedOn()],
     });
-
-
-
-    currentY += rowHeight;
-    doc.setDrawColor(200, 200, 200);
-    doc.line(margin, currentY, pageWidth - margin, currentY);
-
-    // Reset text color and font
-    doc.setTextColor(0, 0, 0);
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(10);
-
-    // Process each product
-    data.forEach((product, index) => {
-      // Check for page break
-      if (currentY > 270) { // Near bottom of page
-        doc.addPage();
-        currentY = 20;
-      }
-
-      // Product name (main row)
-      doc.setFont('helvetica', 'bold');
-      doc.text(product.productName, margin + 2, currentY + 5);
-      doc.setFont('helvetica', 'normal');
-
-      // Quantity
-      doc.text(
-        formatNumber(product.quantity, true),
-        margin + colWidths[0] + colWidths[1] / 2,
-        currentY + 5,
-        { align: 'right' }
-      );
-
-      // Total Value
-      doc.text(
-        formatCurrency(product.value),
-        margin + colWidths[0] + colWidths[1] + colWidths[2] / 2,
-        currentY + 5,
-        { align: 'right' }
-      );
-
-      // Unit Cost
-      doc.text(
-        formatCurrency(Math.abs(product.unitCost)),
-        margin + colWidths[0] + colWidths[1] + colWidths[2] + colWidths[3] / 2,
-        currentY + 5,
-        { align: 'right' }
-      );
-
-      // Total Cost
-      doc.text(
-        formatCurrency(product.cost),
-        margin + colWidths[0] + colWidths[1] + colWidths[2] + colWidths[3] + colWidths[4] / 2,
-        currentY + 5,
-        { align: 'right' }
-      );
-
-      currentY += rowHeight;
-
-      // Add location details
-      if (product.locations && Object.keys(product.locations).length > 0) {
-        Object.entries(product.locations).forEach(([location, locData]) => {
-          if (currentY > 270) {
-            doc.addPage();
-            currentY = 20;
-          }
-
-          doc.setFontSize(9);
-          doc.text(
-            `• ${locData.name}`,
-            margin + 5,
-            currentY + 5
-          );
-          // Location quantity
-          doc.text(
-            formatNumber(locData.quantity, true),
-            margin + colWidths[0] + colWidths[1] / 2,
-            currentY + 5,
-            { align: 'right' }
-          );
-
-          // Location value
-          doc.text(
-            formatCurrency(locData.value),
-            margin + colWidths[0] + colWidths[1] + colWidths[2] / 2,
-            currentY + 5,
-            { align: 'right' }
-          );
-
-          // Location unit cost
-          doc.text(
-            formatCurrency(Math.abs(locData.unitCost)),
-            margin + colWidths[0] + colWidths[1] + colWidths[2] + colWidths[3] / 2,
-            currentY + 5,
-            { align: 'right' }
-          );
-
-          // Location total cost
-          doc.text(
-            formatCurrency(Math.abs(locData.cost)),
-            margin + colWidths[0] + colWidths[1] + colWidths[2] + colWidths[3] + colWidths[4] / 2,
-            currentY + 5,
-            { align: 'right' }
-          );
-
-          currentY += rowHeight;
-        });
-        doc.setFontSize(10);
-      }
-
-      // Add some space after each product
-      currentY += 2;
-      doc.setDrawColor(240, 240, 240);
-      doc.line(margin, currentY, pageWidth - margin, currentY);
-      currentY += 3;
+    const rows = [];
+    // The products themselves and the total stand out from their locations.
+    const strong = new Set();
+    data.forEach((product) => {
+      strong.add(rows.length);
+      rows.push([product.productName, formatNumber(product.quantity, true), formatCurrency(product.value), formatCurrency(Math.abs(product.unitCost)), formatCurrency(product.cost)]);
+      Object.values(product.locations || {}).forEach((entry) => rows.push([`    ${entry.name}`, formatNumber(entry.quantity, true), formatCurrency(entry.value), formatCurrency(Math.abs(entry.unitCost)), formatCurrency(Math.abs(entry.cost))]));
     });
-
-    // Add summary row
-    currentY += 5;
-    doc.setDrawColor(200, 200, 200);
-    doc.line(margin, currentY, pageWidth - margin, currentY);
-    currentY += 2;
-
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(10);
-
-    // Total label
-    doc.text(
-      'Total',
-      margin + 2,
-      currentY + 6
-    );
-
-    // Total Quantity
-    doc.text(
-      formatNumber(summary.totalQuantity),
-      margin + colWidths[0] + colWidths[1] / 2,
-      currentY + 6,
-      { align: 'right' }
-    );
-
-    // Total Value
-    doc.text(
-      formatCurrency(summary.totalValue || 0),
-      margin + colWidths[0] + colWidths[1] + colWidths[2] / 2,
-      currentY + 6,
-      { align: 'right' }
-    );
-
-    // Average Unit Cost
-    doc.text(
-      formatCurrency(Math.abs(summary.averageUnitCost) || 0),
-      margin + colWidths[0] + colWidths[1] + colWidths[2] + colWidths[3] / 2,
-      currentY + 6,
-      { align: 'right' }
-    );
-
-    // Total Cost
-    doc.text(
-      formatCurrency(summary.totalCost || 0),
-      margin + colWidths[0] + colWidths[1] + colWidths[2] + colWidths[3] + colWidths[4] / 2,
-      currentY + 6,
-      { align: 'right' }
-    );
-
-    // Draw bottom border
-    currentY += 10;
-    doc.setDrawColor(0, 0, 0);
-    doc.line(margin, currentY, pageWidth - margin, currentY);
-
-    // Save the PDF with a proper filename
+    strong.add(rows.length);
+    rows.push(['Total', formatNumber(summary.totalQuantity), formatCurrency(summary.totalValue || 0), formatCurrency(Math.abs(summary.averageUnitCost) || 0), formatCurrency(summary.totalCost || 0)]);
+    autoTable(doc, {
+      ...tableLook({ numeric: [false, true, true, true, true], strong: (index) => strong.has(index) }),
+      head: [['Product', 'Qty', 'Sales Value', 'Unit Cost', 'Total Cost']],
+      body: rows,
+      startY,
+    });
+    numberPages(doc, title);
     doc.save(`${title.replace(/[^a-z0-9]/gi, '_').toLowerCase()}_${new Date().toISOString().split('T')[0]}.pdf`);
   };
 

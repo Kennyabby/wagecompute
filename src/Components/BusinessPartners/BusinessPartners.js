@@ -5,6 +5,7 @@ import { useLocation } from 'react-router-dom'
 import ContextProvider from '../../Resources/ContextProvider'
 import { uploadFile, UPLOAD_ACCEPT } from '../../Resources/ClientServerAPIConn/API/fileCrudApi'
 import html2pdf from 'html2pdf.js'
+import QRCode from 'qrcode'
 import { letterheadFor, withReportAddress } from '../../utils/exportAddress'
 import { generateExcel } from '../../utils/exportUtils'
 
@@ -484,7 +485,8 @@ const BusinessPartners = () => {
         const letterhead = await letterheadFor(companyInfo, { location: (doc.lines || []).map((line) => line.location) }, documentTitle(type))
         if (!letterhead) return
         const no = documentNumber(doc)
-        const qrData = encodeURIComponent(`${companyInfo.name}|${documentTitle(type)}|${no}|${doc.postingDate || today()}|${doc.total || 0}`)
+        // Drawn here so the document details never go to an outside QR service.
+        const qrData = await QRCode.toDataURL(`${companyInfo.name}|${documentTitle(type)}|${no}|${doc.postingDate || today()}|${doc.total || 0}`, { width: 110, margin: 1 })
         const rows = (doc.lines || []).map((line, index) => `
             <tr>
                 <td>${index + 1}</td>
@@ -505,7 +507,7 @@ const BusinessPartners = () => {
                         <p>${escapeHtml(letterhead.address)}</p>
                         <p>${escapeHtml(letterhead.phone)} ${letterhead.email ? ` | ${escapeHtml(letterhead.email)}` : ''}</p>
                     </div>
-                    <img alt="QR Code" src="https://api.qrserver.com/v1/create-qr-code/?size=110x110&data=${qrData}" />
+                    <img alt="QR Code" src="${qrData}" />
                 </header>
                 <div class="bp-print-title">
                     <h2>${escapeHtml(documentTitle(type))}</h2>

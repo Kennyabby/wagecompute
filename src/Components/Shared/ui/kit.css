@@ -336,6 +336,8 @@
 /* ---- Dialog ---- */
 .ux.ux-dialog-scrim { position: fixed; inset: 0; z-index: 100100; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(19, 26, 21, 0.5); animation: ux-fade 0.15s ease; }
 .ux .ux-dialog { width: min(420px, 100%); max-height: 100%; overflow-y: auto; border-radius: var(--ux-radius-card); background: #fff; box-shadow: 0 20px 60px rgba(19, 26, 21, 0.28); }
+.ux .ux-dialog.is-wide { width: min(860px, 100%); }
+.ux .ux-dialog-body > * { min-width: 0; }
 .ux .ux-dialog-body { display: flex; flex-direction: column; gap: 12px; padding: 20px; }
 .ux .ux-dialog-foot { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; padding: 0 20px 20px; }
 

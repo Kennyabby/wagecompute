@@ -1,0 +1,312 @@
+/* The paper rules shared by the receipts and reports of Sales, Purchase,
+   Expenses and Accommodation. Each of those imports this file itself, so the
+   look no longer depends on Payroll having been opened first. */
+
+/* The window a receipt or report opens in. Everything inside .paper-sheet is
+   captured by html2pdf exactly as it looks, so these rules are also the PDF's
+   design. The colours copy tokens.css and utils/pdfStyle.js by value because
+   html2canvas does not always resolve custom properties on cloned nodes. */
+.payslip{
+    position: fixed;
+    inset: 0;
+    z-index: 4000;
+    background: rgba(23, 56, 41, 0.28);
+    overflow: auto;
+    padding: 60px 16px 32px;
+}
+.payslip .cancelslip{
+    position: fixed;
+    top: 14px;
+    left: 16px;
+    padding: 8px 16px;
+    border-radius: 8px;
+    border: 1px solid #173829;
+    background: #fff;
+    color: #173829;
+    font-size: .85rem;
+    font-weight: 600;
+    cursor: pointer;
+    z-index: 2;
+}
+.payslip .cancelslip:hover{ background: #eef4f0; }
+.payslip .mainslip{
+    width: min(1040px, 100%);
+    margin: 0 auto;
+    background: #fff;
+    border-radius: 10px;
+    box-shadow: 0 12px 40px rgba(23, 56, 41, 0.25);
+    padding: 20px 24px;
+    overflow: auto;
+}
+.payslip .paper-sheet{
+    color: #212b24;
+    padding: 8px 12px 16px;
+    font-size: 14px;
+}
+.payslip .paper-sheet .row{ margin: 0; }
+.payslip .invhead{
+    margin: 0 0 18px;
+    padding-bottom: 12px;
+    border-bottom: 3px solid #173829;
+}
+.payslip .payee-report-logo{ margin: 0 auto 6px; }
+.payslip .payeecompany{
+    color: #173829;
+    font-size: 1.45em;
+    letter-spacing: .02em;
+    margin-bottom: 6px;
+}
+.payslip .billfrompayee,
+.payslip .billfromitem{
+    color: #5d6c63;
+    font-size: .82em;
+    margin: 2px 0;
+}
+.payslip .billfrompayee b,
+.payslip .billfromitem b{ color: #212b24; }
+.payslip .tablecover > div:not(.purtablecv):first-child,
+.payslip .purtablecv > div:first-child{
+    color: #173829;
+    font-weight: 700;
+    font-size: .9em;
+    border-left: 4px solid #2b6a4b;
+    padding-left: 8px;
+    margin: 4px 0 8px;
+}
+.payslip .purtablecv{ margin: 22px auto; }
+.payslip .payeetable{
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 18px;
+}
+.payslip .payeetable thead th{
+    --bs-table-bg: #173829;
+    --bs-table-color: #fff;
+    background: #173829;
+    color: #fff;
+    border: 0;
+    padding: 7px 8px;
+    vertical-align: bottom;
+}
+.payslip .payeetable thead th h8,
+.payslip .payeetable .theader,
+.payslip .payeetable .prr-theader{
+    color: #fff;
+    font-weight: 600;
+    letter-spacing: .02em;
+}
+.payslip .payeetable td,
+.payslip .payeetable tbody th{
+    border: 0;
+    border-bottom: 1px solid #e2e8e4;
+    padding: 5px 8px;
+    color: #212b24;
+}
+.payslip .payeetable tbody tr:nth-child(even) > *{ --bs-table-bg: #f6f9f7; background: #f6f9f7; }
+/* Sub-total and total rows put the class on the cell itself, data rows on an
+   inner h8, so this picks out only the summary rows. */
+.payslip .payeetable tbody tr:has(> td.ttrow) > td{
+    --bs-table-bg: #e8f1ec;
+    background: #e8f1ec;
+    color: #173829;
+    font-weight: 700;
+}
+.payslip .prr-table tbody tr > td:first-child{ color: #173829; font-weight: 700; }
+.payslip .rcpt-ttl{
+    color: #173829;
+    border-bottom: 1px solid #e2e8e4;
+    padding-bottom: 8px;
+}
+.payslip .rcpt-field b,
+.payslip .rcpt-row-item b,
+.payslip .rcpt-row-hgt{ color: #173829; }
+.payslip .rcpt-row-item span{ border-bottom-color: #2b6a4b; }
+.payslip .rcpt-border{
+    border: 1px solid #173829;
+    border-radius: 8px;
+    background: #f6f9f7;
+}
+.payslip .rcpt-agd{ border-color: #173829; color: #173829; }
+.payslip .rcpt-info1 table{ width: 100%; margin: 10px 0; }
+.payslip .rcpt-info1 th{
+    background: #173829;
+    color: #fff;
+    padding: 6px 8px;
+    font-size: .9em;
+}
+.payslip .invbutton{
+    display: block;
+    margin: 12px 12px 4px auto;
+    padding: 9px 18px;
+    background: #173829;
+    color: #fff;
+    border: 1px solid #173829;
+    border-radius: 8px;
+    font-weight: 600;
+    cursor: pointer;
+}
+.payslip .invbutton:hover{ background: #2b6a4b; border-color: #2b6a4b; }
+@media (max-width: 640px){
+    .payslip{ padding: 56px 6px 20px; }
+    .payslip .mainslip{ padding: 12px 10px; }
+}
+.invhead{
+    width: 100%;
+    display: flex;
+    margin: 20px auto;
+    justify-content: center;
+    margin-bottom: 50px;
+    text-align: center;
+    border-bottom: solid grey 1px;
+}
+.invlogo{
+    width: 100px;
+    margin-right: auto;
+}
+.company{
+    /* text-align: left; */
+    margin-bottom: 30px;
+    font-size: 3em;
+}
+.payeecompany{
+    /* text-align: left; */
+    margin-bottom: 10px;
+    font-size: 2em;
+}
+.billfrom{
+    text-align: center;
+    justify-content: center;
+    text-align: center;
+}
+.billfrompayee{
+    /* text-align: left; */
+    font-size: .8em;
+}
+.billtoview{
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-around;
+    margin: 10px auto;
+    margin-bottom: 10px;
+    border-bottom: solid grey 1px;
+}
+.billto{
+    width: fit-content;
+    margin-right: auto;
+}
+.ttlrow{
+    width: fit-content; 
+    margin: auto;
+    margin-top: 15px;
+    text-align: center;
+}
+.invnum{
+    width: fit-content;
+    margin-top: 30px;
+    margin: auto;
+}
+.billtoitem{
+    text-align: left;
+}
+.payeerow{
+    margin: 0px;
+    justify-content: left;
+}
+td, th {
+    page-break-inside: avoid;
+    /* white-space: nowrap; */
+  }
+.tablecover{
+    justify-content: left;
+    margin: 0px;
+}
+.pr-table {
+    margin: 10px auto;
+    width: 95%;
+    page-break-inside: auto;
+}
+.theader{
+    font-size: .75em;
+    padding: 0;
+    margin: 0px;
+    padding: 0px;
+}
+.pr-row{
+    width: 95%;
+    margin: auto;
+}
+.trow{
+    font-size: .75em;
+    margin: 0px;
+    padding: 2px;
+    padding-left: 3px;
+}
+.ttrow{
+    font-weight: bold;
+    font-size: .7em;
+    margin: 0px;
+}
+.payeerow{
+    margin-bottom: 0px;
+}
+.payeetable{
+    margin-bottom: 20px;
+}
+.payeetable tr {
+    page-break-inside: avoid;
+}
+.main thead {
+    background: #1E1F23;
+    color: #fff;
+    }
+.img{
+    height: 100px;}
+h1{
+   text-align: center;
+}
+.brcode{
+    margin-top: 90px;
+}
+.bbc{
+    margin-left: 900px;
+}
+.containers{
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    /* height: 100vh; */
+    width: 100%;
+}
+.form{
+    border: 0.5px solid orange;
+}
+/* input{
+    margin: 10px;
+    border: 0.5px solid rgb(34, 131, 200);
+    height: 50px;
+    width: 150px;
+    text-indent: 10px;
+    border-radius: 5px;
+}
+*/
+
+.buttons button:hover{
+    background: #1E1F23;
+    color: #ffffff;
+    transition: 0.5s;
+}
+.signature{
+    display: flex;
+    width: 95%;
+    justify-content: space-between;
+    margin: 30px auto;
+    .sign{
+        width: 300px;
+        padding-bottom: 80px;
+        border-bottom: solid black 2px;
+    }
+}
+.pr-info{
+    width: 95%;
+    margin: auto;
+}

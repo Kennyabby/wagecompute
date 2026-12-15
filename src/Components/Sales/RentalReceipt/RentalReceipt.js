@@ -1,3 +1,4 @@
+import '../../Shared/receiptSheet.css'
 import './RentalReceipt.css'
 import {useContext, useRef} from 'react'
 import ContextProvider from '../../../Resources/ContextProvider'
@@ -36,10 +37,10 @@ const RentalReceipt = ({
                             setShowReceipt(false)
                         }}
                     >
-                        Cancel
+                        Close
                     </div>
                     <div className='mainslip'>
-                        <div className=""  ref={targetRef}>
+                        <div className="paper-sheet" ref={targetRef}>
                         <div className="">
                         <div className="row payeerow">
                             <div>
@@ -48,7 +49,7 @@ const RentalReceipt = ({
                                        <div className='invhead'>
                                             <div className="billfrom">
                                                 {centralCompany?.logoUrl && <img src={centralCompany.logoUrl} alt="" className="payee-report-logo" crossOrigin="anonymous" />}
-                                                <h4 className='payeecompany' style={{ color: '#325aa8' }}><strong>{companyRecord.name.toUpperCase()}</strong></h4>
+                                                <h4 className='payeecompany'><strong>{companyRecord.name.toUpperCase()}</strong></h4>
                                                 <p className='billfromitem' data-report-address>{`Address: ${companyRecord.address}, ${companyRecord.city}, ${companyRecord.state}, ${companyRecord.country}.`}</p>
                                                 <p className='billfromitem' data-report-contact data-contact-phone='+234 906 4648 510' data-contact-email={companyRecord.emailid}>{`Phone: +234 906 4648 510, Email: ${companyRecord.emailid}`}</p>
                                                 <p className='billfromitem'><b>{`RENTAL RECEIPT FOR THE MONTH OF ${rentalSale.paymentMonth}`}</b></p>
@@ -100,7 +101,7 @@ const RentalReceipt = ({
                         }
                     }
                 >
-                    PRINT RECEIPT
+                    Download receipt as PDF
                 </button>
               </div>
             </div>}

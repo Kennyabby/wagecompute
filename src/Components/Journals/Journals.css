@@ -2336,3 +2336,8 @@
     color: #64748b;
     font-weight: 500;
 }
+
+/* Why a month cannot be closed, with the way to put it right. */
+.closing-payroll-gap { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin-bottom: 12px; padding: 12px 16px; border: 1px solid #ecd9a8; border-radius: 10px; background: #fffaf0; text-align: left; }
+.closing-payroll-gap p { flex: 1 1 320px; margin: 0; }
+.closing-payroll-gap > div { display: flex; flex-wrap: wrap; gap: 8px; }

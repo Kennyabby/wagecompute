@@ -1,3 +1,4 @@
+import '../../Shared/receiptSheet.css'
 import './AccommodationReport.css'
 import {useContext, useRef} from 'react'
 import ContextProvider from '../../../Resources/ContextProvider'
@@ -43,7 +44,7 @@ const AccommodationReport = ({
                         Close
                     </div>
                     <div className='mainslip'>
-                        <div className=""  ref={targetRef}>
+                        <div className="paper-sheet" ref={targetRef}>
                         <div className="">
                         <div className="row payeerow">
                             <div>
@@ -52,7 +53,7 @@ const AccommodationReport = ({
                                        <div className='invhead'>
                                             <div className="billfrom">
                                                 {centralCompany?.logoUrl && <img src={centralCompany.logoUrl} alt="" className="payee-report-logo" crossOrigin="anonymous" />}
-                                                <h4 className='payeecompany' style={{ color: '#325aa8' }}><strong>{companyRecord.name.toUpperCase()}</strong></h4>
+                                                <h4 className='payeecompany'><strong>{companyRecord.name.toUpperCase()}</strong></h4>
                                                 <p className='billfrompayee' data-report-address>{`Address: ${companyRecord.address}, ${companyRecord.city}, ${companyRecord.state}, ${companyRecord.country}.`}</p>
                                                 <p className='billfrompayee' data-report-email>{`Email: ${companyRecord.emailid}`}</p>
                                                 <p className='billfrompayee'>{`ACCOMMODATION REPORT FROM `}<b>{`${getDate(fromDate)}`}</b>{` TO `}<b>{`${getDate(toDate)}`}</b></p>
@@ -232,7 +233,7 @@ const AccommodationReport = ({
                         }
                     }
                 >
-                    PRINT REPORT
+                    Download report as PDF
                 </button>
               </div>
             </div>}
