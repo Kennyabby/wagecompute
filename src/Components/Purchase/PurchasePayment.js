@@ -5,9 +5,10 @@ import { money, round2, today } from './purchaseFields'
 /**
  * Pays a vendor for one purchase, split across payment methods if need be.
  * Each method is its own vendor payment; the server refuses anything past
- * what is still owed, so the total is held to that here as well.
+ * what is still owed, so the total is held to that here as well. Without
+ * backlog access the server takes today's date only, and so does this.
  */
-const PurchasePayment = ({ record, owed, methods, busy, problem, onPay, onClose }) => {
+const PurchasePayment = ({ record, owed, methods, minDate = '', busy, problem, onPay, onClose }) => {
     const [rows, setRows] = useState([{ amount: owed > 0 ? String(owed) : '', payPoint: methods.length === 1 ? methods[0].name : '' }])
     const [date, setDate] = useState(today())
     const [receiptNo, setReceiptNo] = useState('')
@@ -18,7 +19,8 @@ const PurchasePayment = ({ record, owed, methods, busy, problem, onPay, onClose 
     const over = total > owed + 0.005
     const blank = rows.some((row) => !(Number(row.amount) > 0) || !row.payPoint)
     const future = date > today()
-    const ready = !over && !blank && !future && total > 0
+    const early = !!minDate && date < minDate
+    const ready = !over && !blank && !future && !early && total > 0
     const setRow = (at, name, value) => setRows((was) => was.map((row, index) => (index === at ? { ...row, [name]: value } : row)))
     const vendor = record.vendorName || record.purchaseVendor || 'the vendor'
 
@@ -52,7 +54,7 @@ const PurchasePayment = ({ record, owed, methods, busy, problem, onPay, onClose 
             ) : null}
             {tried && blank ? <p className='pur-error' role='alert'>Enter an amount and a payment method on every line.</p> : null}
             <div className='pur-pay-facts'>
-                <Field label='Date paid' hint={future ? 'A date in the future cannot be used.' : undefined}><input type='date' value={date} max={today()} disabled={busy} onChange={(event) => setDate(event.target.value)} /></Field>
+                <Field label='Date paid' hint={future ? 'A date in the future cannot be used.' : early ? 'Without backlog access only today can be used.' : undefined}><input type='date' value={date} min={minDate || undefined} max={today()} disabled={busy} onChange={(event) => setDate(event.target.value)} /></Field>
                 <Field label='Reference' hint='Optional, such as a transfer or receipt number.'><input value={receiptNo} maxLength={80} disabled={busy} onChange={(event) => setReceiptNo(event.target.value)} /></Field>
                 <Field label='Notes' wide hint='Optional.'><input value={notes} maxLength={300} disabled={busy} onChange={(event) => setNotes(event.target.value)} /></Field>
             </div>

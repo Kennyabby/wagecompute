@@ -2,15 +2,17 @@ import { useState } from 'react'
 import { Button, Field, Notice, SlideOver, Stat } from '../Shared/ui/kit'
 import { blankLeg, blankLine, lineAmount, linesTotal, money, round2, today } from './expenseFields'
 
-const FIRST = { expensesDepartment: '', expensesVendor: '', expensesHandler: '', expenseCategory: '' }
+const FIRST = { expensesDepartment: '', vendorId: '', expensesHandler: '', expenseCategory: '' }
 
 /**
  * A new expense, or a rejected request changed and sent again. The amount is
  * the total of the lines, so the two always agree, and the payments have to
- * come to the same figure before it can be saved.
+ * come to the same figure before it can be saved. Who was paid is a
+ * registered vendor, as on a purchase, so what each vendor received can be
+ * followed from their own record.
  */
 const ExpenseForm = ({
-    start = null, approver, departments, employees, accounts, methods, minDate, busy, problem, onSave, onClose, onAddAccount, onSetMethods,
+    start = null, approver, departments, employees, vendors = [], accounts, methods, minDate, busy, problem, onSave, onClose, onAddAccount, onSetMethods, onAddVendor,
 }) => {
     const source = start?.fields || null
     const [fields, setFields] = useState(() => (source ? { ...FIRST, ...Object.fromEntries(Object.keys(FIRST).map((key) => [key, source[key] || ''])) } : { ...FIRST, expensesDepartment: departments.length === 1 ? departments[0] : '' }))
@@ -37,7 +39,7 @@ const ExpenseForm = ({
     const early = !!minDate && date < minDate
     const missing = [
         !fields.expensesDepartment && 'the department',
-        !fields.expensesVendor.trim() && 'who was paid',
+        !fields.vendorId && 'who was paid',
         !fields.expensesHandler && 'who handled it',
         !fields.expenseCategory && 'the category',
         !used.length && 'at least one line',
@@ -52,7 +54,10 @@ const ExpenseForm = ({
         onSave({
             fields: {
                 ...fields,
-                expensesVendor: fields.expensesVendor.trim(),
+                // The server reads these from the vendor record again.
+                expensesVendor: vendor?.name || '',
+                vendorNo: vendor?.vendorNo || '',
+                vendorName: vendor?.name || '',
                 expensesAmount: amount,
                 expenseLines: kept,
                 // Older readers (the ledger note, the report, the printed
@@ -65,6 +70,12 @@ const ExpenseForm = ({
         })
     }
 
+    const vendor = vendors.find((entry) => String(entry._id) === String(fields.vendorId))
+    const choosable = vendors.filter((entry) => entry.status !== 'inactive' || String(entry._id) === String(fields.vendorId))
+    // A request sent before payees were vendors names them by typing only.
+    const typed = !fields.vendorId && source?.expensesVendor ? source.expensesVendor : ''
+    // What is filled in so far, kept while a new vendor is added elsewhere.
+    const addVendor = onAddVendor ? () => onAddVendor({ fields: { ...fields, expenseLines: lines, paymentMethods: legs, expensesVendor: typed }, date }) : undefined
     const activeEmployees = employees.filter((person) => !person.dismissalDate || String(person.i_d) === String(fields.expensesHandler))
     const lastLeg = legs.length - 1
     const othersPaid = round2(legs.slice(0, lastLeg).reduce((sum, leg) => sum + (Number(leg.amount) || 0), 0))
@@ -90,6 +101,9 @@ const ExpenseForm = ({
             {!accounts.length ? (
                 <div className='ux-message'><Notice tone='warn' title='No expense accounts to choose from' action={onAddAccount ? <Button small onClick={onAddAccount}>Add an expense account</Button> : null}>Every expense is booked to an account under Expenses in the chart of accounts. {onAddAccount ? '' : 'Ask a workspace admin to add one.'}</Notice></div>
             ) : null}
+            {!vendors.length ? (
+                <div className='ux-message'><Notice tone='warn' title='No vendors yet' action={addVendor ? <Button small onClick={addVendor}>Add a vendor</Button> : null}>Every expense is paid to a registered vendor, so what each one received can be followed. {addVendor ? '' : 'Ask someone with Customers and Vendors access to add one.'}</Notice></div>
+            ) : null}
             {!methods.length ? (
                 <div className='ux-message'><Notice tone='warn' title='No payment methods for expenses' action={onSetMethods ? <Button small onClick={onSetMethods}>Open Settings</Button> : null}>Settings has no payment method offered for expenses. {onSetMethods ? 'Add Expenses to one under Payment Methods.' : 'Ask a workspace admin to add one under Payment Methods.'}</Notice></div>
             ) : null}
@@ -101,8 +115,12 @@ const ExpenseForm = ({
                         {departments.map((name) => <option key={name} value={name}>{name}</option>)}
                     </select>
                 </Field>
-                <Field label='Paid to' hint='The vendor or person the money went to.'>
-                    <input value={fields.expensesVendor} maxLength={120} onChange={set('expensesVendor')} />
+                <Field label='Paid to' hint={typed ? `Sent as "${typed}", which is not a registered vendor. Choose them from the list${addVendor ? ', or add them with New vendor' : ''}.` : addVendor ? 'The vendor the money went to. Not there yet? Press New vendor below.' : 'The vendor the money went to.'}>
+                    <select value={fields.vendorId} onChange={set('vendorId')}>
+                        <option value=''>Choose a vendor</option>
+                        {choosable.map((entry) => <option key={entry._id} value={entry._id}>{entry.name || 'No name'}{entry.vendorNo ? ` (${entry.vendorNo})` : ''}{entry.status === 'inactive' ? ', no longer used' : ''}</option>)}
+                        {fields.vendorId && !vendor && vendors.length ? <option value={fields.vendorId}>{source?.expensesVendor || 'A vendor'} (no longer registered)</option> : null}
+                    </select>
                 </Field>
                 <Field label='Handled by'>
                     <select value={fields.expensesHandler} onChange={set('expensesHandler')}>
@@ -121,7 +139,12 @@ const ExpenseForm = ({
                     <input type='date' value={date} min={minDate || undefined} max={today()} onChange={(event) => setDate(event.target.value)} />
                 </Field>
             </div>
-            {onAddAccount && accounts.length ? <div className='exp-more'><Button small onClick={onAddAccount}>Add an expense account</Button></div> : null}
+            {(addVendor || (onAddAccount && accounts.length)) ? (
+                <div className='exp-more exp-buttons'>
+                    {addVendor ? <Button small onClick={addVendor}>New vendor</Button> : null}
+                    {onAddAccount && accounts.length ? <Button small onClick={onAddAccount}>Add an expense account</Button> : null}
+                </div>
+            ) : null}
 
             <h3 className='exp-heading'>What it was for</h3>
             <div className='ux-card exp-lines-card'>

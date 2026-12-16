@@ -31,7 +31,7 @@ const Lines = ({ lines }) => {
  * when it was approved and when it was recorded.
  */
 const ExpensePanel = ({
-    row, whoIs = (login) => login, handlerLink, admin, approver, mine, mayPrint, busy, problem, progress, from, onBack,
+    row, whoIs = (login) => login, handlerLink, vendorLink, admin, approver, mine, mayPrint, busy, problem, progress, from, onBack,
     onDelete, onPrint, onApprove, onPost, onResend, onRemoveRequest, onOpenAttendance, onClose,
 }) => {
     const [asking, setAsking] = useState('')
@@ -44,6 +44,8 @@ const ExpensePanel = ({
     const legs = legsOf(fields)
     const handler = handlerLink && fields.expensesHandler ? handlerLink(fields.expensesHandler) : undefined
     const handled = handler ? <button type='button' className='ux-row-button' title='Open their employee record' onClick={handler}>{row.handler}</button> : row.handler || '-'
+    const vendorOpen = vendorLink && fields.vendorId ? vendorLink(fields.vendorId) : undefined
+    const paidTo = vendorOpen ? <button type='button' className='ux-row-button' title='Open the vendor under Customers and Vendors' onClick={vendorOpen}>{row.vendor}</button> : row.vendor || '-'
     const paidFrom = legs.length ? legs.map((leg) => `${leg.payPoint || 'Not named'} ${money(leg.amount)}`).join(', ') : '-'
     const autoFailed = approval?.autoPost?.status === 'failed'
     const title = salary ? `Salaries and wages, ${row.month}` : approval ? `Expense request, ${row.vendor || 'no payee'}` : `Expense ${row.id || ''}`.trim()
@@ -60,7 +62,7 @@ const ExpensePanel = ({
         ['Sent on', showDate(approval.createdAt) || '-'],
         ['Expense date', showDate(approval.postingDate) || '-'],
         ...(approval.approvers?.length ? [['Approved by', `${approval.approvers.map(whoIs).join(', ')}${approval.approvedAt ? `, ${showDate(approval.approvedAt)}` : ''}`]] : []),
-        ['Paid to', row.vendor || '-'],
+        ['Paid to', paidTo],
         ['Category', row.category || '-'],
         ['Department', fields.expensesDepartment || '-'],
         ['Handled by', handled],
@@ -72,7 +74,7 @@ const ExpensePanel = ({
         ...(record.requestedAt ? [['Asked for', `${showDate(record.requestedAt)}${record.requestedBy ? ` by ${whoIs(record.requestedBy)}` : ''}`]] : []),
         ['Approved', row.approved ? `${showDate(row.approved)}${record.approvedBy ? ` by ${whoIs(record.approvedBy)}` : ''}${record.autoPostedFromApproval ? ', from a request' : ''}` : 'Not recorded'],
         ['Recorded', showDate(row.recorded) || '-'],
-        ['Paid to', row.vendor || '-'],
+        ['Paid to', paidTo],
         ['Category', row.category || '-'],
         ['Department', row.department || '-'],
         ['Handled by', handled],

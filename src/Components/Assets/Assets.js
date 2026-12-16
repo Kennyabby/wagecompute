@@ -1,470 +1,542 @@
-import './Assets.css'
-
-import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { useLocation } from 'react-router-dom'
-import { FaBoxes, FaInfoCircle } from 'react-icons/fa'
-import { IoAdd, IoSave, IoCalculator, IoPrint, IoTrash } from 'react-icons/io5'
+import { useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { IoAdd, IoArrowBack, IoDownloadOutline, IoFunnelOutline } from 'react-icons/io5'
 import ContextProvider from '../../Resources/ContextProvider'
-import { withReportAddress } from '../../utils/exportAddress'
+import { canSeeBacklog, currentDayWindow } from '../../Resources/viewWindow'
+import { Button, Card, Dialog, Empty, Field, LoadFailed, Loading, Notice, Paged, SearchBox, SectionHead, Stat, Tabs, Tag } from '../Shared/ui/kit'
+import { takeMade, useAskedFor, useKept, useModuleLink, withPlace } from '../Shared/ui/place'
+import { SortHeading, SortSelect } from '../Shared/lists/sorting'
+import SheetExport from '../Shared/lists/SheetExport'
+import { showDate } from '../Employees/employeeFields'
+import { generatePDF } from '../../utils/exportUtils'
+import AssetForm from './AssetForm'
+import AssetPanel from './AssetPanel'
+import GroupForm from './GroupForm'
+import {
+    COLUMNS, DEPRECIATION_COLUMNS, DISPOSAL_COLUMNS, FIRST_SORT, NO_FILTERS, STATUS, assetRow, countOf, depreciationRow, disposalRow,
+    inOrder, inUse, matches, methodLabel, money, monthlyOf, nameOf, round2, today,
+} from './assetFields'
+import './AssetsPage.css'
 
-const money = new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN', maximumFractionDigits: 2 })
-
-const today = () => new Date().toISOString().slice(0, 10)
-const toNumber = (value) => {
-    const num = Number(value)
-    return Number.isFinite(num) ? num : 0
-}
-
-const depreciationMethods = [
-    { value: 'straight-line', label: 'Straight line' },
-    { value: 'reducing-balance', label: 'Reducing balance' },
-    { value: 'manual', label: 'Manual only' },
-    { value: 'none', label: 'No depreciation' },
-]
-
-const emptyAsset = () => ({
-    name: '',
-    assetNo: '',
-    groupId: '',
-    groupName: '',
-    serialNo: '',
-    location: '',
-    custodian: '',
-    supplier: '',
-    purchaseDate: today(),
-    postingDate: today(),
-    acquisitionCost: '',
-    residualValue: '',
-    usefulLifeMonths: 60,
-    annualDepreciationRate: 20,
-    depreciationMethod: 'straight-line',
-    paymentStatus: 'unpaid',
-    paymentMethod: '',
-    paidAmount: '',
-    description: '',
-})
-
-const emptyGroup = () => ({
-    name: '',
-    description: '',
-    depreciationMethod: 'straight-line',
-    usefulLifeMonths: 60,
-    annualDepreciationRate: 20,
-    residualRate: 0,
-})
+const HERE = 'Assets'
 
 const Assets = () => {
     const {
-        storePath, fetchServer, server, paymentMethods,
-        setAlert, setAlertState, setAlertTimeout,
+        server, fetchServer, storePath, company, companyRecord, centralCompany, settings, paymentMethods, employees, getEmployees,
+        chartOfAccounts, getChartOfAccounts, allowBacklogs, getSessionStart, setAlert, setAlertState, setAlertTimeout,
     } = useContext(ContextProvider)
 
-    const [snapshot, setSnapshot] = useState({ assets: [], groups: [], depreciations: [], disposals: [] })
-    const [selectedAsset, setSelectedAsset] = useState(null)
-    const [assetForm, setAssetForm] = useState(emptyAsset())
-    const [groupForm, setGroupForm] = useState(emptyGroup())
-    const [activePanel, setActivePanel] = useState('asset')
-    const [loading, setLoading] = useState(false)
+    const [snap, setSnap] = useState(null)
+    const [failed, setFailed] = useState('')
+    const [vendors, setVendors] = useState([])
+    const [tab, setTab] = useKept('tab', 'assets')
+    const [query, setQuery] = useKept('query', '')
+    const [filters, setFilters] = useKept('filters', NO_FILTERS)
+    const [filtersOpen, setFiltersOpen] = useKept('filtersOpen', false)
+    const [sort, setSort] = useKept('sort', FIRST_SORT)
+    const [openId, setOpenId] = useKept('open', null)
+    const [draft, setDraft] = useKept('draft', null)
+    const [editing, setEditing] = useState(null) // { start } for an asset form
+    const [grouping, setGrouping] = useState(null) // { start } for a group form
+    const [asking, setAsking] = useState('') // depreciate, run, dispose, pay, delete
+    const [moving, setMoving] = useState(false)
     const [saving, setSaving] = useState(false)
-    const [depreciationDate, setDepreciationDate] = useState(today())
-    const [depreciationAmount, setDepreciationAmount] = useState('')
-    const [disposalForm, setDisposalForm] = useState({ postingDate: today(), saleProceeds: '', paymentMethod: '', notes: '' })
-    const [showGuide, setShowGuide] = useState(false)
+    const [problem, setProblem] = useState('')
+    const turn = useRef(0)
+    const linkTo = useModuleLink()
+    const { asked: askedAsset, from, back, done } = useAskedFor('asset')
+    const { asked: askedGl, done: doneGl } = useAskedFor('openGlSource')
 
     useEffect(() => {
         storePath('assets')
         document.title = 'Assets | Enterprise Compute Central'
     }, [storePath])
 
-    const activeAssets = useMemo(() => snapshot.assets.filter((asset) => asset.status === 'active'), [snapshot.assets])
-    const totalCost = useMemo(() => snapshot.assets.reduce((sum, asset) => sum + toNumber(asset.acquisitionCost), 0), [snapshot.assets])
-    const totalDepreciation = useMemo(() => snapshot.depreciations.reduce((sum, row) => sum + toNumber(row.amount), 0), [snapshot.depreciations])
-    const netBookValue = Math.max(totalCost - totalDepreciation, 0)
+    const ask = (path, body = {}) => fetchServer('POST', body, path, server)
+    const say = (text) => { setAlertState('success'); setAlert(text); setAlertTimeout(3000) }
+    const admin = companyRecord?.status === 'admin'
+    const backlog = canSeeBacklog(companyRecord, allowBacklogs)
+    const minDate = backlog ? '' : currentDayWindow(getSessionStart).start
+    const may = snap?.may || { post: false, depreciate: false }
 
-    const loadSnapshot = useCallback(async () => {
-        setLoading(true)
-        try {
-            const resp = await fetchServer('POST', {}, 'assets/getSnapshot', server)
-            if (resp.err || !resp.ok) throw new Error(resp.mess || 'Unable to load asset records.')
-            setSnapshot({
-                assets: resp.assets || [],
-                groups: resp.groups || [],
-                depreciations: resp.depreciations || [],
-                disposals: resp.disposals || [],
-            })
-        } catch (error) {
-            setAlertState('error')
-            setAlert(error.message || 'Unable to load asset records.')
-            setAlertTimeout(3500)
-        } finally {
-            setLoading(false)
-        }
-    }, [fetchServer, server, setAlert, setAlertState, setAlertTimeout])
-
+    const load = async () => {
+        const mine = turn.current + 1
+        turn.current = mine
+        const resp = await ask('assets/getSnapshot')
+        if (turn.current !== mine) return
+        if (resp?.err || !resp?.ok) setFailed(resp?.mess || 'The assets could not be loaded. Check the connection and try again.')
+        else { setSnap(resp); setFailed('') }
+    }
+    // Read on its own and tried once more, so a slow list elsewhere never leaves it empty.
+    const loadVendors = async (attempt = 1) => {
+        const name = company || window.localStorage.getItem('sessn-cmp')
+        if (!name) return
+        const resp = await ask('getDocsDetails', { database: name, collection: 'Vendors' })
+        if (!resp?.err && Array.isArray(resp?.record)) { setVendors(resp.record); return }
+        if (attempt < 2) setTimeout(() => loadVendors(attempt + 1), 1500)
+    }
     useEffect(() => {
-        loadSnapshot()
-    }, [loadSnapshot])
-
-    // Deep-link from the General Ledger table (Journals module):
-    // ?openGlSource=FixedAssets:<assetId> selects that asset directly (already
-    // _id-keyed here). AssetDepreciations/AssetDisposals have no equivalent
-    // selection UI yet, so those just land on this page without a highlight.
-    const glLocation = useLocation()
-    const glDeepLinkAppliedRef = useRef(false)
-    const [glDeepLinkTargetId, setGlDeepLinkTargetId] = useState(null)
-    const assetRowRefs = useRef({})
-    const moduleRef = useRef(null)
-    useEffect(() => {
-        if (glDeepLinkAppliedRef.current) return;
-        const params = new URLSearchParams(glLocation.search)
-        const openGlSource = params.get('openGlSource') || ''
-        if (!openGlSource.startsWith('FixedAssets:')) return;
-        const targetId = openGlSource.split(':')[1]
-        const match = (snapshot.assets || []).find((a) => String(a._id) === String(targetId))
-        if (match) {
-            glDeepLinkAppliedRef.current = true
-            setActivePanel('asset')
-            selectAsset(match)
-            setGlDeepLinkTargetId(String(match._id))
-        }
+        const name = company || window.localStorage.getItem('sessn-cmp')
+        if (!name) return
+        load()
+        loadVendors()
+        if (!employees?.length) getEmployees(name, companyRecord)
+        if (!chartOfAccounts?.length) getChartOfAccounts(name)
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [snapshot.assets])
+    }, [company])
 
-    // Runs after every render (no dep array) until the target row's ref
-    // shows up, since the table only renders once snapshot.assets is loaded.
-    // No dependency list on purpose: it runs after each render until the target
-    // row has been drawn (it may load later than the jump), then clears the
-    // target, which stops it. With a list, a late row would never scroll.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // Back from adding a vendor: the asset being written opens again as it
+    // was, with the new vendor chosen.
     useEffect(() => {
-        if (!glDeepLinkTargetId) return;
-        const el = assetRowRefs.current[glDeepLinkTargetId]
-        if (!el) return;
-        el.scrollIntoView({ behavior: 'smooth', block: 'center' })
-        el.classList.add('gl-deep-link-highlight')
-        setTimeout(() => el.classList.remove('gl-deep-link-highlight'), 2500)
-        setGlDeepLinkTargetId(null)
+        if (!draft) return
+        const made = takeMade('vendor')
+        setEditing({ start: made ? { ...draft, vendorId: String(made._id) } : draft })
+        setDraft(null)
+        // Once, on coming back.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [])
+
+    // Asked for from another page: one asset, from a vendor's records or a ledger entry.
+    useEffect(() => {
+        if (!snap) return
+        const [type, id] = String(askedGl || '').split(':')
+        let wanted = askedAsset
+        if (!wanted && id) {
+            if (type === 'FixedAssets') wanted = id
+            if (type === 'AssetDepreciations') wanted = (snap.depreciations || []).find((row) => String(row._id) === id)?.assetId || ''
+            if (type === 'AssetDisposals') wanted = (snap.disposals || []).find((row) => String(row._id) === id)?.assetId || ''
+        }
+        if (!wanted) return
+        setTab('assets')
+        setOpenId(wanted)
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [askedAsset, askedGl, !!snap])
+
+    const places = useMemo(() => {
+        const listed = ((settings || []).find((setting) => setting?.name === 'warehouses')?.warehouses || []).map((place) => place?.name).filter(Boolean)
+        return [...new Set([...listed, ...(snap?.assets || []).map((asset) => asset.location).filter(Boolean)])].sort()
+    }, [settings, snap])
+    const methods = (paymentMethods || []).filter((method) => !Array.isArray(method.modules) || method.modules.includes('purchase') || method.modules.includes('expense'))
+    const rows = useMemo(() => (snap?.assets || []).map((asset) => assetRow(asset, { employees })), [snap, employees])
+    const shown = useMemo(() => inOrder(rows.filter((row) => matches(row, query)
+        && (!filters.state || row.state === filters.state)
+        && (!filters.group || row.group === filters.group)
+        && (!filters.location || row.location === filters.location)
+        && (!filters.due || row.due > 0)), sort, COLUMNS), [rows, query, filters, sort])
+    const depRows = useMemo(() => (snap?.depreciations || []).map(depreciationRow).filter((row) => matches(row, query)), [snap, query])
+    const disRows = useMemo(() => (snap?.disposals || []).map(disposalRow).filter((row) => matches(row, query)), [snap, query])
+    const groups = snap?.groups || []
+    const open = openId ? (snap?.assets || []).find((asset) => String(asset._id) === String(openId)) : null
+    const disposalOf = open ? (snap?.disposals || []).find((row) => row.assetId === String(open._id)) : null
+
+    const totals = useMemo(() => {
+        const using = rows.filter((row) => row.state !== 'disposed' && row.state !== 'draft')
+        return {
+            using: using.length,
+            drafts: rows.filter((row) => row.state === 'draft').length,
+            cost: round2(using.reduce((sum, row) => sum + row.cost, 0)),
+            book: round2(using.reduce((sum, row) => sum + row.bookValue, 0)),
+            depreciated: round2(using.reduce((sum, row) => sum + row.depreciated, 0)),
+            owed: round2(rows.reduce((sum, row) => sum + row.owed, 0)),
+            dueCount: rows.filter((row) => row.due > 0).length,
+            due: round2(rows.reduce((sum, row) => sum + row.due, 0)),
+        }
+    }, [rows])
+
+    const during = async (work) => {
+        if (saving) return
+        setSaving(true)
+        setProblem('')
+        try {
+            const message = await work()
+            if (message) setProblem(message)
+        } catch (error) {
+            setProblem(error.message || 'Something went wrong. Check the connection and try again.')
+        } finally {
+            setSaving(false)
+        }
+    }
+    const answer = (resp, fallback) => (resp?.err || !resp?.ok ? resp?.mess || fallback : '')
+
+    const close = () => { setProblem(''); setAsking(''); setOpenId(null); done(); doneGl() }
+    const vendorLink = (id) => linkTo('business-partners', { vendor: id }, HERE)
+    const personLink = (id) => linkTo('employees', { person: id }, HERE)
+    const addVendor = linkTo('business-partners', { new: 'vendor' }, HERE)
+        ? (form) => linkTo('business-partners', { new: 'vendor' }, HERE, { draft: form })()
+        : undefined
+
+    const saveAsset = (form) => during(async () => {
+        const resp = await ask('assets/upsertAsset', { asset: form })
+        if (resp?.existing) return `${resp.mess}`
+        const failedWith = answer(resp, 'The asset could not be saved.')
+        if (failedWith) return failedWith
+        say(resp.mess)
+        setEditing(null)
+        load()
+        setTab('assets')
+        setOpenId(String(resp.record._id))
+        return ''
+    })
+    const saveGroup = (form) => during(async () => {
+        const resp = await ask('assets/upsertGroup', { group: form })
+        const failedWith = answer(resp, 'The group could not be saved.')
+        if (failedWith) return failedWith
+        say(resp.mess)
+        setGrouping(null)
+        load()
+        return ''
+    })
+    const act = (path, body, fallback) => during(async () => {
+        const resp = await ask(path, body)
+        const failedWith = answer(resp, fallback)
+        if (failedWith) return failedWith
+        say(resp.mess)
+        setAsking('')
+        load()
+        return ''
+    })
+    const removeDraft = () => during(async () => {
+        const resp = await ask('assets/deleteAsset', { assetId: open._id })
+        const failedWith = answer(resp, 'The draft could not be deleted.')
+        if (failedWith) return failedWith
+        say(resp.mess)
+        setAsking('')
+        close()
+        load()
+        return ''
+    })
+    const pay = (form) => during(async () => {
+        const resp = await ask('business-partners/postVendorPayment', { payment: { vendorId: open.vendorId, amount: form.amount, payPoint: form.method, postingDate: form.date, receiptNo: form.reference, notes: form.notes, sourceCollection: 'FixedAssets', sourceId: String(open._id) } })
+        const failedWith = answer(resp, 'The payment could not be recorded.')
+        if (failedWith) return failedWith
+        say(`${money(form.amount)} paid to ${open.supplier} for ${open.name}.`)
+        setAsking('')
+        load()
+        return ''
     })
 
-    const notifySuccess = (message) => {
-        setAlertState('success')
-        setAlert(message)
-        setAlertTimeout(1800)
-    }
-
-    const notifyError = (message) => {
-        setAlertState('error')
-        setAlert(message)
-        setAlertTimeout(4000)
-    }
-
-    const handleAssetChange = (field, value) => {
-        setAssetForm((prev) => {
-            const next = { ...prev, [field]: value }
-            if (field === 'groupId') {
-                const group = snapshot.groups.find((item) => String(item._id) === String(value))
-                next.groupName = group?.name || ''
-                if (group) {
-                    next.depreciationMethod = group.depreciationMethod || next.depreciationMethod
-                    next.usefulLifeMonths = group.usefulLifeMonths || next.usefulLifeMonths
-                    next.annualDepreciationRate = group.annualDepreciationRate || next.annualDepreciationRate
-                    next.residualValue = next.acquisitionCost && group.residualRate ? (toNumber(next.acquisitionCost) * toNumber(group.residualRate) / 100).toFixed(2) : next.residualValue
-                }
-            }
-            if (field === 'acquisitionCost') {
-                const group = snapshot.groups.find((item) => String(item._id) === String(next.groupId))
-                if (group?.residualRate) next.residualValue = (toNumber(value) * toNumber(group.residualRate) / 100).toFixed(2)
-            }
-            if (field === 'paymentStatus' && value === 'paid') next.paidAmount = next.acquisitionCost
-            return next
-        })
-    }
-
-    const selectAsset = (asset) => {
-        setSelectedAsset(asset)
-        setAssetForm({
-            ...emptyAsset(),
-            ...asset,
-            _id: asset._id,
-            acquisitionCost: asset.acquisitionCost || '',
-            paidAmount: asset.paidAmount || '',
-            residualValue: asset.residualValue || '',
-        })
-        setActivePanel('asset')
-    }
-
-    const resetAsset = () => {
-        setSelectedAsset(null)
-        setAssetForm(emptyAsset())
-        setActivePanel('asset')
-    }
-
-    const saveGroup = async () => {
-        if (!groupForm.name.trim()) return notifyError('Enter an asset group name.')
-        setSaving(true)
-        try {
-            const resp = await fetchServer('POST', { group: groupForm }, 'assets/upsertGroup', server)
-            if (resp.err || !resp.ok) throw new Error(resp.mess || 'Could not save asset group.')
-            notifySuccess('Asset group saved.')
-            setGroupForm(emptyGroup())
-            await loadSnapshot()
-        } catch (error) {
-            notifyError(error.message || 'Could not save asset group.')
-        } finally {
-            setSaving(false)
+    const companyInfo = useMemo(() => ({
+        name: companyRecord?.name || company || 'Company',
+        address: companyRecord?.address || '',
+        phone: companyRecord?.phone || companyRecord?.mobile || '',
+        email: companyRecord?.email || companyRecord?.emailid || '',
+        logoUrl: centralCompany?.logoUrl || null,
+    }), [company, companyRecord, centralCompany])
+    const sheetOf = (columns) => columns.map((column) => ({ name: column.label, reference: column.key, numeric: !!column.number, ...(column.number ? { pdfText: (value) => money(value) } : {}) }))
+    const downloadAsset = () => during(async () => {
+        const rowsOf = (snap?.depreciations || []).filter((row) => row.assetId === String(open._id)).map(depreciationRow)
+        const facts = {
+            Asset: nameOf(open.name, open.assetNo), Cost: money(open.acquisitionCost), 'Book value': money(open.bookValue), Method: methodLabel(open.depreciationMethod),
+            ...(open.vendorId ? { 'Bought from': nameOf(open.supplier, open.vendorNo) } : {}), ...(open.location ? { 'Where it is': open.location } : {}),
         }
-    }
+        await generatePDF(rowsOf, sheetOf(DEPRECIATION_COLUMNS.filter((column) => column.key !== 'asset')), companyInfo, `Booked ${showDate(open.postingDate)}`, `Asset ${open.assetNo}, ${open.name}`, facts)
+        return ''
+    })
+    const exportChoices = [
+        { key: 'assets', sheet: 'Assets', label: 'The assets on screen', note: `${countOf(shown.length, 'asset', 'assets')}, as filtered on screen.`, make: () => ({ columns: [...COLUMNS.map((column) => ({ name: column.key, heading: column.label, type: column.number ? 'number' : column.date ? 'date' : 'text' })), { name: 'vendor', heading: 'Bought from' }, { name: 'owed', heading: 'Owed to vendor', type: 'number' }, { name: 'serial', heading: 'Serial number' }], rows: shown }) },
+        { key: 'depreciation', sheet: 'Depreciation', label: 'Depreciation posted', note: `${countOf(depRows.length, 'month', 'months')} across every asset.`, make: () => ({ columns: DEPRECIATION_COLUMNS.map((column) => ({ name: column.key, heading: column.label, type: column.number ? 'number' : column.date ? 'date' : 'text' })), rows: depRows }) },
+        { key: 'disposals', sheet: 'Disposals', label: 'Disposals', note: countOf(disRows.length, 'disposal', 'disposals'), make: () => ({ columns: DISPOSAL_COLUMNS.map((column) => ({ name: column.key, heading: column.label, type: column.number ? 'number' : column.date ? 'date' : 'text' })), rows: disRows }) },
+    ]
+    const registerPdf = () => during(async () => {
+        await generatePDF(shown, sheetOf(COLUMNS), companyInfo, `As at ${showDate(today())}`, 'Asset register', filters.location ? { 'Where it is': filters.location } : {}, { totalsRow: true })
+        return ''
+    })
 
-    const saveAsset = async () => {
-        if (!assetForm.name.trim()) return notifyError('Enter the asset name.')
-        if (toNumber(assetForm.acquisitionCost) <= 0) return notifyError('Enter a valid acquisition cost.')
-        setSaving(true)
-        try {
-            const resp = await fetchServer('POST', { asset: assetForm }, 'assets/upsertAsset', server)
-            if (resp.err || !resp.ok) throw new Error(resp.mess || 'Could not save asset.')
-            notifySuccess('Asset saved.')
-            setSelectedAsset(resp.record || null)
-            await loadSnapshot()
-        } catch (error) {
-            notifyError(error.message || 'Could not save asset.')
-        } finally {
-            setSaving(false)
+    const onFilter = (event) => { const { name, value } = event.target; setFilters((was) => ({ ...was, [name]: value })) }
+    const filtered = Object.values(filters).some(Boolean)
+    const tabs = [
+        { key: 'assets', label: `Assets (${rows.length})` },
+        { key: 'depreciation', label: `Depreciation (${(snap?.depreciations || []).length})` },
+        { key: 'disposals', label: `Disposals (${(snap?.disposals || []).length})` },
+        { key: 'groups', label: `Groups (${groups.length})` },
+    ]
+
+    const body = () => {
+        if (failed && !snap) return <LoadFailed onRetry={load}>{failed}</LoadFailed>
+        if (!snap) return <Loading label='Loading the assets' rows={5} />
+        if (tab === 'depreciation') {
+            return depRows.length ? (
+                <Card flush>
+                    <Paged rows={depRows} label='months' keepAs='dep'>{(page) => (
+                        <table className='ux-table'>
+                            <thead><tr>{DEPRECIATION_COLUMNS.map((column) => <th key={column.key} className={column.number ? 'is-number' : undefined}>{column.label}</th>)}</tr></thead>
+                            <tbody>{page.map((row) => (
+                                <tr key={row.key}>
+                                    <td><span className='ux-id'>{row.id}</span></td>
+                                    <td><button type='button' className='ux-row-button' onClick={() => { setTab('assets'); setOpenId(row.assetId) }}>{row.asset}</button></td>
+                                    <td>{row.period}</td>
+                                    <td><span className='ux-date'>{showDate(row.date)}</span></td>
+                                    <td className='is-number'>{money(row.amount)}</td>
+                                    <td>{row.how}</td>
+                                    <td>{row.by || '-'}</td>
+                                </tr>
+                            ))}</tbody>
+                        </table>
+                    )}</Paged>
+                </Card>
+            ) : <Empty title='No depreciation posted yet'>{may.depreciate ? 'Run depreciation to post every month that is due.' : 'Someone who may post depreciation runs it each month.'}</Empty>
         }
-    }
-
-    const postAsset = async () => {
-        if (!selectedAsset?._id) return notifyError('Save the asset before posting.')
-        setSaving(true)
-        try {
-            const resp = await fetchServer('POST', { assetId: selectedAsset._id }, 'assets/postAsset', server)
-            if (resp.err || !resp.ok) throw new Error(resp.mess || 'Could not post asset.')
-            notifySuccess('Asset posted to accounting.')
-            setSelectedAsset(resp.record || null)
-            await loadSnapshot()
-        } catch (error) {
-            notifyError(error.message || 'Could not post asset.')
-        } finally {
-            setSaving(false)
+        if (tab === 'disposals') {
+            return disRows.length ? (
+                <Card flush>
+                    <Paged rows={disRows} label='disposals' keepAs='dis'>{(page) => (
+                        <table className='ux-table'>
+                            <thead><tr>{DISPOSAL_COLUMNS.map((column) => <th key={column.key} className={column.number ? 'is-number' : undefined}>{column.label}</th>)}</tr></thead>
+                            <tbody>{page.map((row) => (
+                                <tr key={row.key}>
+                                    <td><span className='ux-id'>{row.id}</span></td>
+                                    <td><button type='button' className='ux-row-button' onClick={() => { setTab('assets'); setOpenId(row.assetId) }}>{row.asset}</button></td>
+                                    <td><span className='ux-date'>{showDate(row.date)}</span></td>
+                                    <td className='is-number'>{money(row.proceeds)}</td>
+                                    <td className='is-number'>{money(row.bookValue)}</td>
+                                    <td className='is-number'><Tag tone={row.result > 0 ? 'good' : row.result < 0 ? 'warn' : ''}>{row.result > 0 ? `Gain ${money(row.result)}` : row.result < 0 ? `Loss ${money(-row.result)}` : 'None'}</Tag></td>
+                                    <td>{row.method}</td>
+                                </tr>
+                            ))}</tbody>
+                        </table>
+                    )}</Paged>
+                </Card>
+            ) : <Empty title='Nothing disposed of yet'>An asset sold or retired is disposed of from its own panel.</Empty>
         }
-    }
-
-    const postDepreciation = async () => {
-        if (!selectedAsset?._id) return notifyError('Select an active asset first.')
-        setSaving(true)
-        try {
-            const resp = await fetchServer('POST', {
-                assetId: selectedAsset._id,
-                postingDate: depreciationDate,
-                amount: depreciationAmount,
-                type: depreciationAmount ? 'manual' : 'automatic',
-            }, 'assets/postDepreciation', server)
-            if (resp.err || !resp.ok) throw new Error(resp.mess || 'Could not post depreciation.')
-            notifySuccess('Depreciation posted.')
-            setDepreciationAmount('')
-            await loadSnapshot()
-        } catch (error) {
-            notifyError(error.message || 'Could not post depreciation.')
-        } finally {
-            setSaving(false)
+        if (tab === 'groups') {
+            return groups.length ? (
+                <Card flush>
+                    <table className='ux-table'>
+                        <thead><tr><th>Group</th><th>Method</th><th className='is-number'>Useful life</th><th className='is-number'>Yearly rate</th><th className='is-number'>Residual</th><th className='is-number'>Assets</th></tr></thead>
+                        <tbody>{groups.map((group) => (
+                            <tr key={group._id}>
+                                <td>{may.post ? <button type='button' className='ux-row-button' onClick={() => { setProblem(''); setGrouping({ start: group }) }}>{group.name}</button> : group.name}</td>
+                                <td>{methodLabel(group.depreciationMethod)}</td>
+                                <td className='is-number'>{group.usefulLifeMonths} months</td>
+                                <td className='is-number'>{group.annualDepreciationRate}%</td>
+                                <td className='is-number'>{group.residualRate || 0}%</td>
+                                <td className='is-number'>{rows.filter((row) => row.asset.groupId === String(group._id)).length}</td>
+                            </tr>
+                        ))}</tbody>
+                    </table>
+                </Card>
+            ) : <Empty title='No groups yet'>{may.post ? 'A group shares a way of depreciating and the accounts its assets post to.' : 'Someone who may post assets sets up groups.'}</Empty>
         }
+        if (!rows.length) return <Empty title='No assets yet'>Add the first one with New asset. It is saved as a draft until it is posted.</Empty>
+        return (
+            <Card flush>
+                {shown.length ? (
+                    <Paged rows={shown} label='assets' keepAs='assets' resetKey={`${query}|${JSON.stringify(filters)}|${sort.key}${sort.down}`}>{(page) => (
+                        <table className='ux-table'>
+                            <thead><tr>{COLUMNS.map((column) => <SortHeading key={column.key} column={column} sort={sort} onSort={setSort} className={column.number ? 'is-number' : undefined} />)}</tr></thead>
+                            <tbody>{page.map((row) => (
+                                <tr key={row.key} className={String(openId) === row.key ? 'is-selected' : undefined}>
+                                    <td><span className='ux-id'>{row.id}</span></td>
+                                    <td><button type='button' className='ux-row-button' onClick={() => { setProblem(''); setOpenId(row.key) }}>{row.name}</button>{row.serial ? <small className='ast-sub'>{row.serial}</small> : null}</td>
+                                    <td>{row.group || '-'}</td>
+                                    <td>{row.location || '-'}</td>
+                                    <td>{row.custodian || '-'}</td>
+                                    <td><span className='ux-date'>{showDate(row.bought)}</span></td>
+                                    <td className='is-number'>{money(row.cost)}</td>
+                                    <td className='is-number'>{money(row.depreciated)}</td>
+                                    <td className='is-number'>{money(row.bookValue)}</td>
+                                    <td>{row.next ? <span className='ux-date'>{showDate(row.next)}</span> : '-'}{row.due > 0 ? <small className='ast-sub is-due'>Due, {money(row.due)}</small> : null}</td>
+                                    <td><Tag tone={row.tone}>{row.stateLabel}</Tag>{row.owed > 0 ? <small className='ast-sub'>{money(row.owed)} owed</small> : null}</td>
+                                </tr>
+                            ))}</tbody>
+                        </table>
+                    )}</Paged>
+                ) : <Empty title='No asset matches'>{filtered || query ? <Button small onClick={() => { setFilters(NO_FILTERS); setQuery('') }}>Clear the search and filters</Button> : null}</Empty>}
+            </Card>
+        )
     }
-
-    const runDepreciation = async () => {
-        setSaving(true)
-        try {
-            const resp = await fetchServer('POST', { toDate: depreciationDate }, 'assets/runDepreciation', server)
-            if (resp.err || !resp.ok) throw new Error(resp.mess || 'Could not run automatic depreciation.')
-            notifySuccess(resp.mess || 'Automatic depreciation processed.')
-            await loadSnapshot()
-        } catch (error) {
-            notifyError(error.message || 'Could not run automatic depreciation.')
-        } finally {
-            setSaving(false)
-        }
-    }
-
-    const disposeAsset = async () => {
-        if (!selectedAsset?._id) return notifyError('Select an asset first.')
-        setSaving(true)
-        try {
-            const resp = await fetchServer('POST', { assetId: selectedAsset._id, ...disposalForm }, 'assets/disposeAsset', server)
-            if (resp.err || !resp.ok) throw new Error(resp.mess || 'Could not dispose asset.')
-            notifySuccess('Asset disposal posted.')
-            setDisposalForm({ postingDate: today(), saleProceeds: '', paymentMethod: '', notes: '' })
-            await loadSnapshot()
-        } catch (error) {
-            notifyError(error.message || 'Could not dispose asset.')
-        } finally {
-            setSaving(false)
-        }
-    }
-
-    const printRegister = () => withReportAddress(moduleRef.current, {}, 'Asset Register', () => window.print())
-
-    const renderSelectMethod = (value, onChange) => (
-        <select value={value} onChange={(event) => onChange(event.target.value)}>
-            {depreciationMethods.map((method) => <option key={method.value} value={method.value}>{method.label}</option>)}
-        </select>
-    )
 
     return (
-        <div className='asset-module' ref={moduleRef}>
-            <p data-report-address style={{ display: 'none', margin: '0 0 8px', fontSize: 12 }} />
-            <section className='asset-hero'>
-                <div>
-                    <span className='asset-kicker'>Fixed assets</span>
-                    <h1>Asset Register</h1>
-                    <p>Track assets, groups, acquisition posting, depreciation, disposals, and accounting-ready balances from one clean workspace.</p>
+        <main className='ux astx'>
+            <SectionHead
+                title='Assets'
+                description={snap ? `${countOf(totals.using, 'asset', 'assets')} in use, worth ${money(totals.book)} in the books.${totals.drafts ? ` ${countOf(totals.drafts, 'draft', 'drafts')} waiting to be posted.` : ''}` : 'Equipment, vehicles, furniture and anything else the business owns and uses for more than a year.'}
+                actions={(
+                    <>
+                        {from && !open ? <Button onClick={back}><IoArrowBack /> Back to {from}</Button> : null}
+                        <Button onClick={() => setMoving(true)} disabled={!snap}><IoDownloadOutline /> Export</Button>
+                        {may.depreciate ? <Button onClick={() => { setProblem(''); setAsking('run') }} disabled={!snap}>Run depreciation</Button> : null}
+                        {tab === 'groups' && may.post ? <Button variant='primary' onClick={() => { setProblem(''); setGrouping({ start: null }) }}><IoAdd /> New group</Button>
+                            : <Button variant='primary' onClick={() => { setProblem(''); setEditing({ start: null }) }}><IoAdd /> New asset</Button>}
+                    </>
+                )}
+            />
+            {snap ? (
+                <div className='ux-stats'>
+                    <Stat label='Cost of assets in use' value={money(totals.cost)} note={countOf(totals.using, 'asset', 'assets')} />
+                    <Stat label='Depreciated so far' value={money(totals.depreciated)} />
+                    <Stat label='Book value' value={money(totals.book)} />
+                    <Stat label='Due for depreciation' value={totals.dueCount ? money(totals.due) : 'Nothing'} tone={totals.dueCount ? 'warn' : ''} note={totals.dueCount ? `${countOf(totals.dueCount, 'asset', 'assets')} this month` : totals.owed > 0 ? `${money(totals.owed)} still owed to vendors` : 'Up to date'} onOpen={totals.dueCount ? () => { setTab('assets'); setFilters({ ...NO_FILTERS, due: '1' }) } : undefined} openLabel='Show them' />
                 </div>
-                <div className='asset-hero-actions'>
-                    <button className='asset-soft-btn' onClick={() => setShowGuide((prev) => !prev)}><FaInfoCircle /> Help</button>
-                    <button className='asset-soft-btn' onClick={loadSnapshot} disabled={loading}>{loading ? 'Refreshing...' : 'Refresh'}</button>
-                    <button className='asset-main-btn' onClick={resetAsset}><IoAdd /> New Asset</button>
+            ) : null}
+            {snap && totals.dueCount && may.depreciate ? <div className='ux-message'><Notice tone='warn' title={`${countOf(totals.dueCount, 'asset is', 'assets are')} due for depreciation`} action={<Button small onClick={() => { setProblem(''); setAsking('run') }}>Run depreciation</Button>}>Running it posts every month that is due, up to the date you choose. Months already posted are skipped.</Notice></div> : null}
+            <Tabs label='Asset sections' items={tabs} value={tab} onChange={setTab} />
+            {tab !== 'groups' ? (
+                <div className='ux-toolbar'>
+                    <SearchBox label='Search assets' placeholder='Search by name, number, serial, place or person' value={query} onChange={(event) => setQuery(event.target.value)} />
+                    {tab === 'assets' ? <Button onClick={() => setFiltersOpen(!filtersOpen)}><IoFunnelOutline /> Filters{filtered ? ' (on)' : ''}</Button> : null}
+                    {tab === 'assets' ? <SortSelect label='Order' columns={COLUMNS} sort={sort} onSort={setSort} /> : null}
+                    {tab === 'assets' ? <Button onClick={registerPdf} disabled={saving || !shown.length}>Register as PDF</Button> : null}
+                    <span className='ux-muted ux-push'>{tab === 'assets' ? `${shown.length} of ${countOf(rows.length, 'asset', 'assets')}` : ''}</span>
                 </div>
-            </section>
-
-            {showGuide && (
-                <section className='asset-guide'>
-                    <strong>Asset workflow:</strong>
-                    <span>Create asset groups first, link depreciation rules, save an asset as draft, post it when verified, then run depreciation monthly or post manual depreciation when needed. Disposal clears cost and accumulated depreciation and posts any gain/loss to the linked G/L accounts.</span>
-                </section>
-            )}
-
-            <section className='asset-kpi-grid'>
-                <div><span>Total cost</span><strong>{money.format(totalCost)}</strong></div>
-                <div><span>Accumulated depreciation</span><strong>{money.format(totalDepreciation)}</strong></div>
-                <div><span>Net book value</span><strong>{money.format(netBookValue)}</strong></div>
-                <div><span>Active assets</span><strong>{activeAssets.length}</strong></div>
-            </section>
-
-            <div className='asset-layout'>
-                <section className='asset-list-panel'>
-                    <div className='asset-panel-head'>
-                        <div>
-                            <h2>Register</h2>
-                            <p>{snapshot.assets.length} asset record(s)</p>
-                        </div>
-                        <button className='asset-icon-btn' onClick={printRegister}><IoPrint /></button>
+            ) : null}
+            {tab === 'assets' && filtersOpen ? (
+                <Card className='ast-filters'>
+                    <div className='ast-fields'>
+                        <Field label='State'><select name='state' value={filters.state} onChange={onFilter}><option value=''>Any state</option>{Object.values(STATUS).map((state) => <option key={state.key} value={state.key}>{state.label}</option>)}</select></Field>
+                        <Field label='Group'><select name='group' value={filters.group} onChange={onFilter}><option value=''>Any group</option>{groups.map((group) => <option key={group._id} value={group.name}>{group.name}</option>)}</select></Field>
+                        <Field label='Where it is'><select name='location' value={filters.location} onChange={onFilter}><option value=''>Anywhere</option>{places.map((place) => <option key={place} value={place}>{place}</option>)}</select></Field>
+                        <Field label='Depreciation'><select name='due' value={filters.due} onChange={onFilter}><option value=''>Due or not</option><option value='1'>Due now</option></select></Field>
                     </div>
-                    <div className='asset-table-wrap'>
-                        <table className='asset-table'>
-                            <thead>
-                                <tr>
-                                    <th>Asset</th>
-                                    <th>Group</th>
-                                    <th>Status</th>
-                                    <th>Cost</th>
-                                    <th>Next dep.</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {snapshot.assets.map((asset) => (
-                                    <tr
-                                        key={asset._id || asset.assetNo}
-                                        onClick={() => selectAsset(asset)}
-                                        className={selectedAsset?._id === asset._id ? 'selected' : ''}
-                                        ref={(el) => { if (el && asset._id) assetRowRefs.current[String(asset._id)] = el; }}
-                                    >
-                                        <td><strong>{asset.assetNo || '--'}</strong><span>{asset.name}</span></td>
-                                        <td>{asset.groupName || '--'}</td>
-                                        <td><span className={`asset-status ${asset.status || 'draft'}`}>{asset.status || 'draft'}</span></td>
-                                        <td>{money.format(asset.acquisitionCost || 0)}</td>
-                                        <td>{asset.nextDepreciationDate || '--'}</td>
-                                    </tr>
-                                ))}
-                                {!snapshot.assets.length && (
-                                    <tr><td colSpan='5' className='asset-empty'>{loading ? 'Loading assets...' : 'No asset record yet.'}</td></tr>
-                                )}
-                            </tbody>
-                        </table>
-                    </div>
-                </section>
+                    {filtered ? <Button small onClick={() => setFilters(NO_FILTERS)}>Clear</Button> : null}
+                </Card>
+            ) : null}
+            {body()}
 
-                <section className='asset-detail-panel'>
-                    <div className='asset-tabs'>
-                        <button className={activePanel === 'asset' ? 'active' : ''} onClick={() => setActivePanel('asset')}>Asset</button>
-                        <button className={activePanel === 'groups' ? 'active' : ''} onClick={() => setActivePanel('groups')}>Groups</button>
-                        <button className={activePanel === 'depreciation' ? 'active' : ''} onClick={() => setActivePanel('depreciation')}>Depreciation</button>
-                        <button className={activePanel === 'disposal' ? 'active' : ''} onClick={() => setActivePanel('disposal')}>Disposal</button>
-                    </div>
-
-                    {activePanel === 'asset' && (
-                        <div className='asset-form-card'>
-                            <div className='asset-form-head'><FaBoxes /><div><h2>{selectedAsset ? selectedAsset.name : 'New asset'}</h2><p>Save as draft, then post when the acquisition is verified.</p></div></div>
-                            <div className='asset-form-grid'>
-                                <label><span>Asset name</span><input value={assetForm.name} onChange={(e) => handleAssetChange('name', e.target.value)} /></label>
-                                <label><span>Asset number</span><input value={assetForm.assetNo || ''} placeholder='Auto if blank' onChange={(e) => handleAssetChange('assetNo', e.target.value)} /></label>
-                                <label><span>Asset group</span><select value={assetForm.groupId || ''} onChange={(e) => handleAssetChange('groupId', e.target.value)}><option value=''>Select group</option>{snapshot.groups.map((group) => <option key={group._id} value={group._id}>{group.name}</option>)}</select></label>
-                                <label><span>Serial number</span><input value={assetForm.serialNo || ''} onChange={(e) => handleAssetChange('serialNo', e.target.value)} /></label>
-                                <label><span>Location</span><input value={assetForm.location || ''} onChange={(e) => handleAssetChange('location', e.target.value)} /></label>
-                                <label><span>Custodian</span><input value={assetForm.custodian || ''} onChange={(e) => handleAssetChange('custodian', e.target.value)} /></label>
-                                <label><span>Supplier</span><input value={assetForm.supplier || ''} onChange={(e) => handleAssetChange('supplier', e.target.value)} /></label>
-                                <label><span>Purchase date</span><input type='date' value={assetForm.purchaseDate || today()} onChange={(e) => handleAssetChange('purchaseDate', e.target.value)} /></label>
-                                <label><span>Posting date</span><input type='date' value={assetForm.postingDate || today()} onChange={(e) => handleAssetChange('postingDate', e.target.value)} /></label>
-                                <label><span>Acquisition cost</span><input type='number' value={assetForm.acquisitionCost} onChange={(e) => handleAssetChange('acquisitionCost', e.target.value)} /></label>
-                                <label><span>Residual value</span><input type='number' value={assetForm.residualValue} onChange={(e) => handleAssetChange('residualValue', e.target.value)} /></label>
-                                <label><span>Useful life months</span><input type='number' value={assetForm.usefulLifeMonths} onChange={(e) => handleAssetChange('usefulLifeMonths', e.target.value)} /></label>
-                                <label><span>Depreciation type</span>{renderSelectMethod(assetForm.depreciationMethod, (value) => handleAssetChange('depreciationMethod', value))}</label>
-                                <label><span>Reducing balance annual rate %</span><input type='number' value={assetForm.annualDepreciationRate || ''} onChange={(e) => handleAssetChange('annualDepreciationRate', e.target.value)} /></label>
-                                <label><span>Payment status</span><select value={assetForm.paymentStatus} onChange={(e) => handleAssetChange('paymentStatus', e.target.value)}><option value='unpaid'>Unpaid</option><option value='partial'>Partial</option><option value='paid'>Paid</option></select></label>
-                                <label><span>Payment method</span><select value={assetForm.paymentMethod || ''} onChange={(e) => handleAssetChange('paymentMethod', e.target.value)}><option value=''>None / payable</option>{paymentMethods.map((method) => <option key={method.name} value={method.name}>{method.name}</option>)}</select></label>
-                                <label><span>Paid amount</span><input type='number' value={assetForm.paidAmount} onChange={(e) => handleAssetChange('paidAmount', e.target.value)} /></label>
-                                <label className='asset-wide'><span>Description</span><textarea value={assetForm.description || ''} onChange={(e) => handleAssetChange('description', e.target.value)} /></label>
-                            </div>
-                            <div className='asset-actions'>
-                                <button className='asset-main-btn' onClick={saveAsset} disabled={saving}><IoSave /> {saving ? 'Saving...' : 'Save Asset'}</button>
-                                <button className='asset-soft-btn' onClick={postAsset} disabled={saving || !selectedAsset || selectedAsset.status === 'active'}>Post Asset</button>
-                            </div>
-                        </div>
-                    )}
-
-                    {activePanel === 'groups' && (
-                        <div className='asset-form-card'>
-                            <div className='asset-form-head'><FaBoxes /><div><h2>Asset groups</h2><p>Set default depreciation and G/L behavior for asset families.</p></div></div>
-                            <div className='asset-form-grid'>
-                                <label><span>Group name</span><input value={groupForm.name} onChange={(e) => setGroupForm((prev) => ({ ...prev, name: e.target.value }))} /></label>
-                                <label><span>Depreciation type</span>{renderSelectMethod(groupForm.depreciationMethod, (value) => setGroupForm((prev) => ({ ...prev, depreciationMethod: value })))}</label>
-                                <label><span>Useful life months</span><input type='number' value={groupForm.usefulLifeMonths} onChange={(e) => setGroupForm((prev) => ({ ...prev, usefulLifeMonths: e.target.value }))} /></label>
-                                <label><span>Reducing balance annual rate %</span><input type='number' value={groupForm.annualDepreciationRate} onChange={(e) => setGroupForm((prev) => ({ ...prev, annualDepreciationRate: e.target.value }))} /></label>
-                                <label><span>Residual rate %</span><input type='number' value={groupForm.residualRate} onChange={(e) => setGroupForm((prev) => ({ ...prev, residualRate: e.target.value }))} /></label>
-                                <label className='asset-wide'><span>Description</span><textarea value={groupForm.description} onChange={(e) => setGroupForm((prev) => ({ ...prev, description: e.target.value }))} /></label>
-                            </div>
-                            <div className='asset-actions'><button className='asset-main-btn' onClick={saveGroup} disabled={saving}><IoSave /> Save Group</button></div>
-                            <div className='asset-chip-list'>{snapshot.groups.map((group) => <button key={group._id} onClick={() => setGroupForm({ ...emptyGroup(), ...group })}>{group.name}<span>{group.depreciationMethod}</span></button>)}</div>
-                        </div>
-                    )}
-
-                    {activePanel === 'depreciation' && (
-                        <div className='asset-form-card'>
-                            <div className='asset-form-head'><IoCalculator /><div><h2>Depreciation</h2><p>Post manual depreciation or run automatic depreciation up to the selected date.</p></div></div>
-                            <div className='asset-form-grid'>
-                                <label><span>Posting date / run to date</span><input type='date' value={depreciationDate} onChange={(e) => setDepreciationDate(e.target.value)} /></label>
-                                <label><span>Manual amount for selected asset</span><input type='number' value={depreciationAmount} placeholder='Blank uses asset rule' onChange={(e) => setDepreciationAmount(e.target.value)} /></label>
-                            </div>
-                            <div className='asset-actions'>
-                                <button className='asset-main-btn' onClick={postDepreciation} disabled={saving || !selectedAsset}>Post Selected Asset</button>
-                                <button className='asset-soft-btn' onClick={runDepreciation} disabled={saving}>Run Automatic Depreciation</button>
-                            </div>
-                            <div className='asset-mini-history'>{snapshot.depreciations.slice(0, 8).map((row) => <div key={row._id || row.referenceNo}><strong>{row.assetNo}</strong><span>{row.period}</span><b>{money.format(row.amount)}</b></div>)}</div>
-                        </div>
-                    )}
-
-                    {activePanel === 'disposal' && (
-                        <div className='asset-form-card'>
-                            <div className='asset-form-head'><IoTrash /><div><h2>Asset disposal</h2><p>Sell or retire an asset. The engine clears cost, accumulated depreciation, and posts gain/loss.</p></div></div>
-                            <div className='asset-form-grid'>
-                                <label><span>Posting date</span><input type='date' value={disposalForm.postingDate} onChange={(e) => setDisposalForm((prev) => ({ ...prev, postingDate: e.target.value }))} /></label>
-                                <label><span>Sale proceeds</span><input type='number' value={disposalForm.saleProceeds} onChange={(e) => setDisposalForm((prev) => ({ ...prev, saleProceeds: e.target.value }))} /></label>
-                                <label><span>Payment method</span><select value={disposalForm.paymentMethod} onChange={(e) => setDisposalForm((prev) => ({ ...prev, paymentMethod: e.target.value }))}><option value=''>No proceeds</option>{paymentMethods.map((method) => <option key={method.name} value={method.name}>{method.name}</option>)}</select></label>
-                                <label className='asset-wide'><span>Notes</span><textarea value={disposalForm.notes} onChange={(e) => setDisposalForm((prev) => ({ ...prev, notes: e.target.value }))} /></label>
-                            </div>
-                            <div className='asset-actions'><button className='asset-main-btn' onClick={disposeAsset} disabled={saving || !selectedAsset}>Post Disposal</button></div>
-                        </div>
-                    )}
-                </section>
-            </div>
-        </div>
+            {open && !editing ? (
+                <AssetPanel
+                    asset={open}
+                    depreciations={snap?.depreciations || []}
+                    disposal={disposalOf}
+                    may={may}
+                    busy={saving}
+                    problem={asking ? '' : problem}
+                    from={from}
+                    onBack={back}
+                    vendorLink={vendorLink}
+                    personLink={personLink}
+                    onEdit={() => { setProblem(''); setEditing({ start: open }) }}
+                    onDelete={() => { setProblem(''); setAsking('delete') }}
+                    onPost={() => act('assets/postAsset', { assetId: open._id }, 'The asset could not be posted.')}
+                    onDepreciate={() => { setProblem(''); setAsking('depreciate') }}
+                    onDispose={() => { setProblem(''); setAsking('dispose') }}
+                    onPay={open.status !== 'draft' && (admin || may.post || (companyRecord?.permissions || []).includes('business-partners')) ? () => { setProblem(''); setAsking('pay') } : undefined}
+                    onDownload={downloadAsset}
+                    onClose={close}
+                />
+            ) : null}
+            {editing ? (
+                <AssetForm
+                    start={editing.start}
+                    groups={groups}
+                    vendors={vendors}
+                    employees={employees || []}
+                    places={places}
+                    methods={methods}
+                    minDate={minDate}
+                    busy={saving}
+                    problem={problem}
+                    onSave={saveAsset}
+                    onAddVendor={addVendor}
+                    onAddGroup={may.post ? () => { setProblem(''); setGrouping({ start: null }) } : undefined}
+                    onClose={() => { setProblem(''); setEditing(null) }}
+                />
+            ) : null}
+            {grouping ? <GroupForm start={grouping.start} chartOfAccounts={chartOfAccounts} busy={saving} problem={problem} onSave={saveGroup} onClose={() => { setProblem(''); setGrouping(null) }} /> : null}
+            {asking === 'delete' && open ? (
+                <Dialog title={`Delete the draft ${open.name} (${open.assetNo})?`} onClose={() => setAsking('')} onSubmit={removeDraft} footer={<><Button onClick={() => setAsking('')}>Keep it</Button><Button variant='danger' type='submit' disabled={saving}>Delete draft</Button></>}>
+                    {problem ? <Notice tone='warn' title='Not deleted'>{problem}</Notice> : <p>It was never posted, so nothing in the books changes. This cannot be undone.</p>}
+                </Dialog>
+            ) : null}
+            {asking === 'depreciate' && open ? <DepreciateDialog asset={open} minDate={minDate} busy={saving} problem={problem} onClose={() => setAsking('')} onSave={(form) => act('assets/postDepreciation', { assetId: open._id, ...form }, 'The depreciation could not be posted.')} /> : null}
+            {asking === 'run' ? <RunDialog assets={snap?.assets || []} minDate={minDate} busy={saving} problem={problem} onClose={() => setAsking('')} onSave={(toDate) => act('assets/runDepreciation', { toDate }, 'The depreciation run could not finish.')} /> : null}
+            {asking === 'dispose' && open ? <DisposeDialog asset={open} methods={paymentMethods || []} minDate={minDate} busy={saving} problem={problem} onClose={() => setAsking('')} onSave={(form) => act('assets/disposeAsset', { assetId: open._id, ...form }, 'The disposal could not be posted.')} /> : null}
+            {asking === 'pay' && open ? <PayDialog asset={open} methods={methods} minDate={minDate} busy={saving} problem={problem} onClose={() => setAsking('')} onSave={pay} /> : null}
+            {moving ? <SheetExport title='Export assets' file={today()} choices={exportChoices} onClose={() => setMoving(false)} /> : null}
+        </main>
     )
 }
 
-export default Assets
+const dateHint = (minDate, floor) => (minDate ? 'Without backlog access only today can be used.' : floor ? `From ${showDate(floor)} to today.` : 'Up to today.')
+
+const DepreciateDialog = ({ asset, minDate, busy, problem, onClose, onSave }) => {
+    const floor = [minDate, asset.postingDate].filter(Boolean).sort().pop()
+    const [date, setDate] = useState(today())
+    const [amount, setAmount] = useState('')
+    const [notes, setNotes] = useState('')
+    const worked = monthlyOf(asset, Number(asset.depreciated) || 0)
+    const left = round2(Math.max((Number(asset.acquisitionCost) || 0) - (Number(asset.depreciated) || 0) - (Number(asset.residualValue) || 0), 0))
+    const value = amount === '' ? worked : round2(amount)
+    const wrong = !(value > 0) ? (amount === '' ? 'Nothing is worked out for this asset. Enter the amount.' : 'Enter an amount more than zero.') : value > left + 0.005 ? `Only ${money(left)} is left to depreciate.` : date < floor || date > today() ? 'Choose a date in the range shown.' : ''
+    return (
+        <Dialog title={`Post depreciation for ${asset.name}`} onClose={onClose} onSubmit={() => { if (!wrong && !busy) onSave({ postingDate: date, amount: amount === '' ? '' : value, notes }) }} footer={<><Button onClick={onClose}>Cancel</Button><Button variant='primary' type='submit' disabled={busy || !!wrong}>{busy ? 'Posting...' : value > 0 ? `Post ${money(value)}` : 'Post'}</Button></>}>
+            {problem ? <div className='ux-message'><Notice tone='warn' title='Not posted'>{problem}</Notice></div> : null}
+            <Field label='Month it is for' hint={dateHint(minDate, asset.postingDate)}><input type='date' value={date} min={floor} max={today()} onChange={(event) => setDate(event.target.value)} /></Field>
+            <Field label='Amount' hint={worked > 0 ? `Leave blank to post ${money(worked)}, worked out by ${methodLabel(asset.depreciationMethod).toLowerCase()}.` : `${methodLabel(asset.depreciationMethod)}: enter the amount. ${money(left)} is left.`}><input type='number' min='0' step='any' inputMode='decimal' value={amount} placeholder={worked > 0 ? String(worked) : ''} onChange={(event) => setAmount(event.target.value)} /></Field>
+            <Field label='Notes'><input value={notes} maxLength={500} onChange={(event) => setNotes(event.target.value)} /></Field>
+            {wrong && (amount !== '' || !(worked > 0)) ? <p className='ast-error' role='alert'>{wrong}</p> : null}
+        </Dialog>
+    )
+}
+
+const RunDialog = ({ assets, minDate, busy, problem, onClose, onSave }) => {
+    const [date, setDate] = useState(today())
+    const due = assets.filter((asset) => inUse(asset) && asset.nextDepreciationDate && asset.nextDepreciationDate <= date)
+    return (
+        <Dialog title='Run depreciation' onClose={onClose} onSubmit={() => { if (!busy && due.length) onSave(date) }} footer={<><Button onClick={onClose}>Cancel</Button><Button variant='primary' type='submit' disabled={busy || !due.length}>{busy ? 'Posting...' : `Post for ${countOf(due.length, 'asset', 'assets')}`}</Button></>}>
+            {problem ? <div className='ux-message'><Notice tone='warn' title='The run stopped'>{problem}</Notice></div> : null}
+            <p>Every month due up to this date is posted for every asset in use, each by its own method. Months already posted are skipped, and nothing goes below an asset's residual value.</p>
+            <Field label='Up to' hint={dateHint(minDate)}><input type='date' value={date} min={minDate || undefined} max={today()} onChange={(event) => setDate(event.target.value)} /></Field>
+            {due.length ? <p className='ux-note'>{due.slice(0, 6).map((asset) => nameOf(asset.name, asset.assetNo)).join(', ')}{due.length > 6 ? ` and ${due.length - 6} more` : ''}.</p> : <Notice title='Nothing is due up to that date'>Choose a later date, or come back next month.</Notice>}
+            {due.some((asset) => asset.depreciationMethod === 'manual') ? <p className='ux-note'>Assets on manual depreciation are left out. Post theirs from each asset.</p> : null}
+        </Dialog>
+    )
+}
+
+const DisposeDialog = ({ asset, methods, minDate, busy, problem, onClose, onSave }) => {
+    const floor = [minDate, asset.postingDate, asset.lastDepreciationDate].filter(Boolean).sort().pop()
+    const [form, setForm] = useState({ postingDate: today(), saleProceeds: '', paymentMethod: '', buyer: '', notes: '' })
+    const set = (name) => (event) => setForm((was) => ({ ...was, [name]: event.target.value }))
+    const proceeds = round2(form.saleProceeds)
+    const book = round2(asset.bookValue)
+    const result = round2(proceeds - book)
+    const wrong = proceeds < 0 ? 'What it was sold for cannot be below zero.' : proceeds > 0 && !form.paymentMethod ? 'Choose where the sale money went.' : form.postingDate < floor || form.postingDate > today() ? 'Choose a date in the range shown.' : ''
+    return (
+        <Dialog title={`Dispose of ${asset.name}`} onClose={onClose} onSubmit={() => { if (!wrong && !busy) onSave({ ...form, saleProceeds: proceeds }) }} footer={<><Button onClick={onClose}>Cancel</Button><Button variant='danger' type='submit' disabled={busy || !!wrong}>{busy ? 'Posting...' : proceeds > 0 ? `Record the sale for ${money(proceeds)}` : 'Retire it'}</Button></>}>
+            {problem ? <div className='ux-message'><Notice tone='warn' title='Not posted'>{problem}</Notice></div> : null}
+            <p>It leaves the books: its cost and the depreciation so far are taken off, and any gain or loss is posted. It cannot be undone from here.</p>
+            <Field label='Date' hint={dateHint(minDate, floor)}><input type='date' value={form.postingDate} min={floor} max={today()} onChange={set('postingDate')} /></Field>
+            <Field label='Sold for' hint='Leave blank if it was thrown away or given away.'><input type='number' min='0' step='any' inputMode='decimal' value={form.saleProceeds} onChange={set('saleProceeds')} /></Field>
+            <Field label='Money went into'>
+                <select value={form.paymentMethod} onChange={set('paymentMethod')} disabled={!(proceeds > 0)}>
+                    <option value=''>{proceeds > 0 ? 'Choose a payment method' : 'Nothing received'}</option>
+                    {methods.map((method) => <option key={method.i_d || method.name} value={method.name}>{method.name}</option>)}
+                </select>
+            </Field>
+            <Field label='Sold to'><input value={form.buyer} maxLength={120} onChange={set('buyer')} /></Field>
+            <Field label='Notes'><input value={form.notes} maxLength={1000} onChange={set('notes')} /></Field>
+            <div className='ux-stats is-headline ast-totals'>
+                <Stat label='Book value now' value={money(book)} />
+                <Stat label='Sold for' value={money(proceeds)} />
+                <Stat label={result >= 0 ? 'Gain' : 'Loss'} value={money(Math.abs(result))} tone={result < 0 ? 'warn' : ''} />
+            </div>
+            {wrong && (form.saleProceeds || form.paymentMethod) ? <p className='ast-error' role='alert'>{wrong}</p> : null}
+        </Dialog>
+    )
+}
+
+const PayDialog = ({ asset, methods, minDate, busy, problem, onClose, onSave }) => {
+    const owed = round2(asset.owed)
+    const [form, setForm] = useState({ amount: String(owed), method: methods.length === 1 ? methods[0].name : '', date: today(), reference: '', notes: '' })
+    const set = (name) => (event) => setForm((was) => ({ ...was, [name]: event.target.value }))
+    const amount = round2(form.amount)
+    const wrong = !(amount > 0) ? 'Enter an amount more than zero.' : amount > owed + 0.005 ? `Only ${money(owed)} is owed.` : !form.method ? 'Choose where the money came from.' : ''
+    return (
+        <Dialog title={`Pay ${asset.supplier} for ${asset.name}`} onClose={onClose} onSubmit={() => { if (!wrong && !busy) onSave({ ...form, amount }) }} footer={<><Button onClick={onClose}>Cancel</Button><Button variant='primary' type='submit' disabled={busy || !!wrong}>{busy ? 'Paying...' : `Pay ${money(amount)}`}</Button></>}>
+            {problem ? <div className='ux-message'><Notice tone='warn' title='Not paid'>{problem}</Notice></div> : null}
+            <p>{money(owed)} is still owed on {nameOf(asset.name, asset.assetNo)}. The payment shows on {asset.supplier}'s account under Customers and Vendors.</p>
+            <Field label='Amount'><input type='number' min='0' step='any' inputMode='decimal' value={form.amount} onChange={set('amount')} /></Field>
+            {amount > owed + 0.005 ? <Notice tone='warn' title={`More than the ${money(owed)} owed`} action={<Button small onClick={() => setForm((was) => ({ ...was, amount: String(owed) }))}>{`Use ${money(owed)}`}</Button>}>A payment cannot be more than what is owed on the asset.</Notice> : null}
+            <Field label='Paid from'>
+                <select value={form.method} onChange={set('method')}>
+                    <option value=''>Choose a payment method</option>
+                    {methods.map((method) => <option key={method.i_d || method.name} value={method.name}>{method.name}</option>)}
+                </select>
+            </Field>
+            <Field label='Date' hint={dateHint(minDate)}><input type='date' value={form.date} min={minDate || undefined} max={today()} onChange={set('date')} /></Field>
+            <Field label='Reference' hint='A transfer or receipt number, if there is one.'><input value={form.reference} maxLength={80} onChange={set('reference')} /></Field>
+            <Field label='Notes'><input value={form.notes} maxLength={1000} onChange={set('notes')} /></Field>
+        </Dialog>
+    )
+}
+
+export default withPlace(Assets)

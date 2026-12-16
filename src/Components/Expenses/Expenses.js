@@ -8,7 +8,7 @@ import { getQueueSummary, syncPendingChanges } from '../../Resources/offlineSync
 import { postWithResumability, usePostingOperationProgress } from '../../Resources/postingOperations'
 import ApprovalBox from '../../Resources/ApprovalBox/ApprovalBox'
 import { Button, Card, Empty, Field, LoadFailed, Loading, Notice, Paged, SearchBox, SectionHead, Stat, Tabs, Tag } from '../Shared/ui/kit'
-import { useAskedFor, useKept, useModuleLink, withPlace } from '../Shared/ui/place'
+import { takeMade, useAskedFor, useKept, useModuleLink, withPlace } from '../Shared/ui/place'
 import { SortHeading, SortSelect } from '../Shared/lists/sorting'
 import SheetExport from '../Shared/lists/SheetExport'
 import { showDate } from '../Employees/employeeFields'
@@ -56,6 +56,9 @@ const Expenses = () => {
     const [sort, setSort] = useKept('sort', FIRST_SORT)
     const [requestSort, setRequestSort] = useKept('requestSort', FIRST_REQUEST_SORT)
     const [openKey, setOpenKey] = useKept('open', null)
+    // An expense half written when someone went to add its vendor.
+    const [draft, setDraft] = useKept('draft', null)
+    const [vendors, setVendors] = useState([])
     const [wantedNo, setWantedNo] = useState('')
     const [editing, setEditing] = useState(null)
     const [answering, setAnswering] = useState(false)
@@ -109,6 +112,15 @@ const Expenses = () => {
         if (resp?.err || !Array.isArray(resp?.record)) setFailed(resp?.mess || 'Expenses could not be loaded. Check the connection and try again.')
         else { setRecords(resp.record); setFailed('') }
     }
+    // Read on its own and tried once more, so a slow list elsewhere never
+    // leaves the vendors empty.
+    const loadVendors = async (attempt = 1) => {
+        const name = company || window.localStorage.getItem('sessn-cmp')
+        if (!name) return
+        const resp = await ask('getDocsDetails', { database: name, collection: 'Vendors' })
+        if (!resp?.err && Array.isArray(resp?.record)) { setVendors(resp.record); return }
+        if (attempt < 2) setTimeout(() => loadVendors(attempt + 1), 1500)
+    }
     const countPending = async () => {
         const name = company || window.localStorage.getItem('sessn-cmp')
         if (!name || !email) return
@@ -124,6 +136,7 @@ const Expenses = () => {
         const name = company || window.localStorage.getItem('sessn-cmp')
         if (!name) return undefined
         const refresh = () => {
+            loadVendors()
             countPending()
             getApprovals(name, companyRecord)
             getEmployees(name, companyRecord)
@@ -135,6 +148,17 @@ const Expenses = () => {
         // The helpers are remade on every render; these are what it depends on.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [company, intervalPeriod])
+
+    // Back from adding a vendor: the expense being written opens again as it
+    // was, with the new vendor chosen.
+    useEffect(() => {
+        if (!draft?.start) return
+        const made = takeMade('vendor')
+        setEditing({ previous: draft.previous || null, start: made ? { ...draft.start, fields: { ...draft.start.fields, vendorId: String(made._id) } } : draft.start })
+        setDraft(null)
+        // Once, on coming back.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [])
 
     // Posted by the server the moment it was finally approved (Settings,
     // Approval Rules), so it shows up straight away.
@@ -512,6 +536,7 @@ const Expenses = () => {
                     row={openRow}
                     whoIs={(login) => whoIs(employees || [], login)}
                     handlerLink={handlerLink}
+                    vendorLink={(id) => linkTo('business-partners', { vendor: id }, 'Expenses')}
                     admin={admin}
                     approver={approver}
                     mine={!!request && isOwnApproval(request)}
@@ -537,6 +562,8 @@ const Expenses = () => {
                     approver={approver}
                     departments={DEPARTMENTS}
                     employees={employees || []}
+                    vendors={vendors}
+                    onAddVendor={linkTo('business-partners', { new: 'vendor' }, 'Expenses') ? (form) => linkTo('business-partners', { new: 'vendor' }, 'Expenses', { draft: { previous: editing.previous || null, start: form } })() : undefined}
                     accounts={accounts.usable}
                     methods={methods}
                     minDate={minDate}

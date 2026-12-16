@@ -1,0 +1,57 @@
+/* The Customers and Vendors page. The rest comes from Shared/ui/kit.css and
+   Shared/lists/lists.css. */
+
+.ux.bpx { min-height: 100%; padding: 20px 24px 88px; background: var(--brand-bg-soft); }
+.ux.bpx .ux-stats { margin-bottom: 16px; }
+.ux table.ux-table td.is-number, .ux table.ux-table th.is-number { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* Panels */
+.ux .bpx-stats { margin-bottom: 16px; }
+.ux .bpx-state { display: flex; align-items: center; }
+.ux .bpx-facts { margin-bottom: 20px; }
+/* A record named in the facts opens on a click, so it reads as a link. */
+.ux .bpx-facts .ux-row-button, .ux .bpx-report .ux-row-button { display: inline; width: auto; color: var(--brand-secondary); }
+.ux .bpx-heading { margin: 22px 0 10px; font-size: var(--ux-section, 15px); font-weight: 600; }
+.ux .bpx-said { margin: 0 0 12px; white-space: pre-wrap; line-height: 1.5; }
+.ux .bpx-note { margin: 10px 0; }
+.ux .bpx-sub { display: block; }
+.ux .bpx-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 16px; }
+.ux .bpx-open { display: inline-block; margin-top: 8px; font-size: var(--ux-label); color: var(--brand-secondary); }
+.ux .bpx-panel .ux-picture { max-width: 420px; }
+.ux .bpx-panel .ux-picture img { max-height: 260px; }
+/* A line table in a panel scrolls sideways on a phone rather than squeezing. */
+.ux .bpx-scroll { overflow-x: auto; }
+.ux .bpx-scroll table { min-width: 640px; }
+
+/* Forms */
+.ux .bpx-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px 16px; margin-bottom: 16px; }
+.ux .bpx-fields > .ux-field.is-wide { grid-column: 1 / -1; }
+.ux .bpx-more { margin: 4px 0 16px; }
+.ux .bpx-lines { display: grid; gap: 12px; }
+.ux .bpx-line { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px 14px; align-items: start; margin: 0; padding: 14px 16px 16px; border: 1px solid var(--gray-200); border-radius: 10px; background: #fff; }
+.ux .bpx-line > legend { padding: 0 6px; font-size: var(--ux-label); font-weight: 600; }
+.ux .bpx-line > .ux-field.is-wide { grid-column: 1 / -1; }
+.ux .bpx-line > .ux-btn { justify-self: start; }
+.ux .bpx-line[disabled] { background: var(--gray-50, #f8f9fb); }
+.ux .bpx-error { grid-column: 1 / -1; margin: 0 0 8px; font-size: var(--ux-label); color: #a93226; }
+.ux .bpx-line-note { display: block; }
+.ux .bpx-total { font-size: var(--ux-label); color: var(--ux-muted); }
+.ux .bpx-total strong { margin-left: 6px; font-size: 1.05rem; color: var(--ux-ink); font-variant-numeric: tabular-nums; }
+/* Hidden from sight but still reachable by keyboard through its label. */
+.ux .bpx-file { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
+.ux label.ux-btn:focus-within { outline: 2px solid var(--brand-secondary); outline-offset: 2px; }
+.ux label.ux-btn.is-disabled { opacity: .55; pointer-events: none; }
+
+/* Reports */
+.ux .bpx-report-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px 16px; align-items: end; margin-bottom: 16px; }
+.ux .bpx-report-go { padding-bottom: 2px; }
+
+/* The menu button sits over the top left corner at these widths. */
+@media (max-width: 1024px) {
+    .ux.bpx { padding-top: 14px; }
+    .ux.bpx > .ux-head .ux-head-text { min-height: 44px; padding-left: 56px; }
+}
+@media (max-width: 640px) {
+    .ux.bpx { padding: 14px 12px 88px; }
+    .ux .bpx-line { grid-template-columns: minmax(0, 1fr); padding: 12px; }
+}

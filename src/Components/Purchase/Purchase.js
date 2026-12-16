@@ -7,7 +7,7 @@ import { getQueueSummary, syncPendingChanges } from '../../Resources/offlineSync
 import { deleteFile, uploadFile } from '../../Resources/ClientServerAPIConn/API/fileCrudApi'
 import ApprovalBox from '../../Resources/ApprovalBox/ApprovalBox'
 import { Button, Card, Empty, Field, LoadFailed, Loading, Notice, Paged, SearchBox, SectionHead, Stat, Tabs, Tag } from '../Shared/ui/kit'
-import { useAskedFor, useKept, useModuleLink, withPlace } from '../Shared/ui/place'
+import { takeMade, useAskedFor, useKept, useModuleLink, withPlace } from '../Shared/ui/place'
 import { SortHeading, SortSelect } from '../Shared/lists/sorting'
 import SheetExport from '../Shared/lists/SheetExport'
 import { showDate } from '../Employees/employeeFields'
@@ -58,6 +58,8 @@ const Purchase = () => {
     const [sort, setSort] = useKept('sort', FIRST_SORT)
     const [requestSort, setRequestSort] = useKept('requestSort', FIRST_REQUEST_SORT)
     const [openKey, setOpenKey] = useKept('open', null)
+    // A purchase half written when someone went to add its vendor.
+    const [draft, setDraft] = useKept('draft', null)
     const [wantedNo, setWantedNo] = useState('')
     const [editing, setEditing] = useState(null)
     const [paying, setPaying] = useState(false)
@@ -183,6 +185,16 @@ const Purchase = () => {
         return () => window.removeEventListener('wc:approval-auto-posted', refresh)
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [company, companyRecord])
+    // Back from adding a vendor: the purchase being written opens again as it
+    // was, with the new vendor chosen.
+    useEffect(() => {
+        if (!draft?.start) return
+        const made = takeMade('vendor')
+        setEditing({ mode: 'new', previous: draft.previous || null, start: made ? { ...draft.start, fields: { ...draft.start.fields, vendorId: String(made._id) } } : draft.start })
+        setDraft(null)
+        // Once, on coming back.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [])
     useOpenApproval(MODULE, (approval) => { setTab('requests'); setOpenKey(`r:${approval.createdAt}`) })
     useEffect(() => () => setCurApproval(null), []) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -666,6 +678,7 @@ const Purchase = () => {
                     mayPrint={mayPrint}
                     methodsLabel={methodsLabel}
                     handlerLink={handlerLink}
+                    vendorLink={(id) => linkTo('business-partners', { vendor: id }, 'Purchase')}
                     whoIs={(login) => whoIs(employees || [], login)}
                     from={asked ? from : ''}
                     onBack={back}
@@ -705,12 +718,12 @@ const Purchase = () => {
                     problem={problem}
                     onSave={save}
                     onClose={() => { setProblem(''); setEditing(null) }}
-                    onAddVendor={linkTo('business-partners', {}, 'Purchase')}
+                    onAddVendor={linkTo('business-partners', { new: 'vendor' }, 'Purchase') ? (form) => linkTo('business-partners', { new: 'vendor' }, 'Purchase', { draft: { previous: editing.previous || null, start: form } })() : undefined}
                     onSetLocations={admin ? linkTo('settings', {}, 'Purchase') : undefined}
                 />
             ) : null}
             {paying && record ? (
-                <PurchasePayment record={record} owed={openRow.owed} methods={methods} busy={saving} problem={problem} onPay={pay} onClose={() => { if (!saving) { setPaying(false); setProblem('') } }} />
+                <PurchasePayment record={record} owed={openRow.owed} methods={methods} minDate={backlog ? '' : currentDayWindow(getSessionStart).start} busy={saving} problem={problem} onPay={pay} onClose={() => { if (!saving) { setPaying(false); setProblem('') } }} />
             ) : null}
             {answering && request ? (
                 <ApprovalBox

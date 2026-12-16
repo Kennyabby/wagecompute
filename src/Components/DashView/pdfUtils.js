@@ -242,3 +242,38 @@ export async function exportExpenseDocumentToPDF({
     note: paid ? 'PAID' : '',
   });
 }
+
+/**
+ * A quote, order, invoice, shipment, bill or payment from Customers and
+ * Vendors. facts are [name, value] pairs the page has worked out, such as
+ * who it is for as Name (ID) and what it was made from. A payment prints as
+ * a receipt with one line.
+ */
+export async function exportPartnerDocumentToPDF({ title, companyRecord = {}, doc = {}, documentNo = '', facts = [], payment = false, server = null, fetchServer = null }) {
+  const letterhead = await letterheadFor(reachOf(companyRecord), { location: (doc.lines || []).map((line) => line.location).filter(Boolean) }, title);
+  if (!letterhead) return false;
+  const lines = Array.isArray(doc.lines) ? doc.lines : [];
+  return saveDocument({
+    title, letterhead, companyRecord, fetchServer, server,
+    approval: null,
+    documentNo: text(documentNo),
+    date: text(doc.postingDate),
+    facts,
+    head: payment ? ['For', 'Method', 'Amount'] : ['Description', 'Sold from', 'Qty', 'Unit Price', 'Discount', 'Tax', 'Amount'],
+    numeric: payment ? [false, false, true] : [false, false, true, true, true, true, true],
+    body: payment
+      ? [[text(doc.invoiceNo || doc.billNo || (doc.sourceCollection === 'Purchase' ? 'A purchase' : 'On account')), text(doc.payPoint), exact(doc.amount)]]
+      : lines.map((line) => [
+        text(line.productId ? `${line.description || line.productName} (${line.productId})` : line.description),
+        text(line.location || '-'),
+        whole(line.quantity),
+        exact(line.unitPrice),
+        exact(line.discount || 0),
+        exact(line.tax || 0),
+        exact(line.lineTotal),
+      ]),
+    empty: 'No lines on this document.',
+    total: payment ? Number(doc.amount) || 0 : Number(doc.total) || 0,
+    note: '',
+  });
+}

@@ -6,6 +6,12 @@ import { countOf, figure, keyOf, money } from '../Attendance/attendanceFields'
 
 export { countOf, figure, keyOf, money }
 
+/** A vendor as the record names it, with their number where it has one. */
+export const vendorShown = (fields = {}) => {
+    const name = fields.vendorName || fields.purchaseVendor || ''
+    return name && fields.vendorNo ? `${name} (${fields.vendorNo})` : name
+}
+
 export const MODULE = 'purchase'
 export const SECTION = 'postpurchase'
 export const round2 = (value) => Math.round((Number(value) + Number.EPSILON) * 100) / 100 || 0
@@ -107,7 +113,7 @@ export const purchaseRow = (record, { paidTotals, paidLast, employees, categorie
     approved: approvedOn(record),
     received: receivedOn(record),
     paidOn: paidOn(record, paidLast),
-    vendor: record.vendorName || record.purchaseVendor || '',
+    vendor: vendorShown(record),
     department: record.purchaseDepartment || '',
     category: categoryName(categories, record.itemCategory),
     handler: personName(employees, record.purchaseHandler),
@@ -128,7 +134,7 @@ export const requestRow = (approval, { employees, categories }) => {
         key: `r:${approval.createdAt}`,
         createdAt: Number(approval.createdAt) || 0,
         date: approval.postingDate || '',
-        vendor: fields.vendorName || fields.purchaseVendor || '',
+        vendor: vendorShown(fields),
         department: fields.purchaseDepartment || '',
         category: categoryName(categories, fields.itemCategory),
         handler: personName(employees, fields.purchaseHandler),

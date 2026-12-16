@@ -64,6 +64,10 @@ const PurchaseForm = ({
     const orderedIds = new Set(ordered.map((line) => line.productId))
     const beyond = receiving && !approver && (amount > approvedAmount + 0.01 || filled.some((line) => !orderedIds.has(line.productId)))
     const vendor = vendors.find((entry) => String(entry._id) === String(fields.vendorId))
+    // New work goes to vendors still in use. A vendor chosen before stays shown.
+    const choosable = vendors.filter((entry) => entry.status !== 'inactive' || String(entry._id) === String(fields.vendorId))
+    // What is filled in so far, kept while a new vendor is added elsewhere.
+    const addVendor = onAddVendor ? () => onAddVendor({ fields, date, lines: lines.filter((line) => Number(line.quantity) || Number(line.totalCost) || Number(line.baseQuantity)) }) : undefined
     const stockOf = (productId) => stockNow(products.find((product) => product.i_d === productId))
     const unitName = (code) => uoms.find((entry) => keyOf(entry.code) === keyOf(code))?.name || code || '-'
 
@@ -125,7 +129,7 @@ const PurchaseForm = ({
         >
             {problem ? <div className='ux-message'><Notice tone='warn' title='This needs your attention'><span role='alert'>{problem}</span></Notice></div> : null}
             {!receiving && !vendors.length ? (
-                <div className='ux-message'><Notice tone='warn' title='No vendors yet' action={onAddVendor ? <Button small onClick={onAddVendor}>Add a vendor</Button> : null}>Every purchase is from a registered vendor, so what is owed to them can be tracked. {onAddVendor ? '' : 'Ask someone with Business Partners to add one.'}</Notice></div>
+                <div className='ux-message'><Notice tone='warn' title='No vendors yet' action={addVendor ? <Button small onClick={addVendor}>Add a vendor</Button> : null}>Every purchase is from a registered vendor, so what is owed to them can be tracked. {addVendor ? '' : 'Ask someone with Customers and Vendors access to add one.'}</Notice></div>
             ) : null}
             {!locations.length && !defaultLocation ? (
                 <div className='ux-message'><Notice tone='warn' title='No place to receive goods into' action={onSetLocations ? <Button small onClick={onSetLocations}>Set up locations</Button> : null}>Settings has no location marked for purchases. {onSetLocations ? '' : 'Ask a workspace admin to set one up.'}</Notice></div>
@@ -137,10 +141,11 @@ const PurchaseForm = ({
                         {departments.map((name) => <option key={name} value={name}>{name}</option>)}
                     </select>
                 </Field>
-                <Field label='Vendor' hint={!receiving ? 'Only registered vendors are listed.' : undefined}>
+                <Field label='Vendor' hint={!receiving ? (addVendor ? 'Only registered vendors are listed. Not there yet? Press New vendor below.' : 'Only registered vendors are listed.') : undefined}>
                     <select value={fields.vendorId} disabled={receiving} onChange={set('vendorId')}>
                         <option value=''>Choose a vendor</option>
-                        {vendors.map((entry) => <option key={entry._id} value={entry._id}>{`${entry.vendorNo || ''} ${entry.name || ''}`.trim()}</option>)}
+                        {choosable.map((entry) => <option key={entry._id} value={entry._id}>{entry.name || 'No name'}{entry.vendorNo ? ` (${entry.vendorNo})` : ''}{entry.status === 'inactive' ? ', no longer used' : ''}</option>)}
+                        {fields.vendorId && !vendor && vendors.length ? <option value={fields.vendorId}>{record?.vendorName || record?.purchaseVendor || 'A vendor'} (no longer registered)</option> : null}
                     </select>
                 </Field>
                 <Field label='Handled by'>
@@ -166,6 +171,7 @@ const PurchaseForm = ({
                     <input type='date' value={date} max={today()} onChange={(event) => setDate(event.target.value)} />
                 </Field>
             </div>
+            {!receiving && addVendor && vendors.length ? <div className='pur-more'><Button small onClick={addVendor}>New vendor</Button></div> : null}
 
             <div className='ux-stats pur-totals'>
                 <Stat label='Amount' value={money(amount)} note={`${countOf(filled.length, 'product', 'products')}, ${figure(quantity)} units`} />

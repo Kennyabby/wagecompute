@@ -94,17 +94,19 @@ export const useKept = (key, initial, lasts = () => true) => {
  * Links from one module to a record in another. linkTo('employees', { person:
  * '102' }, 'Departments') gives what to run on a press, or undefined where
  * that module does not open for this person. `from` names the page for its
- * way back.
+ * way back. `keep` is put with the page's place first, for what useKept
+ * does not hold, such as a half-filled form waiting for a new vendor.
  */
 export const useModuleLink = () => {
     const place = useContext(PlaceContext)
     const navigate = useNavigate()
     const { companyRecord, enabledModules } = useContext(ContextProvider)
-    return (page, params = {}, from = '') => {
+    return (page, params = {}, from = '', keep = null) => {
         const may = companyRecord?.permissions || []
         const allowed = (companyRecord?.status === 'admin' || may.includes('all') || may.includes(page)) && (enabledModules || []).includes(page)
         if (!allowed) return undefined
         return () => {
+            if (place && keep) Object.assign(place.values, keep)
             place?.write()
             navigate(`/${page}?${new URLSearchParams(params)}`, { state: { from } })
         }
@@ -124,4 +126,21 @@ export const useAskedFor = (key) => {
     const back = useCallback(() => navigate(-1), [navigate])
     const done = () => { if (asked) navigate(location.pathname, { replace: true, state: null }) }
     return { asked, from, back, done }
+}
+
+// A record made in one module for the page that asked for it, such as a new
+// vendor for the purchase being written. It waits in this tab until that page
+// is back, is taken once, and is dropped if nobody comes back for it soon.
+const MADE = 'ux-made'
+const MADE_FOR_MS = 30 * 60 * 1000
+export const handBack = (kind, record) => {
+    try { window.sessionStorage.setItem(MADE, JSON.stringify({ kind, record, at: Date.now() })) } catch { /* the page asks again on its own */ }
+}
+export const takeMade = (kind) => {
+    try {
+        const held = JSON.parse(window.sessionStorage.getItem(MADE) || 'null')
+        if (!held || held.kind !== kind) return null
+        window.sessionStorage.removeItem(MADE)
+        return Date.now() - held.at < MADE_FOR_MS ? held.record : null
+    } catch { return null }
 }

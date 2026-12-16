@@ -6,6 +6,12 @@ import { countOf, dayOf, keyOf, money, personName, round2, today, whoIs } from '
 
 export { countOf, dayOf, keyOf, money, personName, round2, today, whoIs }
 
+/** Who was paid, with the vendor's number where the expense names a vendor. */
+export const payeeShown = (fields = {}) => {
+    const name = fields.expensesVendor || fields.vendorName || ''
+    return name && fields.vendorNo ? `${name} (${fields.vendorNo})` : name
+}
+
 export const MODULE = 'expense'
 export const SECTION = 'postexpense'
 
@@ -49,7 +55,7 @@ export const expenseRow = (record, { employees }) => ({
     date: record.postingDate || '',
     approved: approvedOn(record),
     recorded: recordedOn(record),
-    vendor: record.expensesVendor || '',
+    vendor: payeeShown(record),
     department: record.expensesDepartment || '',
     category: record.expenseCategory || '',
     handler: personName(employees, record.expensesHandler),
@@ -109,7 +115,7 @@ export const requestRow = (approval, { employees }) => {
         key: `r:${approval.createdAt}`,
         createdAt: Number(approval.createdAt) || 0,
         date: approval.postingDate || data.postingDate || '',
-        vendor: data.expensesVendor || '',
+        vendor: payeeShown(data),
         category: data.expenseCategory || '',
         handler: personName(employees, data.expensesHandler),
         amount: Number(data.expensesAmount) || 0,

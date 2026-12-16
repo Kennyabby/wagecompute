@@ -111,7 +111,7 @@ const Since = ({ lines, uoms, values, onMoves }) => (
  * request rows carry `approval`, purchase rows `record`.
  */
 const PurchasePanel = ({
-    row, loadLines, loadTrack, loadMoves, onReconcile, products, uoms, fileSrc, admin, approver, mine, seesStock, mayPrint, methodsLabel, handlerLink, whoIs = (login) => login, from, onBack,
+    row, loadLines, loadTrack, loadMoves, onReconcile, products, uoms, fileSrc, admin, approver, mine, seesStock, mayPrint, methodsLabel, handlerLink, vendorLink, whoIs = (login) => login, from, onBack,
     busy, problem, onReceive, onPay, onReverse, onDelete, onPrint, onUpload, onRemoveWaybill,
     onApprove, onPost, onResend, onRemoveRequest, onClose,
 }) => {
@@ -151,6 +151,8 @@ const PurchasePanel = ({
     const payment = record ? PAYMENTS[row.payment] : null
     const total = lines ? sumOf(lines, 'totalCost') : 0
     const handler = handlerLink(fields.purchaseHandler)
+    const vendorOpen = vendorLink && fields.vendorId ? vendorLink(fields.vendorId) : undefined
+    const vendorShown = vendorOpen ? <button type='button' className='ux-row-button' title='Open the vendor under Customers and Vendors' onClick={vendorOpen}>{row.vendor}</button> : row.vendor || '-'
     const title = approval ? `Purchase request, ${row.vendor || 'no vendor'}` : `Purchase ${row.id || ''}`.trim()
     const receivedLines = useMemo(() => (lines || []).length, [lines])
     // Where the goods went, as kept when they came in. Settings changed
@@ -170,7 +172,7 @@ const PurchasePanel = ({
         ['Sent by', whoIs(approval.handlerId) || '-'],
         ['Sent on', showDate(approval.createdAt) || '-'],
         ['Ordered', showDate(approval.postingDate) || '-'],
-        ['Vendor', row.vendor || '-'],
+        ['Vendor', vendorShown],
         ['Department', row.department || '-'],
         ['Category', row.category || 'Every category'],
         ['Handled by', handler ? <button type='button' className='ux-row-button' title='Open their employee record' onClick={handler}>{row.handler}</button> : row.handler || '-'],
@@ -185,7 +187,7 @@ const PurchasePanel = ({
         ['Approved', row.approved ? `${showDate(row.approved)}${record.approvedBy ? ` by ${whoIs(record.approvedBy)}` : ''}${record.autoPostedFromApproval ? ', from a request' : ''}` : 'Not recorded'],
         ['Received', receipt ? 'Not yet' : `${showDate(row.received) || '-'}${record.receivedBy || record.updatedBy ? ` by ${whoIs(record.receivedBy || record.updatedBy)}` : ''}`],
         ['Last paid', !record.vendorId ? '-' : row.paidOn ? showDate(row.paidOn) : 'Not yet'],
-        ['Vendor', row.vendor || '-'],
+        ['Vendor', vendorShown],
         ['Department', row.department || '-'],
         ['Category', row.category || 'Every category'],
         ['Handled by', handler ? <button type='button' className='ux-row-button' title='Open their employee record' onClick={handler}>{row.handler}</button> : row.handler || '-'],
@@ -219,7 +221,7 @@ const PurchasePanel = ({
                     <>
                         {from ? <Button onClick={onBack}><IoArrowBack /> Back to {from}</Button> : null}
                         {receipt && (admin || approver) ? <Button variant='danger' className='ux-push' disabled={busy} onClick={() => setAsking('delete')}>Delete order</Button> : null}
-                        {!receipt && admin ? <Button variant='danger' className='ux-push' disabled={busy} onClick={() => setAsking('reverse')}>Reverse receipt</Button> : null}
+                        {!receipt && admin ? <Button variant='danger' className='ux-push' disabled={busy || !!track?.reversal} title={track?.reversal ? 'The goods from this receipt have already gone out. See the note above.' : undefined} onClick={() => setAsking('reverse')}>Reverse receipt</Button> : null}
                         {!(receipt && (admin || approver)) && !(!receipt && admin) ? <span className='ux-push' /> : null}
                         {record.vendorId && row.owed > 0 ? <Button variant={receipt ? 'secondary' : 'primary'} disabled={busy} onClick={onPay}>Pay vendor</Button> : null}
                         {receipt ? <Button variant='primary' disabled={busy} onClick={onReceive}>Receive goods</Button> : null}
@@ -231,7 +233,8 @@ const PurchasePanel = ({
                 {approval && state.key === 'rejected' ? <div className='ux-message'><Notice tone='warn' title='Rejected' action={mine ? <Button small onClick={onResend}>Change and send again</Button> : null}>{approval.message}</Notice></div> : null}
                 {autoFailed ? <div className='ux-message'><Notice tone='warn' title='It was approved, and could not be posted on its own' action={mine || approver ? <Button small disabled={busy} onClick={onPost}>Post purchase</Button> : null}>{approval.autoPost.error}</Notice></div> : null}
                 {approval && state.key === 'approved' && !autoFailed ? <div className='ux-message'><Notice tone='good' title='Approved'>{mine || approver ? 'Post it to record the order. The figures are the ones approved, shown below.' : 'The person who sent it, or an approver, posts it.'}</Notice></div> : null}
-                {record && !record.vendorId ? <div className='ux-message'><Notice title='No registered vendor on this purchase'>It was recorded with the vendor typed in as {record.purchaseVendor ? `"${record.purchaseVendor}"` : 'free text'}, so what is owed cannot be tracked or paid from here. Record the payment in Business Partners.</Notice></div> : null}
+                {!receipt && admin && track?.reversal ? <div className='ux-message'><Notice title='This receipt can no longer be reversed' action={onReconcile ? <Button small onClick={onReconcile}>Open Reconcile Inventory</Button> : null}>{track.reversal}</Notice></div> : null}
+                {record && !record.vendorId ? <div className='ux-message'><Notice title='No registered vendor on this purchase'>It was recorded with the vendor typed in as {record.purchaseVendor ? `"${record.purchaseVendor}"` : 'free text'}, so what is owed cannot be tracked or paid from here. Record the payment in Customers and Vendors.</Notice></div> : null}
 
                 {admin ? (
                     <div className='ux-stats pur-totals'>
