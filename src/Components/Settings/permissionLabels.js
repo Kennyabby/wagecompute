@@ -28,6 +28,7 @@ const NAMES = {
     enable_employee_debt_recovery: 'Turn on employee debt recovery',
     imports: 'Import data',
     adjustments: 'Stock adjustments',
+    allow_production_posts: 'Post production',
     reports: 'Reports',
 }
 

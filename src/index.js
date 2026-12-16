@@ -6,6 +6,8 @@ import CentralAdminApp from './Components/CentralAdmin/CentralAdminApp';
 // import * as serviceWorkerRegistration from './serviceWorkerRegistration';
 import reportWebVitals from './reportWebVitals';
 import { BrowserRouter } from 'react-router-dom';
+import SelectSearch from './Components/Shared/ui/SelectSearch';
+import RowClick from './Components/Shared/ui/RowClick';
 
 const root = ReactDOM.createRoot(document.getElementById('root'));
 
@@ -14,6 +16,8 @@ const render = (Component) => {
   root.render(
     <BrowserRouter>
       <Component />
+      <SelectSearch />
+      <RowClick />
     </BrowserRouter>
   );
 };

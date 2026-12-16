@@ -142,7 +142,7 @@ export const PickMany = ({ label, options, value, onChange, all = 'All' }) => {
             <button type='button' id={id} className='ux-input' aria-expanded={open} onClick={() => setOpen(!open)}><span>{text}</span><IoChevronForward aria-hidden='true' /></button>
             {open ? (
                 <div className='ux-many-list' role='group' aria-label={label}>
-                    {options.length > 8 ? <SearchBox label='Search' value={search} onChange={(event) => setSearch(event.target.value)} /> : null}
+                    {options.length > 5 ? <SearchBox label='Search' value={search} onChange={(event) => setSearch(event.target.value)} /> : null}
                     {shown.map(([key, name]) => (
                         <Check key={key} label={name} checked={value.includes(key)} onChange={(event) => onChange(event.target.checked ? [...value, key] : value.filter((held) => held !== key))} />
                     ))}
@@ -249,7 +249,7 @@ const Pager = ({ label, page, pages, from, to, total, size, sizes, more, busy, o
  *   (place.js).
  * more/onMore: the server holds older rows; going past the last page gets them.
  */
-export const Paged = ({ rows, label, size: firstSize = 20, resetKey = '', show, followNew = false, keepAs = '', more = false, onMore, children }) => {
+export const Paged = ({ rows, label, size: firstSize = 20, sizes: extraSizes = [], resetKey = '', show, followNew = false, keepAs = '', more = false, onMore, children }) => {
     const [page, setPage] = useKept(keepAs && `${keepAs}.page`, 1)
     const [size, setSize] = useKept(keepAs && `${keepAs}.size`, firstSize)
     const [busy, setBusy] = useState(false)
@@ -295,7 +295,7 @@ export const Paged = ({ rows, label, size: firstSize = 20, resetKey = '', show, 
                     to={view.start + view.rows.length}
                     total={rows.length}
                     size={size}
-                    sizes={[...new Set([firstSize, 10, 20, 50, 100])].sort((a, b) => a - b)}
+                    sizes={[...new Set([firstSize, 10, 20, 50, 100, ...extraSizes])].sort((a, b) => a - b)}
                     more={more}
                     busy={busy}
                     onPage={go}
@@ -381,18 +381,47 @@ const useOverlay = (onClose) => {
         if (event.shiftKey && (document.activeElement === first || document.activeElement === ref.current)) { event.preventDefault(); last.focus() }
         else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus() }
     }
-    return { ref, onKeyDown }
+    // A click on the dimmed page closes it. Once something was typed inside,
+    // the first such click only warns, so a stray click does not throw away a
+    // half-filled form; a second one closes it. The press must start on the
+    // dimmed page too, so selecting text that ends outside does not close it.
+    const typed = useRef(false)
+    const pressed = useRef(false)
+    const [warn, setWarn] = useState(false)
+    const timer = useRef(null)
+    useEffect(() => () => clearTimeout(timer.current), [])
+    const scrim = {
+        onMouseDown: (event) => { pressed.current = event.target === event.currentTarget },
+        onClick: (event) => {
+            const outside = pressed.current && event.target === event.currentTarget
+            pressed.current = false
+            if (!outside) return
+            if (typed.current && !warn) {
+                setWarn(true)
+                clearTimeout(timer.current)
+                timer.current = setTimeout(() => setWarn(false), 5000)
+                return
+            }
+            onClose()
+        },
+    }
+    // Ticks, choices among a few, and searches are quick to redo; typed text is not.
+    const onEdit = (event) => { if (!['checkbox', 'radio', 'search'].includes(event.target?.type)) typed.current = true }
+    return { ref, onKeyDown, scrim, onEdit, warn }
 }
 
+const OutsideWarn = ({ show }) => (show
+    ? <p className='ux-outside-warn' role='status'>What you typed here is not saved. Click outside again to close without it, or save first.</p>
+    : null)
+
 // Drawn on <body>, so no page's scrolling or stacking can clip or cover it.
-// Clicking outside does nothing on purpose: one stray click would throw away
-// a half-filled form.
+// Clicking outside closes it (see useOverlay for how typed work is kept).
 export const SlideOver = ({ title, subtitle, wide = false, className = '', footer, onClose, children }) => {
-    const { ref, onKeyDown } = useOverlay(onClose)
+    const { ref, onKeyDown, scrim, onEdit, warn } = useOverlay(onClose)
     const id = useId()
     return createPortal(
-        <div className={join('ux ux-scrim', className)}>
-            <div className={join('ux-panel', wide && 'is-wide')} role='dialog' aria-modal='true' aria-labelledby={id} tabIndex={-1} ref={ref} onKeyDown={onKeyDown}>
+        <div className={join('ux ux-scrim', className)} {...scrim}>
+            <div className={join('ux-panel', wide && 'is-wide')} role='dialog' aria-modal='true' aria-labelledby={id} tabIndex={-1} ref={ref} onKeyDown={onKeyDown} onInput={onEdit} onChange={onEdit}>
                 <div className='ux-panel-head'>
                     <div>
                         <h2 className='ux-title' id={id}>{title}</h2>
@@ -400,6 +429,7 @@ export const SlideOver = ({ title, subtitle, wide = false, className = '', foote
                     </div>
                     <Button variant='quiet' iconOnly aria-label='Close' onClick={onClose}><IoClose /></Button>
                 </div>
+                <OutsideWarn show={warn} />
                 <div className='ux-panel-body'>{children}</div>
                 {footer ? <div className='ux-panel-foot'>{footer}</div> : null}
             </div>
@@ -411,16 +441,20 @@ export const SlideOver = ({ title, subtitle, wide = false, className = '', foote
 /** A short question over the page. Enter submits it when onSubmit is given. */
 /** wide: for a question that comes with a table to look at first. */
 export const Dialog = ({ title, footer, wide = false, onClose, onSubmit, children }) => {
-    const { ref, onKeyDown } = useOverlay(onClose)
+    const { ref, onKeyDown, scrim, onEdit, warn } = useOverlay(onClose)
     const id = useId()
+    // The title and the buttons stay in place while a long body scrolls, so
+    // closing never needs a scroll to find the button.
     return createPortal(
-        <div className='ux ux-dialog-scrim'>
-            <form className={join('ux-dialog', wide && 'is-wide')} role='dialog' aria-modal='true' aria-labelledby={id} tabIndex={-1} ref={ref} onKeyDown={onKeyDown} onSubmit={(event) => { event.preventDefault(); onSubmit?.() }}>
-                <div className='ux-dialog-body'>
+        <div className='ux ux-dialog-scrim' {...scrim}>
+            <form className={join('ux-dialog', wide && 'is-wide')} role='dialog' aria-modal='true' aria-labelledby={id} tabIndex={-1} ref={ref} onKeyDown={onKeyDown} onInput={onEdit} onChange={onEdit} onSubmit={(event) => { event.preventDefault(); onSubmit?.() }}>
+                <div className='ux-dialog-head'>
                     <h2 className='ux-section' id={id}>{title}</h2>
-                    {children}
+                    {onClose ? <Button variant='quiet' iconOnly aria-label='Close' onClick={onClose}><IoClose /></Button> : null}
                 </div>
-                <div className='ux-dialog-foot'>{footer}</div>
+                <OutsideWarn show={warn} />
+                <div className='ux-dialog-body'>{children}</div>
+                {footer ? <div className='ux-dialog-foot'>{footer}</div> : null}
             </form>
         </div>,
         document.body,

@@ -70,6 +70,7 @@ const Purchase = () => {
     const [problem, setProblem] = useState('')
     const turn = useRef(0)
     const { asked, from, back, done } = useAskedFor('purchase')
+    const { asked: restock, done: doneRestock } = useAskedFor('restock')
     const linkTo = useModuleLink()
 
     useEffect(() => {
@@ -200,6 +201,31 @@ const Purchase = () => {
 
     const settingOf = (name) => (settings || []).find((setting) => setting.name === name) || {}
     const uoms = useMemo(() => settingOf('uom').mearsures || [], [settings]) // eslint-disable-line react-hooks/exhaustive-deps
+
+    // From Inventory's restock button: a new request with what is running low.
+    // Each item is productId~place~quantity in base units~vendorId. The form
+    // lists one category at a time, so the first product's category is used.
+    useEffect(() => {
+        if (!restock || !products.length) return
+        const wanted = restock.split('|').map((part) => part.split('~').map((bit) => { try { return decodeURIComponent(bit) } catch (error) { return '' } }))
+            .map(([productId, location, quantity, vendorId]) => ({ productId, location, quantity: Number(quantity) || 1, vendorId }))
+            .filter((w) => products.some((p) => p.i_d === w.productId))
+        doneRestock()
+        if (!wanted.length) return
+        const first = products.find((p) => p.i_d === wanted[0].productId)
+        const lines = wanted
+            .map((w) => ({ ...w, product: products.find((p) => p.i_d === w.productId) }))
+            .filter((w) => keyOf(w.product.category) === keyOf(first.category))
+            .map((w) => {
+                const multiple = Number(uoms.find((entry) => keyOf(entry.code) === keyOf(w.product.purchaseUom))?.multiple) || 1
+                const quantity = Math.ceil(w.quantity / multiple)
+                return { productId: w.productId, quantity, baseQuantity: quantity * multiple }
+            })
+        setTab('purchases')
+        setEditing({ mode: 'new', start: { fields: { itemCategory: first.category || '', location: locations.includes(wanted[0].location) ? wanted[0].location : defaultLocation, ...(wanted[0].vendorId ? { vendorId: wanted[0].vendorId } : {}) }, lines } })
+        // Once, when the request arrives and the products are there.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [restock, products.length])
     const categories = useMemo(() => settingOf('product_categories').categories || [], [settings]) // eslint-disable-line react-hooks/exhaustive-deps
     const warehouses = useMemo(() => settingOf('warehouses').warehouses || [], [settings]) // eslint-disable-line react-hooks/exhaustive-deps
     const defaultLocation = warehouses.find((entry) => entry.purchase)?.name || ''
@@ -703,6 +729,7 @@ const Purchase = () => {
                     mode={editing.mode}
                     record={editing.record || null}
                     start={editing.start || null}
+                    tracksExpiry={!!settingOf('stockControl').expiryTracking}
                     approver={approver}
                     admin={admin}
                     seesStock={seesStock}

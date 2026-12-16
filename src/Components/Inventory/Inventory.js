@@ -1,500 +1,407 @@
-import './Inventory.css'
+import { useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { IoArrowBack, IoCloudUploadOutline } from 'react-icons/io5'
+import ContextProvider from '../../Resources/ContextProvider'
+import { canSeeBacklog, currentDayWindow } from '../../Resources/viewWindow'
+import { getQueueSummary, syncPendingChanges } from '../../Resources/offlineSync'
+import { uploadFile, deleteFile } from '../../Resources/ClientServerAPIConn/API/fileCrudApi'
+import { Button, Dialog, LoadFailed, Loading, Notice, SectionHead, Tabs } from '../Shared/ui/kit'
+import { takeMade, useAskedFor, useKept, useModuleLink, withPlace } from '../Shared/ui/place'
+import SheetExport from '../Shared/lists/SheetExport'
+import { generatePDF } from '../../utils/exportUtils'
+import Overview from './Overview'
+import ProductsTab from './ProductsTab'
+import ProductPanel from './ProductPanel'
+import ProductForm from './ProductForm'
+import CostHistory from './CostHistory'
+import StockTab from './StockTab'
+import MovementsTab from './MovementsTab'
+import CountsTab from './CountsTab'
+import TransfersTab from './TransfersTab'
+import ProductionTab, { BomForm } from './ProductionTab'
+import UnitsTab from './UnitsTab'
+import Postings from './Postings'
+import { FIRST, NO_PRODUCT_FILTERS } from './inventoryPlace'
+import { PRODUCT_COLUMNS, countOf, money, nameOf, productRow, showDate, today } from './inventoryFields'
+import './InventoryPage.css'
 
-import { useState, useEffect, useContext, useRef } from "react";
-import html2pdf from 'html2pdf.js';
-import { withReportAddress } from '../../utils/exportAddress';
-import ContextProvider from "../../Resources/ContextProvider";
-import useOpenApproval from "../../Resources/useOpenApproval";
-import Products from './Products/Products';
-import Adjustments from './Operations/Adjustments/Adjustments';
-import ProductionOrders from './Operations/ProductionOrders/ProductionOrders';
-import Measures from './Settings/Measures/Measures';
-import TransactionHistory from './TransactionHistory/TransactionHistory';
-import { MdArrowBackIosNew, MdArrowForwardIos } from "react-icons/md";
-import { PiCards } from "react-icons/pi";
-import { FaThList } from "react-icons/fa";
-import Stock from './Stock/Stock';
-import { FaCloudArrowUp } from "react-icons/fa6";
-import { IoIosSettings } from "react-icons/io";
+const HERE = 'Inventory'
 
-const Inventory = ()=>{
-    
-    const {storePath,
-        companyRecord, centralCompany,
-        products, canApproveSection
+/** Two or three views of one tab, such as orders and earlier transfers. */
+const ViewSwitch = ({ label, items, value, onChange }) => (
+    <div className='inv-span inv-switch' role='group' aria-label={label}>
+        {items.map(([key, text]) => <Button key={key} small variant={key === value ? 'primary' : 'secondary'} aria-pressed={key === value} onClick={() => onChange(key)}>{text}</Button>)}
+    </div>
+)
+
+// Three days either side of a ledger entry's date finds its stock line.
+const aroundDay = (day) => {
+    const at = Date.parse(`${day}T00:00:00Z`)
+    if (Number.isNaN(at)) return null
+    const shift = (n) => new Date(at + n * 864e5).toISOString().slice(0, 10)
+    const end = shift(3) > today() ? today() : shift(3)
+    return { from: shift(-3), to: end }
+}
+
+const Inventory = () => {
+    const {
+        server, fetchServer, storePath, company, companyRecord, centralCompany, allowBacklogs, getSessionStart, setAlert, setAlertState, setAlertTimeout,
     } = useContext(ContextProvider)
+    const [snap, setSnap] = useState(null)
+    const [failed, setFailed] = useState('')
+    const [list, setList] = useState(null)
+    const [listFailed, setListFailed] = useState('')
+    const [vendors, setVendors] = useState([])
+    const [tab, setTab] = useKept('tab', 'overview')
+    const [query, setQuery] = useKept('query', '')
+    const [filters, setFilters] = useKept('filters', NO_PRODUCT_FILTERS)
+    const [filtersOpen, setFiltersOpen] = useKept('filtersOpen', false)
+    const [sort, setSort] = useKept('sort', FIRST.products)
+    const [openId, setOpenId] = useKept('open', null)
+    const [draft, setDraft] = useKept('draft', null)
+    const [tQuery, setTQuery] = useKept('tQuery', '')
+    const [tFilter, setTFilter] = useKept('tFilter', '')
+    const [tSort, setTSort] = useKept('tSort', FIRST.transfers)
+    const [tOpen, setTOpen] = useKept('tOpen', null)
+    // Lines typed against the Stock list, waiting to fill a new transfer order.
+    const [transferDraft, setTransferDraft] = useState(null)
+    const [countPlace, setCountPlace] = useKept('countPlace', '')
+    const [prodView, setProdView] = useKept('prodView', 'orders')
+    const [prodQuery, setProdQuery] = useKept('prodQuery', '')
+    const [stockFrom, setStockFrom] = useKept('stockFrom', today())
+    const [stockTo, setStockTo] = useKept('stockTo', today())
+    const [stockPlace, setStockPlace] = useKept('stockPlace', '')
+    const [stockQuery, setStockQuery] = useKept('stockQuery', '')
+    const [stockSort, setStockSort] = useKept('stockSort', FIRST.stock)
+    const [moveFrom, setMoveFrom] = useKept('moveFrom', today())
+    const [moveTo, setMoveTo] = useKept('moveTo', today())
+    const [movePlace, setMovePlace] = useKept('movePlace', '')
+    const [moveKind, setMoveKind] = useKept('moveKind', '')
+    const [moveProduct, setMoveProduct] = useKept('moveProduct', '')
+    const [moveRef, setMoveRef] = useKept('moveRef', '')
+    const [adjView, setAdjView] = useKept('adjView', 'past')
+    const [trView, setTrView] = useKept('trView', 'orders')
+    const [highlight, setHighlight] = useState(null)
+    const [editing, setEditing] = useState(null)
+    const [bomFor, setBomFor] = useState(null)
+    const [costOf, setCostOf] = useState(null)
+    const [asking, setAsking] = useState('')
+    const [damageStart, setDamageStart] = useState(null)
+    const [moving, setMoving] = useState(false)
+    const [saving, setSaving] = useState(false)
+    const [problem, setProblem] = useState('')
+    const turn = useRef(0)
+    const linkTo = useModuleLink()
+    const { asked: askedProduct, from, back, done } = useAskedFor('product')
+    const { asked: askedTransfer, done: doneTransfer } = useAskedFor('transfer')
+    const { asked: askedTab, done: doneTab } = useAskedFor('tab')
+    const { asked: askedGl, done: doneGl } = useAskedFor('openGlSource')
+    const { asked: askedGlDate } = useAskedFor('openGlDate')
 
-    const targetRef = useRef(null)
-    const [postingDate, setPostingDate] = useState(new Date(Date.now()).toISOString().slice(0,10))
-    const [view, setView] = useState('')
-    const [popModal, setPopModal] = useState('')
-    const [isNewView, setIsNewView] = useState(false)
-    const [isOnView, setIsOnView] = useState(false)
-    const [clickedLabel, setClickedLabel] = useState('Overview')
-    const [isSaveValue, setIsSaveValue] = useState(false)
-    const [isDeleteValue, setIsDeleteValue] = useState(false)
-    const [isImportValue, setIsImportValue] = useState(false)
-    const [isTransferValue, setIsTransferValue] = useState(false)
-    const [isBomValue, setIsBomValue] = useState(false)
-    const [settingsDrop, setSettingsDrop] = useState(false)
-    const [productView,setProductView] = useState('list')
-    const [curProduct, setCurProduct] = useState(null)
-    const [searchQuery, setSearchQuery] = useState('')
-
-    const [dropLabel, setDropLabel] = useState(null)
-    const dropMenu = {
-        Overview:[],
-        Operations:['Adjustments','Production Orders','Assembly Orders','Damage/Loss Notes','Receipts','Deliveries','Internal'],
-        Products:[],
-        Reporting:['Stock','Transaction History','Locations','Moves History'],
-        Settings:['Warehouses','Locations','Unit of Measures']
-    }
-    
-    const popModals = ['Unit of Measures', 'Warehouses', 'Locations']
-    const isInventoryAdmin = companyRecord?.status === 'admin' || companyRecord?.access === 'admin'
-    // 'all' is the permission that stands for every other one. It was not
-    // counted here, so a user holding it saw Delete in the settings menu
-    // but not Import.
-    const hasAllPermissions = !!companyRecord?.permissions?.includes('all')
-    const canImport = isInventoryAdmin || hasAllPermissions || companyRecord?.permissions?.includes('imports')
-    const canTransfer = isInventoryAdmin || hasAllPermissions || ['internal_transfer', 'stock_transfer', 'transfer_order', 'inventory_transfer'].some((permission) => companyRecord?.permissions?.includes(permission))
-    const canPostTransferDirectly = isInventoryAdmin || companyRecord?.permissions?.includes('all') || companyRecord?.permissions?.includes('approve_posttransfer') || canApproveSection('inventory', 'posttransfer');
-    // A transfer still waiting is opened by TransactionHistory, on the Overview.
-    useOpenApproval('inventory', (approval) => {
-        if (!approval.approved && !approval.message) return false
-        setClickedLabel('Stock')
-    })
-    const settingsMenu = {
-        Products: [
-            { name: 'bill of materials', status: 'always' },
-            ...(canImport ? [{ name: 'import record', status: 'other' }] : []),
-            { name: 'delete', status: 'other' },
-            { name: 'delete', status: 'view' },
-        ],
-        Adjustments: canImport ? [
-            { name: 'import record', status: 'other' },
-        ] : [],
-        Stock: canTransfer ? [
-            { name: 'internal transfer', status: 'other' },
-        ] : [],
-    }
-
-    const views = {
-        'Products': <Products 
-            isNewProduct={isNewView === clickedLabel}
-            isProductView={isOnView === clickedLabel}
-            setIsNewView={setIsNewView} 
-            setIsOnView={setIsOnView}
-            clickedLabel={clickedLabel}
-            isSaveClicked={isSaveValue === 'Products'}
-            setIsSaveValue={setIsSaveValue}
-            isDeleteClicked={isDeleteValue === 'Products'}
-            setIsDeleteValue={setIsDeleteValue}
-            isImportClicked={isImportValue === 'Products'}
-            setIsImportValue={setIsImportValue}
-            isBomClicked={isBomValue === 'Products'}
-            setIsBomValue={setIsBomValue}
-            productView={productView}
-            curProduct={curProduct}
-            postingDate={postingDate}
-            setPostingDate={setPostingDate}
-            setCurProduct={setCurProduct}
-            searchQuery={searchQuery}
-        />,
-        'Adjustments': <Adjustments
-            isNewEntry={isNewView === clickedLabel}
-            setIsNewView={setIsNewView}
-            setIsOnView={setIsOnView}
-            clickedLabel={clickedLabel}
-            isSaveClicked={isSaveValue === 'Adjustments'}
-            setIsSaveValue={setIsSaveValue}
-            isDeleteClicked={isDeleteValue === 'Adjustments'}
-            setIsDeleteValue={setIsDeleteValue}
-            isImportClicked={isImportValue === 'Adjustments'}
-            setIsImportValue={setIsImportValue} 
-            postingDate={postingDate}
-            setPostingDate={setPostingDate} 
-            searchQuery={searchQuery}
-        />,
-        'Stock': <Stock
-            isNewEntry={isNewView === clickedLabel}
-            isSaveClicked={isSaveValue === 'Stock'}
-            setIsSaveValue={setIsSaveValue}
-            setIsNewView={setIsNewView}
-            setIsOnView={setIsOnView}
-            clickedLabel={clickedLabel}
-            isTransferClicked={isTransferValue === 'Stock'}
-            setIsTransferValue={setIsTransferValue}
-            postingDate={postingDate}
-            setPostingDate={setPostingDate}
-            searchQuery={searchQuery}
-        />,
-        'Production Orders': <ProductionOrders
-            mode='production'
-            postingDate={postingDate}
-            searchQuery={searchQuery}
-        />,
-        'Assembly Orders': <ProductionOrders
-            mode='assembly'
-            postingDate={postingDate}
-            searchQuery={searchQuery}
-        />,
-        'Damage/Loss Notes': <ProductionOrders
-            mode='damage'
-            postingDate={postingDate}
-            searchQuery={searchQuery}
-        />,
-        'Transaction History': <TransactionHistory />,
-        'Overview': <TransactionHistory />,
-        'Unit of Measures': <Measures
-            setPopModal={setPopModal}
-            postingDate={postingDate}
-            setPostingDate={setPostingDate}
-        />
-    }
-
-
-    useEffect(()=>{
-        storePath('inventory')  
+    useEffect(() => {
+        storePath('inventory')
         document.title = 'Inventory | Enterprise Compute Central'
-    },[storePath])
+    }, [storePath])
 
-    useEffect(()=>{
-        if (views[clickedLabel] || isNewView){
-            setView(
-                views[clickedLabel]
-            )
-        }else{
-            setView('')
+    const ask = (path, body = {}) => fetchServer('POST', body, path, server)
+    const say = (text) => { setAlertState('success'); setAlert(text); setAlertTimeout(3000) }
+    // Changes made while offline wait on this device; the app sends them on its
+    // own, and this button sends them now, as the old Stock page's Sync did.
+    const [pending, setPending] = useState(0)
+    const [syncing, setSyncing] = useState(false)
+    const email = companyRecord?.emailid
+    const countPending = async () => {
+        const name = company || window.localStorage.getItem('sessn-cmp')
+        if (!name || !email) return
+        try { setPending((await getQueueSummary(name, email)).pending || 0) } catch { setPending(0) }
+    }
+    useEffect(() => { countPending() }, [company, email]) // eslint-disable-line react-hooks/exhaustive-deps
+    const sync = async () => {
+        const name = company || window.localStorage.getItem('sessn-cmp')
+        if (syncing || !name || !email) return
+        setSyncing(true)
+        try {
+            const results = await syncPendingChanges(name, email, fetchServer, server)
+            const bad = Array.isArray(results) ? results.filter((result) => result.status === 'error').length : 0
+            if (bad) { setAlertState('error'); setAlert(`${countOf(bad, 'change', 'changes')} could not be sent. They are tried again on their own.`); setAlertTimeout(6000) } else say('Offline changes sent.')
+        } catch {
+            setAlertState('error'); setAlert('The offline changes could not be sent. Check the connection and try again.'); setAlertTimeout(5000)
+        } finally {
+            setSyncing(false)
+            countPending()
+            load()
         }
-        setSettingsDrop(false)
-        // views is remade on every render, so listing it would rerun this each
-        // render. The listed values are the real triggers.
+    }
+    const backlog = canSeeBacklog(companyRecord, allowBacklogs)
+    const minDate = backlog ? '' : currentDayWindow(getSessionStart).start
+    const may = snap?.may || {}
+    const me = companyRecord?.emailid || ''
+
+    const load = async () => {
+        const mine = turn.current + 1
+        turn.current = mine
+        const resp = await ask('inventory/snapshot')
+        if (turn.current !== mine) return
+        if (resp?.err || !resp?.ok) setFailed(resp?.mess || 'Inventory could not be loaded. Check the connection and try again.')
+        else { setSnap(resp); setFailed('') }
+    }
+    const loadList = async () => {
+        setListFailed('')
+        const resp = await ask('inventory/productionList')
+        if (resp?.err || !resp?.ok) setListFailed(resp?.mess || 'Production could not be loaded.')
+        else setList(resp)
+    }
+    const loadVendors = async (attempt = 1) => {
+        const name = company || window.localStorage.getItem('sessn-cmp')
+        if (!name) return
+        const resp = await ask('getDocsDetails', { database: name, collection: 'Vendors' })
+        if (!resp?.err && Array.isArray(resp?.record)) { setVendors(resp.record); return }
+        if (attempt < 2) setTimeout(() => loadVendors(attempt + 1), 1500)
+    }
+    useEffect(() => {
+        const name = company || window.localStorage.getItem('sessn-cmp')
+        if (!name) return
+        load()
+        loadVendors()
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    },[clickedLabel, isSaveValue, 
-        isDeleteValue, isImportValue, isTransferValue, isBomValue,
-        isNewView, productView, curProduct
-    ])
-    
-    const handleLabelClick = (e) => {
-        const isMenuLabel = e.target.classList.contains('inventoryLabel');
-        const isSubMenuLabel = e.target.parentElement?.classList.contains('inventoryDropMenu');
-        
-        let target = null;
-        if (isMenuLabel || isSubMenuLabel) {
-            target = e.target;
-        } else {
-            target = e.target.closest('.inventoryLabelCover')?.querySelector('.inventoryLabel');
+    }, [company])
+    useEffect(() => { if (tab === 'production' && !list) loadList() }, [tab]) // eslint-disable-line react-hooks/exhaustive-deps
+
+    // Back from adding a vendor: the product form opens again as it was.
+    useEffect(() => {
+        if (!draft) return
+        const made = takeMade('vendor')
+        setEditing({ start: draft.start, form: made ? { ...draft.form, preferredVendorId: String(made._id) } : draft.form })
+        setDraft(null)
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [])
+
+    // Asked for from another page: a product, a transfer order, a tab, or a stock line from the ledger.
+    useEffect(() => {
+        if (!snap) return
+        if (askedProduct) { setTab('products'); setOpenId(askedProduct) }
+        if (askedTransfer) {
+            const order = (snap.transfers || []).find((o) => o.transferNo === askedTransfer || o._id === askedTransfer)
+            setTab('transfers')
+            if (order) setTOpen(order._id)
+            doneTransfer()
         }
-
-        if (!target) return;
-
-        const name = target.getAttribute('name');
-        const innerHTML = target.innerHTML;
-
-        if (!isSubMenuLabel && (dropMenu[name]?.length || dropMenu[innerHTML]?.length)) {
-            if (!isNewView) {
-                setIsNewView(false);
-                setIsSaveValue(false);
-                setIsImportValue(false);
-                setIsDeleteValue(false);
-            setIsTransferValue(false);
-            setIsBomValue(false);
-            setCurProduct(null);
-            }
-            if (name !== dropLabel) {
-                setDropLabel(name);
-            } else {
-                setDropLabel(null);
-            }
-        } else {
-            setDropLabel(null);
-            if (name || innerHTML) {
-                const labelToSet = isSubMenuLabel ? innerHTML : (name || innerHTML);
-                if (labelToSet !== clickedLabel) {
-                    setIsNewView(false);
-                    setIsSaveValue(false);
-                    setIsImportValue(false);
-                    setIsDeleteValue(false);
-                    setIsTransferValue(false);
-                    setIsBomValue(false);
-                    setCurProduct(null);
-                }
-                
-                if (!isSubMenuLabel && (Object.keys(dropMenu).includes(innerHTML) || Object.keys(dropMenu).includes(name))) {
-                    setClickedLabel(name || innerHTML);
-                    setDropLabel(name || innerHTML);
-                } else {
-                    if (!popModals.includes(labelToSet)) {
-                        setClickedLabel(labelToSet);
-                    } else {
-                        setPopModal(views[labelToSet]);
-                    }
-                }
-            }
+        if (askedTab) { setTab(askedTab); doneTab() }
+        const [type, id] = String(askedGl || '').split(':')
+        if (id && type === 'InventoryTransactions') {
+            const around = aroundDay(askedGlDate)
+            if (around) { setTab('overview'); setHighlight({ id, ...around }) } else { setTab('movements'); setMoveRef(id); setMoveFrom('2000-01-01'); setMoveTo(today()) }
+            doneGl()
         }
-    };
+        if (id && type === 'TransferOrders') { const order = (snap.transfers || []).find((o) => o._id === id); setTab('transfers'); if (order) setTOpen(order._id); doneGl() }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [askedProduct, askedTransfer, askedTab, askedGl, !!snap])
 
+    const rows = useMemo(() => (snap?.products || []).map((p) => productRow(p, { categories: snap.categories, low: snap.low })), [snap])
+    const open = openId ? (snap?.products || []).find((p) => p.i_d === openId) : null
+    const waiting = (snap?.transfers || []).filter((o) => o.status === 'requested').length
 
+    const during = async (work) => {
+        if (saving) return
+        setSaving(true)
+        setProblem('')
+        try {
+            const message = await work()
+            if (message) setProblem(message)
+        } catch (error) {
+            setProblem(error.message || 'Something went wrong. Check the connection and try again.')
+        } finally {
+            setSaving(false)
+        }
+    }
+    const answerOf = (resp, fallback) => (resp?.err || !resp?.ok ? resp?.mess || fallback : '')
+    /** Calls a route, says what happened, reloads. onProblem shows a refusal somewhere other than the page's own notice. */
+    const act = (path, body, fallback, after, onProblem) => during(async () => {
+        const resp = await ask(path, body)
+        const failedWith = answerOf(resp, fallback)
+        if (failedWith) { if (onProblem) { onProblem(failedWith); return '' } return failedWith }
+        if (resp.mess) say(resp.mess)
+        if (after) after(resp)
+        load()
+        return ''
+    })
 
-
-    const handleClickedLabel = () =>{
-        setIsNewView(false)
-        setIsOnView(false)   
-        setIsImportValue(false)
-        setIsTransferValue(false)
-        setIsBomValue(false)
-        setCurProduct(null)
+    const purchaseLink = (no) => linkTo('purchase', { purchase: no }, HERE)
+    const vendorLink = (id) => linkTo('business-partners', { vendor: id }, HERE)
+    const settingsLink = linkTo('settings', {}, HERE)
+    const startPurchase = linkTo('purchase', { restock: '1' }, HERE)
+    const onRestock = may.buy && startPurchase ? (lines) => {
+        const products = new Map((snap?.products || []).map((p) => [p.i_d, p]))
+        const wanted = lines.map((l) => ({ productId: l.productId, location: l.location, quantity: Math.max(Number(l.reorderQty) || 0, 1), vendorId: l.preferredVendorId || products.get(l.productId)?.preferredVendorId || '' }))
+        linkTo('purchase', { restock: wanted.map((w) => [w.productId, w.location, w.quantity, w.vendorId].map(encodeURIComponent).join('~')).join('|') }, HERE)()
+    } : undefined
+    const onOpenTab = (key, extra = {}) => {
+        setTab(key)
+        if (key === 'products' && extra.low) { setFilters({ ...NO_PRODUCT_FILTERS, low: '1' }); setFiltersOpen(true) }
+        if (key === 'transfers' && extra.status) { setTrView('orders'); setTFilter(extra.status) }
+        if (key === 'counts' && extra.fresh) setAdjView('new')
+        if (key === 'stock' && extra.location) setStockPlace(extra.location)
+        if (key === 'movements' && extra.reference) { setMoveRef(extra.reference); setMoveKind('') }
+        if (key === 'production' && extra.damage) { setProdView('damage'); setDamageStart({}) }
+    }
+    const showMovements = (reference) => {
+        setTab('movements')
+        if (['adjustments', 'transfers', 'production', 'damage', 'sales', 'purchases'].includes(reference)) { setMoveKind(reference); setMoveRef('') } else { setMoveRef(reference); setMoveKind('') }
+    }
+    const openReference = (line) => {
+        if (line.purchaseNo && purchaseLink(line.purchaseNo)) return purchaseLink(line.purchaseNo)
+        if (line.transferNo) return () => { const order = (snap.transfers || []).find((o) => o.transferNo === line.transferNo); setTab('transfers'); setTrView(order ? 'orders' : 'earlier'); if (order) setTOpen(order._id) }
+        return undefined
     }
 
-    const handleSaveAction = (e) =>{
-        setIsNewView(clickedLabel)
-        setIsSaveValue(clickedLabel)
+    const saveProduct = (form) => during(async () => {
+        const resp = await ask('inventory/saveProduct', { product: form })
+        if (resp?.existing && !form.existing) return `${resp.mess}`
+        const failedWith = answerOf(resp, 'The product could not be saved.')
+        if (failedWith) return failedWith
+        say(resp.mess)
+        setEditing(null)
+        await load()
+        setTab('products')
+        setOpenId(resp.record.i_d)
+        return ''
+    })
+    const uploadImage = (file, cleared) => during(async () => {
+        if (!open?.createdAt) return 'Reload the page, then try the picture again.'
+        const resp = await uploadFile(file, `${company}/Product Images`, open.createdAt, company, 'Products', server)
+        if (resp?.mess) return resp.mess
+        if (!(resp?.downloadLink || resp?.viewLink || resp?.imgId)) return 'The picture could not be uploaded.'
+        say(`Picture saved for ${open.name}.`)
+        cleared()
+        setEditing(null)
+        load()
+        return ''
+    })
+    const removeImage = () => during(async () => {
+        const resp = await deleteFile(open.imgId, server)
+        if (!resp?.success) return resp?.mess || 'The picture could not be removed.'
+        say(`Picture removed from ${open.name}.`)
+        setEditing(null)
+        load()
+        return ''
+    })
+    const removeProduct = () => during(async () => {
+        const resp = await ask('inventory/removeProduct', { productId: open.i_d })
+        const failedWith = answerOf(resp, 'The product could not be deleted.')
+        if (failedWith) return failedWith
+        say(resp.mess)
+        setAsking('')
+        setOpenId(null)
+        done()
+        load()
+        return ''
+    })
+
+    const companyInfo = useMemo(() => ({
+        name: companyRecord?.name || company || 'Company',
+        address: companyRecord?.address || '',
+        phone: companyRecord?.phone || companyRecord?.mobile || '',
+        email: companyRecord?.email || companyRecord?.emailid || '',
+        logoUrl: centralCompany?.logoUrl || null,
+    }), [company, companyRecord, centralCompany])
+    const priceList = () => during(async () => {
+        const shown = rows.filter((r) => !filters.category || r.product.category === filters.category)
+        await generatePDF(shown.map((r) => ({ ...r, onHand: r.onHand === null ? '-' : r.onHand })), [
+            { name: 'ID', reference: 'id' }, { name: 'Product', reference: 'name' }, { name: 'Category', reference: 'category' }, { name: 'Unit', reference: 'unit' },
+            { name: 'On hand', reference: 'onHand', numeric: true }, { name: 'Sales price', reference: 'price', numeric: true, pdfText: (v) => money(v) },
+        ], companyInfo, `As at ${showDate(today())}`, 'Price list', filters.category ? { Category: rows.find((r) => r.product.category === filters.category)?.category || filters.category } : {})
+        return ''
+    })
+    const exportChoices = [
+        { key: 'products', sheet: 'Products', label: 'Products', note: countOf(rows.length, 'product', 'products'), make: () => ({ columns: [...PRODUCT_COLUMNS.map((c) => ({ name: c.key, heading: c.label, type: c.number ? 'number' : 'text' })), { name: 'unit', heading: 'Unit' }, { name: 'type', heading: 'Kind' }], rows }) },
+        { key: 'low', sheet: 'Running low', label: 'Running low', note: countOf((snap?.low || []).length, 'line', 'lines'), make: () => ({ columns: [{ name: 'productId', heading: 'ID' }, { name: 'name', heading: 'Product' }, { name: 'location', heading: 'Place' }, { name: 'qty', heading: 'On hand', type: 'number' }, { name: 'level', heading: 'Restock at', type: 'number' }, { name: 'reorderQty', heading: 'Order', type: 'number' }], rows: snap?.low || [] }) },
+        { key: 'transfers', sheet: 'Transfer orders', label: 'Transfer orders', note: countOf((snap?.transfers || []).length, 'order', 'orders'), make: () => ({ columns: [{ name: 'transferNo', heading: 'Order' }, { name: 'postingDate', heading: 'Date', type: 'date' }, { name: 'from', heading: 'From' }, { name: 'to', heading: 'To' }, { name: 'status', heading: 'Status' }, { name: 'createdBy', heading: 'Written by' }, { name: 'decidedBy', heading: 'Decided by' }, { name: 'value', heading: 'Value', type: 'number' }], rows: snap?.transfers || [] }) },
+    ]
+
+    const tabs = [
+        { key: 'overview', label: 'Overview' },
+        { key: 'products', label: `Products (${rows.length})` },
+        { key: 'stock', label: 'Stock' },
+        { key: 'movements', label: 'Movements' },
+        { key: 'counts', label: 'Adjustments' },
+        { key: 'transfers', label: waiting ? `Transfer orders (${waiting} waiting)` : 'Transfer orders' },
+        { key: 'production', label: 'Production' },
+        { key: 'units', label: 'Units and settings' },
+    ]
+    const keptState = {
+        query, setQuery, filters, setFilters, filtersOpen, setFiltersOpen, sort, setSort, openId,
+        countPlace, setCountPlace, prodView, setProdView, prodQuery, setProdQuery,
+        stockFrom: backlog ? stockFrom : today(), setStockFrom, stockTo: backlog ? stockTo : today(), setStockTo, stockPlace, setStockPlace, stockQuery, setStockQuery, stockSort, setStockSort,
+        moveFrom: backlog ? moveFrom : today(), setMoveFrom, moveTo: backlog ? moveTo : today(), setMoveTo, movePlace, setMovePlace, moveKind, setMoveKind, moveProduct, setMoveProduct, moveRef, setMoveRef,
     }
 
-    const handleSettingAction = (e)=>{
-        const name = e.target.getAttribute('name')
-        if (name === 'delete'){
-            if (!isOnView){
-                setIsDeleteValue(clickedLabel)
-            }else{
-                setIsNewView(clickedLabel)
-                setIsDeleteValue(clickedLabel)
-            }
+    const body = () => {
+        if (failed && !snap) return <LoadFailed onRetry={load}>{failed}</LoadFailed>
+        if (!snap) return <Loading label='Loading inventory' rows={6} />
+        if (tab === 'products') return <ProductsTab rows={rows} snap={snap} may={may} kept={keptState} ask={ask} reload={load} onOpen={(id) => { setProblem(''); setOpenId(id) }} onNew={() => { setProblem(''); setEditing({ start: null }) }} onCost={setCostOf} onExport={() => setMoving(true)} onPriceList={priceList} onSettings={() => setTab('units')} />
+        if (tab === 'stock') return <StockTab ask={ask} snap={snap} may={may} backlog={backlog} today={today()} kept={keptState} company={companyInfo} onOpenProduct={(id) => { setTab('products'); setOpenId(id) }} onTransfer={(start) => { setTransferDraft(start); setTrView('orders'); setTab('transfers') }} />
+        if (tab === 'movements') return <MovementsTab ask={ask} snap={snap} backlog={backlog} today={today()} kept={keptState} may={may} act={act} busy={saving} problem={problem} setProblem={setProblem} onOpenProduct={(id) => { setTab('products'); setOpenId(id) }} onOpenReference={openReference} />
+        if (tab === 'counts') {
+            const switcher = <ViewSwitch label='Adjustments' items={[['past', 'Past adjustments'], ['new', 'New adjustment']]} value={adjView} onChange={setAdjView} />
+            if (adjView === 'past') return <>{switcher}<Postings kind='adjustments' ask={ask} snap={snap} backlog={backlog} onOpenProduct={(id) => { setTab('products'); setOpenId(id) }} onMovements={showMovements} actions={may.count ? <Button variant='primary' onClick={() => setAdjView('new')}>New adjustment</Button> : null} /></>
+            return <>{switcher}<CountsTab snap={snap} may={may} minDate={minDate} kept={keptState} act={act} busy={saving} problem={problem} setProblem={setProblem} onMovements={showMovements} /></>
         }
-        if (name === 'import record'){
-            // setIsNewView(clickedLabel)
-            setIsNewView(false)
-            setIsOnView(false)
-            setIsBomValue(false)
-            setIsImportValue(clickedLabel)
+        if (tab === 'transfers') {
+            const switcher = <ViewSwitch label='Transfers' items={[['orders', waiting ? `Transfer orders (${waiting} waiting)` : 'Transfer orders'], ['earlier', 'Earlier transfers']]} value={trView} onChange={setTrView} />
+            if (trView === 'earlier') return <>{switcher}<p className='ux-note'>Transfers posted before transfer orders were used, rebuilt from their stock lines.</p><Postings kind='transfers' ask={ask} snap={snap} backlog={backlog} onOpenProduct={(id) => { setTab('products'); setOpenId(id) }} onMovements={showMovements} /></>
+            return <>{switcher}<TransfersTab draft={transferDraft} onDraftUsed={() => setTransferDraft(null)} snap={snap} me={me} may={may} minDate={minDate} kept={{ query: tQuery, setQuery: setTQuery, filter: tFilter, setFilter: setTFilter, sort: tSort, setSort: setTSort, openId: tOpen, setOpenId: setTOpen }} ask={ask} act={act} busy={saving} problem={problem} setProblem={setProblem} onMovements={showMovements} /></>
         }
-        if (name === 'internal transfer'){
-            setIsNewView(false)
-            setIsOnView(false)
-            setIsBomValue(false)
-            setIsTransferValue(clickedLabel)
-        }
-        if (name === 'bill of materials'){
-            setIsImportValue(false)
-            setIsTransferValue(false)
-            setIsBomValue(clickedLabel)
-        }
-        setSettingsDrop(false)
+        if (tab === 'production') return <ProductionTab key={damageStart ? 'damage' : 'orders'} snap={snap} list={list} listFailed={listFailed} reloadList={loadList} may={may} minDate={minDate} kept={keptState} act={act} busy={saving} problem={problem} setProblem={setProblem} onMovements={showMovements} damageStart={damageStart} />
+        if (tab === 'units') return <UnitsTab snap={snap} may={may} ask={ask} act={act} busy={saving} settingsLink={settingsLink} />
+        return <Overview ask={ask} may={may} snap={snap} backlog={backlog} company={companyInfo} waiting={waiting} highlight={highlight} onHighlightDone={() => setHighlight(null)} places={snap.places || []} onOpenProduct={(id) => { setTab('products'); setOpenId(id) }} onOpenReference={openReference} onOpenTab={onOpenTab} onRestock={onRestock} />
     }
 
-    const shouldShowSettingsAction = (menu) => {
-        if (!menu) return false
-        if (menu.status === 'always') return true
-        if (isOnView) return menu.status === 'view'
-        return menu.status === 'other'
-    }
-
-    const printToPDF = () => {
-        const element = targetRef.current;
-        const options = {
-            margin:       0.1,
-            filename:     `INVENTORY RECORD REPORT`,
-            image:        { type: 'jpeg', quality: 0.98 },
-            html2canvas:  { scale: 2, useCORS: true },
-            jsPDF:        { unit: 'in', format: 'A4', orientation: 'portrait' }
-        };
-        return withReportAddress(element, {}, 'Inventory Record Report', () => html2pdf().set(options).from(element).save());
-    };
     return (
-        <>
-            <div className='inventory'>
-                {popModal && popModal}
-                <div className='inventoryTop'>
-                    <div className='inv-top1' onClick={(e)=>{handleLabelClick(e)}}>                        
-                        {Object.keys(dropMenu).map((mainMenu, mainId)=>{
-                            return (
-                                <div key={mainId} className='inventoryLabelCover'>
-                                    <label className={'inventoryLabel' + ((clickedLabel === mainMenu || dropLabel === mainMenu || (dropMenu[mainMenu].includes(clickedLabel))) ? ' inventoryLabelClicked': '')} name={mainMenu}>{mainMenu}</label>
-                                    {((dropLabel === mainMenu) && dropMenu[dropLabel]?.length!==0) && <div className='inventoryDropMenu'>
-                                        {dropMenu[dropLabel]?.map((menu, id)=>{
-                                            if (menu === 'Adjustments'){
-                                                return (                                                
-                                                    (
-                                                        companyRecord?.permissions.includes('adjustments') || 
-                                                        companyRecord?.status === 'admin'
-                                                    ) && <label key={id} name={mainMenu}>{menu}</label>
-                                                )
-                                            }else{
-                                                return (
-                                                    <label key={id} name={mainMenu}>{menu}</label>
-                                                )
-                                            }
-                                        })}
-                                    </div>}
-                                </div>
-                            )
-                        })}
-                    </div>
-                    {['Products', 'Adjustments', 'Stock', 'Production Orders', 'Assembly Orders', 'Damage/Loss Notes'].includes(clickedLabel) && <div className='inv-top2'>
-                        <div 
-                            className='new'                             
-                        >
-                            {['Products', 'Adjustments', 'Stock'].includes(clickedLabel) && !isNewView && <button onClick={()=>{
-                                if (clickedLabel === 'Stock'){
-                                    setClickedLabel('Products')
-                                    setIsNewView('Products')
-                                }else{
-                                    setIsNewView(clickedLabel)
-                                }
-                                setIsOnView(false)
-                                setIsImportValue(false)
-                                setIsTransferValue(false)
-                                setIsBomValue(false)
-                            }}>New</button>}
+        <main className='ux invx'>
+            <SectionHead
+                title='Inventory'
+                description={snap ? `${countOf(rows.length, 'product', 'products')} at ${countOf((snap.places || []).length, 'place', 'places')}.${(snap.low || []).length ? ` ${countOf(new Set(snap.low.map((l) => l.productId)).size, 'product is', 'products are')} running low.` : ''}${waiting ? ` ${countOf(waiting, 'transfer waits', 'transfers wait')} for approval.` : ''}` : 'Products, stock at each place, counts, transfers and production.'}
+                actions={<>{pending ? <Button disabled={syncing} onClick={sync}><IoCloudUploadOutline /> {syncing ? 'Sending...' : `Send offline changes (${pending})`}</Button> : null}{from && !open ? <Button onClick={back}><IoArrowBack /> Back to {from}</Button> : null}</>}
+            />
+            <Tabs label='Inventory sections' items={tabs} value={tab} onChange={(key) => { setProblem(''); setDamageStart(null); setTab(key) }} />
+            {body()}
 
-                            {['Products', 'Adjustments', 'Stock', 'Production Orders', 'Assembly Orders', 'Damage/Loss Notes'].includes(clickedLabel) && (
-                                <div className='inventory-search-box'>
-                                    <input 
-                                        type='text' 
-                                        placeholder='Search ID or Name...' 
-                                        value={searchQuery}
-                                        onChange={(e) => setSearchQuery(e.target.value)}
-                                        className='inv-search-input'
-                                    />
-                                </div>
-                            )}
-
-                            {isTransferValue && <button onClick={()=>{
-                                setIsSaveValue('Stock')
-                            }}>{canPostTransferDirectly ? 'Post Transfer' : 'Request Approval'}</button>}
-
-                            <label>
-                                {isNewView && '/ '}
-                                <span 
-                                    style={{cursor:(!isNewView) ? ((isImportValue || isTransferValue) ? 'pointer':'') : 'pointer'}} 
-                                    onClick={()=>{handleClickedLabel()}} 
-                                    name={clickedLabel}
-                                >
-                                    {clickedLabel}
-                                </span>           
-                                <div style={{display: 'flex'}}>                                                                                                
-                                    {<div className='pr-settings'>                                            
-                                            {(!isImportValue && !isTransferValue)  && 
-                                                <IoIosSettings 
-                                                    className='pr-icon' 
-                                                    title='More'
-                                                    onClick={()=>{                                                    
-                                                        setSettingsDrop(!settingsDrop)
-                                                    }}
-                                                />
-                                            }                              
-                                            {settingsDrop && 
-                                                <div className='settingsDrop' onClick={handleSettingAction}>
-                                                    {settingsMenu[clickedLabel]?.map((menu, id)=>{
-                                                        return shouldShowSettingsAction(menu) ? <span key={id} name={menu.name}>{menu.name}</span> : null
-                                                    })}
-                                                </div>
-                                            }
-                                    </div>}  
-                                    {isNewView && 
-                                        <FaCloudArrowUp 
-                                            title='Save Record'
-                                            name={clickedLabel}
-                                            onClick={handleSaveAction} 
-                                            className='pr-icon'
-                                        />
-                                    }
-                                    
-                                </div>                       
-                            </label>
-                            {(isNewView || isTransferValue || ['Production Orders', 'Assembly Orders', 'Damage/Loss Notes'].includes(clickedLabel)) &&<div className='inpcov invdate'>
-                                <input 
-                                    className='forminp'
-                                    name='postingDate'
-                                    type='date'
-                                    placeholder='Posting Date'
-                                    value={postingDate}
-                                    onChange={(e)=>{
-                                        setPostingDate(e.target.value)
-                                    }}
-                                />
-                            </div>}
-                        </div>
-                        <div className='search'></div>
-                        <div className='filter'>
-                            {companyRecord.status==='admin' && <div
-                                className='slprwh-print'
-                                onClick={()=>{
-                                    printToPDF()
-                                }}
-                            >Print Page Details</div>}
-                            {['Products'].includes(clickedLabel) && curProduct &&
-                                <div className='filterIndex'>
-                                    {[''].map((args, ind)=>{
-                                        var currentIndex = 0
-                                        products.forEach((product, index)=>{
-                                            if (product.i_d === curProduct.i_d){
-                                                currentIndex = index
-                                            }
-                                        })
-                                        return (`${currentIndex + 1} / ${products.length}`)
-                                    })}
-                                </div>
-                            }
-                            {['Products'].includes(clickedLabel) && 
-                                <div 
-                                    className='filterArrow'
-                                    onClick={(e)=>{
-                                        const name = e.target.getAttribute('name')
-                                        var currentIndex = 0
-                                        products.forEach((product, index)=>{
-                                            if (product.i_d === curProduct.i_d){
-                                                currentIndex = index
-                                            }
-                                        })
-                                        if (name === 'back'){
-                                            if (curProduct){
-                                                if (currentIndex > 0){
-                                                    setCurProduct(products[currentIndex-1])
-                                                }
-                                            }
-                                        }else if (name === 'forward'){
-                                            if (curProduct){
-                                                if (currentIndex < products.length-1){
-                                                    setCurProduct(products[currentIndex+1])
-                                                }
-                                            }
-                                        }
-                                    }}
-                                >   
-                                    <MdArrowBackIosNew name='back' className={'filterArrowIcon'}/>
-                                    <MdArrowForwardIos name='forward' className={'filterArrowIcon'}/>
-                                </div>
-                            }
-                            {['Products'].includes(clickedLabel) && !isNewView && 
-                            <div 
-                                className='filterViewMode'
-                                onClick={(e)=>{
-                                    const name = e.target.getAttribute('name')
-                                    if (name){
-                                        setProductView(name)
-                                    }
-                                }}
-                            >                                
-                                <div name='card' className={'filterViewIcon' + (productView === 'card' ? ' viewActive' : '')}>
-                                    <PiCards name='card'/>
-                                </div>
-                                <div name='list' className={'filterViewIcon' + (productView === 'list' ? ' viewActive' : '')}>                                    
-                                    <FaThList name='list'/>
-                                </div>
-                            </div>}
-                        </div>
-                    </div>}
-                </div>
-                <div className='inventoryView' ref={targetRef}>
-                    <p data-report-address style={{ display: 'none', margin: '0 0 6px', fontSize: 12 }} />
-                    {centralCompany?.logoUrl && <img src={centralCompany.logoUrl} alt="" style={{ maxWidth: 60, maxHeight: 60, objectFit: 'contain', display: 'block', marginBottom: 6 }} crossOrigin="anonymous" />}
-                    {view}
-                </div>
-            </div>
-        </>
+            {open && !editing && !bomFor && snap ? (
+                <ProductPanel
+                    product={open} snap={snap} ask={ask} may={may} vendors={vendors} purchaseLink={purchaseLink} vendorLink={vendorLink} from={from} onBack={back}
+                    onEdit={() => { setProblem(''); setEditing({ start: open }) }}
+                    onDelete={() => { setProblem(''); setAsking('delete') }}
+                    onBom={() => { setProblem(''); setBomFor(open) }}
+                    onRestock={onRestock}
+                    onCost={() => setCostOf(open.i_d)}
+                    onClose={() => { setProblem(''); setOpenId(null); done() }}
+                />
+            ) : null}
+            {editing && snap ? (
+                <ProductForm
+                    key={editing.start?.i_d || 'new'} start={editing.form ? { ...(editing.start || {}), ...editing.form, onHand: editing.start?.onHand } : editing.start} snap={snap} vendors={vendors} busy={saving} problem={problem}
+                    onSave={saveProduct}
+                    onAddVendor={linkTo('business-partners', { new: 'vendor' }, HERE) ? (form) => linkTo('business-partners', { new: 'vendor' }, HERE, { draft: { start: editing.start, form } })() : undefined}
+                    onImage={uploadImage} onRemoveImage={removeImage}
+                    onClose={() => { setProblem(''); setEditing(null) }}
+                />
+            ) : null}
+            {bomFor && snap ? (
+                <BomForm
+                    product={bomFor} bom={(snap.boms || []).find((b) => b.productId === bomFor.i_d)} snap={snap} busy={saving} problem={problem}
+                    onSave={(bom) => act('inventory/saveBom', { bom }, 'The bill of materials could not be saved.', () => setBomFor(null))}
+                    onRemove={() => act('inventory/removeBom', { productId: bomFor.i_d }, 'The bill of materials could not be deleted.', () => setBomFor(null))}
+                    onClose={() => { setProblem(''); setBomFor(null) }}
+                />
+            ) : null}
+            {costOf ? <CostHistory productId={costOf} ask={ask} mayFix={!!may.products} purchaseLink={purchaseLink} onChanged={load} onClose={() => setCostOf(null)} /> : null}
+            {asking === 'delete' && open ? (
+                <Dialog title={`Delete ${nameOf(open.name, open.i_d)}?`} onClose={() => setAsking('')} onSubmit={removeProduct} footer={<><Button onClick={() => setAsking('')}>Keep it</Button><Button variant='danger' type='submit' disabled={saving}>Delete the product</Button></>}>
+                    {problem ? <Notice tone='warn' title='Not deleted'>{problem}</Notice> : <p>Only a product with no stock movements, purchases, orders or bill of materials can be deleted. This cannot be undone.</p>}
+                </Dialog>
+            ) : null}
+            {moving ? <SheetExport title='Export inventory' file={today()} choices={exportChoices} onClose={() => setMoving(false)} /> : null}
+        </main>
     )
 }
 
-export default Inventory
+export default withPlace(Inventory)

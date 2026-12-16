@@ -288,7 +288,7 @@ const Settings = () => {
         'allowBacklogs', 'allow_sales_posts', 'allow_add_sales_products',
         'allow_recovery_posts', 'allow_rental_posts', 'allow_accommodation_posts',
         'allow_purchase_posts', 'allow_expense_posts', 'allow_payment_posts',
-        'allow_transfer_posts', 'allow_asset_posts', 'allow_depreciation_posts', 'postAttendance', 'postPayroll'
+        'allow_transfer_posts', 'allow_production_posts', 'allow_asset_posts', 'allow_depreciation_posts', 'postAttendance', 'postPayroll'
     ]
     const approvalPermissions = [
         'approve_postsales', 'approve_postaddSalesProduct', 'approve_postrentals',

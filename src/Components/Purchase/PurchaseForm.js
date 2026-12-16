@@ -9,7 +9,7 @@ const FIRST = { purchaseDepartment: '', vendorId: '', purchaseHandler: '', itemC
  * details stay as recorded and only the lines and the date change.
  */
 const PurchaseForm = ({
-    mode = 'new', record = null, start = null, approver, admin, seesStock, departments, vendors, employees, categories, locations, defaultLocation, uoms, products,
+    mode = 'new', record = null, start = null, tracksExpiry = false, approver, admin, seesStock, departments, vendors, employees, categories, locations, defaultLocation, uoms, products,
     busy, problem, onSave, onClose, onAddVendor, onSetLocations,
 }) => {
     const receiving = mode === 'receive'
@@ -43,6 +43,7 @@ const PurchaseForm = ({
     const change = (productId, name, value) => setLines((was) => was.map((line) => {
         if (line.productId !== productId) return line
         if (name === 'quantity') return withQuantity(line, value, uoms)
+        if (name === 'expiryDate' || name === 'batchNo') return { ...line, [name]: value }
         return { ...line, [name]: value === '' ? '' : Number(value) }
     }))
     const addOthers = () => {
@@ -204,7 +205,7 @@ const PurchaseForm = ({
                             <table className='ux-table pur-lines'>
                                 <thead>
                                     <tr>
-                                        <th>Product</th><th>ID</th>{seesStock ? <th className='is-number'>In stock</th> : null}<th>Quantity</th><th>Unit</th><th className='is-number'>Base units</th><th>Amount</th>{admin ? <th className='is-number'>Sales value</th> : null}
+                                        <th>Product</th><th>ID</th>{seesStock ? <th className='is-number'>In stock</th> : null}<th>Quantity</th><th>Unit</th><th className='is-number'>Base units</th><th>Amount</th>{receiving && tracksExpiry ? <><th>Expires</th><th>Batch</th></> : null}{admin ? <th className='is-number'>Sales value</th> : null}
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -219,6 +220,7 @@ const PurchaseForm = ({
                                                 <td data-label='Unit'>{unitName(line.purchaseUom)}</td>
                                                 <td data-label='Base units' className='is-number'>{figure(line.baseQuantity)}</td>
                                                 <td data-label='Amount'><input className='ux-input pur-amount' type='number' min='0' step='any' inputMode='decimal' aria-label={`Amount for ${line.name}`} value={line.totalCost} disabled={busy || !Number(line.quantity)} onChange={(event) => change(line.productId, 'totalCost', event.target.value)} /></td>
+                                                {receiving && tracksExpiry ? <><td data-label='Expires'><input className='ux-input pur-date' type='date' min={date} aria-label={`Expiry of ${line.name}`} value={line.expiryDate || ''} disabled={busy || !Number(line.quantity)} onChange={(event) => change(line.productId, 'expiryDate', event.target.value)} /></td><td data-label='Batch'><input className='ux-input pur-batch' maxLength={60} aria-label={`Batch of ${line.name}`} value={line.batchNo || ''} disabled={busy || !Number(line.quantity)} onChange={(event) => change(line.productId, 'batchNo', event.target.value)} /></td></> : null}
                                                 {admin ? <td data-label='Sales value' className='is-number'>{money((Number(product?.salesPrice) || 0) * (Number(line.baseQuantity) || 0))}</td> : null}
                                             </tr>
                                         )

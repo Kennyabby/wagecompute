@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Button, Field, Notice, SlideOver } from '../Shared/ui/kit'
+import { Button, Field, Notice, SlideOver, TableRoom } from '../Shared/ui/kit'
 import { blankLine, inUse, lineAmount, linesTotal, money, nameOf, today, usedLines } from './partnerFields'
 
 const addDays = (day, days) => new Date(new Date(`${day}T00:00:00Z`).getTime() + days * 86400000).toISOString().slice(0, 10)
@@ -107,30 +107,35 @@ const BillForm = ({ vendors, vendorId: firstVendor = '', madeId = '', accounts, 
             {onAddVendor ? <div className='bpx-more'><Button small disabled={busy} onClick={onAddVendor}>New vendor</Button></div> : null}
 
             <h3 className='bpx-heading'>Lines</h3>
-            <div className='bpx-lines'>
-                {lines.map((line, index) => {
-                    const wrong = tried && filled.includes(line) ? lineProblem(line) : ''
-                    return (
-                        <fieldset className='bpx-line' key={index} disabled={busy}>
-                            <legend>Line {index + 1}{lineAmount(line) ? `, ${money(lineAmount(line))}` : ''}</legend>
-                            <Field label='What it is for' wide>
-                                <input value={line.description} maxLength={200} onChange={(event) => setLine(index, { description: event.target.value })} />
-                            </Field>
-                            <Field label='Quantity'><input type='number' min='0' step='any' inputMode='decimal' value={line.quantity} onChange={(event) => setLine(index, { quantity: event.target.value })} /></Field>
-                            <Field label='Unit price'><input type='number' min='0' step='any' inputMode='decimal' value={line.unitPrice} onChange={(event) => setLine(index, { unitPrice: event.target.value })} /></Field>
-                            <Field label='Discount' hint='An amount off the line.'><input type='number' min='0' step='any' inputMode='decimal' value={line.discount} onChange={(event) => setLine(index, { discount: event.target.value })} /></Field>
-                            <Field label='Tax' hint='An amount added to the line.'><input type='number' min='0' step='any' inputMode='decimal' value={line.tax} onChange={(event) => setLine(index, { tax: event.target.value })} /></Field>
-                            <Field label='Expense account' hint='Left as it is, Settings, Accounting Links decides.'>
-                                <select value={line.account} onChange={(event) => setLine(index, { account: event.target.value })}>
-                                    <option value=''>From Accounting Links</option>
-                                    {accounts.map((account) => <option key={account['g/l code']} value={String(account['g/l code'])}>{account['g/l code']} {account.name}</option>)}
-                                </select>
-                            </Field>
-                            {wrong ? <p className='bpx-error' role='alert'>{wrong}</p> : null}
-                            {lines.length > 1 ? <Button variant='quiet' small disabled={busy} onClick={() => setLines((was) => was.filter((_, at) => at !== index))}>Remove line {index + 1}</Button> : null}
-                        </fieldset>
-                    )
-                })}
+<p className='ux-note bpx-note'>Discount is an amount taken off the line and tax an amount added to it. An account left on Accounting Links follows Settings.</p>
+            <div className='ux-card bpx-rows'>
+                <TableRoom>
+                    <table className='ux-table bpx-grid'>
+                        <thead><tr><th>#</th><th>What it is for</th><th>Quantity</th><th>Unit price</th><th>Discount</th><th>Tax</th><th>Expense account</th><th className='is-number'>Amount</th><th aria-label='Remove' /></tr></thead>
+                        <tbody>{lines.map((line, index) => {
+                            const wrong = tried && filled.includes(line) ? lineProblem(line) : ''
+                            return [
+                                <tr key={index} className={wrong ? 'is-warn' : undefined}>
+                                    <td className='ux-id'>{index + 1}</td>
+                                    <td><input className='ux-input bpx-desc' aria-label={`What it is for, line ${index + 1}`} disabled={busy} value={line.description} maxLength={200} onChange={(event) => setLine(index, { description: event.target.value })} /></td>
+                                    <td><input disabled={busy} className='ux-input bpx-num' type='number' min='0' step='any' inputMode='decimal' aria-label={`Quantity, line ${index + 1}`} value={line.quantity} onChange={(event) => setLine(index, { quantity: event.target.value })} /></td>
+                                    <td><input disabled={busy} className='ux-input bpx-num' type='number' min='0' step='any' inputMode='decimal' aria-label={`Unit price, line ${index + 1}`} value={line.unitPrice} onChange={(event) => setLine(index, { unitPrice: event.target.value })} /></td>
+                                    <td><input disabled={busy} className='ux-input bpx-num' type='number' min='0' step='any' inputMode='decimal' aria-label={`Discount, line ${index + 1}`} value={line.discount} onChange={(event) => setLine(index, { discount: event.target.value })} /></td>
+                                    <td><input disabled={busy} className='ux-input bpx-num' type='number' min='0' step='any' inputMode='decimal' aria-label={`Tax, line ${index + 1}`} value={line.tax} onChange={(event) => setLine(index, { tax: event.target.value })} /></td>
+                                    <td>
+                                        <select disabled={busy} className='bpx-account' aria-label={`Expense account, line ${index + 1}`} value={line.account} onChange={(event) => setLine(index, { account: event.target.value })}>
+                                            <option value=''>From Accounting Links</option>
+                                            {accounts.map((account) => <option key={account['g/l code']} value={String(account['g/l code'])}>{account['g/l code']} {account.name}</option>)}
+                                        </select>
+                                    </td>
+                                    <td className='is-number'>{money(lineAmount(line))}</td>
+                                    <td>{lines.length > 1 ? <Button variant='quiet' small disabled={busy} onClick={() => setLines((was) => was.filter((_, at) => at !== index))}>Remove</Button> : null}</td>
+                                </tr>,
+                                wrong ? <tr key={`${index}-wrong`} className='bpx-row-problem'><td colSpan={9}><p className='bpx-error' role='alert'>Line {index + 1}: {wrong}</p></td></tr> : null,
+                            ]
+                        })}</tbody>
+                    </table>
+                </TableRoom>
             </div>
             <div className='bpx-more'><Button small disabled={busy || lines.length >= 200} onClick={() => setLines((was) => [...was, blankLine()])}>Add a line</Button></div>
 

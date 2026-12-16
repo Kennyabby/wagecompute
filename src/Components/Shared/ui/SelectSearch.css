@@ -1,0 +1,69 @@
+/* The searchable list that opens from any select (SelectSearch.js). It sits
+   above dialogs and side panels, which use z-index 100000 and 100100. */
+.ss-box {
+    position: fixed;
+    z-index: 100300;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+    border: 1px solid #d5ddd8;
+    border-radius: 10px;
+    background: #fff;
+    box-shadow: 0 12px 32px rgba(19, 26, 21, 0.18);
+    font-family: inherit;
+    font-size: 14px;
+    color: #1d2a22;
+    animation: ss-in 0.12s ease;
+}
+.ss-search {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 8px;
+    padding: 0 10px;
+    border: 1px solid #d5ddd8;
+    border-radius: 8px;
+    color: #5d6c63;
+}
+.ss-search:focus-within { border-color: var(--brand-primary, #1f7a4d); box-shadow: 0 0 0 3px rgba(31, 122, 77, 0.15); }
+.ss-search input {
+    flex: 1;
+    min-width: 0;
+    height: 36px;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    font: inherit;
+    color: #1d2a22;
+}
+.ss-list {
+    flex: 1;
+    min-height: 0;
+    margin: 0;
+    padding: 4px;
+    overflow-y: auto;
+    list-style: none;
+    outline: none;
+}
+.ss-option {
+    padding: 8px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+}
+.ss-option.is-active { background: #eef4f0; }
+.ss-option.is-current { font-weight: 600; color: var(--brand-primary, #1f7a4d); }
+.ss-option.is-disabled { color: #9aa6a0; cursor: not-allowed; }
+.ss-group {
+    padding: 8px 10px 4px;
+    font-size: 12px;
+    font-weight: 600;
+    color: #5d6c63;
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+}
+.ss-none { padding: 10px; color: #5d6c63; }
+@keyframes ss-in { from { opacity: 0; transform: translateY(-2px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .ss-box { animation: none; } }

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Button, Field, Notice, SlideOver } from '../Shared/ui/kit'
+import { Button, Field, Notice, SlideOver, TableRoom } from '../Shared/ui/kit'
 import { DOCS, blankLine, formLine, inUse, lineAmount, linesTotal, money, nameOf, today, usedLines } from './partnerFields'
 
 const KINDS = ['quote', 'order', 'invoice']
@@ -143,48 +143,51 @@ const SalesDocForm = ({
 
             <h3 className='bpx-heading'>Lines</h3>
             {fromOrder ? <p className='ux-note bpx-note'>An invoice bills what was ordered, so these lines come from {source.doc.orderNo} and cannot be changed here. Change the order first if they are wrong.</p> : null}
-            <div className='bpx-lines'>
-                {lines.map((line, index) => {
-                    const wrong = tried && filled.includes(line) ? lineProblem(line) : ''
-                    const product = byId.get(line.productId)
-                    const locked = busy || fromOrder
-                    return (
-                        <fieldset className='bpx-line' key={index} disabled={locked}>
-                            <legend>Line {index + 1}{lineAmount(line) ? `, ${money(lineAmount(line))}` : ''}</legend>
-                            <Field label='Product' hint='Optional. Leave it empty for a service or a charge.'>
-                                <select value={line.productId} onChange={(event) => pickProduct(index, event.target.value)}>
-                                    <option value=''>No product</option>
-                                    {products.map((entry) => <option key={entry.i_d} value={entry.i_d}>{nameOf(entry.name, entry.i_d)}</option>)}
-                                    {line.productId && !product ? <option value={line.productId}>{line.productId} (not in Products)</option> : null}
-                                </select>
-                            </Field>
-                            {line.productId ? (
-                                <Field label='Sold from' hint={!sellers.length ? 'No location makes sales.' : 'Only places that make sales are offered.'}>
-                                    <select value={line.location} onChange={(event) => setLine(index, { location: event.target.value })}>
-                                        <option value=''>Choose a location</option>
-                                        {sellers.map((name) => <option key={name} value={name}>{name}</option>)}
-                                        {line.location && !sellers.includes(line.location) ? <option value={line.location}>{line.location} (no longer makes sales)</option> : null}
-                                    </select>
-                                </Field>
-                            ) : null}
-                            <Field label='Description' wide>
-                                <input value={line.description} maxLength={200} onChange={(event) => setLine(index, { description: event.target.value })} />
-                            </Field>
-                            <Field label='Quantity'><input type='number' min='0' step='any' inputMode='decimal' value={line.quantity} onChange={(event) => setLine(index, { quantity: event.target.value })} /></Field>
-                            <Field label='Unit price'><input type='number' min='0' step='any' inputMode='decimal' value={line.unitPrice} onChange={(event) => setLine(index, { unitPrice: event.target.value })} /></Field>
-                            <Field label='Discount' hint='An amount off the line.'><input type='number' min='0' step='any' inputMode='decimal' value={line.discount} onChange={(event) => setLine(index, { discount: event.target.value })} /></Field>
-                            <Field label='Tax' hint='An amount added to the line.'><input type='number' min='0' step='any' inputMode='decimal' value={line.tax} onChange={(event) => setLine(index, { tax: event.target.value })} /></Field>
-                            <Field label='Income account' hint='Left as it is, Settings, Accounting Links decides.'>
-                                <select value={line.account} onChange={(event) => setLine(index, { account: event.target.value })}>
-                                    <option value=''>From Accounting Links</option>
-                                    {accounts.map((account) => <option key={account['g/l code']} value={String(account['g/l code'])}>{account['g/l code']} {account.name}</option>)}
-                                </select>
-                            </Field>
-                            {wrong ? <p className='bpx-error' role='alert'>{wrong}</p> : null}
-                            {lines.length > 1 && !fromOrder ? <Button variant='quiet' small disabled={busy} onClick={() => setLines((was) => was.filter((_, at) => at !== index))}>Remove line {index + 1}</Button> : null}
-                        </fieldset>
-                    )
-                })}
+<p className='ux-note bpx-note'>Discount is an amount taken off the line and tax an amount added to it. An account left on Accounting Links follows Settings.</p>
+            <div className='ux-card bpx-rows'>
+                <TableRoom>
+                    <table className='ux-table bpx-grid'>
+                        <thead><tr><th>#</th><th>Product</th><th>Sold from</th><th>Description</th><th>Quantity</th><th>Unit price</th><th>Discount</th><th>Tax</th><th>Income account</th><th className='is-number'>Amount</th><th aria-label='Remove' /></tr></thead>
+                        <tbody>{lines.map((line, index) => {
+                            const wrong = tried && filled.includes(line) ? lineProblem(line) : ''
+                            const product = byId.get(line.productId)
+                            const locked = busy || fromOrder
+                            return [
+                                <tr key={index} className={wrong ? 'is-warn' : undefined}>
+                                    <td className='ux-id'>{index + 1}</td>
+                                    <td>
+                                        <select className='bpx-product' aria-label={`Product, line ${index + 1}`} disabled={locked} value={line.productId} onChange={(event) => pickProduct(index, event.target.value)}>
+                                            <option value=''>No product</option>
+                                            {products.map((entry) => <option key={entry.i_d} value={entry.i_d}>{nameOf(entry.name, entry.i_d)}</option>)}
+                                            {line.productId && !product ? <option value={line.productId}>{line.productId} (not in Products)</option> : null}
+                                        </select>
+                                    </td>
+                                    <td>{line.productId ? (
+                                        <select className='bpx-place' aria-label={`Sold from, line ${index + 1}`} disabled={locked} value={line.location} onChange={(event) => setLine(index, { location: event.target.value })}>
+                                            <option value=''>Choose</option>
+                                            {sellers.map((name) => <option key={name} value={name}>{name}</option>)}
+                                            {line.location && !sellers.includes(line.location) ? <option value={line.location}>{line.location} (no longer makes sales)</option> : null}
+                                        </select>
+                                    ) : <span className='ux-muted'>No stock</span>}</td>
+                                    <td><input className='ux-input bpx-desc' aria-label={`Description, line ${index + 1}`} disabled={locked} value={line.description} maxLength={200} onChange={(event) => setLine(index, { description: event.target.value })} /></td>
+                                    <td><input disabled={locked} className='ux-input bpx-num' type='number' min='0' step='any' inputMode='decimal' aria-label={`Quantity, line ${index + 1}`} value={line.quantity} onChange={(event) => setLine(index, { quantity: event.target.value })} /></td>
+                                    <td><input disabled={locked} className='ux-input bpx-num' type='number' min='0' step='any' inputMode='decimal' aria-label={`Unit price, line ${index + 1}`} value={line.unitPrice} onChange={(event) => setLine(index, { unitPrice: event.target.value })} /></td>
+                                    <td><input disabled={locked} className='ux-input bpx-num' type='number' min='0' step='any' inputMode='decimal' aria-label={`Discount, line ${index + 1}`} value={line.discount} onChange={(event) => setLine(index, { discount: event.target.value })} /></td>
+                                    <td><input disabled={locked} className='ux-input bpx-num' type='number' min='0' step='any' inputMode='decimal' aria-label={`Tax, line ${index + 1}`} value={line.tax} onChange={(event) => setLine(index, { tax: event.target.value })} /></td>
+                                    <td>
+                                        <select disabled={locked} className='bpx-account' aria-label={`Income account, line ${index + 1}`} value={line.account} onChange={(event) => setLine(index, { account: event.target.value })}>
+                                            <option value=''>From Accounting Links</option>
+                                            {accounts.map((account) => <option key={account['g/l code']} value={String(account['g/l code'])}>{account['g/l code']} {account.name}</option>)}
+                                        </select>
+                                    </td>
+                                    <td className='is-number'>{money(lineAmount(line))}</td>
+                                    <td>{lines.length > 1 && !fromOrder ? <Button variant='quiet' small disabled={busy} onClick={() => setLines((was) => was.filter((_, at) => at !== index))}>Remove</Button> : null}</td>
+                                </tr>,
+                                wrong ? <tr key={`${index}-wrong`} className='bpx-row-problem'><td colSpan={11}><p className='bpx-error' role='alert'>Line {index + 1}: {wrong}</p></td></tr> : null,
+                            ]
+                        })}</tbody>
+                    </table>
+                </TableRoom>
             </div>
             {!fromOrder ? <div className='bpx-more'><Button small disabled={busy || lines.length >= 200} onClick={() => setLines((was) => [...was, blankLine()])}>Add a line</Button></div> : null}
 
