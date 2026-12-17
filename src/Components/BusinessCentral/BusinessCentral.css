@@ -121,7 +121,7 @@
 .bc-field-narrow { flex: 0 1 190px; }
 .bc-field-wide { flex: 1 1 100%; max-width: none; }
 .bc-field-toggle { align-self: flex-end; min-height: 36px; }
-.bc-range { display: flex; align-items: center; gap: var(--space-2); }
+.bc-range { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-width: 0; }
 .bc-range .bc-input { width: auto; flex: 1 1 130px; min-width: 0; }
 
 .bc-check { display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--font-sm); cursor: pointer; }
@@ -568,6 +568,10 @@ button.bc-th-card:hover { box-shadow: 0 4px 14px rgba(23, 56, 41, 0.12); transfo
 .bc-root.ux {
     --bc-card-pad: 20px;
     gap: 20px;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    container: bc-layout / inline-size;
     color: var(--ux-ink);
     font-family: inherit;
     font-size: var(--ux-body);
@@ -600,7 +604,7 @@ button.bc-th-card:hover { box-shadow: 0 4px 14px rgba(23, 56, 41, 0.12); transfo
     font-size: var(--ux-body);
 }
 .bc-root.ux .bc-tabs { border-color: var(--ux-line); }
-.bc-root.ux .bc-tab-list { gap: 0 20px; overflow-x: visible; }
+.bc-root.ux .bc-tab-list { gap: 0 20px; max-width: 100%; overflow-x: auto; }
 .bc-root.ux .bc-tabs button {
     min-height: 40px;
     padding: 8px 0 9px;
@@ -715,6 +719,11 @@ button.bc-th-card:hover { box-shadow: 0 4px 14px rgba(23, 56, 41, 0.12); transfo
     .ui-page-shell.bc-shell { padding: 14px 16px 88px; }
     .bc-root.ux .bc-header-title { padding-left: 56px; }
 }
+@media (max-width: 900px) {
+    .bc-root.ux .bc-tabs { border-bottom: 0; }
+    .bc-root.ux .bc-tabs:not(.bc-tabs-inner) > .bc-tab-list { display: none; }
+    .bc-root.ux .bc-tabs:not(.bc-tabs-inner) > .bc-tabs-mobile { display: block; }
+}
 @media (max-width: 768px) {
     .bc-root.ux { --bc-card-pad: 16px; }
     .bc-root.ux .bc-header { padding: 0; }
@@ -723,4 +732,10 @@ button.bc-th-card:hover { box-shadow: 0 4px 14px rgba(23, 56, 41, 0.12); transfo
     .ui-page-shell.bc-shell { padding: 14px 12px 88px; }
     .bc-root.ux .ui-stat-grid,
     .bc-root.ux .bc-th-cards { grid-template-columns: minmax(0, 1fr) !important; }
+}
+@container bc-layout (max-width: 620px) {
+    .bc-root.ux .ui-stat-grid,
+    .bc-root.ux .bc-th-cards { grid-template-columns: minmax(0, 1fr) !important; }
+    .bc-root.ux .bc-chart-grid { grid-template-columns: minmax(0, 1fr); }
+    .bc-root.ux .bc-chart-head { align-items: flex-start; flex-wrap: wrap; }
 }
