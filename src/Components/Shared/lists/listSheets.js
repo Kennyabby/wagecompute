@@ -154,36 +154,121 @@ export const openBook = async (file, { old = false, maxBytes = MAX_FILE_BYTES, .
  * headings that are not columns of the list. Throws a sentence to show when the
  * file cannot be used.
  */
-export const readListFile = async (file, { columns, maxRows }, words) => {
-    const { XLSX, book } = await openBook(file, { sheetRows: maxRows + 60 })
-    const sheet = book.Sheets[book.SheetNames.find((entry) => plain(entry) === plain(words.sheet)) || book.SheetNames[0]]
+const selectedSheet = (book, words, requested) => {
+    const sheetName = requested || book.SheetNames.find((entry) => plain(entry) === plain(words.sheet)) || book.SheetNames[0]
+    if (!book.SheetNames.includes(sheetName)) stop('Choose a sheet from this file.')
+    return { sheetName, sheet: book.Sheets[sheetName] }
+}
+
+const sheetRange = (XLSX, sheet, maxRows) => {
     if (!sheet?.['!ref']) stop('This file has no rows in it.')
     const range = XLSX.utils.decode_range(sheet['!ref'])
+    range.e.r = Math.min(range.e.r, range.s.r + maxRows + 60)
     range.e.c = Math.min(range.e.c, 200)
+    return range
+}
+
+const headerRowOf = (XLSX, sheet, range, columns) => {
+    const at = (r, c) => sheet[XLSX.utils.encode_cell({ r, c })]
+    const byHeading = new Map(columns.flatMap((column) => [[plain(column.heading), column], [plain(column.name), column]]))
+    for (let r = range.s.r; r <= Math.min(range.e.r, range.s.r + 15); r += 1) {
+        const found = new Set()
+        for (let c = range.s.c; c <= range.e.c; c += 1) {
+            const column = byHeading.get(plain(String(at(r, c)?.v ?? '').trim()))
+            if (column && found.has(column)) stop(`The heading "${column.heading}" is there twice. Keep one and choose the file again.`)
+            if (column) found.add(column)
+        }
+        if (found.size >= Math.min(2, columns.length - 2)) return r
+    }
+    return -1
+}
+
+const headersAt = (XLSX, sheet, range, row) => {
+    const headers = []
+    for (let c = range.s.c; c <= range.e.c; c += 1) {
+        const label = String(sheet[XLSX.utils.encode_cell({ r: row, c })]?.v ?? '').trim()
+        headers.push({ index: c, label: label || `Column ${XLSX.utils.encode_col(c)}` })
+    }
+    return headers
+}
+
+/** Sheet and heading choices for imports that accept files with varied layouts. */
+export const inspectListFile = async (file, { columns, maxRows }, words, options = {}) => {
+    const { XLSX, book } = await openBook(file, { sheetRows: maxRows + 60 })
+    const { sheetName, sheet } = selectedSheet(book, words, options.sheetName)
+    const range = sheetRange(XLSX, sheet, maxRows)
+    const detected = headerRowOf(XLSX, sheet, range, columns)
+    const headerRows = []
+    for (let row = range.s.r; row <= Math.min(range.e.r, range.s.r + 15); row += 1) {
+        headerRows.push({ row: row + 1, headers: headersAt(XLSX, sheet, range, row) })
+    }
+    const headerRow = detected >= 0 ? detected + 1 : range.s.r + 1
+    const headers = headerRows.find((candidate) => candidate.row === headerRow)?.headers || []
+    return {
+        sheetNames: [...book.SheetNames],
+        sheetName,
+        headerRows,
+        headerRow,
+        headers,
+        startRow: headerRow + 1,
+        lastRow: range.e.r + 1,
+    }
+}
+
+export const readListFile = async (file, { columns, maxRows }, words, options = {}) => {
+    const { XLSX, book } = await openBook(file, { sheetRows: maxRows + 60 })
+    const { sheetName, sheet } = selectedSheet(book, words, options.sheetName)
+    if (!sheet?.['!ref']) stop('This file has no rows in it.')
+    const range = sheetRange(XLSX, sheet, maxRows)
     const at = (r, c) => sheet[XLSX.utils.encode_cell({ r, c })]
     const byHeading = new Map(columns.flatMap((column) => [[plain(column.heading), column], [plain(column.name), column]]))
 
-    // A title or two above the headings is allowed.
-    let top = -1
-    let found = new Map()
-    let ignored = []
-    for (let r = range.s.r; r <= Math.min(range.e.r, range.s.r + 15) && top < 0; r += 1) {
-        const here = new Map()
-        const other = []
-        for (let c = range.s.c; c <= range.e.c; c += 1) {
-            const text = String(at(r, c)?.v ?? '').trim()
-            const column = byHeading.get(plain(text))
-            if (column && [...here.values()].includes(column)) stop(`The heading "${column.heading}" is there twice. Keep one and choose the file again.`)
-            if (column) here.set(c, column)
-            else if (text) other.push(text.slice(0, 60))
-        }
-        // One heading is enough for a short list: a file of names alone is fine.
-        if (here.size >= Math.min(2, columns.length - 2)) { top = r; found = here; ignored = other }
+    const detected = headerRowOf(XLSX, sheet, range, columns)
+    const requestedHeader = options.headerRow === undefined || options.headerRow === '' ? null : Number(options.headerRow)
+    const top = requestedHeader === null ? (detected >= 0 ? detected : range.s.r) : requestedHeader - 1
+    if (!Number.isInteger(top) || top < range.s.r || top > range.e.r) {
+        stop('Choose a row in this sheet for the column headings.')
     }
-    if (top < 0) stop('The headings were not recognised. Download the template, copy the rows into it and choose that file.')
+    if (requestedHeader === null && !options.columnMap && detected < 0) {
+        stop('The headings were not recognised. Download the template, copy the rows into it and choose that file.')
+    }
+
+    const found = new Map()
+    if (options.columnMap) {
+        const allowed = new Set(columns.map((column) => column.name))
+        const indexes = new Set()
+        Object.entries(options.columnMap).forEach(([name, value]) => {
+            if (value === '' || value === null || value === undefined) return
+            const index = Number(value)
+            if (!allowed.has(name) || !Number.isInteger(index) || index < range.s.c || index > range.e.c) {
+                stop('One of the chosen columns is no longer in this file. Check the column matches and try again.')
+            }
+            if (indexes.has(index)) stop('A file column is matched to more than one product field.')
+            indexes.add(index)
+            found.set(index, columns.find((column) => column.name === name))
+        })
+    } else {
+        for (let c = range.s.c; c <= range.e.c; c += 1) {
+            const text = String(at(top, c)?.v ?? '').trim()
+            const column = byHeading.get(plain(text))
+            if (column && [...found.values()].includes(column)) stop(`The heading "${column.heading}" is there twice. Keep one and choose the file again.`)
+            if (column) found.set(c, column)
+        }
+        if (found.size < Math.min(2, columns.length - 2)) stop('The headings were not recognised. Download the template, copy the rows into it and choose that file.')
+    }
+
+    const first = options.startRow === undefined || options.startRow === '' ? top + 2 : Number(options.startRow)
+    if (!Number.isInteger(first) || first <= top + 1 || first > range.e.r + 1) {
+        stop('Choose a first product row after the headings and within the sheet.')
+    }
+    const used = new Set(found.keys())
+    const ignored = headersAt(XLSX, sheet, range, top)
+        .filter(({ index }) => !used.has(index))
+        .map(({ index }) => String(at(top, index)?.v ?? '').trim())
+        .filter(Boolean)
 
     const rows = []
-    for (let r = top + 1; r <= range.e.r; r += 1) {
+    for (let r = first - 1; r <= range.e.r; r += 1) {
         const row = {}
         found.forEach((column, c) => {
             const text = cellText(XLSX, at(r, c), column, !!book.Workbook?.WBProps?.date1904, XLSX.utils.encode_cell({ r, c })).trim()
@@ -193,7 +278,7 @@ export const readListFile = async (file, { columns, maxRows }, words) => {
     }
     if (!rows.length) stop(`There are no ${words.many} under the headings in this file.`)
     if (rows.length > maxRows) stop(`This file has more than ${maxRows.toLocaleString('en-GB')} ${words.many}. Split it and import the parts one at a time.`)
-    return { rows, ignored }
+    return { rows, ignored, sheetName, headerRow: top + 1, startRow: first }
 }
 
 const dayFirst = (value) => {

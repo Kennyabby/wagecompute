@@ -1,6 +1,6 @@
 import { TextDecoder } from 'util'
 import * as XLSX from 'xlsx'
-import { makeExport, makeTemplate, readListFile } from './listSheets'
+import { inspectListFile, makeExport, makeTemplate, readListFile } from './listSheets'
 
 // The browser has these; the test page does not.
 global.TextDecoder = TextDecoder
@@ -40,6 +40,43 @@ test('numbers and dates typed into Excel are read as people meant them', async (
     ]), spec, words)
     expect(rows).toEqual([{ i_d: '12', firstName: 'Ada', phoneNo: '08030000000', hiredDate: '2025-12-09', accountNo: '0123456789', line: 4 }])
     expect(ignored).toEqual(['Shoe size'])
+})
+
+test('a product import can choose its sheet, data row and source columns', async () => {
+    const book = XLSX.utils.book_new()
+    XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([['Notes']]), 'Read me')
+    XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([
+        ['Inventory from another system'],
+        ['Product title', 'Retail price', 'Unused'],
+        ['Ignore this row', 0, ''],
+        ['Orange drink', 25, 'note'],
+        ['Malt drink', 30, 'note'],
+    ]), 'Imported items')
+    const file = bookFile(book)
+    const inspected = await inspectListFile(file, spec, words, { sheetName: 'Imported items' })
+
+    expect(inspected.sheetNames).toEqual(['Read me', 'Imported items'])
+    expect(inspected.sheetName).toBe('Imported items')
+    expect(inspected.headerRows.find((row) => row.row === 2).headers.map((header) => header.label)).toEqual(['Product title', 'Retail price', 'Unused'])
+
+    const { rows, ignored } = await readListFile(file, spec, words, {
+        sheetName: 'Imported items',
+        headerRow: 2,
+        startRow: 4,
+        columnMap: { firstName: 0, salary: 1 },
+    })
+    expect(rows).toEqual([
+        { firstName: 'Orange drink', salary: '25', line: 4 },
+        { firstName: 'Malt drink', salary: '30', line: 5 },
+    ])
+    expect(ignored).toEqual(['Unused'])
+})
+
+test('a custom import row must follow its headings and each source column is used once', async () => {
+    const file = sheetFile([['Title'], ['Product', 'Price'], ['Drink', 20]], 'a.xlsx')
+    const options = { sheetName: 'Sheet1', headerRow: 2, columnMap: { firstName: 0, salary: 1 } }
+    await expect(readListFile(file, spec, words, { ...options, startRow: 2 })).rejects.toThrow('after the headings')
+    await expect(readListFile(file, spec, words, { ...options, startRow: 3, columnMap: { firstName: 0, salary: 0 } })).rejects.toThrow('more than one product field')
 })
 
 test('an export can be imported again without changing anything', async () => {

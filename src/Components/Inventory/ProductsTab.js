@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { IoAdd, IoBarcodeOutline, IoCloudUploadOutline, IoDownloadOutline, IoFunnelOutline, IoQrCodeOutline } from 'react-icons/io5'
 import { Button, Card, Dialog, Empty, Field, Notice, Paged, SearchBox, TableRoom, Tag } from '../Shared/ui/kit'
 import { SortHeading, SortSelect } from '../Shared/lists/sorting'
-import { downloadTemplate, readListFile } from '../Shared/lists/listSheets'
+import { downloadTemplate, inspectListFile, readListFile } from '../Shared/lists/listSheets'
 import Barcodes from './Barcodes'
 import { QrImage } from './ProductPanel'
 import { PRODUCT_COLUMNS, countOf, inOrder, matches, money, pictureOf, qty } from './inventoryFields'
@@ -27,49 +27,141 @@ export const IMPORT_SPEC = {
     ],
 }
 const WORDS = { sheet: 'Products', one: 'product', many: 'products', leftOut: 'Stock is not imported. Receive it with a purchase or a stock count.' }
+const simpleHeading = (value) => String(value || '').toLowerCase().replace(/[^a-z0-9]/g, '')
+const matchHeaders = (headers) => Object.fromEntries(IMPORT_SPEC.columns.map((column) => {
+    const target = simpleHeading(column.heading)
+    const name = simpleHeading(column.name)
+    const match = headers.find((header) => [simpleHeading(header.label), simpleHeading(header.raw)].some((value) => value === target || value === name))
+    return [column.name, match ? String(match.index) : '']
+}))
 
 const ImportDialog = ({ ask, onDone, onClose }) => {
     const [rows, setRows] = useState(null)
     const [results, setResults] = useState(null)
+    const [source, setSource] = useState(null)
+    const [mapping, setMapping] = useState({})
     const [busy, setBusy] = useState(false)
     const [problem, setProblem] = useState('')
+    const [round, setRound] = useState(0)
     const choose = async (event) => {
         const file = event.target.files?.[0]
         event.target.value = ''
         if (!file) return
         setProblem('')
+        setRows(null)
+        setResults(null)
+        setSource(null)
+        setBusy(true)
+        try {
+            const inspected = await inspectListFile(file, IMPORT_SPEC, WORDS)
+            setSource({ file, ...inspected, startRow: String(inspected.startRow) })
+            setMapping(matchHeaders(inspected.headers))
+        } catch (error) { setProblem(error.message || 'The file could not be read.') }
+        finally { setBusy(false); setRound((value) => value + 1) }
+    }
+    const changeSheet = async (event) => {
+        if (!source) return
+        setBusy(true)
+        setProblem('')
+        setRows(null)
         setResults(null)
         try {
-            const read = await readListFile(file, IMPORT_SPEC, WORDS)
+            const inspected = await inspectListFile(source.file, IMPORT_SPEC, WORDS, { sheetName: event.target.value })
+            setSource({ file: source.file, ...inspected, startRow: String(inspected.startRow) })
+            setMapping(matchHeaders(inspected.headers))
+        } catch (error) { setProblem(error.message || 'The sheet could not be read.') }
+        finally { setBusy(false) }
+    }
+    const changeHeaderRow = (event) => {
+        if (!source) return
+        const selected = source.headerRows.find((candidate) => candidate.row === Number(event.target.value))
+        if (!selected) return
+        setSource((was) => ({ ...was, headerRow: selected.row, headers: selected.headers, startRow: String(Math.max(Number(was.startRow) || 0, selected.row + 1)) }))
+        setMapping(matchHeaders(selected.headers))
+        setRows(null)
+        setResults(null)
+        setProblem('')
+    }
+    const changeStartRow = (event) => {
+        setSource((was) => ({ ...was, startRow: event.target.value }))
+        setRows(null)
+        setResults(null)
+        setProblem('')
+    }
+    const changeMapping = (name, value) => {
+        setMapping((was) => ({ ...was, [name]: value }))
+        setRows(null)
+        setResults(null)
+        setProblem('')
+    }
+    const readRows = async () => {
+        if (!source || busy) return
+        setProblem('')
+        const selected = Object.values(mapping).filter((value) => value !== '')
+        if (!mapping.name) { setProblem('Choose the column that contains each product name.'); return }
+        if (new Set(selected).size !== selected.length) { setProblem('Match each file column to only one product field.'); return }
+        setBusy(true)
+        try {
+            const columnMap = Object.fromEntries(Object.entries(mapping).filter(([, value]) => value !== '').map(([name, value]) => [name, Number(value)]))
+            const read = await readListFile(source.file, IMPORT_SPEC, WORDS, {
+                sheetName: source.sheetName,
+                headerRow: source.headerRow,
+                startRow: source.startRow,
+                columnMap,
+            })
             setRows(read.rows)
         } catch (error) { setProblem(error.message || 'The file could not be read.') }
+        finally { setBusy(false) }
     }
     const run = async () => {
         if (busy || !rows?.length) return
         setBusy(true)
         setProblem('')
-        const resp = await ask('inventory/importProducts', { rows: rows.map(({ line, ...row }) => row) })
-        setBusy(false)
-        if (resp?.err || !resp?.ok) { setProblem(resp?.mess || 'The import could not finish.'); return }
-        setResults(resp.results || [])
-        onDone()
+        try {
+            const resp = await ask('inventory/importProducts', { rows: rows.map(({ line, ...row }) => row) })
+            if (resp?.err || !resp?.ok) { setProblem(resp?.mess || 'The import could not finish.'); return }
+            setResults(resp.results || [])
+            onDone()
+        } catch (error) { setProblem(error.message || 'The import could not finish.') }
+        finally { setBusy(false) }
     }
     const added = (results || []).filter((r) => r.ok)
     const refused = (results || []).filter((r) => !r.ok)
     return (
-        <Dialog wide title='Import products from Excel' onClose={onClose} onSubmit={run} footer={<><Button onClick={onClose}>{results ? 'Done' : 'Cancel'}</Button>{rows && !results ? <Button variant='primary' type='submit' disabled={busy}>{busy ? 'Importing...' : `Import ${countOf(rows.length, 'product', 'products')}`}</Button> : null}</>}>
+        <Dialog wide title='Import products from Excel' onClose={onClose} onSubmit={run} footer={<><Button onClick={onClose}>{results ? 'Done' : 'Cancel'}</Button>{source && !rows && !results ? <Button variant='primary' onClick={readRows} disabled={busy}>{busy ? 'Reading...' : 'Read the selected rows'}</Button> : null}{rows && !results ? <Button variant='primary' type='submit' disabled={busy}>{busy ? 'Importing...' : `Import ${countOf(rows.length, 'product', 'products')}`}</Button> : null}</>}>
             {problem ? <div className='ux-message'><Notice tone='warn' title='Not imported'>{problem}</Notice></div> : null}
             <p>Fill in the template, one product to a row, then choose the file. Nothing is saved until you press Import, and every row is checked again on the server.</p>
             <div className='ux-toolbar'>
                 <Button onClick={() => downloadTemplate(IMPORT_SPEC, WORDS)}><IoDownloadOutline /> Download the template</Button>
-                <label className='ux-btn'><input type='file' accept='.xlsx,.xls,.csv' hidden onChange={choose} /><IoCloudUploadOutline /> Choose the file</label>
+                <label className='ux-btn'><input key={round} type='file' accept='.xlsx,.csv' hidden onChange={choose} /><IoCloudUploadOutline /> Choose the file</label>
             </div>
             {results ? (
                 <>
                     <Notice tone={refused.length ? 'warn' : 'good'} title={`${countOf(added.length, 'product', 'products')} added${refused.length ? `, ${refused.length} left out` : ''}`}>{refused.length ? 'Correct the rows below and import just those again.' : 'They are in the Products list now.'}</Notice>
                     {refused.length ? <TableRoom><table className='ux-table'><thead><tr><th>Row</th><th>Why</th></tr></thead><tbody>{refused.map((r) => <tr key={r.row}><td>{(rows[r.row - 1]?.line) || r.row}</td><td>{r.mess}</td></tr>)}</tbody></table></TableRoom> : null}
                 </>
-            ) : rows ? (
+            ) : source ? (
+                <>
+                    <div className='inv-fields'>
+                        <Field label='Worksheet'><select value={source.sheetName} onChange={changeSheet} disabled={busy}>{source.sheetNames.map((name) => <option key={name} value={name}>{name}</option>)}</select></Field>
+                        <Field label='Column headings on row'><select value={source.headerRow} onChange={changeHeaderRow} disabled={busy}>{source.headerRows.map((entry) => <option key={entry.row} value={entry.row}>Row {entry.row}</option>)}</select></Field>
+                        <Field label='First product row'><input type='number' min={source.headerRow + 1} max={source.lastRow} value={source.startRow} onChange={changeStartRow} disabled={busy} /></Field>
+                    </div>
+                    <p className='ux-note'>Choose the first row to import and match each product field to a column in the selected worksheet.</p>
+                    <div className='inv-fields'>
+                        {IMPORT_SPEC.columns.map((column) => (
+                            <Field key={column.name} label={column.name === 'name' ? `${column.heading} (required)` : column.heading}>
+                                <select value={mapping[column.name] || ''} onChange={(event) => changeMapping(column.name, event.target.value)} disabled={busy}>
+                                    <option value=''>Skip this field</option>
+                                    {source.headers.map((header) => <option key={header.index} value={header.index}>{header.label}</option>)}
+                                </select>
+                            </Field>
+                        ))}
+                    </div>
+                    {rows ? <p className='ux-note'>{countOf(rows.length, 'product row', 'product rows')} read from {source.sheetName}, starting at row {source.startRow}.</p> : null}
+                </>
+            ) : null}
+            {rows && !results ? (
                 <TableRoom>
                     <table className='ux-table'>
                         <thead><tr><th>Row</th><th>Name</th><th>Kind</th><th>Category</th><th className='is-number'>Sales price</th><th className='is-number'>Cost price</th></tr></thead>
