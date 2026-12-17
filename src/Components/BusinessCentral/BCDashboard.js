@@ -1,5 +1,5 @@
 import { useBCAccess } from './bcAccess'
-import { Fragment, useCallback, useEffect, useState } from 'react'
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import BCPreparing, { BCUpdating, usePreparingRetry } from './BCPreparing'
 import StatCard from '../Shared/ui/StatCard'
 import StatCardGrid from '../Shared/ui/StatCardGrid'
@@ -80,23 +80,23 @@ const FinancialSummary = ({ financial, comparedWith, onOpen, onOpenReport }) => 
             </div>
             {open && (
                 <div className='bc-table-scroll'>
-                    <table className='bc-table bc-working'>
+                    <table className='bc-table bc-working bc-dashboard-table'>
                         <thead><tr><th>Step</th><th>Made up of</th><th className='bc-num'>Amount</th></tr></thead>
                         <tbody>
                             {financial.steps.map((step, index) => [
                                 <tr key={`step-${index}`} className={step.kind === 'subtotal' || step.kind === 'total' ? 'bc-row-strong' : ''}>
-                                    <td>{step.kind === 'less' ? 'Less: ' : (step.kind === 'income' ? '' : 'Gives: ')}{step.label}</td>
-                                    <td />
-                                    <td className={`bc-num ${step.kind === 'total' || step.kind === 'subtotal' ? (signedOf(step) >= 0 ? 'bc-pos' : 'bc-neg') : ''}`}>
+                                    <td data-label='Step'>{step.kind === 'less' ? 'Less: ' : (step.kind === 'income' ? '' : 'Gives: ')}{step.label}</td>
+                                    <td data-label='Made up of' />
+                                    <td data-label='Amount' className={`bc-num ${step.kind === 'total' || step.kind === 'subtotal' ? (signedOf(step) >= 0 ? 'bc-pos' : 'bc-neg') : ''}`}>
                                         {/* A cost is in brackets. A cost that came out negative is a credit, shown with a plus. */}
                                         {step.kind === 'less' ? (signedOf(step) < 0 ? `+${formatValue(-signedOf(step), 'money')}` : `(${formatValue(signedOf(step), 'money')})`) : formatValue(signedOf(step), 'money')}
                                     </td>
                                 </tr>,
                                 ...(step.parts.length > 1 ? step.parts.map((part) => (
                                     <tr key={`part-${index}-${part.no}`} className='bc-working-part'>
-                                        <td />
-                                        <td>{part.label}</td>
-                                        <td className='bc-num'>{formatValue(signedOf(part), 'money')}</td>
+                                        <td data-label='Step' />
+                                        <td data-label='Made up of'>{part.label}</td>
+                                        <td data-label='Amount' className='bc-num'>{formatValue(signedOf(part), 'money')}</td>
                                     </tr>
                                 )) : []),
                             ])}
@@ -127,25 +127,46 @@ const MONTHLY_COLUMNS = [
  */
 const MonthlyPerformance = ({ api, monthly, branches }) => {
     const [year, setYear] = useState(monthly.year)
-    const [rows, setRows] = useState(monthly.rows)
-    const [loading, setLoading] = useState(false)
+    const [rowsByYear, setRowsByYear] = useState(() => (Array.isArray(monthly.rows) ? { [monthly.year]: monthly.rows } : {}))
+    const [rows, setRows] = useState(() => monthly.rows || [])
+    const [loading, setLoading] = useState(() => !Array.isArray(monthly.rows))
     const [error, setError] = useState('')
     const { preparing, awaitData } = usePreparingRetry()
+    const selectedYear = useRef(monthly.year)
 
-    const choose = async (next) => {
-        if (next === year || loading) return
-        setYear(next)
+    const loadYear = useCallback(async (next, isActive = () => true) => {
         setError('')
-        if (next === monthly.year) { setRows(monthly.rows); return }
         setLoading(true)
         try {
-            const response = await awaitData(() => api.getMonthly({ year: next, branches }), (fresh) => setRows(fresh.monthly.rows))
-            setRows(response.monthly.rows)
+            const show = (nextRows) => {
+                if (!isActive()) return
+                setRowsByYear((current) => ({ ...current, [next]: nextRows }))
+                if (selectedYear.current === next) setRows(nextRows)
+            }
+            const response = await awaitData(() => api.getMonthly({ year: next, branches }), (fresh) => show(fresh.monthly.rows))
+            show(response.monthly.rows)
         } catch (failure) {
-            setError(failure.message)
+            if (isActive()) setError(failure.message)
         } finally {
-            setLoading(false)
+            if (isActive()) setLoading(false)
         }
+    }, [api, branches, awaitData])
+
+    useEffect(() => {
+        if (Array.isArray(monthly.rows)) return undefined
+        let active = true
+        loadYear(monthly.year, () => active)
+        return () => { active = false }
+    }, [loadYear, monthly.year, monthly.rows])
+
+    const choose = (next) => {
+        if (next === year || loading) return
+        selectedYear.current = next
+        setYear(next)
+        setError('')
+        if (Object.prototype.hasOwnProperty.call(rowsByYear, next)) { setRows(rowsByYear[next]); return }
+        setRows([])
+        loadYear(next)
     }
 
     // Columns for kinds of cost this company never posts are left out.
@@ -174,28 +195,34 @@ const MonthlyPerformance = ({ api, monthly, branches }) => {
             </header>
             {error && <div className='bc-banner bc-banner-error'>{error}</div>}
             <BCPreparing progress={preparing} />
-            <div className={loading ? 'bc-stale' : ''}>
-                <BCChart chart={chart} />
-                <div className='bc-table-scroll'>
-                    <table className='bc-table'>
-                        <thead><tr><th>Month</th>{columns.map((column) => <th key={column.key} className='bc-num'>{column.label}</th>)}</tr></thead>
-                        <tbody>
-                            {rows.map((row) => (
-                                <tr key={row.month}>
-                                    <td>{MONTH_NAMES[Number(row.month.slice(5, 7)) - 1]} {row.month.slice(0, 4)}</td>
-                                    {columns.map((column) => <td key={column.key} className={`bc-num ${column.key === 'netProfit' || column.key === 'grossProfit' ? (row[column.key] < 0 ? 'bc-neg' : '') : ''}`}>{formatValue(row[column.key], 'money')}</td>)}
-                                </tr>
-                            ))}
-                            {rows.length === 0 && <tr><td colSpan={columns.length + 1} className='bc-empty'>Nothing was posted in {year}.</td></tr>}
-                        </tbody>
-                        {rows.length > 0 && (
-                            <tfoot>
-                                <tr><td>Total for {year}</td>{columns.map((column) => <td key={column.key} className='bc-num'>{formatValue(totals[column.key], 'money')}</td>)}</tr>
-                            </tfoot>
-                        )}
-                    </table>
+            {loading && !Object.prototype.hasOwnProperty.call(rowsByYear, year) ? (
+                <p className='bc-empty' role='status'>Loading monthly performance...</p>
+            ) : error && !Object.prototype.hasOwnProperty.call(rowsByYear, year) ? (
+                <p className='bc-empty' role='status'>Monthly performance could not be loaded.</p>
+            ) : (
+                <div className={loading ? 'bc-stale' : ''}>
+                    <BCChart chart={chart} />
+                    <div className='bc-table-scroll'>
+                        <table className='bc-table bc-dashboard-table'>
+                            <thead><tr><th>Month</th>{columns.map((column) => <th key={column.key} className='bc-num'>{column.label}</th>)}</tr></thead>
+                            <tbody>
+                                {rows.map((row) => (
+                                    <tr key={row.month}>
+                                        <td data-label='Month'>{MONTH_NAMES[Number(row.month.slice(5, 7)) - 1]} {row.month.slice(0, 4)}</td>
+                                        {columns.map((column) => <td key={column.key} data-label={column.label} className={`bc-num ${column.key === 'netProfit' || column.key === 'grossProfit' ? (row[column.key] < 0 ? 'bc-neg' : '') : ''}`}>{formatValue(row[column.key], 'money')}</td>)}
+                                    </tr>
+                                ))}
+                                {rows.length === 0 && <tr><td colSpan={columns.length + 1} className='bc-empty'>Nothing was posted in {year}.</td></tr>}
+                            </tbody>
+                            {rows.length > 0 && (
+                                <tfoot>
+                                    <tr><td data-label='Month'>Total for {year}</td>{columns.map((column) => <td key={column.key} data-label={column.label} className='bc-num'>{formatValue(totals[column.key], 'money')}</td>)}</tr>
+                                </tfoot>
+                            )}
+                        </table>
+                    </div>
                 </div>
-            </div>
+            )}
         </section>
     )
 }
@@ -282,6 +309,8 @@ const BCDashboard = ({ api, lookups, lastSyncedAt, syncedAt, live, canManage, on
     const [loading, setLoading] = useState(false)
     const [error, setError] = useState('')
     const { preparing, updating, awaitData } = usePreparingRetry()
+    const onLoadedRef = useRef(onLoaded)
+    onLoadedRef.current = onLoaded
     const [discovering, setDiscovering] = useState(false)
     // Which blocks, tiles and charts show, and in what order, as an admin
     // arranged them. Empty means the dashboard as it comes.
@@ -324,13 +353,13 @@ const BCDashboard = ({ api, lookups, lastSyncedAt, syncedAt, live, canManage, on
         try {
             const response = await awaitData(() => api.getDashboard(params), (fresh) => setDashboard(fresh.dashboard))
             setDashboard(response.dashboard)
-            if (onLoaded) onLoaded()
+            if (onLoadedRef.current) onLoadedRef.current()
         } catch (failure) {
             setError(failure.message)
         } finally {
             setLoading(false)
         }
-    }, [api, awaitData, onLoaded])
+    }, [api, awaitData])
 
     // Reload when a sync finishes, so the figures follow the data without a
     // manual refresh. `values` is read at that moment, not tracked, because
@@ -390,19 +419,21 @@ const BCDashboard = ({ api, lookups, lastSyncedAt, syncedAt, live, canManage, on
                         {needed.length ? 'Some reports are waiting for these.' : 'Every report can run. These add detail.'}
                         {' '}Publish each page as a web service under the name shown, then {canManage ? 'press Discover' : 'ask an admin to press Discover'}.
                     </p>
-                    <table className='bc-table'>
-                        <thead><tr><th>Page</th><th>Table</th><th>Publish as (service name)</th><th>Needed for</th></tr></thead>
-                        <tbody>
-                            {missing.map((entry) => (
-                                <tr key={entry.key}>
-                                    <td>{entry.page || ''}</td>
-                                    <td>{entry.label}</td>
-                                    <td><code>{entry.service}</code></td>
-                                    <td>{entry.optional ? `Optional. ${entry.purpose}` : entry.reports.join(', ')}</td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
+                    <div className='bc-table-scroll'>
+                        <table className='bc-table bc-dashboard-table'>
+                            <thead><tr><th>Page</th><th>Table</th><th>Publish as (service name)</th><th>Needed for</th></tr></thead>
+                            <tbody>
+                                {missing.map((entry) => (
+                                    <tr key={entry.key}>
+                                        <td data-label='Page'>{entry.page || ''}</td>
+                                        <td data-label='Table'>{entry.label}</td>
+                                        <td data-label='Publish as'><code>{entry.service}</code></td>
+                                        <td data-label='Needed for'>{entry.optional ? `Optional. ${entry.purpose}` : entry.reports.join(', ')}</td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
                     {discoverNote && <p className='bc-muted' role='status'>{discoverNote}</p>}
                 </section>
             )}
@@ -499,18 +530,20 @@ const BCDashboard = ({ api, lookups, lastSyncedAt, syncedAt, live, canManage, on
                             {dashboard.lists.lowStock.length === 0 ? (
                                 <p className='bc-empty'>No item is at or below its reorder point. Items without a reorder point on the item card are not checked.</p>
                             ) : (
-                                <table className='bc-table'>
-                                    <thead><tr><th>Item</th><th className='bc-num'>On hand</th><th className='bc-num'>Reorder point</th></tr></thead>
-                                    <tbody>
-                                        {dashboard.lists.lowStock.map((item) => (
-                                            <tr key={item.itemNo}>
-                                                <td>{item.description}<span className='bc-sub'>{item.itemNo}</span></td>
-                                                <td className='bc-num'>{formatValue(item.onHand, 'qty')}</td>
-                                                <td className='bc-num'>{formatValue(item.reorderPoint, 'qty')}</td>
-                                            </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
+                                <div className='bc-table-scroll'>
+                                    <table className='bc-table bc-dashboard-table bc-low-stock-table'>
+                                        <thead><tr><th>Item</th><th className='bc-num'>On hand</th><th className='bc-num'>Reorder point</th></tr></thead>
+                                        <tbody>
+                                            {dashboard.lists.lowStock.map((item) => (
+                                                <tr key={item.itemNo}>
+                                                    <td data-label='Item'>{item.description}<span className='bc-sub'>{item.itemNo}</span></td>
+                                                    <td data-label='On hand' className='bc-num'>{formatValue(item.onHand, 'qty')}</td>
+                                                    <td data-label='Reorder point' className='bc-num'>{formatValue(item.reorderPoint, 'qty')}</td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
                             )}
                         </section>
 
@@ -522,19 +555,21 @@ const BCDashboard = ({ api, lookups, lastSyncedAt, syncedAt, live, canManage, on
                             {dashboard.lists.idleStock.length === 0 ? (
                                 <p className='bc-empty'>Every item in stock moved during this period.</p>
                             ) : (
-                                <table className='bc-table'>
-                                    <thead><tr><th>Item</th><th className='bc-num'>On hand</th><th className='bc-num'>Value</th><th>Last moved out</th></tr></thead>
-                                    <tbody>
-                                        {dashboard.lists.idleStock.map((item) => (
-                                            <tr key={item.itemNo}>
-                                                <td>{item.description}<span className='bc-sub'>{item.itemNo}</span></td>
-                                                <td className='bc-num'>{formatValue(item.onHand, 'qty')}</td>
-                                                <td className='bc-num'>{formatValue(item.value, 'money')}</td>
-                                                <td>{item.lastOut || 'Never'}</td>
-                                            </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
+                                <div className='bc-table-scroll'>
+                                    <table className='bc-table bc-dashboard-table bc-idle-table'>
+                                        <thead><tr><th>Item</th><th className='bc-num'>On hand</th><th className='bc-num'>Value</th><th>Last moved out</th></tr></thead>
+                                        <tbody>
+                                            {dashboard.lists.idleStock.map((item) => (
+                                                <tr key={item.itemNo}>
+                                                    <td data-label='Item'>{item.description}<span className='bc-sub'>{item.itemNo}</span></td>
+                                                    <td data-label='On hand' className='bc-num'>{formatValue(item.onHand, 'qty')}</td>
+                                                    <td data-label='Value' className='bc-num'>{formatValue(item.value, 'money')}</td>
+                                                    <td data-label='Last moved out'>{item.lastOut || 'Never'}</td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
                             )}
                         </section>
                     </div>

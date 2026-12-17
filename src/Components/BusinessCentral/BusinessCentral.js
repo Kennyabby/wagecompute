@@ -1,4 +1,5 @@
 import './BusinessCentral.css'
+import '../Shared/ui/kit.css'
 
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import ContextProvider from '../../Resources/ContextProvider'
@@ -303,10 +304,42 @@ const BusinessCentral = () => {
     }, [branchesPending, loadLookups])
 
     if (loadError && !info) {
-        return <PageShell maxWidth={1400}><div className='bc-root'><div className='bc-banner bc-banner-error'>{loadError}</div></div></PageShell>
+        return (
+            <PageShell maxWidth='none' className='bc-shell'>
+                <div className='ux bc-root'>
+                    <header className='bc-header'>
+                        <div className='bc-header-title'>
+                            <span className='bc-eyebrow'>ERP reporting</span>
+                            <h1>Business Central Reports</h1>
+                            <p className='bc-muted'>Connect your Business Central server to see its ledgers, items and documents as dashboards and reports here.</p>
+                        </div>
+                    </header>
+                    <div className='bc-banner bc-banner-error bc-load-error' role='alert'>
+                        <span>{loadError}</span>
+                        <button type='button' className='bc-button' onClick={refreshAll}>Try again</button>
+                    </div>
+                </div>
+            </PageShell>
+        )
     }
     if (!info) {
-        return <PageShell maxWidth={1400}><div className='bc-root'><p className='bc-empty'>Loading Business Central Reports...</p></div></PageShell>
+        return (
+            <PageShell maxWidth='none' className='bc-shell'>
+                <div className='ux bc-root'>
+                    <header className='bc-header'>
+                        <div className='bc-header-title'>
+                            <span className='bc-eyebrow'>ERP reporting</span>
+                            <h1>Business Central Reports</h1>
+                            <p className='bc-muted'>Connect your Business Central server to see its ledgers, items and documents as dashboards and reports here.</p>
+                        </div>
+                    </header>
+                    <div className='bc-card bc-boot' role='status'>
+                        <span className='bc-dot bc-dot-live' aria-hidden='true' />
+                        <span>Connecting to Business Central...</span>
+                    </div>
+                </div>
+            </PageShell>
+        )
     }
 
     const { connection, datasets, secretsConfigured } = info
@@ -363,10 +396,11 @@ const BusinessCentral = () => {
 
     if (!connection) {
         return (
-            <PageShell maxWidth={1400}>
-                <div className='bc-root'>
+            <PageShell maxWidth='none' className='bc-shell'>
+                <div className='ux bc-root'>
                     <header className='bc-header'>
-                        <div>
+                        <div className='bc-header-title'>
+                            <span className='bc-eyebrow'>ERP reporting</span>
                             <h1>Business Central Reports</h1>
                             <p className='bc-muted'>Connect your Business Central server to see its ledgers, items and documents as dashboards and reports here.</p>
                         </div>
@@ -382,10 +416,11 @@ const BusinessCentral = () => {
 
     if (adding) {
         return (
-            <PageShell maxWidth={1400}>
-                <div className='bc-root'>
+            <PageShell maxWidth='none' className='bc-shell'>
+                <div className='ux bc-root'>
                     <header className='bc-header'>
-                        <div>
+                        <div className='bc-header-title'>
+                            <span className='bc-eyebrow'>ERP reporting</span>
                             <h1>Business Central Reports</h1>
                             <p className='bc-muted'>Add a connection</p>
                         </div>
@@ -421,10 +456,11 @@ const BusinessCentral = () => {
 
     return (
         <BCAccessProvider value={access}>
-        <PageShell maxWidth={1400}>
-            <div className='bc-root'>
+        <PageShell maxWidth='none' className='bc-shell'>
+            <div className='ux bc-root'>
                 <header className='bc-header'>
-                    <div>
+                    <div className='bc-header-title'>
+                        <span className='bc-eyebrow'>ERP reporting</span>
                         <h1>Business Central Reports</h1>
                         <p className='bc-muted'>{connection.name && connection.name !== connection.company ? `${connection.name}: ` : ''}{companyLabel(connection) || 'No company selected'}</p>
                     </div>
@@ -443,64 +479,75 @@ const BusinessCentral = () => {
 
                 {info.moving && <div className='bc-banner bc-banner-info'>This connection is being moved between workspaces. Reports and syncs are held until the move has finished{access.admin ? '; its progress is on the Connection tab' : ''}.</div>}
                 {info.boundElsewhere && <div className='bc-banner bc-banner-error'>{companyLabel(connection)} now belongs to another workspace, so it cannot be used here. {access.admin ? 'Remove this connection on the Connection tab, or ask that workspace for a transfer code.' : 'Ask an admin.'}</div>}
-                <nav className='bc-tabs' aria-label='Business Central sections'>
-                    {tabs.map((entry) => (
-                        <button key={entry.key} type='button' className={activeTab === entry.key ? 'active' : ''} aria-current={activeTab === entry.key ? 'page' : undefined} onClick={() => setTab(entry.key)}>
-                            {entry.label}
-                        </button>
-                    ))}
-                </nav>
+                {tabs.length > 0 && (
+                    <nav className='bc-tabs' aria-label='Business Central sections'>
+                        <div className='bc-tab-list'>
+                            {tabs.map((entry) => (
+                                <button key={entry.key} type='button' className={activeTab === entry.key ? 'active' : ''} aria-current={activeTab === entry.key ? 'page' : undefined} onClick={() => setTab(entry.key)}>
+                                    {entry.label}
+                                </button>
+                            ))}
+                        </div>
+                        <div className='bc-tabs-mobile'>
+                            <select className='bc-input' aria-label='Business Central section' value={activeTab} onChange={(event) => setTab(event.target.value)}>
+                                {tabs.map((entry) => <option key={entry.key} value={entry.key}>{entry.label}</option>)}
+                            </select>
+                        </div>
+                    </nav>
+                )}
 
-                {wantsData && notDiscovered && (
-                    <div className='bc-card bc-first-sync'>
-                        <h3>The connection is not finished</h3>
-                        <p className='bc-muted'>Choose the company and save the connection so the published pages can be read.</p>
-                        {canManage && <button type='button' className='bc-button bc-button-primary' onClick={() => setTab('connection')}>Open Connection</button>}
-                    </div>
-                )}
-                {wantsData && !notDiscovered && needsFirstSync && (
-                    <div className='bc-card bc-first-sync'>
-                        <h3>{running ? 'The first sync is running' : 'No data has been synced yet'}</h3>
-                        <p className='bc-muted'>
-                            {running
-                                ? 'Dashboards and reports fill in as each table finishes. The first load reads full ledger history, so it can take a while.'
-                                : 'This workspace keeps a stored copy of Business Central. Run the first sync to fill it.'}
-                        </p>
-                        <button type='button' className='bc-button bc-button-primary' onClick={() => setTab('data')}>Open Data Sync</button>
-                    </div>
-                )}
-                {wantsData && !notDiscovered && !needsFirstSync && (
-                    <>
-                        {activeTab === 'dashboard' && <BCDashboard api={api} lookups={lookups} lastSyncedAt={lastSyncedAt} syncedAt={connection?.lastSyncFinishedAt || 0} live={!stored} canManage={canManage} onOpenReport={openReport} onLoaded={onDataLoaded} onDiscovered={refreshAll} />}
-                        {activeTab === 'transactions' && <BCTransactions api={api} lookups={lookups} lastSyncedAt={lastSyncedAt} onLoaded={onDataLoaded} onGoTo={setTab} />}
-                        {activeTab === 'bank' && <BCBankStatement api={api} lookups={lookups} />}
-                        {activeTab === 'reports' && <BCReports api={api} lookups={lookups} lastSyncedAt={lastSyncedAt} openKey={reportKey} openPreset={reportPreset} onOpenKey={pickReport} onOpenReport={openReport} onGoTo={setTab} onLoaded={onDataLoaded} notify={notify} />}
-                    </>
-                )}
-                {/* Works from its own staging records, so it does not wait for the live reading the reports need. */}
-                {activeTab === 'einvoice' && !notDiscovered && <BCEInvoice api={api} notify={notify} />}
-                {activeTab === 'einvoice' && notDiscovered && <div className='bc-banner bc-banner-info'>Finish the Business Central connection first. E-invoicing reads posted invoices through it.</div>}
-                {activeTab === 'changes' && <BCChanges api={api} datasets={datasets} lastSyncedAt={lastSyncedAt} onGoTo={setTab} />}
-                {activeTab === 'data' && stored && (
-                    <BCSync
-                        api={api}
-                        connection={connection}
-                        datasets={datasets}
-                        status={status}
-                        history={history}
-                        canManage={canManage}
-                        busy={busy}
-                        onStart={startSync}
-                        onCancel={cancelSync}
-                        onGoTo={setTab}
-                    />
-                )}
-                {activeTab === 'data' && !stored && <BCLive api={api} canManage={canManage} notify={notify} onGoTo={setTab} />}
-                {activeTab === 'connection' && canManage && connectionPage}
-                {activeTab === 'connection' && canManage && !notDiscovered && <BCDocClasses api={api} notify={notify} />}
-                {activeTab === 'connection' && access.admin && <BCTransfer api={api} connection={connection} connections={connections} onChanged={refreshAll} notify={notify} />}
-                {activeTab === 'access' && access.admin && <BCAccessUsers api={api} notify={notify} lookups={lookups} />}
-                {!tabs.length && <div className='bc-banner bc-banner-info'>Your access to Business Central does not include any of its pages yet. An admin can give it on the Access tab.</div>}
+                <main className='bc-main' id='bc-main'>
+                    {wantsData && notDiscovered && (
+                        <div className='bc-card bc-first-sync'>
+                            <h3>The connection is not finished</h3>
+                            <p className='bc-muted'>Choose the company and save the connection so the published pages can be read.</p>
+                            {canManage && <button type='button' className='bc-button bc-button-primary' onClick={() => setTab('connection')}>Open Connection</button>}
+                        </div>
+                    )}
+                    {wantsData && !notDiscovered && needsFirstSync && (
+                        <div className='bc-card bc-first-sync'>
+                            <h3>{running ? 'The first sync is running' : 'No data has been synced yet'}</h3>
+                            <p className='bc-muted'>
+                                {running
+                                    ? 'Dashboards and reports fill in as each table finishes. The first load reads full ledger history, so it can take a while.'
+                                    : 'This workspace keeps a stored copy of Business Central. Run the first sync to fill it.'}
+                            </p>
+                            <button type='button' className='bc-button bc-button-primary' onClick={() => setTab('data')}>Open Data Sync</button>
+                        </div>
+                    )}
+                    {wantsData && !notDiscovered && !needsFirstSync && (
+                        <>
+                            {activeTab === 'dashboard' && <BCDashboard api={api} lookups={lookups} lastSyncedAt={lastSyncedAt} syncedAt={connection?.lastSyncFinishedAt || 0} live={!stored} canManage={canManage} onOpenReport={openReport} onLoaded={onDataLoaded} onDiscovered={refreshAll} />}
+                            {activeTab === 'transactions' && <BCTransactions api={api} lookups={lookups} lastSyncedAt={lastSyncedAt} onLoaded={onDataLoaded} onGoTo={setTab} />}
+                            {activeTab === 'bank' && <BCBankStatement api={api} lookups={lookups} />}
+                            {activeTab === 'reports' && <BCReports api={api} lookups={lookups} lastSyncedAt={lastSyncedAt} openKey={reportKey} openPreset={reportPreset} onOpenKey={pickReport} onOpenReport={openReport} onGoTo={setTab} onLoaded={onDataLoaded} notify={notify} />}
+                        </>
+                    )}
+                    {/* Works from its own staging records, so it does not wait for the live reading the reports need. */}
+                    {activeTab === 'einvoice' && !notDiscovered && <BCEInvoice api={api} notify={notify} />}
+                    {activeTab === 'einvoice' && notDiscovered && <div className='bc-banner bc-banner-info'>Finish the Business Central connection first. E-invoicing reads posted invoices through it.</div>}
+                    {activeTab === 'changes' && <BCChanges api={api} datasets={datasets} lastSyncedAt={lastSyncedAt} onGoTo={setTab} />}
+                    {activeTab === 'data' && stored && (
+                        <BCSync
+                            api={api}
+                            connection={connection}
+                            datasets={datasets}
+                            status={status}
+                            history={history}
+                            canManage={canManage}
+                            busy={busy}
+                            onStart={startSync}
+                            onCancel={cancelSync}
+                            onGoTo={setTab}
+                        />
+                    )}
+                    {activeTab === 'data' && !stored && <BCLive api={api} canManage={canManage} notify={notify} onGoTo={setTab} />}
+                    {activeTab === 'connection' && canManage && connectionPage}
+                    {activeTab === 'connection' && canManage && !notDiscovered && <BCDocClasses api={api} notify={notify} />}
+                    {activeTab === 'connection' && access.admin && <BCTransfer api={api} connection={connection} connections={connections} onChanged={refreshAll} notify={notify} />}
+                    {activeTab === 'access' && access.admin && <BCAccessUsers api={api} notify={notify} lookups={lookups} />}
+                    {!tabs.length && <div className='bc-banner bc-banner-info'>Your access to Business Central does not include any of its pages yet. An admin can give it on the Access tab.</div>}
+                </main>
             </div>
         </PageShell>
         </BCAccessProvider>

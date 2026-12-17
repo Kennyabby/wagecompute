@@ -40,7 +40,7 @@ const ChartTooltip = ({ active, payload, label, format, series }) => {
 
 const ChartTable = ({ chart }) => (
     <div className='bc-chart-table'>
-        <table className='bc-table'>
+        <table className='bc-table bc-dashboard-table'>
             <thead>
                 <tr>
                     <th>{chart.xKey === 'period' ? 'Period' : 'Name'}</th>
@@ -50,8 +50,8 @@ const ChartTable = ({ chart }) => (
             <tbody>
                 {chart.data.map((row, index) => (
                     <tr key={index}>
-                        <td>{formatPeriod(row[chart.xKey])}</td>
-                        {chart.series.map((series) => <td key={series.key} className='bc-num'>{formatValue(row[series.key], chart.format)}</td>)}
+                        <td data-label={chart.xKey === 'period' ? 'Period' : 'Name'}>{formatPeriod(row[chart.xKey])}</td>
+                        {chart.series.map((series) => <td key={series.key} data-label={series.label} className='bc-num'>{formatValue(row[series.key], chart.format)}</td>)}
                     </tr>
                 ))}
             </tbody>

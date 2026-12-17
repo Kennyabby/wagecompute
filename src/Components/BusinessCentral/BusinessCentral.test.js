@@ -10,17 +10,17 @@ jest.mock('./bcEinvFiles', () => ({ downloadTemplate: jest.fn(), printInvoice: j
 // The server, reduced to what the module's shell asks of it. `live` is what
 // the next look at Business Central will report.
 const makeServer = () => {
-    const state = { calls: [], live: { ready: true, seq: 0, changes: [] }, connections: [
+    const state = { calls: [], live: { ready: true, seq: 0, changes: [] }, storageMode: 'live', connections: [
         { id: 'connection', name: 'Water factory', company: 'Jazmyne Water Factory LIVE', primary: true, ready: true },
         { id: 'c2', name: 'Drinks factory', company: 'Jazmyne Drinks', primary: false, ready: true },
     ], publishedServices: ['ItemApplicationEntries', 'PostedItemTrackingLines'] }
     const connectionOf = (id) => {
         const entry = state.connections.find((candidate) => candidate.id === (id || 'connection')) || state.connections[0]
-        return { ...entry, baseUrl: 'http://203.0.113.10:8080/bcodata', authType: 'ntlm', username: 'reader', hasPassword: true, discoveredAt: 1, storageMode: 'live', datasets: {}, services: state.publishedServices }
+        return { ...entry, baseUrl: 'http://203.0.113.10:8080/bcodata', authType: 'ntlm', username: 'reader', hasPassword: true, discoveredAt: 1, storageMode: state.storageMode, datasets: {}, services: state.publishedServices }
     }
     const fetchServer = jest.fn(async (method, body, endpoint) => {
         state.calls.push({ method, endpoint, connectionId: body?.connectionId || '' })
-        if (endpoint === 'bc/connection') return { ok: true, connection: connectionOf(body?.connectionId), connections: state.connections, datasets: [], secretsConfigured: true, canManage: !state.access, storageMode: 'live', ...(state.access ? { access: state.access } : {}) }
+        if (endpoint === 'bc/connection') return { ok: true, connection: connectionOf(body?.connectionId), connections: state.connections, datasets: [], secretsConfigured: true, canManage: !state.access, storageMode: state.storageMode, ...(state.access ? { access: state.access } : {}) }
         if (endpoint === 'bc/lookups') return { ok: true, lookups: { hasBranch: false, branchesKnown: true, items: [], locations: [], categories: [] } }
         if (endpoint === 'bc/dashboard') return { ok: true, dashboard: { comparedWith: { days: 30 }, kpis: [{ key: 'sales', label: `Sales of ${body?.connectionId || 'primary'}`, value: 1, format: 'money' }], charts: [], lists: { lowStock: [], idleStock: [] }, missing: [] } }
         if (endpoint === 'bc/live/status') return { ok: true, live: state.live }
@@ -77,6 +77,24 @@ test('a remembered connection that no longer exists falls back to the primary', 
     mountModule(server)
     expect(await screen.findByText('Sales of primary')).toBeInTheDocument()
     await waitFor(() => expect(window.localStorage.getItem('bc.connectionId')).toBeNull())
+})
+
+test('a failed connection load can retry the connection and its related data', async () => {
+    const server = makeServer()
+    const respond = server.fetchServer.getMockImplementation()
+    let failed = false
+    server.fetchServer.mockImplementation(async (method, body, endpoint, ...rest) => {
+        if (endpoint === 'bc/connection' && !failed) {
+            failed = true
+            throw new Error('Connection temporarily unavailable.')
+        }
+        return respond(method, body, endpoint, ...rest)
+    })
+    mountModule(server)
+    expect(await screen.findByText('Connection temporarily unavailable.')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByText('Sales of primary')).toBeInTheDocument()
+    expect(server.state.calls.some((call) => call.endpoint === 'bc/lookups')).toBe(true)
 })
 
 test('an admin can open the form for another connection and cancel out of it', async () => {
@@ -216,5 +234,26 @@ test('an admin gets the Access tab', async () => {
     const server = makeServer()
     mountModule(server)
     const tabs = await screen.findByRole('navigation', { name: 'Business Central sections' })
-    expect(within(tabs).getByRole('button', { name: 'Access' })).toBeInTheDocument()
+    expect(within(tabs).getAllByRole('button').map((button) => button.textContent)).toEqual([
+        'Dashboard', 'Transactions', 'Reports', 'Bank statements', 'E-Invoicing', 'Data', 'Connection', 'Access',
+    ])
+})
+
+test('stored connections include the Changes and Data Sync sections', async () => {
+    const server = makeServer()
+    server.state.storageMode = 'stored'
+    mountModule(server)
+    const tabs = await screen.findByRole('navigation', { name: 'Business Central sections' })
+    expect(within(tabs).getAllByRole('button').map((button) => button.textContent)).toEqual([
+        'Dashboard', 'Transactions', 'Reports', 'Bank statements', 'E-Invoicing', 'Changes', 'Data Sync', 'Connection', 'Access',
+    ])
+})
+
+test('the mobile section picker opens the selected page and updates its address', async () => {
+    const server = makeServer()
+    mountModule(server)
+    fireEvent.change(await screen.findByLabelText('Business Central section'), { target: { value: 'reports' } })
+    expect(window.location.search).toBe('?tab=reports')
+    const tabs = await screen.findByRole('navigation', { name: 'Business Central sections' })
+    expect(within(tabs).getByRole('button', { name: 'Reports' })).toHaveAttribute('aria-current', 'page')
 })

@@ -29,6 +29,17 @@ test('a dashboard tile opens the report behind it with the dashboard filters', a
     expect(screen.getByText('No report behind this')).toBeInTheDocument()
 })
 
+test('changing the loaded callback does not request the dashboard again', async () => {
+    const api = { getDashboard: jest.fn().mockResolvedValue({ dashboard }) }
+    const props = { api, lookups: { hasBranch: true, locations: [], branches: [] }, live: true, onOpenReport: () => {} }
+    const { rerender } = render(<BCDashboard {...props} onLoaded={() => {}} />)
+
+    expect(await screen.findByText('No report behind this')).toBeInTheDocument()
+    rerender(<BCDashboard {...props} onLoaded={() => {}} />)
+
+    await waitFor(() => expect(api.getDashboard).toHaveBeenCalledTimes(1))
+})
+
 test('the reports a person opens most are offered at the top and open on the dashboard period', async () => {
     const onOpenReport = jest.fn()
     const api = {
@@ -139,6 +150,20 @@ test('monthly performance shows a year as a chart and a table, and another year 
     fireEvent.click(screen.getByRole('button', { name: '2026' }))
     expect(await screen.findByRole('cell', { name: 'September 2026' })).toBeInTheDocument()
     expect(api.getMonthly).toHaveBeenCalledTimes(1)
+})
+
+test('monthly performance loads separately when the dashboard does not include its rows', async () => {
+    const monthly = { year: '2026', years: ['2026'], rows: null }
+    const rows = [{ month: '2026-10', revenue: 5600, cogs: 3000, grossProfit: 2600, expenses: 0, netProfit: 2600 }]
+    const api = {
+        getDashboard: jest.fn().mockResolvedValue({ dashboard: { ...dashboard, params: { branches: [] }, monthly } }),
+        getMonthly: jest.fn().mockResolvedValue({ monthly: { year: '2026', rows } }),
+    }
+
+    render(<BCDashboard api={api} lookups={{ hasBranch: true, locations: [], branches: [] }} live onOpenReport={() => {}} />)
+
+    expect(await screen.findByRole('cell', { name: 'October 2026' })).toBeInTheDocument()
+    expect(api.getMonthly).toHaveBeenCalledWith({ year: '2026', branches: [] })
 })
 
 test('inventory adjustments get their own tile, which opens their breakdown, and a negative cost is explained', async () => {
