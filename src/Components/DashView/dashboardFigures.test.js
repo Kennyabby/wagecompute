@@ -47,7 +47,9 @@ test('every product priced below cost is listed, biggest gap first', () => {
 
 test('approvals are counted for those who can act on them', () => {
     const list = [{ module: 'sales' }, { module: 'sales', approved: true }, { module: 'expense', message: 'no' }, { module: 'inventory', section: 'posttransfer' }]
-    expect(approvalsWaiting(list, { status: 'admin' })).toEqual({ sales: 1, inventory: 1 })
+    expect(approvalsWaiting(list, { status: 'admin', permissions: ['all'] })).toEqual({ sales: 1, inventory: 1 })
+    // An admin the owner narrowed counts only what is still ticked.
+    expect(approvalsWaiting(list, { status: 'admin', permissions: ['approve_posttransfer'] })).toEqual({ inventory: 1 })
     expect(approvalsWaiting(list, { permissions: ['approve_posttransfer'] })).toEqual({ inventory: 1 })
     expect(approvalsWaiting(list, {})).toEqual({})
 })

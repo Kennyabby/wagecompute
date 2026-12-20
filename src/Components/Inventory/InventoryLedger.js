@@ -163,6 +163,7 @@ const InventoryLedger = ({ ask, snap, may, backlog, company, waiting, highlight,
     const [progress, setProgress] = useState(null)
     const [problem, setProblem] = useState('')
     const [exporting, setExporting] = useState(false)
+    const [printing, setPrinting] = useState(false)
     const turn = useRef(0)
     const shownRange = { from: backlog ? from : today(), to: backlog ? to : today() }
 
@@ -243,6 +244,27 @@ const InventoryLedger = ({ ask, snap, may, backlog, company, waiting, highlight,
         rows: lines.map((l) => ({ ...l, by: who(l.by), totalCost: Math.abs(l.totalCost), totalSales: Math.abs(l.totalSales), unitSales: l.unitSales ?? '' })),
     })
 
+    // The lines as filtered and ordered on screen, on the shared PDF design.
+    // Running total and sales price stay in the spreadsheet export: fifteen
+    // columns do not fit a printed page.
+    const downloadPdf = async () => {
+        setPrinting(true)
+        try {
+            const sign = (n) => (Number(n) > 0 ? `+${n}` : String(n ?? ''))
+            const rows = lines.map((l) => ({
+                date: showDate(l.postingDate), label: l.label || '', documentNo: l.documentNo || '', product: nameOf(l.name, l.productId), location: l.location || '',
+                quantity: sign(l.baseQuantity), balance: String(l.balance ?? ''), unitCost: money(l.unitCost), totalCost: money(Math.abs(l.totalCost)), totalSales: l.totalSales ? money(Math.abs(l.totalSales)) : '', by: who(l.by),
+            }))
+            await generatePDF(rows, [
+                { name: 'Date', reference: 'date' }, { name: 'Type', reference: 'label' }, { name: 'Line', reference: 'documentNo' }, { name: 'Product', reference: 'product' }, { name: 'Place', reference: 'location' },
+                { name: 'Quantity', reference: 'quantity', numeric: true }, { name: 'Balance at the place', reference: 'balance', numeric: true }, { name: 'Unit cost', reference: 'unitCost', numeric: true },
+                { name: 'Total cost', reference: 'totalCost', numeric: true }, { name: 'Total sales', reference: 'totalSales', numeric: true }, { name: 'By', reference: 'by' },
+            ], company, `${showDate(data.from)} to ${showDate(data.to)}`, 'Stock transactions', places.length ? { Places: places.join(', ') } : {})
+        } finally {
+            setPrinting(false)
+        }
+    }
+
     return (
         <section className='inv-ledger' aria-label='Stock movements for a period'>
             <Card>
@@ -286,6 +308,7 @@ const InventoryLedger = ({ ask, snap, may, backlog, company, waiting, highlight,
                     <>
                         {data.mayClean && picked.length ? <Button small variant='danger' disabled={!!progress} onClick={() => setRemoving({ list: lines.filter((l) => pickedSet.has(l._id)), what: 'picked' })}>Remove the {countOf(picked.length, 'chosen copy', 'chosen copies')}</Button> : null}
                         {data.mayClean && extras.length ? <Button small disabled={!!progress} onClick={() => setRemoving({ list: extras, what: 'extras' })}>Remove every extra copy ({extras.length})</Button> : null}
+                        {may.export || may.admin ? <Button small disabled={!lines.length || printing} onClick={downloadPdf}>{printing ? 'Making the PDF...' : 'Download as PDF'}</Button> : null}
                         {may.export || may.admin ? <Button small disabled={!lines.length} onClick={() => setExporting(true)}>Export</Button> : null}
                     </>
                 )}

@@ -1415,9 +1415,14 @@ const Settings = () => {
     const handlePermissionsChange = (e) => {
         const { value, checked } = e.target
         setLoginDetails(prevState => {
+            // An admin saved with 'all' shows every box ticked. Unticking one
+            // spells the list out, so the admin keeps everything else.
+            const start = prevState.permissions.includes('all')
+                ? [...new Set([...permissionGroups.flatMap((group) => group.keys), ...prevState.permissions.filter((p) => p !== 'all')])]
+                : prevState.permissions
             const permissions = checked
-                ? [...prevState.permissions, value]
-                : prevState.permissions.filter(permission => permission !== value)
+                ? [...start, value]
+                : start.filter(permission => permission !== value)
             return { ...prevState, permissions }
         })
     }
@@ -1482,7 +1487,7 @@ const Settings = () => {
                         fail(accessResp.mess)
                         return
                     }
-                    setSelectedEmployee((current) => current && ({ ...current, status: loginDetails.accessLevel, access: loginDetails.accessLevel }))
+                    setSelectedEmployee((current) => { if (!current) return current; const { access, ...rest } = current; return { ...rest, status: loginDetails.accessLevel } })
                 }
                 setLoginDetails((current) => ({ ...current, password: '' }))
                 setOpened(loginFingerprint({ ...loginDetails, password: '' }))
@@ -1494,7 +1499,7 @@ const Settings = () => {
                 fetchEpsilonSeatInfo(company)
             }
         } else {
-            if (loginDetails.email && loginDetails.password && loginDetails.permissions.length) {
+            if (loginDetails.email && loginDetails.password && (loginDetails.permissions.length || loginDetails.accessLevel === 'admin')) {
                 setSaveStatus('Saving...')
                 const companyRecordClone = structuredClone({ companyRecord })
                 const defaultCompanyRecord = companyRecordClone.companyRecord
@@ -1513,13 +1518,14 @@ const Settings = () => {
                     aiAccess: loginDetails.aiAccess,
                     sessionId: '',
                     backlogAccessHours: Number(loginDetails.backlogAccessHours) > 0 ? Number(loginDetails.backlogAccessHours) : null,
+                    // The level is kept in status. Only the owner made at signup has access as well.
                     status: loginDetails.accessLevel === 'admin' ? 'admin' : 'user',
-                    access: loginDetails.accessLevel === 'admin' ? 'admin' : 'user',
                     defaultModule: loginDetails.defaultModule || ''
                 }
                 // The admin's record may carry a default page of its own, or a
-                // password field; neither belongs to the new login.
+                // password field, and the owner's carries access; none of them belongs to the new login.
                 delete newProfile.password
+                delete newProfile.access
                 // postUserDetails now creates BOTH the per-company Profile
                 // (permissions, this newProfile payload) AND the cross-tenant
                 // login-routing record (WCDatabase/Profiles) in one server-side
@@ -2064,6 +2070,7 @@ const Settings = () => {
                     isOwner={isOwnerProfile(selectedEmployee)}
                     isSelf={!!selectedEmployee && sameEmail(selectedEmployee.emailid, companyRecord?.emailid)}
                     isAdmin={isAdminProfile(selectedEmployee)}
+                    viewerIsOwner={isWorkspaceOwner}
                     canGiveTwoStep={isWorkspaceOwner && !desktop && !(selectedEmployee && isOwnerProfile(selectedEmployee))}
                     twoStepOn={!!(DBProfiles || []).find((p) => sameEmail(p.emailid, selectedEmployee?.emailid))?.twoStepEnabled}
                     onResetTwoStep={() => resetTwoStepFor(selectedEmployee.emailid)}

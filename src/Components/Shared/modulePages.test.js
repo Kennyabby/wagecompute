@@ -19,8 +19,13 @@ describe('default module after sign-in', () => {
         expect(landingPathOf({ permissions: ['all'], defaultModule: 'payroll' }, enabled)).toBeNull()
     })
 
-    test('admins can land on any enabled module', () => {
-        expect(landingPathOf({ status: 'admin', permissions: [], defaultModule: 'journals' }, enabled)).toBe('/journals')
+    test('admins holding everything can land on any enabled module', () => {
+        expect(landingPathOf({ status: 'admin', permissions: ['all'], defaultModule: 'journals' }, enabled)).toBe('/journals')
+        expect(landingPathOf({ status: 'admin', access: 'admin', permissions: [], defaultModule: 'journals' }, enabled)).toBe('/journals')
+    })
+
+    test('an admin the owner narrowed lands only where they still hold', () => {
+        expect(landingPathOf({ status: 'admin', permissions: ['sales'], defaultModule: 'journals' }, enabled)).not.toBe('/journals')
     })
 
     test('journals opens with either the journals or the reports permission', () => {

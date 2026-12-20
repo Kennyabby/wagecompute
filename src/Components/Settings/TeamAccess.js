@@ -59,7 +59,7 @@ const PermissionGroup = ({ title, keys, total, held, all, locked = false, locati
         {note ? <p className='ux-note settings-group-note'>{note}</p> : null}
         <div className='ux-checks'>
             {keys.map((key) => (
-                <Check key={key} value={key} label={permissionLabel(key, locations)} note={key} checked={all || held.includes(key)} disabled={locked} title={locked ? 'Admins hold every permission' : undefined} onChange={onToggle} />
+                <Check key={key} value={key} label={permissionLabel(key, locations)} note={key} checked={all || held.includes(key)} disabled={locked} title={locked ? 'This cannot be changed here' : undefined} onChange={onToggle} />
             ))}
         </div>
         {children}
@@ -92,23 +92,28 @@ const BacklogHours = ({ person, details, backlogHours, onField }) => {
 export const ProfilePanel = ({
     person, employees, currentProfiles, details, onField, onPermission,
     landingChoices, groups, locations, backlogHours, seats, desktop,
-    isOwner, isSelf, isAdmin, canGiveTwoStep, twoStepOn, onResetTwoStep,
+    isOwner, isSelf, isAdmin, viewerIsOwner = false, canGiveTwoStep, twoStepOn, onResetTwoStep,
     confirmingDelete, onSave, onDelete, onClose, approvalConfig = null, onOpenApprovals = null,
 }) => {
     const [showPass, setShowPass] = useState(false)
     const [query, setQuery] = useState('')
     const fits = (key) => permissionFits(key, query, locations)
     const held = details.permissions
-    // Admins hold every permission whatever their saved list says (the
-    // server treats them so), so every box shows ticked and cannot be
-    // changed. Set back to User, the saved list shows again.
-    const adminNow = details.accessLevel === 'admin'
-    const all = held.includes('all') || adminNow
+    // A login becoming an admin is saved holding everything ('all'); the
+    // owner can narrow an admin afterwards, and the server then holds them to
+    // what is ticked. Another admin's profile is the owner's alone to change
+    // or remove (owner's rule, 2026-12-20). The owner always holds everything.
+    const targetAdmin = !!person && isAdmin
+    const becomingAdmin = details.accessLevel === 'admin' && !targetAdmin
+    const ownerProfile = !!person && isOwner
+    const mayEdit = !person || (!ownerProfile && (!targetAdmin || viewerIsOwner))
+    const locked = becomingAdmin || ownerProfile || !mayEdit
+    const all = (held.includes('all') && details.accessLevel === 'admin') || becomingAdmin || ownerProfile
     const employee = person && employees.find((entry) => entry.i_d === details.email)
-    const personName = employee ? `${employee.firstName} ${employee.lastName}` : (isAdmin ? 'Super Admin' : details.email)
+    const personName = employee ? `${employee.firstName} ${employee.lastName}` : (ownerProfile ? 'Super Admin' : details.email)
     const shownGroups = groups.map((group) => ({ ...group, shown: group.keys.filter(fits) })).filter((group) => group.shown.length)
     const showTwoStepGrant = canGiveTwoStep && fits('manage_two_step')
-    const canSave = !person || person.access !== 'admin'
+    const canSave = mayEdit
 
     // An approval checkbox does not approve on its own where Approval Rules
     // already has a workflow for that section (owner's rule, 2026-12-20).
@@ -116,7 +121,7 @@ export const ProfilePanel = ({
     // Admins (and 'all') hold every approval permission without ticking
     // anything, and still have to be added to each workflow by hand.
     const login = person?.emailid || details.email
-    const everything = all || isAdmin
+    const everything = all
     const needsWorkflow = Object.entries((everything
         ? Object.values(APPROVAL_SECTIONS).flat()
         : held
@@ -151,7 +156,7 @@ export const ProfilePanel = ({
             onClose={onClose}
             footer={(
                 <>
-                    {person && person.status !== 'admin' && (
+                    {person && mayEdit && !isSelf && (
                         <Button variant='danger' className='ux-push' onClick={onDelete}>{confirmingDelete ? 'Confirm Delete' : 'Remove Profile'}</Button>
                     )}
                     <Button onClick={onClose}>Close</Button>
@@ -160,7 +165,7 @@ export const ProfilePanel = ({
             )}
         >
             <div className='ux-block'>
-                {!canSave && <div className='settings-gap-below'><Notice tone='plain'>Admin logins are shown for reference. Changes made on this panel are not saved.</Notice></div>}
+                {!canSave && <div className='settings-gap-below'><Notice tone='plain'>{ownerProfile ? 'The workspace owner holds every permission. This profile is shown for reference.' : 'Only the workspace owner can change or remove an admin. Ask the owner to make changes here.'}</Notice></div>}
                 <h3 className='ux-section'>Sign-in details</h3>
                 <div className='ux-grid'>
                     <Field label='Employee Selection'>
@@ -197,9 +202,9 @@ export const ProfilePanel = ({
                         <span className='ux-note' id='settings-password-hint'>{PASSWORD_HINT}{person ? " Passwords can't be viewed. Type a new one above to replace it." : ''}</span>
                     </div>
                     <Field label='Access Level' hint={levelHint}>
-                        <select name='accessLevel' value={details.accessLevel || 'user'} disabled={!!person && (isOwner || isSelf)} onChange={onField}>
+                        <select name='accessLevel' value={details.accessLevel || 'user'} disabled={!!person && (isOwner || isSelf || !mayEdit)} onChange={onField}>
                             <option value='user'>User (only the permissions ticked below)</option>
-                            <option value='admin'>Admin (everything, including Settings)</option>
+                            <option value='admin'>Admin (starts with everything; the owner can narrow it)</option>
                         </select>
                     </Field>
                     <Field label='Opens On' hint='The page this user sees first after signing in. Only modules they are allowed to open are listed.'>
@@ -243,7 +248,8 @@ export const ProfilePanel = ({
                     <h3 className='ux-section'>Permissions</h3>
                     <SearchBox label='Search permissions' value={query} onChange={(event) => setQuery(event.target.value)} />
                 </div>
-                {adminNow ? <p className='ux-note settings-group-note'>Admins hold every permission, so all of them are ticked here. Approving where a module has an approval workflow still needs them added to it in Approval Rules.</p> : null}
+                {becomingAdmin ? <p className='ux-note settings-group-note'>A new admin is saved holding every permission. Afterwards the workspace owner can untick what this admin should not reach. Approving where a module has an approval workflow still needs them added to it in Approval Rules.</p> : null}
+                {targetAdmin && !ownerProfile && viewerIsOwner && details.accessLevel === 'admin' ? <p className='ux-note settings-group-note'>Untick what this admin should not reach, then save. They lose it at once, on every page and in Epsilon. Admin-only actions still need the module ticked.</p> : null}
                 {needsWorkflow.map(([moduleKey, sections]) => (
                     <div className='ux-message' key={moduleKey}>
                         <Notice
@@ -264,7 +270,7 @@ export const ProfilePanel = ({
                         total={group.keys}
                         held={held}
                         all={all}
-                        locked={adminNow}
+                        locked={locked}
                         locations={locations}
                         onToggle={onPermission}
                         note={group.shown.includes('see_open_session_sales') ? 'see_open_session_sales shows the sales of sessions that are still open, in View Reports and Payment Receipts. Give it only to people who do not close sessions: anyone who does could copy the figures into their count.' : ''}

@@ -1658,9 +1658,10 @@ function App() {
       // The approve_<section> checkbox counts only where Approval Rules names
       // nobody for this section; once a workflow exists, its holder has to be
       // on it (owner's rule, 2026-12-20; the server checks the same way).
-      // Admins hold every checkbox and follow the same rule: they still have
-      // to be added to a workflow by hand, at the rank chosen there.
-      const holds = companyRecord?.status === 'admin' || companyRecord?.access === 'admin' || held.includes('all') || held.includes(`approve_${sectionWanted}`)
+      // Admins holding everything (the owner, or 'all') hold every checkbox and
+      // follow the same rule: they still have to be added to a workflow by
+      // hand, at the rank chosen there.
+      const holds = companyRecord?.access === 'admin' || held.includes('all') || held.includes(`approve_${sectionWanted}`)
       if (holds && !hasWorkflow(moduleApproval, sectionWanted)) {
         respConfig.isApprover = true
         respConfig.approverLevel = moduleApproval.finalLevel

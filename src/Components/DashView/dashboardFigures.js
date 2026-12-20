@@ -94,7 +94,7 @@ export const pricedBelowCost = (catalog = [], products = []) => {
 /** Approvals this person can act on, by module: the same test the menu uses. */
 export const approvalsWaiting = (approvals = [], record = {}) => {
     const held = record?.permissions || []
-    const everything = record?.status === 'admin' || held.includes('all')
+    const everything = record?.access === 'admin' || held.includes('all')
     const counts = {}
     ;(approvals || []).forEach((item) => {
         if (item.approved || item.message) return

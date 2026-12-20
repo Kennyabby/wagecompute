@@ -24,7 +24,9 @@ export const MODULE_PAGES = [
     { key: 'settings', label: 'Settings', modules: ['settings'] },
 ]
 
-const isAdminRecord = (record) => record?.status === 'admin' || record?.access === 'admin' || (record?.permissions || []).includes('all')
+// Pages follow the ticked list for admins too, since the owner can narrow
+// an admin. The owner (access 'admin') and anyone saved with 'all' open everything.
+const isAdminRecord = (record) => record?.access === 'admin' || (record?.permissions || []).includes('all')
 
 /**
  * The pages someone with these permissions could open. `enabledModules` is

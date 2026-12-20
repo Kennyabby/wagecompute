@@ -30,7 +30,8 @@ const useNotifications = () => {
         getEmployeeName, employees, profiles, subscriptionState, allowBacklogs,
     } = useContext(ContextProvider)
     const me = companyRecord?.emailid || ''
-    const isAdmin = companyRecord?.status === 'admin' || !!companyRecord?.permissions?.includes('all')
+    // The owner or an admin holding everything; a narrowed admin is told about what they hold.
+    const isAdmin = companyRecord?.access === 'admin' || !!companyRecord?.permissions?.includes('all')
     const modules = list(enabledModules).join()
     const held = list(companyRecord?.permissions).join()
     const opens = useCallback((page) => (isAdmin || held.split(',').includes(page)) && modules.split(',').includes(page), [isAdmin, held, modules])

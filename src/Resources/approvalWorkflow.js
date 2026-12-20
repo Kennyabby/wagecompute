@@ -66,7 +66,9 @@ export const isOnWorkflow = (rules, section, emailid) => {
     return Object.entries(rules?.approverIds || {}).some(([key, entry]) => lower(key) === me && (sectionsOf(entry).includes('all') || sectionsOf(entry).includes(wanted)))
 }
 
-const isAdminProfile = (profile) => lower(profile?.status) === 'admin' || lower(profile?.access) === 'admin' || (profile?.permissions || []).map(lower).includes('all')
+// The owner, or an admin still holding everything. An admin the owner
+// narrowed goes on the sections whose approve_ box is ticked for them.
+const isAdminProfile = (profile) => lower(profile?.access) === 'admin' || (profile?.permissions || []).map(lower).includes('all')
 
 // The sections of a module this profile may be put on: admins every one,
 // everyone else those whose approve_<section> they hold.
