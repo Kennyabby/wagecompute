@@ -4,6 +4,7 @@ import { useKept } from '../Shared/ui/place'
 import { SortHeading, SortSelect } from '../Shared/lists/sorting'
 import SheetExport from '../Shared/lists/SheetExport'
 import { generatePDF } from '../../utils/exportUtils'
+import useWho from './useWho'
 import { countOf, inOrder, matches, money, nameOf, qty, round2, showDate, today } from './inventoryFields'
 
 // The old Overview's filters, tiles and transactions table, read from
@@ -143,6 +144,7 @@ const Breakdown = ({ tile, rows, range, places, company, onOpenProduct, onClose 
 }
 
 const InventoryLedger = ({ ask, snap, may, backlog, company, waiting, highlight, onHighlightDone, onOpenProduct, onOpenReference, onOpenTab }) => {
+    const who = useWho()
     const firstDay = backlog ? monthStart() : today()
     const [from, setFrom] = useKept('led.from', firstDay)
     const [to, setTo] = useKept('led.to', today())
@@ -238,7 +240,7 @@ const InventoryLedger = ({ ask, snap, may, backlog, company, waiting, highlight,
             { name: 'unitCost', heading: 'Unit cost', type: 'number' }, { name: 'unitSales', heading: 'Sales price', type: 'number' }, { name: 'totalCost', heading: 'Total cost', type: 'number' },
             { name: 'totalSales', heading: 'Total sales', type: 'number' }, { name: 'reference', heading: 'Reference' }, { name: 'by', heading: 'By' },
         ],
-        rows: lines.map((l) => ({ ...l, totalCost: Math.abs(l.totalCost), totalSales: Math.abs(l.totalSales), unitSales: l.unitSales ?? '' })),
+        rows: lines.map((l) => ({ ...l, by: who(l.by), totalCost: Math.abs(l.totalCost), totalSales: Math.abs(l.totalSales), unitSales: l.unitSales ?? '' })),
     })
 
     return (
@@ -324,7 +326,7 @@ const InventoryLedger = ({ ask, snap, may, backlog, company, waiting, highlight,
                                         <td className='is-number'>{l.totalCost ? money(Math.abs(l.totalCost)) : '-'}</td>
                                         <td className='is-number'>{l.totalSales ? money(Math.abs(l.totalSales)) : '-'}</td>
                                         <td>{l.reference ? (go ? <button type='button' className='ux-row-button' onClick={go}>{l.reference}</button> : l.reference) : '-'}</td>
-                                        <td>{l.by || '-'}</td>
+                                        <td>{l.by ? who(l.by) : '-'}</td>
                                         {data.mayClean && pickable.length ? <td>{l.twins ? <Button small disabled={!!progress} onClick={() => setRemoving({ list: [l], what: 'one' })}>Remove this copy</Button> : null}</td> : null}
                                     </tr>
                                 )

@@ -64,6 +64,7 @@ import { buildPaymentReceipts } from './Resources/paymentReceipts';
 import { canSeeBacklog, isInCurrentDay, backlogActive } from './Resources/viewWindow';
 import { useConnectionStatus } from './Resources/useConnectionStatus';
 import { soldFrom } from './Resources/locations';
+import { hasWorkflow, waitsForMe } from './Resources/approvalWorkflow';
 import {
   getAppCache,
   setAppCache,
@@ -1654,13 +1655,30 @@ function App() {
     const isSelf = wanted && wanted === String(companyRecord?.emailid || '').trim().toLowerCase()
     if (!respConfig.isApprover && isSelf && moduleApproval) {
       const held = (companyRecord?.permissions || []).map((entry) => String(entry).toLowerCase())
-      if (companyRecord?.status === 'admin' || held.includes('all') || held.includes(`approve_${sectionWanted}`)) {
+      // The approve_<section> checkbox counts only where Approval Rules names
+      // nobody for this section; once a workflow exists, its holder has to be
+      // on it (owner's rule, 2026-12-20; the server checks the same way).
+      // Admins hold every checkbox and follow the same rule: they still have
+      // to be added to a workflow by hand, at the rank chosen there.
+      const holds = companyRecord?.status === 'admin' || companyRecord?.access === 'admin' || held.includes('all') || held.includes(`approve_${sectionWanted}`)
+      if (holds && !hasWorkflow(moduleApproval, sectionWanted)) {
         respConfig.isApprover = true
         respConfig.approverLevel = moduleApproval.finalLevel
         respConfig.finalLevel = moduleApproval.finalLevel
       }
     }
 
+    // Ranks read the way the server reads them (callerRank in wageserver
+    // Users/modulePermissions.js): a blank rank is the lowest, a rank above
+    // the final level is final. Only the final rank posts directly; a lower
+    // rank's request carries their approval and waits for someone higher.
+    if (respConfig.isApprover) {
+      const final = Math.max(1, Number(respConfig.finalLevel) || 1)
+      const level = Number(respConfig.approverLevel) > 0 ? Math.min(Number(respConfig.approverLevel), final) : 1
+      respConfig.level = level
+      respConfig.final = final
+      respConfig.isFinal = level >= final
+    }
     return respConfig
   }
 
@@ -1668,6 +1686,16 @@ function App() {
   // screens use it for what their button says, so the wording and what the
   // button then does come from the same answer.
   const canApproveSection = (module, section) => getApprovalConfig(module, section, companyRecord?.emailid).isApprover
+
+  // Whether the signed-in user records this kind of transaction straight
+  // away: the final rank only. Everyone else, lower ranks included, sends a
+  // request (owner's rule, 2026-12-20).
+  const postsDirectly = (module, section) => !!getApprovalConfig(module, section, companyRecord?.emailid).isFinal
+
+  // Whether an Approvals request is waiting for the signed-in user's decision
+  // now. The badges, banners and notifications all count with this, so they
+  // agree with what the Approve button will accept.
+  const approvalWaitsForMe = (item) => waitsForMe(item, companyRecord?.emailid, getApprovalConfig(item?.module, item?.section, companyRecord?.emailid))
 
   // Whether the signed-in user raised this approval request. Where a module
   // is not set to post on approval, the requester posts it once approved,
@@ -1693,13 +1721,18 @@ function App() {
   }, [approvals, companyRecord, allowBacklogs, settings])
 
   const postApprovalUpdate = async (company, module, section, curApproval) => {
-    const { isApprover, approverLevel, finalLevel } = getApprovalConfig(module, section, companyRecord?.emailid)
+    const { isApprover, level, isFinal } = getApprovalConfig(module, section, companyRecord?.emailid)
     if (isApprover) {
       let sectionApprovers = []
       if (Array.isArray(curApproval?.approvers)) {
         sectionApprovers = sectionApprovers.concat(curApproval.approvers)
       }
-      if (sectionApprovers.length <= approverLevel) {
+      // Requests carry each approval with its rank. Older ones only list
+      // who approved, so for those the count stands in for the rank.
+      const ranked = Array.isArray(curApproval?.approvals)
+      const top = ranked ? curApproval.approvals.reduce((most, a) => Math.max(most, Number(a?.level) || 0), 0) : sectionApprovers.length
+      const already = sectionApprovers.some((who) => String(who).toLowerCase() === String(companyRecord?.emailid || '').toLowerCase())
+      if (!already && (ranked ? level > top : top <= level)) {
         setAlertState('info')
         setAlert('Updating Approval...')
         setAlertTimeout(100000)
@@ -1707,12 +1740,15 @@ function App() {
         const updatedSectionApprovers = sectionApprovers.concat(companyRecord?.emailid)
         const approvalState = {
           approvers: (approvalStatus ? updatedSectionApprovers : sectionApprovers),
-          approved: (finalLevel === approverLevel ? approvalStatus : false),
+          approved: (isFinal ? approvalStatus : false),
           message: approvalMessage,
           createdAt: curApproval.createdAt,
           lastUpdatedBy: companyRecord?.emailid
         }
         if (approvalStatus) {
+          // The server rewrites this from Approval Rules for the modules it
+          // checks; for the others it is what the screens go by.
+          approvalState.approvals = [...(ranked ? curApproval.approvals : []), { by: companyRecord?.emailid, level, at: Date.now() }]
           approvalState.approvedBy = companyRecord?.emailid
         }
         const resp = await updateApproval(company, module, section, {
@@ -1760,7 +1796,7 @@ function App() {
         }
       } else {
         setAlertState('error')
-        setAlert((finalLevel === approverLevel || sectionApprovers.length < approverLevel) ? 'Verification is Pending. Awaiting Approval Verification!' : 'Verification already done!')
+        setAlert(already ? 'You have already approved this. It waits for someone at a higher rank.' : `This already has approval at rank ${top}. It waits for someone above that rank.`)
         setAlertTimeout(5000)
       }
     } else {
@@ -1771,8 +1807,8 @@ function App() {
   }
 
   const runApprovalWorkFlow = async (postingDate, curApproval, module, section, data, runApproval, link) => {
-    const { isApprover } = getApprovalConfig(module, section, companyRecord?.emailid)
-    const canPostWithoutApproval = isApprover
+    const { isFinal } = getApprovalConfig(module, section, companyRecord?.emailid)
+    const canPostWithoutApproval = !!isFinal
     const executePostAction = async () => {
       await runApproval()
       if (curApproval?.createdAt) {
@@ -4293,7 +4329,7 @@ function App() {
         tables, setTables, fetchTables,
 
         approvals: visibleApprovals, setApprovals, getApprovals,
-        runApprovalWorkFlow, requestApproval, postApprovalUpdate, canApproveSection, isOwnApproval,
+        runApprovalWorkFlow, requestApproval, postApprovalUpdate, canApproveSection, postsDirectly, approvalWaitsForMe, isOwnApproval,
         updateApproval, removeApproval,
         approvalStatus, setApprovalStatus,
         approvalMessage, setApprovalMessage,

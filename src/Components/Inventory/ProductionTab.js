@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react'
 import { IoAdd } from 'react-icons/io5'
 import { Button, Card, Dialog, Empty, Field, LoadFailed, Loading, Notice, Paged, SearchBox, SlideOver, TableRoom, Tabs, Tag } from '../Shared/ui/kit'
+import useWho from './useWho'
+import { ApprovalFacts, ApprovalNotices, DecideDialog, StatusTag, canDecide, isFinalRank, useMe } from './approvalBits'
 import Lines, { emptyLine, filledLines, linesProblem } from './Lines'
 import { ORDER_TYPES, countOf, matches, money, nameOf, qty, round4, showDate, showWhen, today } from './inventoryFields'
 
@@ -109,7 +111,7 @@ const OrderForm = ({ start, snap, minDate, busy, problem, onSave, onClose }) => 
     )
 }
 
-const DamageForm = ({ snap, minDate, busy, problem, onSave, onClose, start }) => {
+const DamageForm = ({ snap, minDate, busy, problem, onSave, onClose, start, finalRank = false }) => {
     const places = (snap.places || []).map((p) => p.name)
     const goods = (snap.products || []).filter((p) => (p.type || 'goods') === 'goods')
     const byId = new Map(goods.map((p) => [p.i_d, p]))
@@ -119,9 +121,9 @@ const DamageForm = ({ snap, minDate, busy, problem, onSave, onClose, start }) =>
     const value = filledLines(form.lines).reduce((sum, l) => sum + l.quantity * (Number(byId.get(l.productId)?.costPrice) || 0), 0)
     const wrong = !form.location ? 'Choose the place.' : !form.reason ? 'Choose why it is written off.' : form.reason === 'Other' && !form.notes.trim() ? 'Say what happened in the notes.' : over ? `${byId.get(over.productId)?.name} has only ${qty(byId.get(over.productId)?.onHand?.[form.location] || 0)} at ${form.location}.` : linesProblem(form.lines)
     return (
-        <SlideOver wide title='Write off damage or loss' subtitle='Takes the stock off and posts its cost as a loss.' onClose={onClose}
-            footer={<><Button onClick={onClose}>Cancel</Button><span className='ux-push' /><Button variant='danger' onClick={() => { if (!wrong && !busy) onSave({ location: form.location, postingDate: form.postingDate, reason: form.reason, notes: form.notes, lines: filledLines(form.lines).map(({ productId, quantity }) => ({ productId, quantity })) }) }} disabled={busy || !!wrong}>{busy ? 'Posting...' : `Write off ${money(value)}`}</Button></>}>
-            {problem ? <div className='ux-message'><Notice tone='warn' title='Not posted'>{problem}</Notice></div> : null}
+        <SlideOver wide title='Write off damage or loss' subtitle={finalRank ? 'You approve at the final rank, so the stock comes off and its cost is posted as a loss now.' : 'Sent for approval. The stock comes off, and its cost is posted as a loss, once it is fully approved.'} onClose={onClose}
+            footer={<><Button onClick={onClose}>Cancel</Button><span className='ux-push' /><Button variant='danger' onClick={() => { if (!wrong && !busy) onSave({ location: form.location, postingDate: form.postingDate, reason: form.reason, notes: form.notes, lines: filledLines(form.lines).map(({ productId, quantity }) => ({ productId, quantity })) }) }} disabled={busy || !!wrong}>{busy ? 'Sending...' : finalRank ? `Approve and write off ${money(value)}` : `Send ${money(value)} for approval`}</Button></>}>
+            {problem ? <div className='ux-message'><Notice tone='warn' title='Not sent'>{problem}</Notice></div> : null}
             <div className='inv-fields'>
                 <Field label='Place'><select value={form.location} onChange={set('location')}><option value=''>Choose a place</option>{places.map((p) => <option key={p} value={p}>{p}</option>)}</select></Field>
                 <Field label='Why'><select value={form.reason} onChange={set('reason')}><option value=''>Choose a reason</option>{DAMAGE_REASONS.map((r) => <option key={r} value={r}>{r}</option>)}</select></Field>
@@ -136,24 +138,51 @@ const DamageForm = ({ snap, minDate, busy, problem, onSave, onClose, start }) =>
     )
 }
 
+const ORDER_FILTERS = [['', 'Every order'], ['forme', 'Waiting for my approval'], ['requested', 'Waiting for approval'], ['draft', 'Drafts'], ['rejected', 'Turned down'], ['posted', 'Posted'], ['withdrawn', 'Withdrawn']]
+
 const ProductionTab = ({ snap, list, listFailed, reloadList, may, minDate, kept, act, busy, problem, setProblem, onMovements, damageStart }) => {
+    const who = useWho()
+    const me = useMe()
     const { prodView: view, setProdView: setView, prodQuery: query, setProdQuery: setQuery } = kept
     const [editing, setEditing] = useState(null)
     const [damaging, setDamaging] = useState(damageStart || null)
     const [openId, setOpenId] = useState(null)
+    const [noteId, setNoteId] = useState(null)
     const [asking, setAsking] = useState('')
-    const orders = useMemo(() => (list?.orders || []).filter((o) => matches({ search: `${o.orderNumber} ${o.productName} ${o.productId} ${o.outputLocation} ${o.createdBy}` }, query)), [list, query])
-    const notes = useMemo(() => (list?.notes || []).filter((n) => matches({ search: `${n.referenceNo} ${n.location} ${n.reason} ${(n.lines || []).map((l) => l.productName).join(' ')}` }, query)), [list, query])
+    const [filter, setFilter] = useState('')
+    const ranks = list?.ranks || {}
+    const lower = (value) => String(value || '').trim().toLowerCase()
+    const mine = (record) => lower(record?.createdBy) === lower(me) || may.admin
+    const fits = (record, rank) => !filter || (filter === 'forme' ? canDecide(record, me, rank) : (record.status || 'posted') === filter)
+    const orders = useMemo(() => (list?.orders || []).filter((o) => fits(o, ranks.production) && matches({ search: `${o.orderNumber} ${o.productName} ${o.productId} ${o.outputLocation} ${o.createdBy}` }, query)), [list, query, filter, me]) // eslint-disable-line react-hooks/exhaustive-deps
+    const notes = useMemo(() => (list?.notes || []).filter((n) => fits(n, ranks.damage) && matches({ search: `${n.referenceNo} ${n.location} ${n.reason} ${(n.lines || []).map((l) => l.productName).join(' ')}` }, query)), [list, query, filter, me]) // eslint-disable-line react-hooks/exhaustive-deps
     const open = openId ? (list?.orders || []).find((o) => o._id === openId) : null
+    const note = noteId ? (list?.notes || []).find((n) => n._id === noteId) : null
     const drafts = (list?.orders || []).filter((o) => o.status === 'draft').length
+    const forMe = {
+        orders: (list?.orders || []).filter((o) => canDecide(o, me, ranks.production)).length,
+        damage: (list?.notes || []).filter((n) => canDecide(n, me, ranks.damage)).length,
+    }
+    const finalFor = (rank) => isFinalRank(rank)
 
     if (listFailed && !list) return <LoadFailed onRetry={reloadList}>{listFailed}</LoadFailed>
     if (!list) return <Loading label='Loading production' rows={4} />
+    const waitingHere = view === 'orders' ? forMe.orders : forMe.damage
     return (
         <>
-            <Tabs label='Production sections' items={[{ key: 'orders', label: `Orders (${(list.orders || []).length}${drafts ? `, ${drafts} draft` : ''})` }, { key: 'damage', label: `Damage and loss (${(list.notes || []).length})` }]} value={view} onChange={setView} />
+            <Tabs label='Production sections' items={[{ key: 'orders', label: `Orders (${(list.orders || []).length}${drafts ? `, ${drafts} draft` : ''}${forMe.orders ? `, ${forMe.orders} for you` : ''})` }, { key: 'damage', label: `Damage and loss (${(list.notes || []).length}${forMe.damage ? `, ${forMe.damage} for you` : ''})` }]} value={view} onChange={(key) => { setView(key); setFilter('') }} />
+            {waitingHere && filter !== 'forme' ? (
+                <div className='ux-message'>
+                    <Notice tone='warn' title={`${countOf(waitingHere, view === 'orders' ? 'order waits' : 'write-off waits', view === 'orders' ? 'orders wait' : 'write-offs wait')} for your approval`} action={<Button small onClick={() => setFilter('forme')}>Show them</Button>}>
+                        Open each one to see what it changes before you approve it or turn it down.
+                    </Notice>
+                </div>
+            ) : null}
             <div className='ux-toolbar'>
                 <SearchBox label='Search' placeholder='Search by number, product, place or person' value={query} onChange={(event) => setQuery(event.target.value)} />
+                <select className='ux-input' aria-label='Show' value={filter} onChange={(event) => setFilter(event.target.value)}>
+                    {ORDER_FILTERS.filter(([value]) => view === 'orders' || value !== 'draft').map(([value, label]) => <option key={value} value={value}>{view === 'damage' && value === '' ? 'Every write-off' : label}</option>)}
+                </select>
                 <span className='ux-push' />
                 {view === 'orders' && may.produce ? <Button variant='primary' onClick={() => { setProblem(''); setEditing({ start: null }) }}><IoAdd /> New production order</Button> : null}
                 {view === 'damage' && may.damage ? <Button variant='primary' onClick={() => { setProblem(''); setDamaging({}) }}><IoAdd /> Write off stock</Button> : null}
@@ -161,7 +190,7 @@ const ProductionTab = ({ snap, list, listFailed, reloadList, may, minDate, kept,
             {view === 'orders' ? (
                 orders.length ? (
                     <Card flush>
-                        <Paged rows={orders} label='orders' keepAs='prod' resetKey={query}>{(page) => (
+                        <Paged rows={orders} label='orders' keepAs='prod' resetKey={`${query}|${filter}`}>{(page) => (
                             <table className='ux-table'>
                                 <thead><tr><th>Order</th><th>Kind</th><th>Product</th><th className='is-number'>Quantity</th><th>Places</th><th>Date</th><th className='is-number'>Cost</th><th>Where it is</th></tr></thead>
                                 <tbody>{page.map((o) => (
@@ -173,45 +202,57 @@ const ProductionTab = ({ snap, list, listFailed, reloadList, may, minDate, kept,
                                         <td>{o.sourceLocation && o.sourceLocation !== o.outputLocation ? `${o.sourceLocation} to ${o.outputLocation}` : o.outputLocation}</td>
                                         <td><span className='ux-date'>{showDate(o.postingDate)}</span></td>
                                         <td className='is-number'>{o.status === 'posted' ? money(Math.abs(o.cost || 0)) : '-'}</td>
-                                        <td>{o.status === 'posted' ? <Tag tone='good'>Posted</Tag> : <Tag>Draft</Tag>}<small className='inv-sub'>{o.postedBy || o.createdBy}</small></td>
+                                        <td><StatusTag status={o.status} />{canDecide(o, me, ranks.production) ? <Tag tone='warn'>Needs you</Tag> : null}<small className='inv-sub'>{who(o.approvedBy || o.requestedBy || o.createdBy)}</small></td>
                                     </tr>
                                 ))}</tbody>
                             </table>
                         )}</Paged>
                     </Card>
-                ) : <Empty title='No production orders'>{may.produce ? 'Set up a bill of materials on a product, then start an order here. Production, assembly and taking apart all work the same way.' : 'Production needs the Post production permission.'}</Empty>
+                ) : <Empty title={filter || query ? 'Nothing matches' : 'No production orders'}>{filter || query ? 'Clear the search or choose Every order.' : may.produce ? 'Set up a bill of materials on a product, then start an order here. Production, assembly and taking apart all work the same way.' : 'Production needs the Write production orders permission.'}</Empty>
             ) : notes.length ? (
                 <Card flush>
-                    <Paged rows={notes} label='write-offs' keepAs='dmg' resetKey={query}>{(page) => (
+                    <Paged rows={notes} label='write-offs' keepAs='dmg' resetKey={`${query}|${filter}`}>{(page) => (
                         <table className='ux-table'>
-                            <thead><tr><th>Number</th><th>Date</th><th>Place</th><th>Why</th><th>Products</th><th className='is-number'>Value</th><th>By</th></tr></thead>
+                            <thead><tr><th>Number</th><th>Date</th><th>Place</th><th>Why</th><th>Products</th><th className='is-number'>Value</th><th>Where it is</th></tr></thead>
                             <tbody>{page.map((n) => (
                                 <tr key={n._id}>
-                                    <td><button type='button' className='ux-row-button' onClick={() => onMovements(n.referenceNo)}>{n.referenceNo}</button></td>
+                                    <td><button type='button' className='ux-row-button' onClick={() => { setProblem(''); setNoteId(n._id) }}>{n.referenceNo}</button></td>
                                     <td><span className='ux-date'>{showDate(n.postingDate)}</span></td>
                                     <td>{n.location}</td>
                                     <td>{n.reason}{n.notes ? <small className='inv-sub'>{n.notes}</small> : null}</td>
                                     <td>{(n.lines || []).map((l) => `${qty(l.quantity)} ${l.productName}`).join(', ')}</td>
                                     <td className='is-number'>{money(Math.abs(n.value || 0))}</td>
-                                    <td>{n.createdBy || '-'}<small className='inv-sub'>{showWhen(n.createdAt)}</small></td>
+                                    <td><StatusTag status={n.status} />{canDecide(n, me, ranks.damage) ? <Tag tone='warn'>Needs you</Tag> : null}<small className='inv-sub'>{who(n.approvedBy || n.requestedBy || n.createdBy)}, {showWhen(n.approvedAt || n.createdAt)}</small></td>
                                 </tr>
                             ))}</tbody>
                         </table>
                     )}</Paged>
                 </Card>
-            ) : <Empty title='Nothing written off'>Damaged, expired or missing stock is taken off here, with its reason.</Empty>}
+            ) : <Empty title={filter || query ? 'Nothing matches' : 'Nothing written off'}>{filter || query ? 'Clear the search or choose Every write-off.' : 'Damaged, expired or missing stock is taken off here, with its reason, once it is approved.'}</Empty>}
 
             {open && !editing ? (
                 <SlideOver wide title={`${open.orderNumber}, ${ORDER_TYPES[open.orderType]?.label || ''}`} subtitle={`${ORDER_TYPES[open.orderType]?.made} ${qty(open.quantity)} ${open.productName}`} onClose={() => setOpenId(null)}
-                    footer={open.status === 'draft' && may.produce ? <><Button variant='danger' disabled={busy} onClick={() => setAsking('delete')}>Delete the draft</Button><span className='ux-push' /><Button disabled={busy} onClick={() => { setProblem(''); setEditing({ start: open }) }}>Edit</Button><Button variant='primary' disabled={busy} onClick={() => setAsking('post')}>Post it</Button></> : <>{open.status === 'posted' ? <Button onClick={() => onMovements(open.orderNumber)}>See the stock lines</Button> : null}</>}>
+                    footer={(
+                        <>
+                            {['draft', 'rejected'].includes(open.status) && mine(open) && may.produce ? <Button variant='danger' disabled={busy} onClick={() => setAsking('delete')}>Delete the draft</Button> : null}
+                            {open.status === 'requested' && mine(open) ? <Button disabled={busy} onClick={() => act('inventory/withdrawProduction', { orderId: open._id }, 'The order could not be withdrawn.', () => reloadList())}>Withdraw to a draft</Button> : null}
+                            {open.status === 'posted' ? <Button onClick={() => onMovements(open.orderNumber)}>See the stock lines</Button> : null}
+                            <span className='ux-push' />
+                            {['draft', 'rejected'].includes(open.status) && mine(open) && may.produce ? <Button disabled={busy} onClick={() => { setProblem(''); setEditing({ start: open }) }}>Edit</Button> : null}
+                            {['draft', 'rejected'].includes(open.status) && mine(open) && may.produce ? <Button variant='primary' disabled={busy} onClick={() => setAsking('send')}>{finalFor(ranks.production) ? 'Approve and post' : open.status === 'rejected' ? 'Send it again' : 'Send for approval'}</Button> : null}
+                            {canDecide(open, me, ranks.production) ? <Button disabled={busy} onClick={() => setAsking('reject')}>Turn it down</Button> : null}
+                            {canDecide(open, me, ranks.production) ? <Button variant='primary' disabled={busy} onClick={() => setAsking('approve')}>{finalFor(ranks.production) ? 'Approve and post' : `Approve at rank ${ranks.production.level}`}</Button> : null}
+                        </>
+                    )}>
                     {problem && !asking ? <div className='ux-message'><Notice tone='warn' title='Not done'>{problem}</Notice></div> : null}
+                    <ApprovalNotices record={open} me={me} rank={ranks.production} who={who} mine={mine(open)} />
                     <dl className='ux-facts inv-facts'>
-                        <div><dt>Where it is</dt><dd>{open.status === 'posted' ? <Tag tone='good'>Posted</Tag> : <Tag>Draft</Tag>}</dd></div>
+                        <div><dt>Where it is</dt><dd><StatusTag status={open.status} /></dd></div>
                         <div><dt>Date</dt><dd><span className='ux-date'>{showDate(open.postingDate)}</span></dd></div>
                         <div><dt>{ORDER_TYPES[open.orderType]?.from}</dt><dd>{open.sourceLocation}</dd></div>
                         <div><dt>{ORDER_TYPES[open.orderType]?.to}</dt><dd>{open.outputLocation}</dd></div>
-                        <div><dt>Written by</dt><dd>{open.createdBy}<small className='inv-sub'>{showWhen(open.createdAt)}</small></dd></div>
-                        {open.postedBy ? <div><dt>Posted by</dt><dd>{open.postedBy}<small className='inv-sub'>{showWhen(open.postedAt)}</small></dd></div> : null}
+                        <div><dt>Written by</dt><dd>{who(open.createdBy)}<small className='inv-sub'>{showWhen(open.createdAt)}</small></dd></div>
+                        <ApprovalFacts record={open} who={who} />
                         {open.status === 'posted' ? <div><dt>Cost</dt><dd>{money(Math.abs(open.cost || 0))}</dd></div> : null}
                         <div><dt>Components</dt><dd>{open.fromBom ? `From the bill of materials${open.bomYields ? `, which makes ${qty(open.bomYields)} a batch` : ''}` : 'Listed on the order'}</dd></div>
                         {open.notes ? <div><dt>Notes</dt><dd>{open.notes}</dd></div> : null}
@@ -224,11 +265,56 @@ const ProductionTab = ({ snap, list, listFailed, reloadList, may, minDate, kept,
                     </TableRoom>
                 </SlideOver>
             ) : null}
-            {asking === 'post' && open ? (
-                <Dialog title={`Post ${open.orderNumber}?`} onClose={() => setAsking('')} onSubmit={() => act('inventory/postProduction', { orderId: open._id }, 'The order could not be posted.', () => { setAsking(''); reloadList() })} footer={<><Button onClick={() => setAsking('')}>Not yet</Button><Button variant='primary' type='submit' disabled={busy}>{busy ? 'Posting...' : 'Post it'}</Button></>}>
-                    {problem ? <div className='ux-message'><Notice tone='warn' title='Not posted'>{problem}</Notice></div> : null}
-                    <p>{open.orderType === 'disassembly' ? `${qty(open.quantity)} ${open.productName} leave ${open.sourceLocation} and their parts go to ${open.outputLocation}.` : `${countOf((open.components || []).length, 'component is', 'components are')} taken from stock and ${qty(open.quantity)} ${open.productName} go into ${open.outputLocation}.`} Costs are taken at today’s cost prices and posted to the ledger. It cannot be changed afterwards.</p>
+
+            {note ? (
+                <SlideOver wide title={note.referenceNo} subtitle={`${note.reason} at ${note.location}`} onClose={() => setNoteId(null)}
+                    footer={(
+                        <>
+                            {['requested', 'rejected'].includes(note.status) && mine(note) ? <Button variant='danger' disabled={busy} onClick={() => act('inventory/withdrawDamage', { noteId: note._id }, 'The note could not be withdrawn.', () => reloadList())}>Withdraw it</Button> : null}
+                            {note.status === 'posted' ? <Button onClick={() => onMovements(note.referenceNo)}>See the stock lines</Button> : null}
+                            <span className='ux-push' />
+                            {canDecide(note, me, ranks.damage) ? <Button disabled={busy} onClick={() => setAsking('reject-note')}>Turn it down</Button> : null}
+                            {canDecide(note, me, ranks.damage) ? <Button variant='primary' disabled={busy} onClick={() => setAsking('approve-note')}>{finalFor(ranks.damage) ? 'Approve and post' : `Approve at rank ${ranks.damage.level}`}</Button> : null}
+                        </>
+                    )}>
+                    {problem && !asking ? <div className='ux-message'><Notice tone='warn' title='Not done'>{problem}</Notice></div> : null}
+                    <ApprovalNotices record={note} me={me} rank={ranks.damage} who={who} mine={mine(note)} />
+                    <dl className='ux-facts inv-facts'>
+                        <div><dt>Where it is</dt><dd><StatusTag status={note.status} /></dd></div>
+                        <div><dt>Date</dt><dd><span className='ux-date'>{showDate(note.postingDate)}</span></dd></div>
+                        <div><dt>Place</dt><dd>{note.location}</dd></div>
+                        <div><dt>Why</dt><dd>{note.reason}</dd></div>
+                        {note.notes ? <div><dt>Notes</dt><dd>{note.notes}</dd></div> : null}
+                        <div><dt>{note.status === 'posted' ? 'Value written off' : 'Value at today’s cost'}</dt><dd>{money(Math.abs(note.value || 0))}</dd></div>
+                        <div><dt>Written by</dt><dd>{who(note.createdBy)}<small className='inv-sub'>{showWhen(note.createdAt)}</small></dd></div>
+                        <ApprovalFacts record={note} who={who} />
+                    </dl>
+                    <TableRoom>
+                        <table className='ux-table'>
+                            <thead><tr><th>Product</th><th className='is-number'>Quantity</th>{note.status === 'posted' ? <th className='is-number'>Value</th> : null}</tr></thead>
+                            <tbody>{(note.lines || []).map((l) => <tr key={l.productId}><td>{nameOf(l.productName, l.productId)}</td><td className='is-number'>{qty(l.quantity)}</td>{note.status === 'posted' ? <td className='is-number'>{money(Math.abs(l.totalCost || 0))}</td> : null}</tr>)}</tbody>
+                        </table>
+                    </TableRoom>
+                </SlideOver>
+            ) : null}
+
+            {asking === 'send' && open ? (
+                <Dialog title={finalFor(ranks.production) ? `Approve and post ${open.orderNumber}?` : `Send ${open.orderNumber} for approval?`} onClose={() => setAsking('')} onSubmit={() => act('inventory/requestProduction', { orderId: open._id }, 'The order could not be sent.', () => { setAsking(''); reloadList() })} footer={<><Button onClick={() => setAsking('')}>Not yet</Button><Button variant='primary' type='submit' disabled={busy}>{busy ? 'Sending...' : finalFor(ranks.production) ? 'Approve and post' : 'Send for approval'}</Button></>}>
+                    {problem ? <div className='ux-message'><Notice tone='warn' title='Not sent'>{problem}</Notice></div> : null}
+                    <p>{open.orderType === 'disassembly' ? `${qty(open.quantity)} ${open.productName} leave ${open.sourceLocation} and their parts go to ${open.outputLocation}.` : `${countOf((open.components || []).length, 'component is', 'components are')} taken from stock and ${qty(open.quantity)} ${open.productName} go into ${open.outputLocation}.`} {finalFor(ranks.production) ? 'You approve at the final rank, so it posts now at today’s cost prices and cannot be changed afterwards.' : ranks.production ? `Your approval at rank ${ranks.production.level} goes on it, and it waits for an approver above your rank.` : 'It waits for someone on the approval rules. Nothing changes in stock until it is fully approved.'}</p>
                 </Dialog>
+            ) : null}
+            {(asking === 'approve' || asking === 'reject') && open ? (
+                <DecideDialog name={open.orderNumber} rank={ranks.production} approve={asking === 'approve'} busy={busy} problem={problem}
+                    describe={asking === 'approve' ? `${ORDER_TYPES[open.orderType]?.made} ${qty(open.quantity)} ${open.productName}, using ${countOf((open.components || []).length, 'component', 'components')}.` : ''}
+                    onClose={() => setAsking('')}
+                    onSubmit={(text) => act('inventory/decideProduction', { orderId: open._id, approve: asking === 'approve', note: text }, 'The order could not be decided.', () => { setAsking(''); reloadList() })} />
+            ) : null}
+            {(asking === 'approve-note' || asking === 'reject-note') && note ? (
+                <DecideDialog name={note.referenceNo} rank={ranks.damage} approve={asking === 'approve-note'} busy={busy} problem={problem}
+                    describe={asking === 'approve-note' ? `${countOf((note.lines || []).length, 'product', 'products')} leave ${note.location}, about ${money(Math.abs(note.value || 0))} at today’s cost.` : ''}
+                    onClose={() => setAsking('')}
+                    onSubmit={(text) => act('inventory/decideDamage', { noteId: note._id, approve: asking === 'approve-note', note: text }, 'The note could not be decided.', () => { setAsking(''); reloadList() })} />
             ) : null}
             {asking === 'delete' && open ? (
                 <Dialog title={`Delete the draft ${open.orderNumber}?`} onClose={() => setAsking('')} onSubmit={() => act('inventory/removeProduction', { orderId: open._id }, 'The draft could not be deleted.', () => { setAsking(''); setOpenId(null); reloadList() })} footer={<><Button onClick={() => setAsking('')}>Keep it</Button><Button variant='danger' type='submit' disabled={busy}>Delete the draft</Button></>}>
@@ -237,7 +323,7 @@ const ProductionTab = ({ snap, list, listFailed, reloadList, may, minDate, kept,
                 </Dialog>
             ) : null}
             {editing ? <OrderForm start={editing.start} snap={snap} minDate={minDate} busy={busy} problem={problem} onClose={() => { setProblem(''); setEditing(null) }} onSave={(order) => act('inventory/saveProduction', { order }, 'The order could not be saved.', (resp) => { setEditing(null); reloadList(); if (resp.order?._id) setOpenId(resp.order._id) })} /> : null}
-            {damaging ? <DamageForm start={damaging} snap={snap} minDate={minDate} busy={busy} problem={problem} onClose={() => { setProblem(''); setDamaging(null) }} onSave={(note) => act('inventory/postDamage', { note }, 'The write-off could not be posted.', () => { setDamaging(null); reloadList() })} /> : null}
+            {damaging ? <DamageForm start={damaging} snap={snap} minDate={minDate} busy={busy} problem={problem} finalRank={finalFor(ranks.damage)} onClose={() => { setProblem(''); setDamaging(null) }} onSave={(text) => act('inventory/postDamage', { note: text }, 'The write-off could not be sent.', () => { setDamaging(null); reloadList() })} /> : null}
         </>
     )
 }

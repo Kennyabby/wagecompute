@@ -25,7 +25,7 @@ const keep = (key, value) => { try { window.localStorage.setItem(key, JSON.strin
  */
 const useNotifications = () => {
     const {
-        fetchServer, server, company, companyRecord, enabledModules, approvals, canApproveSection, products, settings, chartOfAccounts,
+        fetchServer, server, company, companyRecord, enabledModules, approvals, canApproveSection, approvalWaitsForMe, products, settings, chartOfAccounts,
         settingsLoadState, chartOfAccountsLoadState, lastActiveSessions, sessionManagers, sessionManagerRequired, getSessionEnd, getSessionStart,
         getEmployeeName, employees, profiles, subscriptionState, allowBacklogs,
     } = useContext(ContextProvider)
@@ -136,7 +136,7 @@ const useNotifications = () => {
         })).filter((status) => !status.ready && !status.checking).map((status) => status.title) : []
         const stockPage = opens('inventory') ? { to: '/inventory' } : opens('purchase') ? { to: '/purchase' } : {}
         return [
-            ...approvalEntries({ approvals: list(approvals), me, opens, nameOf, canDecide: (module, section) => isAdmin || held.split(',').includes(module === 'inventory' && section === 'posttransfer' ? 'approve_posttransfer' : `approve_post${module}`) || canApproveSection?.(module, section) }),
+            ...approvalEntries({ approvals: list(approvals), me, opens, nameOf, waits: approvalWaitsForMe, canDecide: (module, section) => !!canApproveSection?.(module, section) }),
             ...stockEntries({
                 lowStock: list(asked.stock), products: list(products), canSeePrices: dashboard,
                 openStock: (place) => (dashboard ? { to: '/dashboard', state: { panel: 'stock', place } } : stockPage),

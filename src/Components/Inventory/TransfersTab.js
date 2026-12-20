@@ -3,6 +3,7 @@ import { IoAdd, IoArrowForward } from 'react-icons/io5'
 import { Button, Card, Dialog, Empty, Field, Notice, Paged, SearchBox, SlideOver, TableRoom, Tag } from '../Shared/ui/kit'
 import { SortHeading } from '../Shared/lists/sorting'
 import Lines, { emptyLine, filledLines, linesProblem } from './Lines'
+import useWho from './useWho'
 import { TRANSFER_ACTIONS, TRANSFER_STATUS, isRequest, countOf, inOrder, matches, money, nameOf, qty, showDate, showWhen, today } from './inventoryFields'
 
 const COLUMNS = [
@@ -15,7 +16,7 @@ const COLUMNS = [
     { key: 'lastAt', label: 'Last action', date: true },
 ]
 const OPEN = ['draft', 'requested', 'rejected']
-const FILTERS = [['', 'Every order'], ['requested', 'Waiting for approval'], ['draft', 'Drafts'], ['rejected', 'Turned down'], ['posted', 'Posted'], ['withdrawn', 'Withdrawn'], ['mine', 'Written by me']]
+const FILTERS = [['', 'Every order'], ['forme', 'Waiting for my approval'], ['requested', 'Waiting for approval'], ['draft', 'Drafts'], ['rejected', 'Turned down'], ['posted', 'Posted'], ['withdrawn', 'Withdrawn'], ['mine', 'Written by me']]
 
 const TransferForm = ({ start, snap, minDate, may, busy, problem, onSave, onClose }) => {
     const places = (snap.places || []).map((p) => p.name)
@@ -40,8 +41,9 @@ const TransferForm = ({ start, snap, minDate, may, busy, problem, onSave, onClos
                     <Button onClick={onClose}>Cancel</Button>
                     <span className='ux-push' />
                     <Button onClick={() => send('draft')} disabled={busy || !form.from || !form.to}>Save as a draft</Button>
-                    <Button variant={may.transfer ? 'secondary' : 'primary'} onClick={() => send('request')} disabled={busy || !!wrong}>Send for approval</Button>
-                    {may.transfer ? <Button variant='primary' onClick={() => send('post')} disabled={busy || !!wrong}>Post it now</Button> : null}
+                    {/* Nobody posts a transfer directly. A final-rank approver's own
+                        request carries their approval and posts at once. */}
+                    <Button variant='primary' onClick={() => send('request')} disabled={busy || !!wrong}>{finalRank(may) ? 'Approve and post' : 'Send for approval'}</Button>
                 </>
             )}
         >
@@ -68,11 +70,25 @@ const TransferForm = ({ start, snap, minDate, may, busy, problem, onSave, onClos
     )
 }
 
-const TransferPanel = ({ order, snap, me, may, busy, problem, onEdit, onRequest, onPost, onApprove, onReject, onWithdraw, onMovements, onClose }) => {
+const finalRank = (may) => !!may.rank && may.rank.level >= may.rank.final
+const lowerOf = (value) => String(value || '').trim().toLowerCase()
+const topRankOf = (order) => (order.approvals || []).reduce((most, a) => Math.max(most, Number(a.level) || 0), 0)
+// The same test the server makes in /inventory/decideTransfer: on the
+// approval rules, not the one who asked, not approved by them already, and
+// ranked above every approval it has so far.
+const canDecide = (order, me, may) => !!may.rank && order.status === 'requested'
+    && lowerOf(order.requestedBy) !== lowerOf(me)
+    && !(order.approvals || []).some((a) => lowerOf(a.by) === lowerOf(me))
+    && may.rank.level > topRankOf(order)
+
+const TransferPanel = ({ order, snap, me, may, busy, problem, onEdit, onRequest, onApprove, onReject, onWithdraw, onMovements, onClose }) => {
     const status = TRANSFER_STATUS[order.status] || { label: order.status, tone: '' }
     const byId = new Map((snap.products || []).map((p) => [p.i_d, p]))
+    const who = useWho()
     const mine = order.createdBy === me || may.admin
     const open = OPEN.includes(order.status)
+    const decides = canDecide(order, me, may)
+    const top = topRankOf(order)
     const requests = (order.history || []).filter(isRequest).length
     const value = order.status === 'posted' ? order.value : (order.lines || []).reduce((sum, l) => sum + (Number(l.quantity) || 0) * (Number(byId.get(l.productId)?.costPrice) || 0), 0)
     return (
@@ -87,24 +103,25 @@ const TransferPanel = ({ order, snap, me, may, busy, problem, onEdit, onRequest,
                     {order.status === 'posted' ? <Button onClick={onMovements}>See the stock lines</Button> : null}
                     <span className='ux-push' />
                     {open && mine ? <Button onClick={onEdit} disabled={busy}>Edit</Button> : null}
-                    {['draft', 'rejected'].includes(order.status) && mine ? <Button onClick={onRequest} disabled={busy}>{order.status === 'rejected' ? 'Send it again' : 'Send for approval'}</Button> : null}
-                    {['draft', 'rejected'].includes(order.status) && mine && may.transfer ? <Button variant='primary' onClick={onPost} disabled={busy}>Post it now</Button> : null}
-                    {order.status === 'requested' && may.approve ? <Button onClick={onReject} disabled={busy}>Turn it down</Button> : null}
-                    {order.status === 'requested' && may.approve ? <Button variant='primary' onClick={onApprove} disabled={busy}>Approve and post</Button> : null}
+                    {['draft', 'rejected'].includes(order.status) && mine ? <Button onClick={onRequest} disabled={busy}>{finalRank(may) ? 'Approve and post' : order.status === 'rejected' ? 'Send it again' : 'Send for approval'}</Button> : null}
+                    {decides ? <Button onClick={onReject} disabled={busy}>Turn it down</Button> : null}
+                    {decides ? <Button variant='primary' onClick={onApprove} disabled={busy}>{may.rank.level >= may.rank.final ? 'Approve and post' : `Approve at rank ${may.rank.level}`}</Button> : null}
                 </>
             )}
         >
             {problem ? <div className='ux-message'><Notice tone='warn' title='Not done'>{problem}</Notice></div> : null}
-            {order.status === 'requested' && !may.approve ? <div className='ux-message'><Notice title='Waiting for approval'>Someone who approves transfers decides it. Stock moves once it is approved.</Notice></div> : null}
-            {order.status === 'rejected' && order.decisionNote ? <div className='ux-message'><Notice tone='warn' title={`Turned down by ${order.decidedBy}`}>{order.decisionNote}{mine ? ' Change it and send it again, or withdraw it.' : ''}</Notice></div> : null}
+            {order.status === 'requested' && !decides ? <div className='ux-message'><Notice title='Waiting for approval'>{top ? `It has approval up to rank ${top}. It waits for an approver above rank ${top}.` : 'Someone who approves transfers decides it.'} Stock moves once it is fully approved.</Notice></div> : null}
+            {decides && may.rank.level < may.rank.final ? <div className='ux-message'><Notice title={`You approve at rank ${may.rank.level} of ${may.rank.final}`}>Your approval is recorded and the order then waits for an approver above your rank. Stock moves when the final rank approves it.</Notice></div> : null}
+            {order.status === 'rejected' && order.decisionNote ? <div className='ux-message'><Notice tone='warn' title={`Turned down by ${who(order.decidedBy)}${order.decidedAt ? `, ${showWhen(order.decidedAt)}` : ''}`}>{order.decisionNote}{mine ? ' Change it and send it again, or withdraw it.' : ''}</Notice></div> : null}
             <dl className='ux-facts inv-facts'>
                 <div><dt>Where it is</dt><dd><Tag tone={status.tone}>{status.label}</Tag></dd></div>
                 <div><dt>Date</dt><dd><span className='ux-date'>{showDate(order.postingDate)}</span></dd></div>
                 <div><dt>Value</dt><dd>{money(value)}{order.status === 'posted' ? '' : <small className='inv-sub'>At today’s cost prices</small>}</dd></div>
-                <div><dt>Written by</dt><dd>{order.createdBy || '-'}<small className='inv-sub'>{showWhen(order.createdAt)}</small></dd></div>
-                {requests ? <div><dt>Sent for approval</dt><dd>{countOf(requests, 'time', 'times')}{order.requestedBy ? <small className='inv-sub'>Last by {order.requestedBy}, {showWhen(order.requestedAt)}</small> : null}</dd></div> : null}
-                {order.decidedBy ? <div><dt>Decided by</dt><dd>{order.decidedBy}<small className='inv-sub'>{showWhen(order.decidedAt)}</small></dd></div> : null}
-                {order.postedBy ? <div><dt>Posted by</dt><dd>{order.postedBy}<small className='inv-sub'>{showWhen(order.postedAt)}</small></dd></div> : null}
+                <div><dt>Written by</dt><dd>{who(order.createdBy) || '-'}<small className='inv-sub'>{showWhen(order.createdAt)}</small></dd></div>
+                {requests ? <div><dt>Sent for approval</dt><dd>{countOf(requests, 'time', 'times')}{order.requestedBy ? <small className='inv-sub'>Last by {who(order.requestedBy)}, {showWhen(order.requestedAt)}</small> : null}</dd></div> : null}
+                {(order.approvals || []).map((a, i) => <div key={`${a.by}-${a.at}-${i}`}><dt>{`Approved at rank ${a.level}`}</dt><dd>{who(a.by)}<small className='inv-sub'>{showWhen(a.at)}{a.note ? `, ${a.note}` : ''}</small></dd></div>)}
+                {order.decidedBy ? <div><dt>{order.status === 'rejected' ? 'Turned down by' : 'Approved by'}</dt><dd>{who(order.decidedBy)}<small className='inv-sub'>{showWhen(order.decidedAt)}</small></dd></div> : null}
+                {order.postedBy ? <div><dt>Posted by</dt><dd>{who(order.postedBy)}<small className='inv-sub'>{showWhen(order.postedAt)}</small></dd></div> : null}
                 {order.notes ? <div><dt>Notes</dt><dd>{order.notes}</dd></div> : null}
             </dl>
             <h3 className='ux-section inv-gap'>What moves</h3>
@@ -131,7 +148,7 @@ const TransferPanel = ({ order, snap, me, may, busy, problem, onEdit, onRequest,
                 {[...(order.history || [])].reverse().map((h, i) => (
                     <li key={`${h.at}-${i}`} className={`is-${String(h.action).replace(/ /g, '-')}`}>
                         <strong>{TRANSFER_ACTIONS[h.action] || h.action}</strong>
-                        <span>{h.by || 'Someone'}, {showWhen(h.at)}</span>
+                        <span>{who(h.by) || 'Someone'}, {showWhen(h.at)}</span>
                         {h.note ? <p>{h.note}</p> : null}
                     </li>
                 ))}
@@ -142,6 +159,7 @@ const TransferPanel = ({ order, snap, me, may, busy, problem, onEdit, onRequest,
 
 const TransfersTab = ({ draft, onDraftUsed, snap, me, may, minDate, kept, ask, act, busy, problem, setProblem, onMovements }) => {
     const { query, setQuery, filter, setFilter, sort, setSort, openId, setOpenId } = kept
+    const who = useWho()
     const [editing, setEditing] = useState(null)
     // The Stock list can hand over lines typed against it; they open as a new
     // order, which is then checked and approved like any other.
@@ -163,8 +181,8 @@ const TransfersTab = ({ draft, onDraftUsed, snap, me, may, minDate, kept, ask, a
             search: `${o.transferNo} ${o.from} ${o.to} ${o.createdBy} ${(o.lines || []).map((l) => `${l.name} ${l.productId}`).join(' ')} ${o.notes || ''}`,
         }
     }), [orders])
-    const shown = useMemo(() => inOrder(rows.filter((r) => matches(r, query) && (!filter || (filter === 'mine' ? r.order.createdBy === me : r.status === filter))), sort, COLUMNS), [rows, query, filter, sort, me])
-    const waiting = rows.filter((r) => r.status === 'requested')
+    const shown = useMemo(() => inOrder(rows.filter((r) => matches(r, query) && (!filter || (filter === 'mine' ? r.order.createdBy === me : filter === 'forme' ? canDecide(r.order, me, may) : r.status === filter))), sort, COLUMNS), [rows, query, filter, sort, me, may])
+    const waiting = rows.filter((r) => canDecide(r.order, me, may))
     const open = openId ? orders.find((o) => o._id === openId) : null
 
     const save = (body) => act('inventory/saveTransfer', body, 'The transfer order could not be saved.', (resp) => { setEditing(null); if (resp.order?._id) setOpenId(resp.order._id) })
@@ -172,9 +190,9 @@ const TransfersTab = ({ draft, onDraftUsed, snap, me, may, minDate, kept, ask, a
 
     return (
         <>
-            {waiting.length && may.approve ? (
+            {waiting.length ? (
                 <div className='ux-message'>
-                    <Notice tone='warn' title={`${countOf(waiting.length, 'request waits', 'requests wait')} for your approval`} action={<Button small onClick={() => setFilter('requested')}>Show them</Button>}>
+                    <Notice tone='warn' title={`${countOf(waiting.length, 'request waits', 'requests wait')} for your approval`} action={<Button small onClick={() => setFilter('forme')}>Show them</Button>}>
                         Open each one to see what moves before you approve it or turn it down.
                     </Notice>
                 </div>
@@ -182,7 +200,7 @@ const TransfersTab = ({ draft, onDraftUsed, snap, me, may, minDate, kept, ask, a
             <div className='ux-toolbar'>
                 <SearchBox label='Search transfer orders' placeholder='Search by number, place, product or person' value={query} onChange={(event) => setQuery(event.target.value)} />
                 <select className='ux-input' aria-label='Show' value={filter} onChange={(event) => setFilter(event.target.value)}>
-                    {FILTERS.map(([value, label]) => <option key={value} value={value}>{label}{value && value !== 'mine' ? ` (${rows.filter((r) => r.status === value).length})` : ''}</option>)}
+                    {FILTERS.map(([value, label]) => <option key={value} value={value}>{label}{value === 'forme' ? ` (${waiting.length})` : value && value !== 'mine' ? ` (${rows.filter((r) => r.status === value).length})` : ''}</option>)}
                 </select>
                 <span className='ux-muted ux-push'>{shown.length} of {countOf(rows.length, 'order', 'orders')}</span>
                 {may.request ? <Button variant='primary' onClick={() => { setProblem(''); setEditing({ start: null }) }}><IoAdd /> New transfer order</Button> : null}
@@ -201,7 +219,7 @@ const TransfersTab = ({ draft, onDraftUsed, snap, me, may, minDate, kept, ask, a
                                         <td className='is-number'>{r.count}</td>
                                         <td className='is-number'>{money(r.status === 'posted' ? r.value : (r.order.lines || []).reduce((s, l) => s + l.quantity * (Number((snap.products || []).find((p) => p.i_d === l.productId)?.costPrice) || 0), 0))}</td>
                                         <td><Tag tone={TRANSFER_STATUS[r.status]?.tone}>{TRANSFER_STATUS[r.status]?.label || r.status}</Tag>{r.requests > 1 ? <small className='inv-sub'>Sent {r.requests} times</small> : null}</td>
-                                        <td>{r.lastAction}<small className='inv-sub'>{r.lastBy}, {showWhen(r.lastAt)}</small></td>
+                                        <td>{r.lastAction}<small className='inv-sub'>{who(r.lastBy)}, {showWhen(r.lastAt)}</small></td>
                                     </tr>
                                 ))}</tbody>
                             </table>
@@ -215,7 +233,6 @@ const TransfersTab = ({ draft, onDraftUsed, snap, me, may, minDate, kept, ask, a
                     order={open} snap={snap} me={me} may={may} busy={busy} problem={asking ? '' : problem}
                     onEdit={() => { setProblem(''); setEditing({ start: open }) }}
                     onRequest={() => save({ order: open, then: 'request' })}
-                    onPost={() => act('inventory/postTransfer', { orderId: open._id }, 'The order could not be posted.')}
                     onApprove={() => { setProblem(''); setNote(''); setAsking('approve') }}
                     onReject={() => { setProblem(''); setNote(''); setAsking('reject') }}
                     onWithdraw={() => { setProblem(''); setNote(''); setAsking('withdraw') }}
@@ -227,7 +244,7 @@ const TransfersTab = ({ draft, onDraftUsed, snap, me, may, minDate, kept, ask, a
             {asking === 'approve' && open ? (
                 <Dialog wide title={`Approve ${open.transferNo} and move the stock?`} onClose={() => setAsking('')} onSubmit={() => decide(true)} footer={<><Button onClick={() => setAsking('')}>Not yet</Button><Button variant='primary' type='submit' disabled={busy}>{busy ? 'Posting...' : 'Approve and post'}</Button></>}>
                     {problem ? <div className='ux-message'><Notice tone='warn' title='Not approved'>{problem}</Notice></div> : null}
-                    <p>{countOf((open.lines || []).length, 'product moves', 'products move')} from {open.from} to {open.to}, dated {showDate(open.postingDate)}, written by {open.createdBy}.</p>
+                    <p>{countOf((open.lines || []).length, 'product moves', 'products move')} from {open.from} to {open.to}, dated {showDate(open.postingDate)}, written by {who(open.createdBy)}.</p>
                     <ul className='inv-list'>{(open.lines || []).map((l) => <li key={l.productId}>{qty(l.quantity, l.unit)} {nameOf(l.name, l.productId)}</li>)}</ul>
                     <Field label='Note' hint='Kept with the order’s history.'><input value={note} maxLength={500} onChange={(event) => setNote(event.target.value)} /></Field>
                 </Dialog>
@@ -235,7 +252,7 @@ const TransfersTab = ({ draft, onDraftUsed, snap, me, may, minDate, kept, ask, a
             {asking === 'reject' && open ? (
                 <Dialog title={`Turn down ${open.transferNo}?`} onClose={() => setAsking('')} onSubmit={() => { if (note.trim()) decide(false) }} footer={<><Button onClick={() => setAsking('')}>Cancel</Button><Button variant='danger' type='submit' disabled={busy || !note.trim()}>Turn it down</Button></>}>
                     {problem ? <div className='ux-message'><Notice tone='warn' title='Not changed'>{problem}</Notice></div> : null}
-                    <p>No stock moves. {open.createdBy} sees why, and can change the order and send it again.</p>
+                    <p>No stock moves. {who(open.createdBy)} sees why, and can change the order and send it again.</p>
                     <Field label='Why'><input value={note} maxLength={500} onChange={(event) => setNote(event.target.value)} autoFocus /></Field>
                 </Dialog>
             ) : null}

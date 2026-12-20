@@ -17,6 +17,12 @@ const WORDS = {
     postattendance: 'attendance posting',
     postpayroll: 'payroll posting',
     posttransfer: 'transfer posting',
+    postproduction: 'production posting',
+    postdamage: 'damage and loss posting',
+    postadjustment: 'stock count posting',
+    postasset: 'asset booking',
+    postdisposal: 'asset disposal',
+    postdepreciation: 'depreciation posting',
     accomodation: 'accommodation',
 }
 
@@ -28,7 +34,12 @@ const NAMES = {
     enable_employee_debt_recovery: 'Turn on employee debt recovery',
     imports: 'Import data',
     adjustments: 'Stock adjustments',
-    allow_production_posts: 'Post production',
+    // Nobody posts these directly since 2026-12-20: the holder writes them
+    // and sends them for approval (Approval Rules decides who approves).
+    allow_production_posts: 'Write production orders',
+    allow_transfer_posts: 'Write transfer orders',
+    allow_asset_posts: 'Book and dispose of assets, sent for approval',
+    allow_depreciation_posts: 'Post depreciation, sent for approval',
     reports: 'Reports',
 }
 

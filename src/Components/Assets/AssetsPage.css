@@ -25,3 +25,5 @@
     .ux.astx { padding: 16px 12px 88px; }
     .ux .ast-fields { grid-template-columns: minmax(0, 1fr); }
 }
+.ux .ast-select { min-width: 220px; }
+.ux .inv-sub { display: block; font-size: var(--ux-note); color: var(--ux-muted); line-height: 1.35; }

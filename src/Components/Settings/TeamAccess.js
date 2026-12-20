@@ -4,6 +4,7 @@ import { PASSWORD_HINT } from '../../Resources/passwordRule'
 import { Button, Card, Check, Empty, Loading, Field, Notice, Paged, SearchBox, SectionHead, SlideOver, Switch, Tag } from '../Shared/ui/kit'
 import SignInDevices from './SignInDevices'
 import { permissionFits, permissionLabel } from './permissionLabels'
+import { APPROVAL_SECTIONS, MODULE_NAMES, SECTION_NAMES, hasWorkflow, isOnWorkflow, moduleOfSection } from '../../Resources/approvalWorkflow'
 
 /** Everyone who can sign in. Picking a person opens their access beside the list. */
 export const TeamList = ({ rows, total, query, onQuery, sort, onSort, pages, onOpen, onAdd, selectedId }) => (
@@ -49,7 +50,7 @@ export const TeamList = ({ rows, total, query, onQuery, sort, onSort, pages, onO
     </>
 )
 
-const PermissionGroup = ({ title, keys, total, held, all, locations, onToggle, note, children }) => (
+const PermissionGroup = ({ title, keys, total, held, all, locked = false, locations, onToggle, note, children }) => (
     <div className='settings-permission-group'>
         <div className='ux-block-head'>
             <h4 className='ux-section'>{title}</h4>
@@ -58,7 +59,7 @@ const PermissionGroup = ({ title, keys, total, held, all, locations, onToggle, n
         {note ? <p className='ux-note settings-group-note'>{note}</p> : null}
         <div className='ux-checks'>
             {keys.map((key) => (
-                <Check key={key} value={key} label={permissionLabel(key, locations)} note={key} checked={all || held.includes(key)} onChange={onToggle} />
+                <Check key={key} value={key} label={permissionLabel(key, locations)} note={key} checked={all || held.includes(key)} disabled={locked} title={locked ? 'Admins hold every permission' : undefined} onChange={onToggle} />
             ))}
         </div>
         {children}
@@ -92,18 +93,42 @@ export const ProfilePanel = ({
     person, employees, currentProfiles, details, onField, onPermission,
     landingChoices, groups, locations, backlogHours, seats, desktop,
     isOwner, isSelf, isAdmin, canGiveTwoStep, twoStepOn, onResetTwoStep,
-    confirmingDelete, onSave, onDelete, onClose,
+    confirmingDelete, onSave, onDelete, onClose, approvalConfig = null, onOpenApprovals = null,
 }) => {
     const [showPass, setShowPass] = useState(false)
     const [query, setQuery] = useState('')
     const fits = (key) => permissionFits(key, query, locations)
     const held = details.permissions
-    const all = held.includes('all')
+    // Admins hold every permission whatever their saved list says (the
+    // server treats them so), so every box shows ticked and cannot be
+    // changed. Set back to User, the saved list shows again.
+    const adminNow = details.accessLevel === 'admin'
+    const all = held.includes('all') || adminNow
     const employee = person && employees.find((entry) => entry.i_d === details.email)
     const personName = employee ? `${employee.firstName} ${employee.lastName}` : (isAdmin ? 'Super Admin' : details.email)
     const shownGroups = groups.map((group) => ({ ...group, shown: group.keys.filter(fits) })).filter((group) => group.shown.length)
     const showTwoStepGrant = canGiveTwoStep && fits('manage_two_step')
     const canSave = !person || person.access !== 'admin'
+
+    // An approval checkbox does not approve on its own where Approval Rules
+    // already has a workflow for that section (owner's rule, 2026-12-20).
+    // Say so, per module, and lead to the card where they can be added.
+    // Admins (and 'all') hold every approval permission without ticking
+    // anything, and still have to be added to each workflow by hand.
+    const login = person?.emailid || details.email
+    const everything = all || isAdmin
+    const needsWorkflow = Object.entries((everything
+        ? Object.values(APPROVAL_SECTIONS).flat()
+        : held
+            .map((key) => String(key).toLowerCase())
+            .filter((key) => key.startsWith('approve_') && key !== 'configure_approvals')
+            .map((key) => key.slice('approve_'.length)))
+        .filter((section) => {
+            const moduleKey = moduleOfSection(section)
+            const rules = approvalConfig?.modules?.[moduleKey]
+            return moduleKey && hasWorkflow(rules, section) && !isOnWorkflow(rules, section, login)
+        })
+        .reduce((byModule, section) => ({ ...byModule, [moduleOfSection(section)]: [...(byModule[moduleOfSection(section)] || []), section] }), {}))
 
     let levelHint = ''
     if (person && isOwner) levelHint = 'The workspace owner is always an admin.'
@@ -218,6 +243,18 @@ export const ProfilePanel = ({
                     <h3 className='ux-section'>Permissions</h3>
                     <SearchBox label='Search permissions' value={query} onChange={(event) => setQuery(event.target.value)} />
                 </div>
+                {adminNow ? <p className='ux-note settings-group-note'>Admins hold every permission, so all of them are ticked here. Approving where a module has an approval workflow still needs them added to it in Approval Rules.</p> : null}
+                {needsWorkflow.map(([moduleKey, sections]) => (
+                    <div className='ux-message' key={moduleKey}>
+                        <Notice
+                            tone='warn'
+                            title={`${MODULE_NAMES[moduleKey] || moduleKey} has an approval workflow`}
+                            action={onOpenApprovals ? <Button small onClick={() => onOpenApprovals(moduleKey, login)}>Add them in Approval Rules</Button> : null}
+                        >
+                            {`${everything ? `As an admin, ${login || 'this person'} can be chosen to approve ${sections.map((x) => SECTION_NAMES[x] || x).join(', ')}` : `The approval permission for ${sections.map((x) => SECTION_NAMES[x] || x).join(', ')} lets ${login || 'this person'} be chosen as an approver`}, but they approve only once they are on the ${MODULE_NAMES[moduleKey] || moduleKey} workflow, at a rank. ${!onOpenApprovals ? 'Ask someone who manages Approval Rules to add them.' : everything ? 'As an admin they hold every approval permission already, so add them there.' : 'Save this profile first, then add them there.'}`}
+                        </Notice>
+                    </div>
+                ))}
                 {query.trim() && !shownGroups.length && !showTwoStepGrant ? <Empty>No permission matches that search.</Empty> : null}
                 {shownGroups.map((group) => (
                     <PermissionGroup
@@ -227,6 +264,7 @@ export const ProfilePanel = ({
                         total={group.keys}
                         held={held}
                         all={all}
+                        locked={adminNow}
                         locations={locations}
                         onToggle={onPermission}
                         note={group.shown.includes('see_open_session_sales') ? 'see_open_session_sales shows the sales of sessions that are still open, in View Reports and Payment Receipts. Give it only to people who do not close sessions: anyone who does could copy the figures into their count.' : ''}

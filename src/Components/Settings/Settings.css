@@ -341,3 +341,27 @@ input:checked + .slider:before {
         gap: 20px;
     }
 }
+
+/* Approval Rules: the sections an approver covers, as tick boxes. */
+.ux .settings-section-picks { display: flex; flex-wrap: wrap; gap: 6px 16px; min-width: 220px; }
+.ux .settings-section-picks .ux-check small { display: block; }
+.ux .settings-approval-rule.is-focused { box-shadow: 0 0 0 2px var(--brand-primary); }
+
+/* Approval Rules: one summary card per module, opening a side panel */
+.ux .settings-wf-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; margin-top: 16px; }
+.ux .settings-wf-card { display: flex; flex-direction: column; gap: 10px; padding: 16px; text-align: left; font: inherit; color: inherit; cursor: pointer; transition: box-shadow 0.15s, border-color 0.15s; }
+.ux .settings-wf-card:hover, .ux .settings-wf-card:focus-visible { border-color: var(--brand-primary); box-shadow: 0 2px 10px rgba(15, 23, 42, 0.08); outline: none; }
+.ux .settings-wf-card.is-open { box-shadow: 0 0 0 2px var(--brand-primary); }
+.ux .settings-wf-card > .ux-tag { align-self: flex-start; }
+.ux .settings-wf-head { display: flex; align-items: center; gap: 8px; }
+.ux .settings-wf-head strong { font-size: 15px; }
+.ux .settings-wf-go { margin-left: auto; color: var(--ux-muted); flex: none; }
+.ux .settings-wf-ladder { display: flex; flex-direction: column; gap: 6px; }
+.ux .settings-wf-rank { display: grid; grid-template-columns: 96px 1fr; gap: 8px; font-size: 13px; line-height: 1.4; }
+.ux .settings-wf-level { color: var(--ux-muted); white-space: nowrap; }
+.ux .settings-wf-none { font-size: 13px; line-height: 1.4; }
+.ux .settings-wf-foot { font-size: 12px; line-height: 1.4; }
+.ux .settings-wf-gap { margin-top: 20px; margin-bottom: 8px; }
+.ux .settings-wf-rank-input { width: 80px; }
+.ux .settings-wf-list { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.ux .settings-wf-person { display: block; overflow-wrap: anywhere; }

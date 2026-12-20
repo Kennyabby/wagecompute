@@ -1,3 +1,4 @@
+import ApprovalCallout from '../Shared/ui/ApprovalCallout'
 import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { IoAdd, IoArrowBack, IoCloudUploadOutline, IoDocumentTextOutline, IoDownloadOutline, IoFunnelOutline } from 'react-icons/io5'
 import ContextProvider from '../../Resources/ContextProvider'
@@ -42,7 +43,7 @@ const Purchase = () => {
         storePath, server, intervalPeriod, fetchServer, posSettings, companyRecord, allowBacklogs, getSessionStart, company, getDate,
         products, getProducts, getProductsWithStock, employees, getEmployees, purchase, getPurchase, settings,
         setAlert, setAlertState, setAlertTimeout, setCurApproval, approvals, getApprovals, postApprovalUpdate,
-        requestApproval, removeApproval, canApproveSection, isOwnApproval, setApprovalStatus, setApprovalMessage, paymentMethods, fileSrc,
+        requestApproval, removeApproval, canApproveSection, postsDirectly, approvalWaitsForMe, isOwnApproval, setApprovalStatus, setApprovalMessage, paymentMethods, fileSrc,
     } = useContext(ContextProvider)
 
     const [records, setRecords] = useState(null)
@@ -85,6 +86,9 @@ const Purchase = () => {
     const held = companyRecord?.permissions || []
     const seesAll = admin || companyRecord?.access === 'admin' || held.includes('all')
     const approver = canApproveSection(MODULE, SECTION)
+    // Records straight away: the final rank only. A lower rank sees and
+    // approves requests but sends their own for approval.
+    const postsNow = postsDirectly(MODULE, SECTION)
     // Stock on purchases is for workspace admins, as the owner decided.
     const seesStock = admin
     const mayPrint = admin || held.includes('print_purchase_doc')
@@ -257,7 +261,8 @@ const Purchase = () => {
     const requestRows = useMemo(() => {
         const { key, down } = requestSort
         return visibleRequests
-            .filter((row) => inRange(row.date) && (!requestFilters.state || row.state === requestFilters.state)
+            // Waiting for you shows every one, whatever the dates, so none is missed.
+            .filter((row) => (requestFilters.state === 'forme' || inRange(row.date)) && (!requestFilters.state || (requestFilters.state === 'forme' ? !!approvalWaitsForMe?.(row.approval) : row.state === requestFilters.state))
                 && (!filters.vendor || row.vendor === filters.vendor) && (!filters.department || row.department === filters.department) && matches(row, words))
             .sort((a, b) => { const order = typeof a[key] === 'number' ? a[key] - b[key] : String(a[key]).localeCompare(String(b[key]), undefined, { numeric: true }); return (down ? -order : order) || b.createdAt - a.createdAt })
     }, [visibleRequests, requestFilters, filters.vendor, filters.department, query, requestSort, window_.start, window_.end]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -371,7 +376,7 @@ const Purchase = () => {
     }
     const save = (form) => during(() => {
         if (editing.mode === 'receive') return receive(form, editing.record)
-        return approver ? record_(form, editing.previous) : send(form, editing.previous)
+        return postsNow ? record_(form, editing.previous) : send(form, editing.previous)
     })
 
     const postRequest = () => during(async () => {
@@ -513,6 +518,7 @@ const Purchase = () => {
     const owed = dated.reduce((sum, row) => sum + row.owed, 0)
     const bought = dated.reduce((sum, row) => sum + row.amount, 0)
     const waitingRequests = visibleRequests.filter((row) => row.state === 'waiting').length
+    const forMe = visibleRequests.filter((row) => approvalWaitsForMe?.(row.approval))
     const approvedRequests = visibleRequests.filter((row) => row.state === 'approved').length
     const dateWord = dateBy === 'date' ? '' : `${DATE_KINDS.find((kind) => kind.key === dateBy).label.toLowerCase()} `
     const range = !backlog ? 'today' : window_.start || window_.end ? `${dateWord}from ${showDate(window_.start) || 'the start'} to ${showDate(window_.end) || 'today'}` : `in the last ${RECENT_DAYS} days`
@@ -557,7 +563,11 @@ const Purchase = () => {
                 <Stat label='Requests' value={countOf(waitingRequests, 'waiting', 'waiting')} note={approvedRequests ? `${approvedRequests} approved, not yet posted` : 'For approval'} onOpen={visibleRequests.length ? () => setTab('requests') : undefined} openLabel='Show the requests' />
             </div>
 
-            <Tabs label='Purchases or requests' items={[{ key: 'purchases', label: `Purchases (${dated.length})` }, { key: 'requests', label: `Requests (${visibleRequests.length})` }]} value={asking ? 'requests' : 'purchases'} onChange={(key) => setTab(key)} />
+            <ApprovalCallout
+                module='Purchases'
+                items={[{ key: 'requests', label: forMe.length === 1 ? 'purchase request' : 'purchase requests', count: forMe.length, open: 'Open the requests for you', onOpen: () => { setTab('requests'); setRequestFilters({ state: 'forme' }); setFiltersOpen(true) } }]}
+            />
+            <Tabs label='Purchases or requests' items={[{ key: 'purchases', label: `Purchases (${dated.length})` }, { key: 'requests', label: `Requests (${visibleRequests.length}${forMe.length ? `, ${forMe.length} for you` : ''})` }]} value={asking ? 'requests' : 'purchases'} onChange={(key) => setTab(key)} />
             <div className='ux-toolbar'>
                 <SearchBox label={asking ? 'Search by vendor, department or sender' : 'Search by ID, vendor, department or person'} value={query} onChange={(event) => setQuery(event.target.value)} />
                 {!asking ? (
@@ -592,6 +602,7 @@ const Purchase = () => {
                         <Field label='State'>
                             <select value={requestFilters.state} onChange={(event) => setRequestFilters({ state: event.target.value })}>
                                 <option value=''>Any state</option>
+                                <option value='forme'>{`For you to approve (${forMe.length})`}</option>
                                 {Object.values(STATES).map((state) => <option key={state.key} value={state.key}>{state.label}</option>)}
                             </select>
                         </Field>
@@ -730,7 +741,7 @@ const Purchase = () => {
                     record={editing.record || null}
                     start={editing.start || null}
                     tracksExpiry={!!settingOf('stockControl').expiryTracking}
-                    approver={approver}
+                    approver={postsNow}
                     admin={admin}
                     seesStock={seesStock}
                     departments={departments}

@@ -117,6 +117,7 @@ export const DEPRECIATION_COLUMNS = [
     { key: 'amount', label: 'Amount', number: true },
     { key: 'how', label: 'How' },
     { key: 'by', label: 'Posted by' },
+    { key: 'approvedBy', label: 'Approved by' },
 ]
 export const depreciationRow = (row) => ({
     key: String(row._id),
@@ -129,6 +130,8 @@ export const depreciationRow = (row) => ({
     amount: round2(row.amount),
     how: row.type === 'automatic' ? 'Worked out' : 'Entered by hand',
     by: row.createdBy || '',
+    approvedBy: row.approvedBy || '',
+    approvedAt: row.approvedAt || '',
     notes: row.notes || '',
 })
 
@@ -140,6 +143,7 @@ export const DISPOSAL_COLUMNS = [
     { key: 'bookValue', label: 'Book value then', number: true },
     { key: 'result', label: 'Gain or loss', number: true },
     { key: 'method', label: 'Paid into' },
+    { key: 'approvedBy', label: 'Approved by' },
 ]
 export const disposalRow = (row) => ({
     key: String(row._id),
@@ -152,6 +156,8 @@ export const disposalRow = (row) => ({
     bookValue: round2(row.carryingAmount),
     result: round2(row.gainLoss),
     method: row.paymentMethod || '-',
+    approvedBy: row.approvedBy || '',
+    approvedAt: row.approvedAt || '',
     buyer: row.buyer || '',
     notes: row.notes || '',
 })

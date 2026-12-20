@@ -8,11 +8,14 @@ import { inUse, methodLabel, money, nameOf, plannedMonths, round2, stateOf } fro
  * depreciation posted and the next ones, and how it left if it did.
  */
 const AssetPanel = ({
-    asset, depreciations, disposal, may, busy, problem, from, onBack, vendorLink, personLink,
+    asset, depreciations, disposal, may, who = (login) => login, finalPost, waiting, waitingOther, onOpenRequest, busy, problem, from, onBack, vendorLink, personLink,
     onEdit, onDelete, onPost, onDepreciate, onDispose, onPay, onDownload, onClose,
 }) => {
     const state = stateOf(asset)
     const draft = asset.status === 'draft'
+    // A draft sent for approval is frozen until the request is decided or withdrawn.
+    const pending = draft && (!!asset.pendingRequestId || !!waiting)
+    const pendingId = waiting?._id || asset.pendingRequestId
     const using = inUse(asset)
     const mine = depreciations.filter((row) => row.assetId === String(asset._id))
     const planned = plannedMonths(asset, 12)
@@ -29,7 +32,9 @@ const AssetPanel = ({
         ['Bought from', asset.vendorId ? (open ? <button type='button' className='ux-row-button' title='Open the vendor under Customers and Vendors' onClick={open}>{nameOf(asset.supplier, asset.vendorNo)}</button> : nameOf(asset.supplier, asset.vendorNo)) : asset.supplier || '-'],
         ['Bought on', showDate(asset.purchaseDate) || '-'],
         ['Booked on', showDate(asset.postingDate) || '-'],
-        ['Posted', asset.postedAt ? `${showDate(new Date(asset.postedAt).toISOString().slice(0, 10))}${asset.postedBy ? ` by ${asset.postedBy}` : ''}` : 'Not yet'],
+        ['Posted', asset.postedAt ? `${showDate(new Date(asset.postedAt).toISOString().slice(0, 10))}${asset.postedBy ? ` by ${who(asset.postedBy)}` : ''}` : 'Not yet'],
+        ...(asset.requestedBy ? [['Asked by', who(asset.requestedBy)]] : []),
+        ...(asset.approvedBy ? [['Approved by', `${who(asset.approvedBy)}${asset.approvedAt ? `, ${showDate(new Date(asset.approvedAt).toISOString().slice(0, 10))}` : ''}`]] : (asset.status !== 'draft' ? [['Approved by', 'Posted before approvals']] : [])),
         ['Method', `${methodLabel(asset.depreciationMethod)}${asset.depreciationMethod === 'straight-line' ? `, over ${asset.usefulLifeMonths} months` : asset.depreciationMethod === 'reducing-balance' ? `, ${asset.annualDepreciationRate}% a year` : ''}`],
         ['Residual value', money(asset.residualValue)],
         ['Paid when bought', round2(asset.paidAmount) > 0 ? `${money(asset.paidAmount)} from ${asset.paymentMethod || '-'}` : 'Nothing'],
@@ -48,22 +53,25 @@ const AssetPanel = ({
             footer={(
                 <>
                     {from ? <Button onClick={onBack}><IoArrowBack /> Back to {from}</Button> : null}
-                    {draft ? <Button variant='danger' className='ux-push' disabled={busy} onClick={onDelete}>Delete draft</Button> : <span className='ux-push' />}
-                    {draft ? <Button disabled={busy} onClick={onEdit}>Change</Button> : <Button disabled={busy} onClick={onDownload}>Download PDF</Button>}
-                    {using && may.post ? <Button disabled={busy} onClick={onDispose}>Dispose of it</Button> : null}
-                    {using && may.depreciate && left > 0 ? <Button disabled={busy} onClick={onDepreciate}>Post depreciation</Button> : null}
+                    {draft && !pending ? <Button variant='danger' className='ux-push' disabled={busy} onClick={onDelete}>Delete draft</Button> : <span className='ux-push' />}
+                    {pending && onOpenRequest && pendingId ? <Button onClick={() => onOpenRequest(String(pendingId))}>Open the request</Button> : null}
+                    {draft ? (pending ? null : <Button disabled={busy} onClick={onEdit}>Change</Button>) : <Button disabled={busy} onClick={onDownload}>Download PDF</Button>}
+                    {using && may.post && !waitingOther ? <Button disabled={busy} onClick={onDispose}>Dispose of it</Button> : null}
+                    {using && may.depreciate && left > 0 && !waitingOther ? <Button disabled={busy} onClick={onDepreciate}>Post depreciation</Button> : null}
                     {round2(asset.owed) > 0 && onPay ? <Button variant={draft ? 'secondary' : 'primary'} disabled={busy} onClick={onPay}>Pay the vendor</Button> : null}
-                    {draft && may.post ? <Button variant='primary' disabled={busy} onClick={onPost}>{busy ? 'Posting...' : 'Post to the books'}</Button> : null}
+                    {draft && may.post && !pending ? <Button variant='primary' disabled={busy} onClick={onPost}>{busy ? 'Sending...' : finalPost ? 'Approve and post' : 'Send for approval'}</Button> : null}
                 </>
             )}
         >
             {problem ? <div className='ux-message'><Notice tone='warn' title='This needs your attention'><span role='alert'>{problem}</span></Notice></div> : null}
-            {draft && !may.post ? <div className='ux-message'><Notice title='Waiting to be posted'>Someone who may post assets puts it in the books. Until then it can be changed or deleted.</Notice></div> : null}
+            {pending ? <div className='ux-message'><Notice tone='warn' title={`Waiting for approval${waiting?.requestNo ? `, ${waiting.requestNo}` : ''}`} action={onOpenRequest && pendingId ? <Button small onClick={() => onOpenRequest(String(pendingId))}>Open the request</Button> : null}>It is booked once the final approver agrees. Withdraw the request to change or delete it.</Notice></div> : null}
+            {waitingOther ? <div className='ux-message'><Notice tone='warn' title={`${waitingOther.kind === 'dispose' ? 'A disposal' : 'Depreciation'} is waiting for approval, ${waitingOther.requestNo}`} action={onOpenRequest ? <Button small onClick={() => onOpenRequest(String(waitingOther._id))}>Open the request</Button> : null}>Nothing more can be sent for this asset until it is decided or withdrawn.</Notice></div> : null}
+            {draft && !pending && !may.post ? <div className='ux-message'><Notice title='Waiting to be posted'>Someone who may post assets puts it in the books. Until then it can be changed or deleted.</Notice></div> : null}
             {asset.status === 'disposed' && disposal ? (
                 <div className='ux-message'>
                     <Notice title={`Disposed of on ${showDate(disposal.postingDate)}, ${disposal.documentNo}`}>
                         {disposal.saleProceeds > 0 ? `Sold for ${money(disposal.saleProceeds)}${disposal.buyer ? ` to ${disposal.buyer}` : ''}, into ${disposal.paymentMethod}. ` : 'Retired with nothing received. '}
-                        Its book value then was {money(disposal.carryingAmount)}, so it {disposal.gainLoss > 0 ? `made a gain of ${money(disposal.gainLoss)}` : disposal.gainLoss < 0 ? `made a loss of ${money(-disposal.gainLoss)}` : 'made no gain or loss'}.
+                        Its book value then was {money(disposal.carryingAmount)}, so it {disposal.gainLoss > 0 ? `made a gain of ${money(disposal.gainLoss)}` : disposal.gainLoss < 0 ? `made a loss of ${money(-disposal.gainLoss)}` : 'made no gain or loss'}.{disposal.approvedBy ? ` Asked by ${who(disposal.requestedBy)}, approved by ${who(disposal.approvedBy)}.` : ''}
                     </Notice>
                 </div>
             ) : null}
@@ -82,8 +90,8 @@ const AssetPanel = ({
                 <div className='ux-card ast-scroll'>
                     <Paged rows={mine} label='months' size={12}>{(shown) => (
                         <table className='ux-table'>
-                            <thead><tr><th>Month</th><th>Reference</th><th>How</th><th className='is-number'>Amount</th></tr></thead>
-                            <tbody>{shown.map((row) => <tr key={row._id}><td><span className='ux-date'>{showDate(row.postingDate)}</span></td><td><span className='ux-id'>{row.referenceNo}</span></td><td>{row.type === 'automatic' ? 'Worked out' : 'Entered by hand'}{row.notes ? `, ${row.notes}` : ''}</td><td className='is-number'>{money(row.amount)}</td></tr>)}</tbody>
+                            <thead><tr><th>Month</th><th>Reference</th><th>How</th><th>Approved by</th><th className='is-number'>Amount</th></tr></thead>
+                            <tbody>{shown.map((row) => <tr key={row._id}><td><span className='ux-date'>{showDate(row.postingDate)}</span></td><td><span className='ux-id'>{row.referenceNo}</span></td><td>{row.type === 'automatic' ? 'Worked out' : 'Entered by hand'}{row.notes ? `, ${row.notes}` : ''}</td><td>{row.approvedBy ? who(row.approvedBy) : '-'}</td><td className='is-number'>{money(row.amount)}</td></tr>)}</tbody>
                         </table>
                     )}</Paged>
                 </div>

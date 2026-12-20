@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { IoDownloadOutline, IoSwapHorizontal } from 'react-icons/io5'
-import { Button, Card, Check, Dialog, Empty, Field, LoadFailed, Loading, Notice, Paged, SearchBox, Stat, Tag } from '../Shared/ui/kit'
+import { Button, Card, Check, Dialog, Empty, Field, LoadFailed, Loading, Paged, SearchBox, Stat, Tag } from '../Shared/ui/kit'
 import { SortHeading } from '../Shared/lists/sorting'
 import SheetExport from '../Shared/lists/SheetExport'
 import { generatePDF } from '../../utils/exportUtils'
@@ -112,8 +112,6 @@ const StockTab = ({ ask, snap, may = {}, backlog, today, kept, company, onOpenPr
     const [choosing, setChoosing] = useState(false)
     const [exporting, setExporting] = useState(false)
     const [making, setMaking] = useState(false)
-    const [moving, setMoving] = useState(null)
-    const [amounts, setAmounts] = useState({})
     const isDay = (day) => /^\d{4}-\d{2}-\d{2}$/.test(day || '')
     const wrongRange = !isDay(draft.from) || !isDay(draft.to) ? 'Choose both dates.' : draft.from > draft.to ? 'From must be on or before To.' : draft.to > today ? 'To cannot be after today.' : ''
     const changed = draft.from !== from || draft.to !== to || draft.place !== place || draft.category !== category
@@ -146,12 +144,11 @@ const StockTab = ({ ask, snap, may = {}, backlog, today, kept, company, onOpenPr
     const units = useMemo(() => new Map((snap.products || []).map((p) => [p.i_d, p.salesUom || ''])), [snap.products])
     const raw = useMemo(() => (report?.rows || []).map((r) => ({ ...r, unit: r.unit || units.get(r.productId) || '', categoryCode: r.category, category: categoryName.get(r.category) || r.category || '' })), [report, units, categoryName])
     const inCategory = useMemo(() => raw.filter((r) => !category || r.categoryCode === category), [raw, category])
-    const byPlace = rowsBy === 'place' || !!moving
+    const byPlace = rowsBy === 'place'
     const rows = useMemo(() => {
-        const base = moving ? inCategory.filter((r) => r.location === moving.from) : inCategory
-        const grouped = byPlace ? base : perProduct(base)
+        const grouped = byPlace ? inCategory : perProduct(inCategory)
         return inOrder(grouped.filter((r) => matches({ search: `${r.productId} ${r.name} ${r.location} ${r.category}` }, query)), sort, SORTABLE)
-    }, [inCategory, byPlace, moving, query, sort])
+    }, [inCategory, byPlace, query, sort])
     const columns = COLUMNS.filter((c) => (c.fixed || shownKeys.includes(c.key)) && (!c.placesOnly || byPlace))
     const totalOf = (column) => (column.kind === 'qty' || column.kind === 'money' ? sumOf(rows, (r) => valueOf(column, r)) : null)
     const where = `${place || 'every place'}${category ? `, ${categoryName.get(category) || category}` : ''}`
@@ -160,6 +157,7 @@ const StockTab = ({ ask, snap, may = {}, backlog, today, kept, company, onOpenPr
         ...rows.map((r) => Object.fromEntries(columns.map((c) => [c.key, c.key === 'name' ? `${r.name} (${r.productId})` : c.kind ? round2(valueOf(c, r)) : (r[c.key] || '')]))),
         Object.fromEntries(columns.map((c, i) => [c.key, i === 0 ? 'Total' : totalOf(c) ?? ''])),
     ]
+    const places = (snap.places || []).map((p) => p.name)
     const pdf = async () => {
         setMaking(true)
         try {
@@ -168,12 +166,6 @@ const StockTab = ({ ask, snap, may = {}, backlog, today, kept, company, onOpenPr
         } finally { setMaking(false) }
     }
 
-    const places = (snap.places || []).map((p) => p.name)
-    const moveLines = Object.entries(amounts).map(([productId, quantity]) => ({ productId, quantity: Number(quantity) })).filter((l) => l.quantity > 0)
-    const moveWrong = !moving ? '' : !moving.from || !moving.to ? 'Choose where the stock leaves from and where it goes.' : moving.from === moving.to ? 'The two places must be different.' : !moveLines.length ? 'Type a quantity against each product to move.' : ''
-    const startMoving = () => { setAmounts({}); setMoving({ from: place || '', to: '' }) }
-    const stopMoving = () => { setMoving(null); setAmounts({}) }
-    const writeOrder = () => { if (moveWrong) return; onTransfer({ from: moving.from, to: moving.to, lines: moveLines }); stopMoving() }
 
     return (
         <>
@@ -181,7 +173,7 @@ const StockTab = ({ ask, snap, may = {}, backlog, today, kept, company, onOpenPr
                 <div className='inv-fields inv-ledger-filters'>
                     <Field label='From' hint={backlog ? '' : 'Without backlog access the report covers today.'}><input type='date' value={draft.from} max={draft.to || today} disabled={!backlog} onChange={(event) => setDraft((was) => ({ ...was, from: event.target.value }))} /></Field>
                     <Field label='To'><input type='date' value={draft.to} min={draft.from} max={today} disabled={!backlog} onChange={(event) => setDraft((was) => ({ ...was, to: event.target.value }))} /></Field>
-                    <Field label='Place'><select value={draft.place} disabled={!!moving} onChange={(event) => setDraft((was) => ({ ...was, place: event.target.value }))}><option value=''>Every place</option>{places.map((name) => <option key={name} value={name}>{name}</option>)}</select></Field>
+                    <Field label='Place'><select value={draft.place} onChange={(event) => setDraft((was) => ({ ...was, place: event.target.value }))}><option value=''>Every place</option>{places.map((name) => <option key={name} value={name}>{name}</option>)}</select></Field>
                     <Field label='Category'><select value={draft.category} onChange={(event) => setDraft((was) => ({ ...was, category: event.target.value }))}><option value=''>Every category</option>{(snap.categories || []).map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}</select></Field>
                 </div>
                 <div className='ux-toolbar inv-ledger-actions'>
@@ -193,29 +185,16 @@ const StockTab = ({ ask, snap, may = {}, backlog, today, kept, company, onOpenPr
             </Card>
             <div className='ux-toolbar'>
                 <SearchBox label='Search the report' placeholder='Product, ID, place or category' value={query} onChange={(event) => setQuery(event.target.value)} />
-                <select className='ux-input' aria-label='Rows' value={rowsBy} disabled={!!moving} onChange={(event) => setRowsBy(event.target.value)}>
+                <select className='ux-input' aria-label='Rows' value={rowsBy} onChange={(event) => setRowsBy(event.target.value)}>
                     <option value='product'>One row per product</option>
                     <option value='place'>One row per product at each place</option>
                 </select>
                 <Button onClick={() => setChoosing(true)}>Choose the columns</Button>
                 <Button disabled={!rows.length || loading} onClick={() => setExporting(true)}><IoDownloadOutline /> Export to Excel</Button>
                 <Button disabled={!rows.length || loading || making} onClick={pdf}>{making ? 'Making the PDF...' : 'Download as PDF'}</Button>
-                {may.request && onTransfer && !moving ? <Button onClick={startMoving}><IoSwapHorizontal /> Transfer from this list</Button> : null}
+                {/* Transfers are written on Transfer orders, in its own form, so they are checked and approved like every other order. */}
+                {may.request && onTransfer ? <Button title={`Opens Transfer orders with a new order${place ? ` from ${place}` : ''}`} onClick={() => onTransfer({ from: place || '', lines: [] })}><IoSwapHorizontal /> New transfer order</Button> : null}
             </div>
-            {moving ? (
-                <Card className='inv-move'>
-                    <div className='inv-fields'>
-                        <Field label='Move from'><select value={moving.from} onChange={(event) => { setAmounts({}); setMoving((was) => ({ ...was, from: event.target.value })) }}><option value=''>Choose a place</option>{places.map((name) => <option key={name} value={name}>{name}</option>)}</select></Field>
-                        <Field label='Move to'><select value={moving.to} onChange={(event) => setMoving((was) => ({ ...was, to: event.target.value }))}><option value=''>Choose a place</option>{places.filter((name) => name !== moving.from).map((name) => <option key={name} value={name}>{name}</option>)}</select></Field>
-                    </div>
-                    <p className='ux-note'>Type how many of each product to move, then write the transfer order. It is checked and approved like any other order before stock moves.{place && place !== moving.from ? ' The report above only covers the place chosen in the filters, so choose Every place and apply to see the others.' : ''}</p>
-                    <div className='ux-toolbar'>
-                        <Button variant='primary' disabled={!!moveWrong} onClick={writeOrder}>{moveLines.length ? `Write the transfer order (${countOf(moveLines.length, 'product', 'products')})` : 'Write the transfer order'}</Button>
-                        <Button onClick={stopMoving}>Stop transferring</Button>
-                        {moveWrong ? <span className='ux-muted'>{moveWrong}</span> : null}
-                    </div>
-                </Card>
-            ) : null}
             {failed ? <LoadFailed onRetry={load}>{failed}</LoadFailed> : !report || loading ? <Loading label='Working out the stock' rows={6} /> : (
                 <>
                     <div className='ux-stats'>
@@ -225,15 +204,13 @@ const StockTab = ({ ask, snap, may = {}, backlog, today, kept, company, onOpenPr
                         <Stat label='Sold' value={qty(Math.abs(sumOf(rows, (r) => r.soldQty)))} note={`${money(Math.abs(sumOf(rows, (r) => r.salesValue)))} in sales, ${money(Math.abs(sumOf(rows, (r) => r.costOfGoodsSold)))} at cost`} />
                         <Stat label='Lost or written off' value={qty(Math.abs(sumOf(rows, (r) => r.damagedQty)))} tone={sumOf(rows, (r) => r.damagedQty) ? 'warn' : ''} note={money(Math.abs(sumOf(rows, (r) => r.damagedCost)))} />
                     </div>
-                    {moving && !moving.from ? <Notice tone='info' title='Choose where the stock leaves from'>The list then shows what that place holds.</Notice> : null}
                     <Card flush>
                         {rows.length ? (
-                            <Paged rows={rows} label='lines' size={50} sizes={[250, 500]} keepAs='stock' resetKey={`${query}|${place}|${category}|${from}|${to}|${rowsBy}|${moving?.from}|${sort.key}${sort.down}`}>{(page) => (
+                            <Paged rows={rows} label='lines' size={50} sizes={[250, 500]} keepAs='stock' resetKey={`${query}|${place}|${category}|${from}|${to}|${rowsBy}|${sort.key}${sort.down}`}>{(page) => (
                                 <table className='ux-table inv-report'>
                                     <thead>
                                         <tr>
                                             {columns.map((c) => <SortHeading key={c.key} column={SORTABLE.find((s) => s.key === c.key)} sort={sort} onSort={setSort} className={c.kind ? 'is-number' : undefined} />)}
-                                            {moving ? <><th className='is-number'>Quantity to move</th><th className='is-number'>Value to move</th></> : null}
                                         </tr>
                                     </thead>
                                     <tbody>{page.map((r) => (
@@ -243,23 +220,16 @@ const StockTab = ({ ask, snap, may = {}, backlog, today, kept, company, onOpenPr
                                                 if (c.key === 'systemClosingQty') return <td key={c.key} className='is-number'><strong>{r.systemClosingQty < 0 ? <Tag tone='bad'>{qty(r.systemClosingQty)}</Tag> : r.restockLevel !== null && r.restockLevel !== undefined && r.systemClosingQty <= r.restockLevel ? <Tag tone='warn'>{qty(r.systemClosingQty)}</Tag> : qty(r.systemClosingQty)}</strong></td>
                                                 return <td key={c.key} className={c.kind ? 'is-number' : undefined}>{show(c, valueOf(c, r))}</td>
                                             })}
-                                            {moving ? (
-                                                <>
-                                                    <td className='is-number'><input className='ux-input inv-move-qty' type='number' min='0' step='any' aria-label={`Quantity of ${r.name} to move`} value={amounts[r.productId] || ''} onChange={(event) => setAmounts((was) => ({ ...was, [r.productId]: event.target.value }))} /></td>
-                                                    <td className='is-number'>{money(round2(num(amounts[r.productId]) * num(r.costPrice)))}</td>
-                                                </>
-                                            ) : null}
                                         </tr>
                                     ))}</tbody>
                                     <tfoot>
                                         <tr className='is-total'>
                                             {columns.map((c, i) => <th key={c.key} className={c.kind ? 'is-number' : undefined}>{i === 0 ? `Total, ${countOf(rows.length, 'line', 'lines')}` : totalOf(c) === null ? '' : show(c, totalOf(c))}</th>)}
-                                            {moving ? <><th className='is-number'>{qty(sumOf(moveLines, (l) => l.quantity))}</th><th className='is-number'>{money(sumOf(rows, (r) => num(amounts[r.productId]) * num(r.costPrice)))}</th></> : null}
                                         </tr>
                                     </tfoot>
                                 </table>
                             )}</Paged>
-                        ) : <Empty>{moving && moving.from ? `${moving.from} held nothing in this range.` : `Nothing was on hand or moved at ${where} in this range.`}</Empty>}
+                        ) : <Empty>{`Nothing was on hand or moved at ${where} in this range.`}</Empty>}
                     </Card>
                     <p className='ux-note'>Totals cover every line that matches, on every page. Other counts stock lines of a kind the report does not sort, so the closing figure still adds up. Closing cost and average cost use today's cost price, and closing value at sales price uses today's sales price. Highlighted closing figures are at or under the restock level, or below zero.</p>
                 </>

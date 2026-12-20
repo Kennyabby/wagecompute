@@ -36,7 +36,7 @@ const NAV_GROUPS = [
 const SideNav = () => {
     const {
         server, fetchServer, company, companyRecord, centralCompany,
-        setAlertState, setAlert, setAlertTimeout, approvals, setCurApproval,
+        setAlertState, setAlert, setAlertTimeout, approvals, setCurApproval, approvalWaitsForMe, settings,
         isFullyConnected, isBrowserOnline, enabledModules
     } = useContext(ContextProvider)
     // The desktop build's own server is always local (127.0.0.1), real
@@ -79,6 +79,12 @@ const SideNav = () => {
     const notes = useNotifications()
     // Approvals are among the notifications, so the two are never added up.
     const waitingCount = notes.unread || allApprovals?.length || 0
+    // Transfer orders, production, write-offs, counts and asset requests keep
+    // their own records, outside the Approvals list above. The server counts
+    // the ones this person can decide now, with the same rank rule as the
+    // Approve button. Read again on every page change and every two minutes.
+    const [newAwaiting, setNewAwaiting] = useState({ inventory: 0, assets: 0 })
+    const awaitingTurn = useRef(0)
     const [notesOpen, setNotesOpen] = useState(false)
     const location = useLocation()
     const Navigate = useNavigate()
@@ -89,48 +95,34 @@ const SideNav = () => {
     }, [location])
 
     useEffect(() => {
-        setAllApprovals(approvals.filter((appr) => {
-            const permissionKey = appr.module === 'inventory' && appr.section === 'posttransfer'
-                ? 'approve_posttransfer'
-                : 'approve_post' + appr.module
-            if (companyRecord?.status === 'admin' || companyRecord?.permissions?.includes('all') || companyRecord?.permissions?.includes(permissionKey)) {
-                return (
-                    !appr.approved && !appr.message
-                )
-            }
-            return false
-        }))
-        setSalesApprovals(approvals.filter((appr) => {
-            return (
-                (appr.module === 'sales'
-                    && (!appr.approved && !appr.message))
-            )
-        }))
-        setPurchaseApprovals(approvals.filter((appr) => {
-            return (
-                (appr.module === 'purchase' && (!appr.approved && !appr.message))
-            )
-        }))
-        setAccommodationApprovals(approvals.filter((appr) => {
-            return (
-                (appr.module === 'accommodation' && (!appr.approved && !appr.message))
-            )
-        }))
-        setAttendanceApprovals(approvals.filter((appr) => {
-            return (
-                (appr.module === 'attendance' && (!appr.approved && !appr.message))
-            )
-        }))
-        setExpenseApprovals(approvals.filter((appr) => {
-            return (
-                (appr.module === 'expense' && (!appr.approved && !appr.message))
-            )
-        }))
-        setInventoryApprovals(approvals.filter((appr) => {
-            return (
-                (appr.module === 'inventory' && (!appr.approved && !appr.message))
-            )
-        }))
+        if (!company || !fetchServer) return undefined
+        const count = async () => {
+            const turn = awaitingTurn.current + 1
+            awaitingTurn.current = turn
+            const ask = (module, path) => (hasModuleAccess(module) ? fetchServer('POST', {}, path, server).catch(() => null) : Promise.resolve(null))
+            const [inv, ast] = await Promise.all([ask('inventory', 'inventory/awaiting'), ask('assets', 'assets/awaiting')])
+            if (awaitingTurn.current !== turn) return
+            setNewAwaiting({ inventory: Number(inv?.awaiting?.total) || 0, assets: Number(ast?.awaiting?.total) || 0 })
+        }
+        count()
+        const timer = setInterval(count, 120000)
+        return () => clearInterval(timer)
+        // hasModuleAccess reads companyRecord, listed here.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [company, companyRecord, location.pathname])
+
+    useEffect(() => {
+        // Only what this person could approve now: on the workflow (or holding
+        // the checkbox where there is none), not their own, and in rank order.
+        const waiting = approvals.filter((appr) => approvalWaitsForMe ? approvalWaitsForMe(appr) : false)
+        const of = (module) => waiting.filter((appr) => appr.module === module)
+        setAllApprovals(waiting)
+        setSalesApprovals(of('sales'))
+        setPurchaseApprovals(of('purchase'))
+        setAccommodationApprovals(of('accommodation'))
+        setAttendanceApprovals(of('attendance'))
+        setExpenseApprovals(of('expense'))
+        setInventoryApprovals(of('inventory'))
 
         const isAdminViewer = companyRecord?.status === 'admin' || companyRecord?.permissions?.includes('all')
         const isMine = (appr) => appr.handlerId === companyRecord?.emailid
@@ -142,7 +134,10 @@ const SideNav = () => {
         setAttendanceApproved(approvals.filter((appr) => appr.module === 'attendance' && appr.approved && visibleToMe(appr)))
         setExpenseApproved(approvals.filter((appr) => appr.module === 'expense' && appr.approved && visibleToMe(appr)))
         setInventoryApproved(approvals.filter((appr) => appr.module === 'inventory' && appr.approved && visibleToMe(appr)))
-    }, [approvals, companyRecord])
+        // approvalWaitsForMe is rebuilt on every render; what it reads (the
+        // profile and the approval rules in settings) is listed instead.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [approvals, companyRecord, settings])
 
     useEffect(() => {
         if (companyRecord) {
@@ -349,7 +344,7 @@ const SideNav = () => {
             label: 'Attendance',
             meta: 'Time sheets',
             icon: GiPlayerTime,
-            badge: hasPermission('approve_postattendance') ? attendanceApprovals.length : 0,
+            badge: attendanceApprovals.length,
             approvedBadge: attendanceApproved.length
         },
         hasModuleAccess('payroll') && { name: 'payroll', label: 'Payroll', meta: 'Payouts', icon: SiPayloadcms },
@@ -358,16 +353,16 @@ const SideNav = () => {
             label: 'Inventory',
             meta: 'Stock',
             icon: MdInventory,
-            badge: hasPermission('approve_posttransfer') ? inventoryApprovals.length : 0,
+            badge: inventoryApprovals.length + (newAwaiting.inventory || 0),
             approvedBadge: inventoryApproved.length
         },
-        hasModuleAccess('assets') && { name: 'assets', label: 'Assets', meta: 'Fixed assets', icon: FaBoxes },
+        hasModuleAccess('assets') && { name: 'assets', label: 'Assets', meta: 'Fixed assets', icon: FaBoxes, badge: newAwaiting.assets || 0 },
         hasModuleAccess('sales') && {
             name: 'sales',
             label: 'Sales',
             meta: 'Revenue',
             icon: GiPayMoney,
-            badge: hasPermission('approve_postsales') ? salesApprovals.length : 0,
+            badge: salesApprovals.length,
             approvedBadge: salesApproved.length
         },
         hasModuleAccess('business-partners') && {
@@ -395,7 +390,7 @@ const SideNav = () => {
             label: 'Accommodation',
             meta: 'Hospitality',
             icon: FaHotel,
-            badge: hasPermission('approve_postaccommodation') ? accommodationApprovals.length : 0,
+            badge: accommodationApprovals.length,
             approvedBadge: accommodationApproved.length
         },
         hasModuleAccess('purchase') && {
@@ -403,7 +398,7 @@ const SideNav = () => {
             label: 'Purchases',
             meta: 'Procurement',
             icon: GiBuyCard,
-            badge: hasPermission('approve_postpurchase') ? purchaseApprovals.length : 0,
+            badge: purchaseApprovals.length,
             approvedBadge: purchaseApproved.length
         },
         hasModuleAccess('expenses') && {
@@ -411,7 +406,7 @@ const SideNav = () => {
             label: 'Expenses',
             meta: 'Overheads',
             icon: GiExpense,
-            badge: hasPermission('approve_postexpense') ? expenseApprovals.length : 0,
+            badge: expenseApprovals.length,
             approvedBadge: expenseApproved.length
         },
         hasModuleAccess('business-central') && { name: 'business-central', label: 'Business Central', meta: 'ERP reports', icon: MdInsights },

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { CartesianGrid, ComposedChart, Line, ResponsiveContainer, Scatter, Tooltip, XAxis, YAxis } from 'recharts'
 import { Button, Dialog, Empty, LoadFailed, Loading, Notice, Stat, TableRoom, Tag } from '../Shared/ui/kit'
+import useWho from './useWho'
 import { countOf, money, nameOf, qty, shortMoney, showDate, showWhen } from './inventoryFields'
 
 const AVERAGE = '#257de0'
@@ -32,6 +33,7 @@ const told = (step, unit) => {
 }
 
 const CostHistory = ({ productId, ask, mayFix, purchaseLink, onChanged, onClose }) => {
+    const who = useWho()
     const [data, setData] = useState(null)
     const [failed, setFailed] = useState('')
     const [busy, setBusy] = useState(false)
@@ -129,7 +131,7 @@ const CostHistory = ({ productId, ask, mayFix, purchaseLink, onChanged, onClose 
                                         {s.kind === 'return' ? <Tag tone='warn'>Taken back</Tag> : <Tag>Received</Tag>}{' '}
                                         {s.purchaseNo && purchaseLink(s.purchaseNo) ? <button type='button' className='ux-row-button' onClick={purchaseLink(s.purchaseNo)}>{s.purchaseNo}</button> : s.purchaseNo || 'Purchase'}
                                         {s.vendor ? <small className='inv-sub'>from {nameOf(s.vendor, s.vendorNo)}</small> : null}
-                                        {s.by ? <small className='inv-sub'>by {s.by}{s.location ? `, into ${s.location}` : ''}</small> : null}
+                                        {s.by ? <small className='inv-sub'>by {who(s.by)}{s.location ? `, into ${s.location}` : ''}</small> : null}
                                     </td>
                                     <td className='is-number'>{qty(s.quantity, unit)}</td>
                                     <td className='is-number'>{money(s.unitCost)}</td>
@@ -157,13 +159,13 @@ const CostHistory = ({ productId, ask, mayFix, purchaseLink, onChanged, onClose 
                                     <td>{c.why}{c.reference ? <small className='inv-sub'>{c.reference}</small> : null}{c.salesTo ? <small className='inv-sub'>Sales price {money(c.salesFrom)} to {money(c.salesTo)} by mark-up</small> : null}</td>
                                     <td className='is-number'>{money(c.from)}</td>
                                     <td className='is-number'>{money(c.to)}</td>
-                                    <td>{c.by || 'The system'}</td>
+                                    <td>{c.by ? who(c.by) : 'The system'}</td>
                                 </tr>
                             ))}</tbody>
                         </table>
                     </TableRoom>
                 ) : <p className='ux-note'>Changes are recorded from now on. Earlier ones are rebuilt from the receipts above.</p>}
-                {!typed.length && product.createdAt && !data.steps.length && product.costPrice > 0 ? <p className='ux-note'>The cost was typed in when the product was added{product.createdBy ? ` by ${product.createdBy}` : ''}.</p> : null}
+                {!typed.length && product.createdAt && !data.steps.length && product.costPrice > 0 ? <p className='ux-note'>The cost was typed in when the product was added{product.createdBy ? ` by ${who(product.createdBy)}` : ''}.</p> : null}
             </>
         )
     }

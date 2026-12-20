@@ -16,7 +16,11 @@ import CostHistory from './CostHistory'
 import StockTab from './StockTab'
 import MovementsTab from './MovementsTab'
 import CountsTab from './CountsTab'
+import AdjustmentRequests from './AdjustmentRequests'
+import ApprovalCallout from '../Shared/ui/ApprovalCallout'
 import TransfersTab from './TransfersTab'
+import OlderRequests, { olderRequestsOf } from './OlderRequests'
+import useOpenApproval from '../../Resources/useOpenApproval'
 import ProductionTab, { BomForm } from './ProductionTab'
 import UnitsTab from './UnitsTab'
 import Postings from './Postings'
@@ -44,7 +48,7 @@ const aroundDay = (day) => {
 
 const Inventory = () => {
     const {
-        server, fetchServer, storePath, company, companyRecord, centralCompany, allowBacklogs, getSessionStart, setAlert, setAlertState, setAlertTimeout,
+        approvals, server, fetchServer, storePath, company, companyRecord, centralCompany, allowBacklogs, getSessionStart, setAlert, setAlertState, setAlertTimeout,
     } = useContext(ContextProvider)
     const [snap, setSnap] = useState(null)
     const [failed, setFailed] = useState('')
@@ -80,6 +84,7 @@ const Inventory = () => {
     const [moveRef, setMoveRef] = useKept('moveRef', '')
     const [adjView, setAdjView] = useKept('adjView', 'past')
     const [trView, setTrView] = useKept('trView', 'orders')
+    const [trOlder, setTrOlder] = useKept('trOlder', null)
     const [highlight, setHighlight] = useState(null)
     const [editing, setEditing] = useState(null)
     const [bomFor, setBomFor] = useState(null)
@@ -134,6 +139,17 @@ const Inventory = () => {
     const backlog = canSeeBacklog(companyRecord, allowBacklogs)
     const minDate = backlog ? '' : currentDayWindow(getSessionStart).start
     const may = snap?.may || {}
+    // The server sends transfer orders only to those who write, post or approve
+    // them; the tab and every link into it follow the same rule.
+    const seesTransfers = !!may.seeTransfers
+    const older = seesTransfers ? olderRequestsOf(approvals).length : 0
+    // A notification about an older transfer request opens it here.
+    useOpenApproval('inventory', (approval) => {
+        if (!snap) return false
+        if (approval.section !== 'posttransfer' || !seesTransfers) return true
+        setTab('transfers'); setTrView('older'); setTrOlder(String(approval.createdAt))
+        return true
+    })
     const me = companyRecord?.emailid || ''
 
     const load = async () => {
@@ -181,24 +197,27 @@ const Inventory = () => {
         if (askedProduct) { setTab('products'); setOpenId(askedProduct) }
         if (askedTransfer) {
             const order = (snap.transfers || []).find((o) => o.transferNo === askedTransfer || o._id === askedTransfer)
-            setTab('transfers')
-            if (order) setTOpen(order._id)
+            if (seesTransfers) { setTab('transfers'); if (order) setTOpen(order._id) }
             doneTransfer()
         }
-        if (askedTab) { setTab(askedTab); doneTab() }
+        if (askedTab) { if (askedTab !== 'transfers' || seesTransfers) setTab(askedTab); doneTab() }
         const [type, id] = String(askedGl || '').split(':')
         if (id && type === 'InventoryTransactions') {
             const around = aroundDay(askedGlDate)
             if (around) { setTab('overview'); setHighlight({ id, ...around }) } else { setTab('movements'); setMoveRef(id); setMoveFrom('2000-01-01'); setMoveTo(today()) }
             doneGl()
         }
-        if (id && type === 'TransferOrders') { const order = (snap.transfers || []).find((o) => o._id === id); setTab('transfers'); if (order) setTOpen(order._id); doneGl() }
+        if (id && type === 'TransferOrders') { const order = (snap.transfers || []).find((o) => o._id === id); if (seesTransfers) { setTab('transfers'); if (order) setTOpen(order._id) } doneGl() }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [askedProduct, askedTransfer, askedTab, askedGl, !!snap])
 
     const rows = useMemo(() => (snap?.products || []).map((p) => productRow(p, { categories: snap.categories, low: snap.low })), [snap])
     const open = openId ? (snap?.products || []).find((p) => p.i_d === openId) : null
     const waiting = (snap?.transfers || []).filter((o) => o.status === 'requested').length
+    // What waits for this user's approval, counted by the server with the
+    // same test the decide routes use.
+    const awaiting = snap?.awaiting || {}
+    const forYou = (n) => (n ? `, ${n} for you` : '')
 
     const during = async (work) => {
         if (saving) return
@@ -235,6 +254,7 @@ const Inventory = () => {
         linkTo('purchase', { restock: wanted.map((w) => [w.productId, w.location, w.quantity, w.vendorId].map(encodeURIComponent).join('~')).join('|') }, HERE)()
     } : undefined
     const onOpenTab = (key, extra = {}) => {
+        if (key === 'transfers' && !seesTransfers) return
         setTab(key)
         if (key === 'products' && extra.low) { setFilters({ ...NO_PRODUCT_FILTERS, low: '1' }); setFiltersOpen(true) }
         if (key === 'transfers' && extra.status) { setTrView('orders'); setTFilter(extra.status) }
@@ -249,7 +269,7 @@ const Inventory = () => {
     }
     const openReference = (line) => {
         if (line.purchaseNo && purchaseLink(line.purchaseNo)) return purchaseLink(line.purchaseNo)
-        if (line.transferNo) return () => { const order = (snap.transfers || []).find((o) => o.transferNo === line.transferNo); setTab('transfers'); setTrView(order ? 'orders' : 'earlier'); if (order) setTOpen(order._id) }
+        if (line.transferNo && seesTransfers) return () => { const order = (snap.transfers || []).find((o) => o.transferNo === line.transferNo); setTab('transfers'); setTrView(order ? 'orders' : 'earlier'); if (order) setTOpen(order._id) }
         return undefined
     }
 
@@ -317,14 +337,16 @@ const Inventory = () => {
         { key: 'transfers', sheet: 'Transfer orders', label: 'Transfer orders', note: countOf((snap?.transfers || []).length, 'order', 'orders'), make: () => ({ columns: [{ name: 'transferNo', heading: 'Order' }, { name: 'postingDate', heading: 'Date', type: 'date' }, { name: 'from', heading: 'From' }, { name: 'to', heading: 'To' }, { name: 'status', heading: 'Status' }, { name: 'createdBy', heading: 'Written by' }, { name: 'decidedBy', heading: 'Decided by' }, { name: 'value', heading: 'Value', type: 'number' }], rows: snap?.transfers || [] }) },
     ]
 
+    // A kept or linked Transfer orders tab falls back to the Overview for someone who may not see it.
+    useEffect(() => { if (snap && tab === 'transfers' && !seesTransfers) setTab('overview') }, [snap, tab, seesTransfers]) // eslint-disable-line react-hooks/exhaustive-deps
     const tabs = [
         { key: 'overview', label: 'Overview' },
         { key: 'products', label: `Products (${rows.length})` },
         { key: 'stock', label: 'Stock' },
         { key: 'movements', label: 'Movements' },
-        { key: 'counts', label: 'Adjustments' },
-        { key: 'transfers', label: waiting ? `Transfer orders (${waiting} waiting)` : 'Transfer orders' },
-        { key: 'production', label: 'Production' },
+        { key: 'counts', label: awaiting.adjustments ? `Adjustments (${awaiting.adjustments} for you)` : 'Adjustments' },
+        ...(seesTransfers ? [{ key: 'transfers', label: waiting ? `Transfer orders (${waiting} waiting${forYou(awaiting.transfers)})` : 'Transfer orders' }] : []),
+        { key: 'production', label: (awaiting.production || 0) + (awaiting.damage || 0) ? `Production (${(awaiting.production || 0) + (awaiting.damage || 0)} for you)` : 'Production' },
         { key: 'units', label: 'Units and settings' },
     ]
     const keptState = {
@@ -341,12 +363,14 @@ const Inventory = () => {
         if (tab === 'stock') return <StockTab ask={ask} snap={snap} may={may} backlog={backlog} today={today()} kept={keptState} company={companyInfo} onOpenProduct={(id) => { setTab('products'); setOpenId(id) }} onTransfer={(start) => { setTransferDraft(start); setTrView('orders'); setTab('transfers') }} />
         if (tab === 'movements') return <MovementsTab ask={ask} snap={snap} backlog={backlog} today={today()} kept={keptState} may={may} act={act} busy={saving} problem={problem} setProblem={setProblem} onOpenProduct={(id) => { setTab('products'); setOpenId(id) }} onOpenReference={openReference} />
         if (tab === 'counts') {
-            const switcher = <ViewSwitch label='Adjustments' items={[['past', 'Past adjustments'], ['new', 'New adjustment']]} value={adjView} onChange={setAdjView} />
+            const switcher = <ViewSwitch label='Adjustments' items={[['past', 'Past adjustments'], ['new', 'New adjustment'], ['requests', awaiting.adjustments ? `Requests (${awaiting.adjustments} for you)` : 'Requests']]} value={adjView} onChange={setAdjView} />
+            if (adjView === 'requests') return <>{switcher}<AdjustmentRequests ask={ask} act={act} busy={saving} problem={problem} setProblem={setProblem} may={may} onMovements={showMovements} onCounted={load} /></>
             if (adjView === 'past') return <>{switcher}<Postings kind='adjustments' ask={ask} snap={snap} backlog={backlog} onOpenProduct={(id) => { setTab('products'); setOpenId(id) }} onMovements={showMovements} actions={may.count ? <Button variant='primary' onClick={() => setAdjView('new')}>New adjustment</Button> : null} /></>
-            return <>{switcher}<CountsTab snap={snap} may={may} minDate={minDate} kept={keptState} act={act} busy={saving} problem={problem} setProblem={setProblem} onMovements={showMovements} /></>
+            return <>{switcher}<CountsTab snap={snap} may={may} minDate={minDate} kept={keptState} act={act} busy={saving} problem={problem} setProblem={setProblem} onMovements={showMovements} onSent={() => setAdjView('requests')} /></>
         }
         if (tab === 'transfers') {
-            const switcher = <ViewSwitch label='Transfers' items={[['orders', waiting ? `Transfer orders (${waiting} waiting)` : 'Transfer orders'], ['earlier', 'Earlier transfers']]} value={trView} onChange={setTrView} />
+            const switcher = <ViewSwitch label='Transfers' items={[['orders', waiting ? `Transfer orders (${waiting} waiting)` : 'Transfer orders'], ['earlier', 'Earlier transfers'], ...(older || trView === 'older' ? [['older', `Older requests (${older})`]] : [])]} value={trView} onChange={setTrView} />
+            if (trView === 'older') return <>{switcher}<OlderRequests may={may} openKey={trOlder} onOpen={setTrOlder} onPosted={load} /></>
             if (trView === 'earlier') return <>{switcher}<p className='ux-note'>Transfers posted before transfer orders were used, rebuilt from their stock lines.</p><Postings kind='transfers' ask={ask} snap={snap} backlog={backlog} onOpenProduct={(id) => { setTab('products'); setOpenId(id) }} onMovements={showMovements} /></>
             return <>{switcher}<TransfersTab draft={transferDraft} onDraftUsed={() => setTransferDraft(null)} snap={snap} me={me} may={may} minDate={minDate} kept={{ query: tQuery, setQuery: setTQuery, filter: tFilter, setFilter: setTFilter, sort: tSort, setSort: setTSort, openId: tOpen, setOpenId: setTOpen }} ask={ask} act={act} busy={saving} problem={problem} setProblem={setProblem} onMovements={showMovements} /></>
         }
@@ -363,6 +387,18 @@ const Inventory = () => {
                 actions={<>{pending ? <Button disabled={syncing} onClick={sync}><IoCloudUploadOutline /> {syncing ? 'Sending...' : `Send offline changes (${pending})`}</Button> : null}{from && !open ? <Button onClick={back}><IoArrowBack /> Back to {from}</Button> : null}</>}
             />
             <Tabs label='Inventory sections' items={tabs} value={tab} onChange={(key) => { setProblem(''); setDamageStart(null); setTab(key) }} />
+            {snap ? (
+                <ApprovalCallout
+                    module='Inventory'
+                    items={[
+                        { key: 'transfers', label: awaiting.transfers === 1 ? 'transfer order' : 'transfer orders', count: seesTransfers ? awaiting.transfers : 0, open: 'Open transfer orders', onOpen: () => { setProblem(''); setTab('transfers'); setTrView('orders'); setTFilter('forme') } },
+                        { key: 'older', label: older === 1 ? 'older transfer request' : 'older transfer requests', count: may.approve ? older : 0, open: 'Open older requests', onOpen: () => { setProblem(''); setTab('transfers'); setTrView('older') } },
+                        { key: 'production', label: awaiting.production === 1 ? 'production order' : 'production orders', count: awaiting.production, open: 'Open production orders', onOpen: () => { setProblem(''); setDamageStart(null); setProdView('orders'); setTab('production') } },
+                        { key: 'damage', label: awaiting.damage === 1 ? 'write-off' : 'write-offs', count: awaiting.damage, open: 'Open damage and loss', onOpen: () => { setProblem(''); setDamageStart(null); setProdView('damage'); setTab('production') } },
+                        { key: 'adjustments', label: awaiting.adjustments === 1 ? 'stock count' : 'stock counts', count: awaiting.adjustments, open: 'Open count requests', onOpen: () => { setProblem(''); setAdjView('requests'); setTab('counts') } },
+                    ]}
+                />
+            ) : null}
             {body()}
 
             {open && !editing && !bomFor && snap ? (

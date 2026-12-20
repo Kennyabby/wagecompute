@@ -3,6 +3,7 @@ import { Button, Card, Empty, Field, LoadFailed, Loading, Notice, Paged, SearchB
 import { useKept } from '../Shared/ui/place'
 import { SortHeading, SortSelect } from '../Shared/lists/sorting'
 import SheetExport from '../Shared/lists/SheetExport'
+import useWho from './useWho'
 import { countOf, inOrder, money, nameOf, qty, showDate, showWhen, today } from './inventoryFields'
 
 // Adjustments and transfers as they were posted, rebuilt by /inventory/postings
@@ -27,6 +28,7 @@ const NEWEST = { key: 'postingDate', down: true }
 
 const Detail = ({ kind, posting, onOpenProduct, onMovements, onClose }) => {
     const isTransfer = kind === 'transfers'
+    const who = useWho()
     return (
         <SlideOver
             wide
@@ -37,8 +39,11 @@ const Detail = ({ kind, posting, onOpenProduct, onMovements, onClose }) => {
         >
             <dl className='inv-facts'>
                 <div><dt>Date</dt><dd>{showDate(posting.postingDate)}</dd></div>
-                <div><dt>Posted</dt><dd>{posting.at ? showWhen(posting.at) : '-'}{posting.by ? `, by ${posting.by}` : ''}</dd></div>
-                {isTransfer ? <div><dt>Approved by</dt><dd>{posting.approvedBy || 'Posted without approval'}</dd></div> : null}
+                {isTransfer && posting.requestedBy ? <div><dt>Asked by</dt><dd>{who(posting.requestedBy)}</dd></div> : null}
+                {isTransfer ? <div><dt>Approved by</dt><dd>{posting.approvedBy ? who(posting.approvedBy) : 'Posted without approval'}</dd></div> : null}
+                {isTransfer && posting.approvedBy ? <div><dt>Approved at</dt><dd>{posting.approvedAt ? showWhen(posting.approvedAt) : 'Not recorded'}</dd></div> : null}
+                <div><dt>Posted by</dt><dd>{posting.by ? who(posting.by) : '-'}</dd></div>
+                <div><dt>Posted at</dt><dd>{posting.at ? showWhen(posting.at) : '-'}</dd></div>
                 {posting.reason ? <div><dt>Reason</dt><dd>{posting.reason}</dd></div> : null}
                 {posting.notes ? <div><dt>Notes</dt><dd>{posting.notes}</dd></div> : null}
                 <div><dt>{isTransfer ? 'Value moved' : 'Value changed'}</dt><dd>{money(posting.value)}</dd></div>
@@ -67,6 +72,7 @@ const Detail = ({ kind, posting, onOpenProduct, onMovements, onClose }) => {
 const Postings = ({ kind, ask, snap, backlog, onOpenProduct, onMovements, actions }) => {
     const words = WORDS[kind]
     const columns = useMemo(() => columnsFor(kind), [kind])
+    const who = useWho()
     const [from, setFrom] = useKept(`${kind}.from`, backlog ? '2000-01-01' : today())
     const [to, setTo] = useKept(`${kind}.to`, today())
     const [place, setPlace] = useKept(`${kind}.place`, '')
@@ -124,8 +130,8 @@ const Postings = ({ kind, ask, snap, backlog, onOpenProduct, onMovements, action
                                         <td>{kind === 'transfers' ? (p.to || '-') : (p.reason || '-')}</td>
                                         <td className='is-number'>{p.count}</td>
                                         <td className='is-number'>{money(p.value)}</td>
-                                        <td>{p.by || '-'}</td>
-                                        {kind === 'transfers' ? <td>{p.approvedBy || '-'}</td> : null}
+                                        <td>{p.by ? who(p.by) : '-'}</td>
+                                        {kind === 'transfers' ? <td>{p.approvedBy ? <>{who(p.approvedBy)}{p.approvedAt ? <small className='inv-sub'>{showWhen(p.approvedAt)}</small> : null}</> : '-'}</td> : null}
                                     </tr>
                                 ))}</tbody>
                             </table>
@@ -139,8 +145,8 @@ const Postings = ({ kind, ask, snap, backlog, onOpenProduct, onMovements, action
                     title={`Export ${words.many}`}
                     file={`${words.many} ${data.from} to ${data.to}`}
                     choices={[
-                        { key: 'list', sheet: words.title, label: words.title, note: `${countOf(rows.length, words.one, words.many)} loaded, one row each.`, make: () => ({ columns: [{ name: 'postingDate', heading: 'Date', type: 'date' }, { name: 'ref', heading: 'Reference' }, { name: 'from', heading: kind === 'transfers' ? 'From' : 'Place' }, ...(kind === 'transfers' ? [{ name: 'to', heading: 'To' }] : [{ name: 'reason', heading: 'Reason' }]), { name: 'count', heading: 'Products', type: 'number' }, { name: 'value', heading: 'Value', type: 'number' }, { name: 'by', heading: 'Posted by' }, { name: 'approvedBy', heading: 'Approved by' }], rows }) },
-                        { key: 'lines', sheet: 'Products', label: 'Every product line', note: 'One row per product in each one.', make: () => ({ columns: [{ name: 'postingDate', heading: 'Date', type: 'date' }, { name: 'ref', heading: 'Reference' }, { name: 'from', heading: kind === 'transfers' ? 'From' : 'Place' }, { name: 'to', heading: 'To' }, { name: 'productId', heading: 'Product ID' }, { name: 'name', heading: 'Product' }, { name: 'quantity', heading: 'Quantity', type: 'number' }, { name: 'value', heading: 'Value', type: 'number' }, { name: 'by', heading: 'Posted by' }], rows: rows.flatMap((p) => p.lines.map((l) => ({ ...l, postingDate: p.postingDate, ref: p.ref, from: kind === 'transfers' ? p.from : l.location, to: p.to, by: p.by }))) }) },
+                        { key: 'list', sheet: words.title, label: words.title, note: `${countOf(rows.length, words.one, words.many)} loaded, one row each.`, make: () => ({ columns: [{ name: 'postingDate', heading: 'Date', type: 'date' }, { name: 'ref', heading: 'Reference' }, { name: 'from', heading: kind === 'transfers' ? 'From' : 'Place' }, ...(kind === 'transfers' ? [{ name: 'to', heading: 'To' }] : [{ name: 'reason', heading: 'Reason' }]), { name: 'count', heading: 'Products', type: 'number' }, { name: 'value', heading: 'Value', type: 'number' }, { name: 'by', heading: 'Posted by' }, ...(kind === 'transfers' ? [{ name: 'requestedBy', heading: 'Asked by' }, { name: 'approvedBy', heading: 'Approved by' }, { name: 'approvedAt', heading: 'Approved at' }] : [])], rows: rows.map((p) => ({ ...p, by: who(p.by), requestedBy: who(p.requestedBy), approvedBy: who(p.approvedBy), approvedAt: p.approvedAt ? showWhen(p.approvedAt) : '' })) }) },
+                        { key: 'lines', sheet: 'Products', label: 'Every product line', note: 'One row per product in each one.', make: () => ({ columns: [{ name: 'postingDate', heading: 'Date', type: 'date' }, { name: 'ref', heading: 'Reference' }, { name: 'from', heading: kind === 'transfers' ? 'From' : 'Place' }, { name: 'to', heading: 'To' }, { name: 'productId', heading: 'Product ID' }, { name: 'name', heading: 'Product' }, { name: 'quantity', heading: 'Quantity', type: 'number' }, { name: 'value', heading: 'Value', type: 'number' }, { name: 'by', heading: 'Posted by' }], rows: rows.flatMap((p) => p.lines.map((l) => ({ ...l, postingDate: p.postingDate, ref: p.ref, from: kind === 'transfers' ? p.from : l.location, to: p.to, by: who(p.by) }))) }) },
                     ]}
                     onClose={() => setExporting(false)}
                 />

@@ -11,7 +11,11 @@ const REASONS = ['Stock count', 'Found stock', 'Correction', 'Expired', 'Other']
 const sheetSpec = (mode) => ({ maxRows: 5000, columns: [{ name: 'productId', heading: 'Product ID' }, { name: 'name', heading: 'Product' }, { name: 'quantity', heading: mode === 'count' ? 'Counted' : 'Add or take away' }] })
 const SHEET_WORDS = { sheet: 'Count', one: 'product', many: 'products' }
 
-const CountsTab = ({ snap, may, minDate, kept, act, busy, problem, setProblem, onMovements }) => {
+const CountsTab = ({ snap, may, minDate, kept, act, busy, problem, setProblem, onMovements, onSent }) => {
+    // Nobody posts a count directly. A final-rank approver's own count posts
+    // at once; anyone else's waits under Requests.
+    const finalRank = !!may.ranks?.adjustment && may.ranks.adjustment.level >= may.ranks.adjustment.final
+    const sendWord = finalRank ? 'Approve and post' : 'Send for approval'
     const places = (snap.places || []).map((p) => p.name)
     const { countPlace: place, setCountPlace: setPlace } = kept
     const [mode, setMode] = useState('count')
@@ -71,7 +75,7 @@ const CountsTab = ({ snap, may, minDate, kept, act, busy, problem, setProblem, o
     }
 
     if (!may.count) return <Empty title='Stock counts need the Adjustments permission'>Ask a workspace admin for Adjustments or Reconcile Inventory to count stock.</Empty>
-    const post = () => act('inventory/postAdjustment', { mode, location: place, postingDate: date, reason, notes, lines: entered.map((r) => (mode === 'count' ? { productId: r.key, counted: Number(r.raw) } : { productId: r.key, change: Number(r.raw) })) }, 'The count could not be posted.', () => { setConfirming(false); setFigures({}); setNotes('') })
+    const post = () => act('inventory/postAdjustment', { mode, location: place, postingDate: date, reason, notes, lines: entered.map((r) => (mode === 'count' ? { productId: r.key, counted: Number(r.raw) } : { productId: r.key, change: Number(r.raw) })) }, 'The count could not be sent.', (resp) => { setConfirming(false); setFigures({}); setNotes(''); if (resp?.requested && onSent) onSent() })
 
     return (
         <>
@@ -98,10 +102,10 @@ const CountsTab = ({ snap, may, minDate, kept, act, busy, problem, setProblem, o
                         <span className='ux-muted ux-push'>{countOf(entered.length, 'figure', 'figures')} entered, {countOf(changed.length, 'difference', 'differences')}, {net >= 0 ? 'adds' : 'takes off'} {money(Math.abs(net))}</span>
                         <Button onClick={downloadSheet} disabled={!shown.length}>Download the sheet</Button>
                         <label className='ux-btn'><input type='file' accept='.xlsx,.csv' hidden onChange={fillFromFile} />Fill from a file</label>
-                        <Button variant='primary' disabled={busy || !!wrong} onClick={() => { setProblem(''); setConfirming(true) }}>Post the {mode === 'count' ? 'count' : 'adjustment'}</Button>
+                        <Button variant='primary' disabled={busy || !!wrong} onClick={() => { setProblem(''); setConfirming(true) }}>{finalRank ? 'Approve and post' : 'Send'} the {mode === 'count' ? 'count' : 'adjustment'}</Button>
                     </div>
                     {fileNote ? <div className='ux-message'><Notice tone={fileNote.problem || fileNote.skipped.length ? 'warn' : 'good'} title={fileNote.problem ? 'The file was not used' : `${countOf(fileNote.filled, 'figure', 'figures')} filled in from the file`} action={<Button small onClick={() => setFileNote(null)}>Done</Button>}>{fileNote.problem || (fileNote.skipped.length ? <>Left out: {fileNote.skipped.slice(0, 8).join('; ')}{fileNote.skipped.length > 8 ? `; and ${fileNote.skipped.length - 8} more` : ''}. Correct those rows and choose the file again, or type them in.</> : 'Check them below, then post.')}</Notice></div> : null}
-                    {problem && !confirming ? <div className='ux-message'><Notice tone='warn' title='Not posted'>{problem}</Notice></div> : null}
+                    {problem && !confirming ? <div className='ux-message'><Notice tone='warn' title='Not sent'>{problem}</Notice></div> : null}
                     {wrong && entered.length ? <p className='inv-error' role='alert'>{wrong}</p> : null}
                     <Card flush>
                         {shown.length ? (
@@ -126,8 +130,9 @@ const CountsTab = ({ snap, may, minDate, kept, act, busy, problem, setProblem, o
                 </>
             ) : <Empty title='Choose a place to count'>The sheet lists every stocked product with what the records show there.</Empty>}
             {confirming ? (
-                <Dialog wide title={`Post ${mode === 'count' ? 'the count' : 'the adjustment'} at ${place}?`} onClose={() => setConfirming(false)} onSubmit={post} footer={<><Button onClick={() => setConfirming(false)}>Go back</Button><Button variant='primary' type='submit' disabled={busy}>{busy ? 'Posting...' : `Post ${countOf(changed.length, 'difference', 'differences')}`}</Button></>}>
-                    {problem ? <div className='ux-message'><Notice tone='warn' title='Not posted'>{problem}</Notice></div> : null}
+                <Dialog wide title={`${finalRank ? 'Approve and post' : 'Send'} ${mode === 'count' ? 'the count' : 'the adjustment'} at ${place}${finalRank ? '' : ' for approval'}?`} onClose={() => setConfirming(false)} onSubmit={post} footer={<><Button onClick={() => setConfirming(false)}>Go back</Button><Button variant='primary' type='submit' disabled={busy}>{busy ? 'Sending...' : `${sendWord}, ${countOf(changed.length, 'difference', 'differences')}`}</Button></>}>
+                    {problem ? <div className='ux-message'><Notice tone='warn' title='Not sent'>{problem}</Notice></div> : null}
+                    {!finalRank ? <p className='ux-note'>{may.ranks?.adjustment ? `Your approval at rank ${may.ranks.adjustment.level} goes on it, and it waits for an approver above your rank.` : 'It waits for someone on the approval rules.'} Nothing changes in stock until it is fully approved, and a count is then compared with the records at the end of its own date.</p> : null}
                     <p>Dated {showDate(date)}, reason {reason.toLowerCase()}. Stock value {net >= 0 ? 'goes up' : 'goes down'} by {money(Math.abs(net))}, posted to the ledger.</p>
                     <ul className='inv-list'>{changed.slice(0, 30).map((r) => <li key={r.key}>{r.product.name}: {r.diff > 0 ? '+' : ''}{qty(r.diff)}, {money(r.value)}</li>)}</ul>
                     {changed.length > 30 ? <p className='ux-note'>And {changed.length - 30} more.</p> : null}

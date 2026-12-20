@@ -6,6 +6,7 @@ import { useState, useEffect, useContext, useRef } from 'react'
 import { useLocation } from 'react-router-dom'
 import { syncPendingChanges } from '../../Resources/offlineSync';
 import useOpenApproval from '../../Resources/useOpenApproval'
+import WaitingApprovals from '../Shared/ui/WaitingApprovals'
 import ContextProvider from '../../Resources/ContextProvider'
 import { currentDayWindow } from '../../Resources/viewWindow'
 import ApprovalDatesPanel from '../../Resources/ApprovalDatesPanel/ApprovalDatesPanel';
@@ -31,7 +32,7 @@ const Accommodation = () => {
         getDate, showApprovalBox, setShowApprovalBox,
         alert, alertState, alertTimeout, actionMessage,
         setAlert, setAlertState, setAlertTimeout, setActionMessage,
-        approvals, getApprovals, postApprovalUpdate, runApprovalWorkFlow, canApproveSection, isOwnApproval,
+        approvals, getApprovals, postApprovalUpdate, runApprovalWorkFlow, canApproveSection, postsDirectly, isOwnApproval,
         paymentReceipts, removeApproval, curApproval, setCurApproval, setApprovalStatus, setApprovalMessage,
         fileSrc,
     } = useContext(ContextProvider)
@@ -53,6 +54,8 @@ const Accommodation = () => {
     // The same rule the posting itself follows (see getApprovalConfig in
     // App.js), so the button never says one thing and does another.
     const isApprover = isApproverByRole || canApproveSection('accommodation', 'postaccommodation')
+    // A new payment goes through at once only for the final rank.
+    const postsNow = isApproverByRole || postsDirectly('accommodation', 'postaccommodation')
     // Split, badge-facing counterparts to accommodationApprovals (left
     // untouched, it's used for per-booking link matching elsewhere).
     // Approved is visible only to whoever raised the request or an admin,
@@ -1250,6 +1253,11 @@ const Accommodation = () => {
     }
     return (
         <>
+            <WaitingApprovals
+                module='accommodation'
+                moduleName='Accommodation'
+                groups={[{ key: 'payments', sections: ['postaccommodation'], one: 'accommodation payment', many: 'accommodation payments', open: 'Open the next payment' }]}
+            />
             <div className={`sales accommodation-page${mobileDetailOpen ? ' mobile-detail-open' : ''}`}>
                 {/* Receipts Modal Trigger State  */}
                 <PaymentReceiptsModal open={showReceiptsModal} onClose={() => setShowReceiptsModal(false)} paymentReceipts={paymentReceipts} />
@@ -2387,7 +2395,7 @@ const Accommodation = () => {
                                 }
                             }}
                         >{(fillmode === 'payment') ?
-                            (curApproval ? (curApproval.approved ? 'Make Payment' : (isApprover ? 'Approve Request' : 'Request Approval')) : (isApprover ? 'Approve Request' : 'Request Approval')) :
+                            (curApproval ? (curApproval.approved ? 'Make Payment' : (isApprover ? 'Approve Request' : 'Request Approval')) : (postsNow ? 'Approve Request' : 'Request Approval')) :
                             accommodationStatus
                             }</div>}
                         {postingProgress && postingProgress.status === 'in-progress' && (

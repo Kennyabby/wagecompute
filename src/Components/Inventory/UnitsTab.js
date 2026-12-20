@@ -41,7 +41,7 @@ const UnitsEditor = ({ snap, may, act, busy }) => {
     )
 }
 
-const ControlCard = ({ snap, ask, act, busy }) => {
+export const ControlCard = ({ snap, ask, act, busy }) => {
     const start = snap.control || {}
     const [form, setForm] = useState({ expiryTracking: !!start.expiryTracking, fefo: !!start.fefo, expiryWarnDays: String(start.expiryWarnDays || 30), alertEmails: !!start.alertEmails, recipients: start.recipients || [], menuAddress: start.menuAddress || '' })
     const [people, setPeople] = useState(null)

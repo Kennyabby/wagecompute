@@ -2,6 +2,7 @@ import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { IoCloudUploadOutline, IoDownloadOutline, IoFunnelOutline } from 'react-icons/io5'
 import ContextProvider from '../../Resources/ContextProvider'
 import useOpenApproval from '../../Resources/useOpenApproval'
+import WaitingApprovals from '../Shared/ui/WaitingApprovals'
 import { Button, Card, Empty, Field, LoadFailed, Loading, Notice, Paged, SearchBox, SectionHead, Tabs, Tag } from '../Shared/ui/kit'
 import ApprovalBox from '../../Resources/ApprovalBox/ApprovalBox'
 import { useAskedFor, useKept, useModuleLink, withPlace } from '../Shared/ui/place'
@@ -255,6 +256,7 @@ const Attendance = () => {
                     </>
                 )}
             />
+            <WaitingApprovals inKit module={MODULE} moduleName='Attendance' groups={[{ key: 'months', sections: ['postattendance'], one: 'attendance month', many: 'attendance months', open: 'Open the next month' }]} />
             {failed && answer ? <div className='ux-message'><Notice tone='warn' title='This may be out of date' action={<Button small onClick={load}>Try again</Button>}>{failed}</Notice></div> : null}
             {unpaid.length ? (
                 <div className='ux-message'>

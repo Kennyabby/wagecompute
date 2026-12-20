@@ -11,6 +11,10 @@ import { generatePDF } from '../../utils/exportUtils'
 import AssetForm from './AssetForm'
 import AssetPanel from './AssetPanel'
 import GroupForm from './GroupForm'
+import AssetRequests, { decidableBy, rankOfKind } from './AssetRequests'
+import ApprovalCallout from '../Shared/ui/ApprovalCallout'
+import useWho from '../Inventory/useWho'
+import { useMe } from '../Inventory/approvalBits'
 import {
     COLUMNS, DEPRECIATION_COLUMNS, DISPOSAL_COLUMNS, FIRST_SORT, NO_FILTERS, STATUS, assetRow, countOf, depreciationRow, disposalRow,
     inOrder, inUse, matches, methodLabel, money, monthlyOf, nameOf, round2, today,
@@ -41,7 +45,11 @@ const Assets = () => {
     const [moving, setMoving] = useState(false)
     const [saving, setSaving] = useState(false)
     const [problem, setProblem] = useState('')
+    const [reqFilter, setReqFilter] = useKept('reqFilter', 'all')
+    const [reqId, setReqId] = useKept('request', null)
     const turn = useRef(0)
+    const who = useWho()
+    const me = useMe()
     const linkTo = useModuleLink()
     const { asked: askedAsset, from, back, done } = useAskedFor('asset')
     const { asked: askedGl, done: doneGl } = useAskedFor('openGlSource')
@@ -57,6 +65,13 @@ const Assets = () => {
     const backlog = canSeeBacklog(companyRecord, allowBacklogs)
     const minDate = backlog ? '' : currentDayWindow(getSessionStart).start
     const may = snap?.may || { post: false, depreciate: false }
+    const requests = snap?.requests || []
+    const ranks = may.ranks || {}
+    // At the final rank a request is approved and posted as it is sent, so
+    // the buttons say so; anyone lower sends it and waits.
+    const finalFor = (kind) => { const rank = rankOfKind(ranks, kind); return !!rank && rank.level >= rank.final }
+    const forMe = decidableBy(requests, me, ranks)
+    const waitingFor = (assetId, kind) => requests.find((request) => request.assetId === String(assetId) && request.kind === kind && ['requested', 'posting'].includes(request.status))
 
     const load = async () => {
         const mine = turn.current + 1
@@ -194,6 +209,24 @@ const Assets = () => {
         load()
         return ''
     })
+    const run = async (path, body, fallback) => {
+        if (saving) return false
+        setSaving(true)
+        setProblem('')
+        try {
+            const resp = await ask(path, body)
+            const failedWith = answer(resp, fallback)
+            if (failedWith) { setProblem(failedWith); return false }
+            say(resp.mess)
+            load()
+            return true
+        } catch (error) {
+            setProblem(error.message || 'Something went wrong. Check the connection and try again.')
+            return false
+        } finally {
+            setSaving(false)
+        }
+    }
     const removeDraft = () => during(async () => {
         const resp = await ask('assets/deleteAsset', { assetId: open._id })
         const failedWith = answer(resp, 'The draft could not be deleted.')
@@ -248,11 +281,31 @@ const Assets = () => {
         { key: 'depreciation', label: `Depreciation (${(snap?.depreciations || []).length})` },
         { key: 'disposals', label: `Disposals (${(snap?.disposals || []).length})` },
         { key: 'groups', label: `Groups (${groups.length})` },
+        { key: 'requests', label: `Requests (${requests.filter((request) => ['requested', 'posting'].includes(request.status)).length}${forMe.length ? `, ${forMe.length} for you` : ''})` },
     ]
 
     const body = () => {
         if (failed && !snap) return <LoadFailed onRetry={load}>{failed}</LoadFailed>
         if (!snap) return <Loading label='Loading the assets' rows={5} />
+        if (tab === 'requests') {
+            return (
+                <AssetRequests
+                    requests={requests}
+                    ranks={ranks}
+                    me={me}
+                    admin={admin}
+                    who={who}
+                    filter={reqFilter}
+                    onFilter={setReqFilter}
+                    openId={reqId}
+                    onOpen={(id) => { setProblem(''); setReqId(id) }}
+                    busy={saving}
+                    problem={problem}
+                    onRun={run}
+                    onOpenAsset={(id) => { setProblem(''); setReqId(null); setTab('assets'); setOpenId(id) }}
+                />
+            )
+        }
         if (tab === 'depreciation') {
             return depRows.length ? (
                 <Card flush>
@@ -267,7 +320,8 @@ const Assets = () => {
                                     <td><span className='ux-date'>{showDate(row.date)}</span></td>
                                     <td className='is-number'>{money(row.amount)}</td>
                                     <td>{row.how}</td>
-                                    <td>{row.by || '-'}</td>
+                                    <td>{row.by ? who(row.by) : '-'}</td>
+                                    <td>{row.approvedBy ? who(row.approvedBy) : 'Before approvals'}{row.approvedAt ? <small className='ast-sub'>{showDate(new Date(row.approvedAt).toISOString().slice(0, 10))}</small> : null}</td>
                                 </tr>
                             ))}</tbody>
                         </table>
@@ -290,6 +344,7 @@ const Assets = () => {
                                     <td className='is-number'>{money(row.bookValue)}</td>
                                     <td className='is-number'><Tag tone={row.result > 0 ? 'good' : row.result < 0 ? 'warn' : ''}>{row.result > 0 ? `Gain ${money(row.result)}` : row.result < 0 ? `Loss ${money(-row.result)}` : 'None'}</Tag></td>
                                     <td>{row.method}</td>
+                                    <td>{row.approvedBy ? who(row.approvedBy) : 'Before approvals'}{row.approvedAt ? <small className='ast-sub'>{showDate(new Date(row.approvedAt).toISOString().slice(0, 10))}</small> : null}</td>
                                 </tr>
                             ))}</tbody>
                         </table>
@@ -368,9 +423,15 @@ const Assets = () => {
                     <Stat label='Due for depreciation' value={totals.dueCount ? money(totals.due) : 'Nothing'} tone={totals.dueCount ? 'warn' : ''} note={totals.dueCount ? `${countOf(totals.dueCount, 'asset', 'assets')} this month` : totals.owed > 0 ? `${money(totals.owed)} still owed to vendors` : 'Up to date'} onOpen={totals.dueCount ? () => { setTab('assets'); setFilters({ ...NO_FILTERS, due: '1' }) } : undefined} openLabel='Show them' />
                 </div>
             ) : null}
-            {snap && totals.dueCount && may.depreciate ? <div className='ux-message'><Notice tone='warn' title={`${countOf(totals.dueCount, 'asset is', 'assets are')} due for depreciation`} action={<Button small onClick={() => { setProblem(''); setAsking('run') }}>Run depreciation</Button>}>Running it posts every month that is due, up to the date you choose. Months already posted are skipped.</Notice></div> : null}
+            {snap && totals.dueCount && may.depreciate ? <div className='ux-message'><Notice tone='warn' title={`${countOf(totals.dueCount, 'asset is', 'assets are')} due for depreciation`} action={<Button small onClick={() => { setProblem(''); setAsking('run') }}>Run depreciation</Button>}>{finalFor('run') ? 'Running it posts every month that is due, up to the date you choose.' : 'Running it sends every month that is due, up to the date you choose, for approval. It posts once approved.'} Months already posted are skipped.</Notice></div> : null}
+            {snap ? (
+                <ApprovalCallout
+                    module='Assets'
+                    items={[{ key: 'assets', label: forMe.length === 1 ? 'asset request' : 'asset requests', count: forMe.length, open: 'Open asset requests', onOpen: () => { setProblem(''); setOpenId(null); setReqId(null); setReqFilter('forme'); setTab('requests') } }]}
+                />
+            ) : null}
             <Tabs label='Asset sections' items={tabs} value={tab} onChange={setTab} />
-            {tab !== 'groups' ? (
+            {tab !== 'groups' && tab !== 'requests' ? (
                 <div className='ux-toolbar'>
                     <SearchBox label='Search assets' placeholder='Search by name, number, serial, place or person' value={query} onChange={(event) => setQuery(event.target.value)} />
                     {tab === 'assets' ? <Button onClick={() => setFiltersOpen(!filtersOpen)}><IoFunnelOutline /> Filters{filtered ? ' (on)' : ''}</Button> : null}
@@ -398,6 +459,11 @@ const Assets = () => {
                     depreciations={snap?.depreciations || []}
                     disposal={disposalOf}
                     may={may}
+                    who={who}
+                    finalPost={finalFor('post')}
+                    waiting={waitingFor(open._id, 'post')}
+                    waitingOther={waitingFor(open._id, 'dispose') || waitingFor(open._id, 'depreciate')}
+                    onOpenRequest={(id) => { setProblem(''); setOpenId(null); setReqId(id); setReqFilter('all'); setTab('requests') }}
                     busy={saving}
                     problem={asking ? '' : problem}
                     from={from}
@@ -406,7 +472,7 @@ const Assets = () => {
                     personLink={personLink}
                     onEdit={() => { setProblem(''); setEditing({ start: open }) }}
                     onDelete={() => { setProblem(''); setAsking('delete') }}
-                    onPost={() => act('assets/postAsset', { assetId: open._id }, 'The asset could not be posted.')}
+                    onPost={() => act('assets/postAsset', { assetId: open._id }, 'The asset could not be sent.')}
                     onDepreciate={() => { setProblem(''); setAsking('depreciate') }}
                     onDispose={() => { setProblem(''); setAsking('dispose') }}
                     onPay={open.status !== 'draft' && (admin || may.post || (companyRecord?.permissions || []).includes('business-partners')) ? () => { setProblem(''); setAsking('pay') } : undefined}
@@ -437,9 +503,9 @@ const Assets = () => {
                     {problem ? <Notice tone='warn' title='Not deleted'>{problem}</Notice> : <p>It was never posted, so nothing in the books changes. This cannot be undone.</p>}
                 </Dialog>
             ) : null}
-            {asking === 'depreciate' && open ? <DepreciateDialog asset={open} minDate={minDate} busy={saving} problem={problem} onClose={() => setAsking('')} onSave={(form) => act('assets/postDepreciation', { assetId: open._id, ...form }, 'The depreciation could not be posted.')} /> : null}
-            {asking === 'run' ? <RunDialog assets={snap?.assets || []} minDate={minDate} busy={saving} problem={problem} onClose={() => setAsking('')} onSave={(toDate) => act('assets/runDepreciation', { toDate }, 'The depreciation run could not finish.')} /> : null}
-            {asking === 'dispose' && open ? <DisposeDialog asset={open} methods={paymentMethods || []} minDate={minDate} busy={saving} problem={problem} onClose={() => setAsking('')} onSave={(form) => act('assets/disposeAsset', { assetId: open._id, ...form }, 'The disposal could not be posted.')} /> : null}
+            {asking === 'depreciate' && open ? <DepreciateDialog asset={open} final={finalFor('depreciate')} minDate={minDate} busy={saving} problem={problem} onClose={() => setAsking('')} onSave={(form) => act('assets/postDepreciation', { assetId: open._id, ...form }, 'The depreciation could not be posted.')} /> : null}
+            {asking === 'run' ? <RunDialog assets={snap?.assets || []} final={finalFor('run')} minDate={minDate} busy={saving} problem={problem} onClose={() => setAsking('')} onSave={(toDate) => act('assets/runDepreciation', { toDate }, 'The depreciation run could not finish.')} /> : null}
+            {asking === 'dispose' && open ? <DisposeDialog asset={open} final={finalFor('dispose')} methods={paymentMethods || []} minDate={minDate} busy={saving} problem={problem} onClose={() => setAsking('')} onSave={(form) => act('assets/disposeAsset', { assetId: open._id, ...form }, 'The disposal could not be posted.')} /> : null}
             {asking === 'pay' && open ? <PayDialog asset={open} methods={methods} minDate={minDate} busy={saving} problem={problem} onClose={() => setAsking('')} onSave={pay} /> : null}
             {moving ? <SheetExport title='Export assets' file={today()} choices={exportChoices} onClose={() => setMoving(false)} /> : null}
         </main>
@@ -448,7 +514,7 @@ const Assets = () => {
 
 const dateHint = (minDate, floor) => (minDate ? 'Without backlog access only today can be used.' : floor ? `From ${showDate(floor)} to today.` : 'Up to today.')
 
-const DepreciateDialog = ({ asset, minDate, busy, problem, onClose, onSave }) => {
+const DepreciateDialog = ({ asset, final, minDate, busy, problem, onClose, onSave }) => {
     const floor = [minDate, asset.postingDate].filter(Boolean).sort().pop()
     const [date, setDate] = useState(today())
     const [amount, setAmount] = useState('')
@@ -458,7 +524,7 @@ const DepreciateDialog = ({ asset, minDate, busy, problem, onClose, onSave }) =>
     const value = amount === '' ? worked : round2(amount)
     const wrong = !(value > 0) ? (amount === '' ? 'Nothing is worked out for this asset. Enter the amount.' : 'Enter an amount more than zero.') : value > left + 0.005 ? `Only ${money(left)} is left to depreciate.` : date < floor || date > today() ? 'Choose a date in the range shown.' : ''
     return (
-        <Dialog title={`Post depreciation for ${asset.name}`} onClose={onClose} onSubmit={() => { if (!wrong && !busy) onSave({ postingDate: date, amount: amount === '' ? '' : value, notes }) }} footer={<><Button onClick={onClose}>Cancel</Button><Button variant='primary' type='submit' disabled={busy || !!wrong}>{busy ? 'Posting...' : value > 0 ? `Post ${money(value)}` : 'Post'}</Button></>}>
+        <Dialog title={`Post depreciation for ${asset.name}`} onClose={onClose} onSubmit={() => { if (!wrong && !busy) onSave({ postingDate: date, amount: amount === '' ? '' : value, notes }) }} footer={<><Button onClick={onClose}>Cancel</Button><Button variant='primary' type='submit' disabled={busy || !!wrong}>{busy ? 'Sending...' : final ? (value > 0 ? `Approve and post ${money(value)}` : 'Approve and post') : (value > 0 ? `Send ${money(value)} for approval` : 'Send for approval')}</Button></>}>
             {problem ? <div className='ux-message'><Notice tone='warn' title='Not posted'>{problem}</Notice></div> : null}
             <Field label='Month it is for' hint={dateHint(minDate, asset.postingDate)}><input type='date' value={date} min={floor} max={today()} onChange={(event) => setDate(event.target.value)} /></Field>
             <Field label='Amount' hint={worked > 0 ? `Leave blank to post ${money(worked)}, worked out by ${methodLabel(asset.depreciationMethod).toLowerCase()}.` : `${methodLabel(asset.depreciationMethod)}: enter the amount. ${money(left)} is left.`}><input type='number' min='0' step='any' inputMode='decimal' value={amount} placeholder={worked > 0 ? String(worked) : ''} onChange={(event) => setAmount(event.target.value)} /></Field>
@@ -468,13 +534,13 @@ const DepreciateDialog = ({ asset, minDate, busy, problem, onClose, onSave }) =>
     )
 }
 
-const RunDialog = ({ assets, minDate, busy, problem, onClose, onSave }) => {
+const RunDialog = ({ assets, final, minDate, busy, problem, onClose, onSave }) => {
     const [date, setDate] = useState(today())
     const due = assets.filter((asset) => inUse(asset) && asset.nextDepreciationDate && asset.nextDepreciationDate <= date)
     return (
-        <Dialog title='Run depreciation' onClose={onClose} onSubmit={() => { if (!busy && due.length) onSave(date) }} footer={<><Button onClick={onClose}>Cancel</Button><Button variant='primary' type='submit' disabled={busy || !due.length}>{busy ? 'Posting...' : `Post for ${countOf(due.length, 'asset', 'assets')}`}</Button></>}>
+        <Dialog title='Run depreciation' onClose={onClose} onSubmit={() => { if (!busy && due.length) onSave(date) }} footer={<><Button onClick={onClose}>Cancel</Button><Button variant='primary' type='submit' disabled={busy || !due.length}>{busy ? 'Sending...' : final ? `Approve and post for ${countOf(due.length, 'asset', 'assets')}` : `Send ${countOf(due.length, 'asset', 'assets')} for approval`}</Button></>}>
             {problem ? <div className='ux-message'><Notice tone='warn' title='The run stopped'>{problem}</Notice></div> : null}
-            <p>Every month due up to this date is posted for every asset in use, each by its own method. Months already posted are skipped, and nothing goes below an asset's residual value.</p>
+            <p>{final ? 'You are the final approver, so it posts now.' : 'It is sent for approval and posts once the final approver agrees.'} Every month due up to this date is posted for every asset in use, each by its own method. Months already posted are skipped, and nothing goes below an asset's residual value.</p>
             <Field label='Up to' hint={dateHint(minDate)}><input type='date' value={date} min={minDate || undefined} max={today()} onChange={(event) => setDate(event.target.value)} /></Field>
             {due.length ? <p className='ux-note'>{due.slice(0, 6).map((asset) => nameOf(asset.name, asset.assetNo)).join(', ')}{due.length > 6 ? ` and ${due.length - 6} more` : ''}.</p> : <Notice title='Nothing is due up to that date'>Choose a later date, or come back next month.</Notice>}
             {due.some((asset) => asset.depreciationMethod === 'manual') ? <p className='ux-note'>Assets on manual depreciation are left out. Post theirs from each asset.</p> : null}
@@ -482,7 +548,7 @@ const RunDialog = ({ assets, minDate, busy, problem, onClose, onSave }) => {
     )
 }
 
-const DisposeDialog = ({ asset, methods, minDate, busy, problem, onClose, onSave }) => {
+const DisposeDialog = ({ asset, final, methods, minDate, busy, problem, onClose, onSave }) => {
     const floor = [minDate, asset.postingDate, asset.lastDepreciationDate].filter(Boolean).sort().pop()
     const [form, setForm] = useState({ postingDate: today(), saleProceeds: '', paymentMethod: '', buyer: '', notes: '' })
     const set = (name) => (event) => setForm((was) => ({ ...was, [name]: event.target.value }))
@@ -491,9 +557,9 @@ const DisposeDialog = ({ asset, methods, minDate, busy, problem, onClose, onSave
     const result = round2(proceeds - book)
     const wrong = proceeds < 0 ? 'What it was sold for cannot be below zero.' : proceeds > 0 && !form.paymentMethod ? 'Choose where the sale money went.' : form.postingDate < floor || form.postingDate > today() ? 'Choose a date in the range shown.' : ''
     return (
-        <Dialog title={`Dispose of ${asset.name}`} onClose={onClose} onSubmit={() => { if (!wrong && !busy) onSave({ ...form, saleProceeds: proceeds }) }} footer={<><Button onClick={onClose}>Cancel</Button><Button variant='danger' type='submit' disabled={busy || !!wrong}>{busy ? 'Posting...' : proceeds > 0 ? `Record the sale for ${money(proceeds)}` : 'Retire it'}</Button></>}>
+        <Dialog title={`Dispose of ${asset.name}`} onClose={onClose} onSubmit={() => { if (!wrong && !busy) onSave({ ...form, saleProceeds: proceeds }) }} footer={<><Button onClick={onClose}>Cancel</Button><Button variant='danger' type='submit' disabled={busy || !!wrong}>{busy ? 'Sending...' : !final ? 'Send for approval' : proceeds > 0 ? `Approve the sale for ${money(proceeds)}` : 'Approve and retire it'}</Button></>}>
             {problem ? <div className='ux-message'><Notice tone='warn' title='Not posted'>{problem}</Notice></div> : null}
-            <p>It leaves the books: its cost and the depreciation so far are taken off, and any gain or loss is posted. It cannot be undone from here.</p>
+            <p>{final ? 'You are the final approver, so it posts now. ' : 'It is sent for approval first. Once approved, '}it leaves the books: its cost and the depreciation so far are taken off, and any gain or loss is posted. It cannot be undone from here.</p>
             <Field label='Date' hint={dateHint(minDate, floor)}><input type='date' value={form.postingDate} min={floor} max={today()} onChange={set('postingDate')} /></Field>
             <Field label='Sold for' hint='Leave blank if it was thrown away or given away.'><input type='number' min='0' step='any' inputMode='decimal' value={form.saleProceeds} onChange={set('saleProceeds')} /></Field>
             <Field label='Money went into'>

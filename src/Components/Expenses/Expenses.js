@@ -1,3 +1,4 @@
+import ApprovalCallout from '../Shared/ui/ApprovalCallout'
 import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { IoAdd, IoArrowBack, IoCloudUploadOutline, IoDocumentTextOutline, IoDownloadOutline, IoFunnelOutline } from 'react-icons/io5'
@@ -42,7 +43,7 @@ const Expenses = () => {
         storePath, server, intervalPeriod, fetchServer, companyRecord, allowBacklogs, getSessionStart, company, getDate,
         expenses, getExpenses, employees, getEmployees, attendance, getAttendance, months, monthDays, chartOfAccounts, getChartOfAccounts,
         setAlert, setAlertState, setAlertTimeout, setCurApproval, approvals, getApprovals, postApprovalUpdate,
-        requestApproval, removeApproval, canApproveSection, isOwnApproval, setApprovalStatus, setApprovalMessage, paymentMethods,
+        requestApproval, removeApproval, canApproveSection, postsDirectly, approvalWaitsForMe, isOwnApproval, setApprovalStatus, setApprovalMessage, paymentMethods,
     } = useContext(ContextProvider)
 
     const [records, setRecords] = useState(null)
@@ -91,6 +92,9 @@ const Expenses = () => {
     const held = companyRecord?.permissions || []
     const seesAll = admin || companyRecord?.access === 'admin' || held.includes('all')
     const approver = canApproveSection(MODULE, SECTION)
+    // Records straight away: the final rank only. A lower rank sees and
+    // approves requests but sends their own for approval.
+    const postsNow = postsDirectly(MODULE, SECTION)
     const mayPrint = admin || held.includes('print_purchase_doc')
     const mayAddAccount = admin || held.includes('add_expense_category')
     const backlog = canSeeBacklog(companyRecord, allowBacklogs)
@@ -205,7 +209,8 @@ const Expenses = () => {
     const requestRows = useMemo(() => {
         const { key, down } = requestSort
         return visibleRequests
-            .filter((row) => inRange(row.date) && (!requestFilters.state || row.state === requestFilters.state)
+            // Waiting for you shows every one, whatever the dates, so none is missed.
+            .filter((row) => (requestFilters.state === 'forme' || inRange(row.date)) && (!requestFilters.state || (requestFilters.state === 'forme' ? !!approvalWaitsForMe?.(row.approval) : row.state === requestFilters.state))
                 && (!filters.category || row.category === filters.category) && matches(row, words))
             .sort((a, b) => { const order = typeof a[key] === 'number' ? a[key] - b[key] : String(a[key]).localeCompare(String(b[key]), undefined, { numeric: true }); return (down ? -order : order) || b.createdAt - a.createdAt })
     }, [visibleRequests, requestFilters, filters.category, query, requestSort, window_.start, window_.end]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -275,7 +280,7 @@ const Expenses = () => {
         say(`Expense of ${money(fields.expensesAmount)} recorded and paid.`)
         return ''
     }
-    const save = (form) => during(() => (approver ? record_(form, editing.previous) : send(form, editing.previous)))
+    const save = (form) => during(() => (postsNow ? record_(form, editing.previous) : send(form, editing.previous)))
 
     // The server posts it, with the figures that were approved.
     const postRequest = () => during(async () => {
@@ -361,6 +366,7 @@ const Expenses = () => {
     const salaryTotal = salaries.filter((row) => inRange(row.date)).reduce((sum, row) => sum + row.amount, 0)
     const byCategory = Object.entries(spent.reduce((all, row) => ({ ...all, [row.category || 'No category']: (all[row.category || 'No category'] || 0) + row.amount }), {})).sort((a, b) => b[1] - a[1])
     const waitingRequests = visibleRequests.filter((row) => row.state === 'waiting').length
+    const forMe = visibleRequests.filter((row) => approvalWaitsForMe?.(row.approval))
     const approvedRequests = visibleRequests.filter((row) => row.state === 'approved').length
     const dateWord = dateBy === 'date' ? '' : `${DATE_KINDS.find((kind) => kind.key === dateBy).label.toLowerCase()} `
     const range = !backlog ? 'today' : window_.start || window_.end ? `${dateWord}from ${showDate(window_.start) || 'the start'} to ${showDate(window_.end) || 'today'}` : `in the last ${RECENT_DAYS} days`
@@ -410,7 +416,11 @@ const Expenses = () => {
                 <Stat label='Requests' value={countOf(waitingRequests, 'waiting', 'waiting')} tone={waitingRequests && approver ? 'warn' : ''} note={approvedRequests ? `${approvedRequests} approved, not yet posted` : 'For approval'} onOpen={visibleRequests.length ? () => setTab('requests') : undefined} openLabel='Show the requests' />
             </div>
 
-            <Tabs label='Expenses or requests' items={[{ key: 'expenses', label: `Expenses (${dated.length})` }, { key: 'requests', label: `Requests (${visibleRequests.length})` }]} value={asking ? 'requests' : 'expenses'} onChange={(key) => setTab(key)} />
+            <ApprovalCallout
+                module='Expenses'
+                items={[{ key: 'requests', label: forMe.length === 1 ? 'expense request' : 'expense requests', count: forMe.length, open: 'Open the requests for you', onOpen: () => { setTab('requests'); setRequestFilters({ state: 'forme' }); setFiltersOpen(true) } }]}
+            />
+            <Tabs label='Expenses or requests' items={[{ key: 'expenses', label: `Expenses (${dated.length})` }, { key: 'requests', label: `Requests (${visibleRequests.length}${forMe.length ? `, ${forMe.length} for you` : ''})` }]} value={asking ? 'requests' : 'expenses'} onChange={(key) => setTab(key)} />
             <div className='ux-toolbar'>
                 <SearchBox label={asking ? 'Search by payee, category or sender' : 'Search by ID, payee, category, person or what it was for'} value={query} onChange={(event) => setQuery(event.target.value)} />
                 {!asking ? (
@@ -439,6 +449,7 @@ const Expenses = () => {
                         <Field label='State'>
                             <select value={requestFilters.state} onChange={(event) => setRequestFilters({ state: event.target.value })}>
                                 <option value=''>Any state</option>
+                                <option value='forme'>{`For you to approve (${forMe.length})`}</option>
                                 {Object.values(STATES).map((state) => <option key={state.key} value={state.key}>{state.label}</option>)}
                             </select>
                         </Field>
@@ -559,7 +570,7 @@ const Expenses = () => {
             {editing ? (
                 <ExpenseForm
                     start={editing.start || null}
-                    approver={approver}
+                    approver={postsNow}
                     departments={DEPARTMENTS}
                     employees={employees || []}
                     vendors={vendors}

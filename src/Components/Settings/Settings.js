@@ -1,10 +1,12 @@
 import { useEffect, useState, useContext } from 'react'
 import { useNavigate } from 'react-router-dom'
 import ContextProvider from '../../Resources/ContextProvider'
-import { IoBusiness, IoCard, IoCheckmarkDone, IoInformationCircle, IoLink, IoOptions, IoPeople, IoPricetags, IoRefresh, IoServer, IoShieldCheckmark, IoTime, IoTrash } from 'react-icons/io5'
+import { IoBusiness, IoCard, IoCheckmarkDone, IoCube, IoInformationCircle, IoLink, IoOptions, IoPeople, IoPricetags, IoRefresh, IoServer, IoShieldCheckmark, IoTime, IoTrash } from 'react-icons/io5'
 import { Button, Card, ConfirmPassword, Dialog, Empty, Field, Notice, Paged, SectionHead, Tabs, Toast } from '../Shared/ui/kit'
 import AccountingLinks from './AccountingLinks'
 import ApprovalRules from './ApprovalRules'
+import { MODULE_NAMES } from '../../Resources/approvalWorkflow'
+import StockControlSettings from './StockControlSettings'
 import BillingSettingsPanel from './BillingSettingsPanel'
 import ChangeHistory from './ChangeHistory'
 import CompanyProfile from './CompanyProfile'
@@ -157,6 +159,8 @@ const Settings = () => {
         setTimeout(() => setSaveStatus(''), 5000)
     }
     const [currentView, setCurrentView] = useState('employees')
+    // The Approval Rules card to scroll to when Team Access links there.
+    const [approvalFocus, setApprovalFocus] = useState(null) // { module, who, at } from Team Access
     const [companyProfile, setCompanyProfile] = useState(null)
     const [uoms, setUoms] = useState([])
     const [categories, setCategories] = useState([])
@@ -294,7 +298,9 @@ const Settings = () => {
         'approve_postsales', 'approve_postaddSalesProduct', 'approve_postrentals',
         'approve_postrecovery', 'approve_postaccommodation', 'approve_postpurchase',
         'approve_postexpense', 'approve_postpayment',
-        'approve_postattendance', 'approve_postpayroll', 'approve_posttransfer', 'configure_approvals'
+        'approve_postattendance', 'approve_postpayroll', 'approve_posttransfer',
+        'approve_postproduction', 'approve_postdamage', 'approve_postadjustment',
+        'approve_postasset', 'approve_postdisposal', 'approve_postdepreciation', 'configure_approvals'
     ]
     const importExportPermissions = [
         'imports', 'export_inventory_report', 'export_sales_report',
@@ -836,17 +842,17 @@ const Settings = () => {
         return rows.sort((a, b) => sign * a[key].localeCompare(b[key], undefined, { numeric: true, sensitivity: 'base' }))
     })()
 
-    const saveApprovalConfig = async () => {
-        if (!canConfigureApprovals) {
-            setAlertState('error')
-            setAlert('Approval configuration is restricted to admins.')
-            setAlertTimeout(3000)
-            return
-        }
-        setSaveStatus('Saving Approval Configuration...')
+    // Saves one module's workflow from its panel on Approval Rules. The rest
+    // of the document goes back as it was saved, so a change in one panel
+    // never carries along anything half-edited elsewhere. Returns the reason
+    // when it was not saved, for the panel to show.
+    const saveApprovalModule = async (moduleName, moduleConfig) => {
+        if (!canConfigureApprovals) return 'Only admins, or users with configure_approvals, can change approval workflows.'
+        const next = { ...approvalConfig, modules: { ...(approvalConfig.modules || {}), [moduleName]: moduleConfig } }
+        setSaveStatus('Saving the approval workflow...')
         try {
             const payload = {
-                ...approvalConfig,
+                ...next,
                 name: 'approvalConfig',
                 desc: 'Approval Configuration',
                 updatedAt: Date.now(),
@@ -861,13 +867,14 @@ const Settings = () => {
             }
             setApprovalConfig(payload)
             getSettings(company, companyRecord)
-            setSaveStatus('Approval Configuration Saved')
-            setTimeout(() => setSaveStatus(''), 2500)
+            setSaveStatus('')
+            setAlertState('success')
+            setAlert(`${MODULE_NAMES[moduleName] || moduleName} approval workflow saved.`)
+            setAlertTimeout(3000)
+            return ''
         } catch (error) {
             setSaveStatus('')
-            setAlertState('error')
-            setAlert(error.message || 'Failed to save approval configuration')
-            setAlertTimeout(4000)
+            return error.message || 'The workflow could not be saved. Check the connection and try again.'
         }
     }
 
@@ -946,58 +953,6 @@ const Settings = () => {
             setAlert(error.message || 'Failed to save POS Reconciliation configuration')
             setAlertTimeout(4000)
         }
-    }
-
-    const updateApprovalModule = (moduleName, field, value) => {
-        setApprovalConfig((prev) => ({
-            ...prev,
-            modules: {
-                ...(prev.modules || {}),
-                [moduleName]: {
-                    ...((prev.modules || {})[moduleName] || {}),
-                    [field]: field === 'finalLevel' ? Number(value || 0) : value,
-                }
-            }
-        }))
-    }
-
-    const updateApprovalApprover = (moduleName, approverId, field, value) => {
-        setApprovalConfig((prev) => {
-            const moduleConfig = (prev.modules || {})[moduleName] || {}
-            const approvers = moduleConfig.approverIds || {}
-            const current = approvers[approverId] || { rank: 0, sections: ['all'] }
-            return {
-                ...prev,
-                modules: {
-                    ...(prev.modules || {}),
-                    [moduleName]: {
-                        ...moduleConfig,
-                        approverIds: {
-                            ...approvers,
-                            [approverId]: {
-                                ...current,
-                                [field]: field === 'rank' ? Number(value || 0) : String(value || '').split(',').map((item) => item.trim()).filter(Boolean)
-                            }
-                        }
-                    }
-                }
-            }
-        })
-    }
-
-    const removeApprovalApprover = (moduleName, approverId) => {
-        setApprovalConfig((prev) => {
-            const moduleConfig = (prev.modules || {})[moduleName] || {}
-            const approvers = { ...(moduleConfig.approverIds || {}) }
-            delete approvers[approverId]
-            return {
-                ...prev,
-                modules: {
-                    ...(prev.modules || {}),
-                    [moduleName]: { ...moduleConfig, approverIds: approvers }
-                }
-            }
-        })
     }
 
     // Puts a blank record in the form, and returns it for the unsaved-changes
@@ -1841,6 +1796,7 @@ const Settings = () => {
             ['general', 'General Config', IoOptions, !workspacePaused],
             ['accounting', 'Accounting Links', IoLink, !workspacePaused],
             ['payroll', 'Payroll Labels', IoPricetags, !workspacePaused],
+            ['stock', 'Stock control', IoCube, isTenantAdmin && !workspacePaused],
         ]],
         ['Workspace', [
             ['company', 'Company Profile', IoBusiness, isTenantAdmin],
@@ -1921,12 +1877,14 @@ const Settings = () => {
                     <ApprovalRules
                         config={approvalConfig}
                         canEdit={canConfigureApprovals}
-                        onModule={updateApprovalModule}
-                        onApprover={updateApprovalApprover}
-                        onRemoveApprover={removeApprovalApprover}
-                        onSave={saveApprovalConfig}
+                        onSaveModule={saveApprovalModule}
+                        profiles={profiles}
+                        focus={approvalFocus}
+                        onOpenTeam={() => setCurrentView('employees')}
                     />
                 )
+            case 'stock':
+                return <StockControlSettings isAdmin={isTenantAdmin} />
             case 'payroll':
                 return (
                     <>
@@ -2113,6 +2071,8 @@ const Settings = () => {
                     onSave={saveLoginDetails}
                     onDelete={deleteProfile}
                     onClose={requestClose}
+                    approvalConfig={approvalConfig}
+                    onOpenApprovals={canConfigureApprovals ? (moduleKey, who) => { closePanel(); setApprovalFocus({ module: moduleKey, who, at: Date.now() }); setCurrentView('approvals') } : null}
                 />
             )}
 

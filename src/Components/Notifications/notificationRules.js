@@ -37,7 +37,7 @@ const amountOf = ({ module, section, data }) => {
 }
 
 /** Approvals this person has to decide on, and what became of their own. */
-export const approvalEntries = ({ approvals = [], me, canDecide = () => false, opens = () => false, nameOf = (id) => id }) => approvals.flatMap((item) => {
+export const approvalEntries = ({ approvals = [], me, canDecide = () => false, waits = null, opens = () => false, nameOf = (id) => id }) => approvals.flatMap((item) => {
     const word = APPROVAL_WORDS[String(item.section || '').toLowerCase()] || item.module || 'Approval'
     const page = APPROVAL_PAGES[item.module]
     const mine = same(item.handlerId, me)
@@ -53,7 +53,9 @@ export const approvalEntries = ({ approvals = [], me, canDecide = () => false, o
     }
     // Someone who has given their part of a ranked approval is waiting too.
     const decided = (item.approvers || []).some((id) => same(id, me))
-    if (decided || !canDecide(item.module, item.section)) return []
+    // waits (App.js approvalWaitsForMe) also checks rank order and the
+    // requester's own requests; canDecide is the plainer test it replaced.
+    if (waits ? !waits(item) : (decided || !canDecide(item.module, item.section))) return []
     return [{ ...about, id: `${id}:waiting`, tone: 'warn', title: `${word} waiting for your approval`, detail: `${dated}. Requested by ${nameOf(item.handlerId) || 'an unknown user'}.` }]
 }).sort((a, b) => b.at - a.at)
 

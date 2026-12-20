@@ -5,6 +5,7 @@ import heic2any from "heic2any";
 import { useState, useEffect, useContext, useRef } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom';
 import useOpenApproval from '../../Resources/useOpenApproval'
+import WaitingApprovals from '../Shared/ui/WaitingApprovals'
 import ContextProvider from '../../Resources/ContextProvider'
 import ApprovalBox from '../../Resources/ApprovalBox/ApprovalBox';
 import { FaChevronDown, FaChevronUp, FaReceipt } from "react-icons/fa";
@@ -44,7 +45,7 @@ const Sales = () => {
         nextSales, alert, alertState, alertTimeout, actionMessage,
         setAlert, setAlertState, setAlertTimeout, setActionMessage,
         curApproval, setCurApproval, showApprovalBox, setShowApprovalBox,
-        approvals, getApprovals, postApprovalUpdate, runApprovalWorkFlow, removeApproval, canApproveSection, isOwnApproval,
+        approvals, getApprovals, postApprovalUpdate, runApprovalWorkFlow, removeApproval, canApproveSection, postsDirectly, isOwnApproval,
         setApprovalStatus, setApprovalMessage,
         paymentReceipts, fileSrc,
     } = useContext(ContextProvider)
@@ -226,6 +227,9 @@ const Sales = () => {
     const approvalSection = salesOpts === 'rentals' ? 'postrentals' : (salesOpts === 'recovery' ? 'postrecovery' : 'postsales')
     const isApprover = isApproverByRole || canApproveSection('sales', approvalSection)
     const isProductApprover = isProductApproverByRole || canApproveSection('sales', 'addSalesProduct')
+    // A new posting goes through at once only for the final rank; anyone
+    // else, lower ranks included, sends it for approval.
+    const postsNow = isApproverByRole || postsDirectly('sales', approvalSection)
     const [ftrApprovals, setFtrApprovals] = useState([])
     const [productsApprovals, setProductsApprovals] = useState([])
     const [salesApprovals, setSalesApprovals] = useState([])
@@ -3470,6 +3474,16 @@ const Sales = () => {
     }
     return (
         <>
+            <WaitingApprovals
+                module='sales'
+                moduleName='Sales'
+                groups={[
+                    { key: 'sales', sections: ['postsales'], one: 'sales day', many: 'sales days', open: 'Open the next sales day' },
+                    { key: 'products', sections: ['addsalesproduct'], one: 'product added to a posted day', many: 'products added to posted days', open: 'Open the next added product' },
+                    { key: 'rentals', sections: ['postrentals'], one: 'rental', many: 'rentals', open: 'Open the next rental' },
+                    { key: 'recovery', sections: ['postrecovery'], one: 'debt recovery', many: 'debt recoveries', open: 'Open the next recovery' },
+                ]}
+            />
             <div className={`sales sales-page${mobileDetailOpen ? ' mobile-detail-open' : ''}`}>
                 {/* Receipts Modal Trigger State  */}
                 <PaymentReceiptsModal open={showReceiptsModal} onClose={() => setShowReceiptsModal(false)} paymentReceipts={paymentReceipts} />
@@ -5394,7 +5408,7 @@ const Sales = () => {
                                     }
                                 }
                             }}
-                        >{curApproval ? (curApproval.approved ? postStatus : (isApprover ? 'Approve Request' : 'Request Approval')) : (isApprover ? 'Approve Request' : 'Request Approval')}</div>}
+                        >{curApproval ? (curApproval.approved ? postStatus : (isApprover ? 'Approve Request' : 'Request Approval')) : (postsNow ? 'Approve Request' : 'Request Approval')}</div>}
                         {salesPostingProgress && salesPostingProgress.status === 'in-progress' && (
                             <div className='posting-progress-note' style={{ fontSize: '0.85em', color: '#666', marginTop: 4 }}>
                                 {salesPostingProgress.kind === 'removeDoc_reversal' ? 'Reversing ledger entries...' : 'Posting ledger entries...'} ({salesPostingProgress.completed || 0}/{salesPostingProgress.total || 1})
@@ -5490,7 +5504,7 @@ const Sales = () => {
                                     }
                                 }
                             }}
-                        >{curApproval ? (curApproval?.approved ? recoveryStatus : (isApprover ? 'Approve Request' : 'Request Approval')) : (isApprover ? 'Post Recovery' : 'Request Approval')}</div>}
+                        >{curApproval ? (curApproval?.approved ? recoveryStatus : (isApprover ? 'Approve Request' : 'Request Approval')) : (postsNow ? 'Post Recovery' : 'Request Approval')}</div>}
 
                         {salesOpts === 'rentals' && <div className='yesbtn salesyesbtn'
                             style={{
@@ -5513,7 +5527,7 @@ const Sales = () => {
                                     setAlertTimeout(3000)
                                 }
                             }}
-                        >{curApproval ? (curApproval.approved ? rentalsStatus : (isApprover ? 'Approve Request' : 'Request Approval')) : (isApprover ? 'Post Rental' : 'Request Approval')}</div>}
+                        >{curApproval ? (curApproval.approved ? rentalsStatus : (isApprover ? 'Approve Request' : 'Request Approval')) : (postsNow ? 'Post Rental' : 'Request Approval')}</div>}
                         {rentalPostingProgress && rentalPostingProgress.status === 'in-progress' && (
                             <div className='posting-progress-note' style={{ fontSize: '0.85em', color: '#666', marginTop: 4 }}>
                                 {rentalPostingProgress.kind === 'removeDoc_reversal' ? 'Reversing ledger entries...' : 'Posting ledger entries...'} ({rentalPostingProgress.completed || 0}/{rentalPostingProgress.total || 1})
