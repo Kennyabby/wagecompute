@@ -2,7 +2,7 @@ import { useBCAccess } from './bcAccess'
 import { useCallback, useEffect, useState } from 'react'
 import { StatCard, StatCardGrid } from './bcUi'
 import { formatAgo, formatDateTime } from './bcFormat'
-import { TableRoom } from '../Shared/ui/kit'
+import { Paged } from '../Shared/ui/kit'
 
 const POLL_MS = 2000
 
@@ -103,21 +103,23 @@ const BCLive = ({ api, canManage, notify, onGoTo }) => {
             <section className='bc-card'>
                 <h3>Changes picked up from Business Central</h3>
                 {live?.changes?.length ? (
-                    <TableRoom>
+                    <Paged rows={live.changes} label='changes'>
+                        {(page) => (
                         <table className='ux-table'>
                             <thead><tr><th>When</th><th>Table</th><th>What changed</th><th>Note</th></tr></thead>
                             <tbody>
-                                {live.changes.map((change) => (
+                                {page.map((change) => (
                                     <tr key={change.id}>
-                                        <td>{formatDateTime(change.at)}</td>
-                                        <td>{change.table}</td>
-                                        <td>{describeChange(change) || 'See note'}</td>
-                                        <td>{change.note}</td>
+                                        <td data-label='When'>{formatDateTime(change.at)}</td>
+                                        <td data-label='Table'>{change.table}</td>
+                                        <td data-label='What changed'>{describeChange(change) || 'See note'}</td>
+                                        <td data-label='Note'>{change.note}</td>
                                     </tr>
                                 ))}
                             </tbody>
                         </table>
-                    </TableRoom>
+                        )}
+                    </Paged>
                 ) : (
                     <p className='ux-empty'>Nothing has changed in Business Central since the data was read.</p>
                 )}

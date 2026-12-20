@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Button, Dialog, Loading, Notice, TableRoom } from '../Shared/ui/kit'
+import { Button, Loading, Notice, SlideOver, TableRoom } from '../Shared/ui/kit'
 import { formatDateTime } from './bcFormat'
 
 const TYPE_LABEL = { added: 'New', changed: 'Changed', removed: 'Removed' }
@@ -115,8 +115,8 @@ const ChangeList = ({ list }) => {
     )
 }
 
-// What a table's View button opens: that table's changes in a pop-up over the
-// page, with the same filter and values as the list below.
+// What a table's View button opens: that table's changes in a side panel,
+// with the same filter and values as the list below.
 const BCChangesModal = ({ api, entry, summaryDays, onClose }) => {
     const [type, setType] = useState('')
     const list = useChangeList(api, entry.dataset, type)
@@ -127,7 +127,7 @@ const BCChangesModal = ({ api, entry, summaryDays, onClose }) => {
 
     const heading = `Changes in ${entry.label}`
     return (
-        <Dialog wide className='bc-dialog-wide' title={heading} onClose={onClose} footer={<Button onClick={onClose}>Close</Button>}>
+        <SlideOver wide className='bc-panel' title={heading} onClose={onClose} footer={<><span className='ux-push' /><Button onClick={onClose}>Close</Button></>}>
             <p className='bc-muted'>
                 {`Last ${summaryDays} days: ${entry.added.toLocaleString()} new, ${entry.changed.toLocaleString()} changed, ${entry.removed.toLocaleString()} removed. Most recent ${formatDateTime(entry.lastAt)}.`}
             </p>
@@ -135,7 +135,7 @@ const BCChangesModal = ({ api, entry, summaryDays, onClose }) => {
                 <TypeFilter value={type} onChange={setType} />
             </div>
             <ChangeList key={type} list={list} />
-        </Dialog>
+        </SlideOver>
     )
 }
 

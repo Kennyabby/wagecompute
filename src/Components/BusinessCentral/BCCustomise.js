@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useBCAccess } from './bcAccess'
 import { confirmAction } from '../../Resources/confirmAction'
-import { TableRoom } from '../Shared/ui/kit'
+import { Button, SlideOver, TableRoom } from '../Shared/ui/kit'
 
 /**
  * The editor for a report that comes with the module. What the report works
@@ -172,8 +172,21 @@ const BCCustomise = ({ api, definition, report, values, onSaved, onClose, notify
     const nothingCompared = reconColumns && comparable.length > 0 && !comparable.some((column) => chosenIn(recon.comparedColumns, column))
 
     return (
-        <section className='bc-card'>
-            <h3>Edit this report</h3>
+        <SlideOver
+            wide
+            className='bc-panel'
+            title='Edit this report'
+            subtitle={definition.originalTitle || definition.title}
+            onClose={() => { if (!busy) onClose() }}
+            footer={(
+                <>
+                    {definition.customised ? <Button disabled={busy} onClick={reset}>Back to the original</Button> : null}
+                    <span className='ux-push' />
+                    <Button disabled={busy} onClick={onClose}>Close</Button>
+                    <Button variant='primary' disabled={busy} onClick={save}>{busy ? 'Saving...' : 'Save changes'}</Button>
+                </>
+            )}
+        >
             <p className='bc-muted'>Change how the report shows and what it lets readers do. What it works out does not change, and every change can be undone with "Back to the original". Saved for everyone who opens it in this workspace.</p>
             <label className='bc-field bc-field-wide'><span className='bc-field-label'>Report title</span><input className='ux-input' placeholder={definition.originalTitle || definition.title} value={title} onChange={(event) => setTitle(event.target.value)} /></label>
             <nav className='bc-tabs bc-tabs-inner' aria-label='Parts of the report to edit'>
@@ -349,12 +362,7 @@ const BCCustomise = ({ api, definition, report, values, onSaved, onClose, notify
                 </>
             )}
 
-            <div className='bc-einv-actions'>
-                <button type='button' className='ux-btn is-primary' disabled={busy} onClick={save}>{busy ? 'Saving...' : 'Save changes'}</button>
-                {definition.customised && <button type='button' className='ux-btn' disabled={busy} onClick={reset}>Back to the original</button>}
-                <button type='button' className='ux-btn' onClick={onClose}>Close</button>
-            </div>
-        </section>
+        </SlideOver>
     )
 }
 

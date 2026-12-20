@@ -514,6 +514,7 @@ const Accommodation = () => {
             setImageUpload(null)
             setPostingDate(curAccommodation.postingDate)
             setAccommodationFields({ ...curAccommodation, ...curApproval.data })
+            setSplitCashAmount(Number(curApproval.data?.splitCashAmount) > 0 ? String(curApproval.data.splitCashAmount) : '')
             setIsView(true)
         }
     }, [curAccommodation, curApproval])
@@ -1522,6 +1523,7 @@ const Accommodation = () => {
                                         if (approval) {
                                             setCurApproval(approval)
                                             setAccommodationFields({ ...accommodationFields, ...approval.data })
+                                            setSplitCashAmount(Number(approval.data?.splitCashAmount) > 0 ? String(approval.data.splitCashAmount) : '')
                                         } else {
                                             setCurApproval(null)
                                         }
@@ -1569,6 +1571,7 @@ const Accommodation = () => {
                                     }
                                     {approval && (isApprover || companyRecord?.permissions.includes('view_all_accommodation')) && <div className='deptdesc' style={{ fontWeight: 'bold', fontSize: '12px' }}>Payment Point: {String(payPoints?.[approval.data?.payPoint] || approval.data?.payPoint || '').toUpperCase()}</div>}
                                     {approval && (isApprover || companyRecord?.permissions.includes('view_all_accommodation')) && <div className='deptdesc' style={{ fontWeight: 'bold', fontSize: '12px' }}>Receipt No: {approval.data.paymentReceipt}</div>}
+                                    {approval && Number(approval.data?.splitCashAmount) > 0 && (isApprover || companyRecord?.permissions.includes('view_all_accommodation')) && <div className='deptdesc' style={{ fontWeight: 'bold', fontSize: '12px' }}>Also in cash: {Number(approval.data.splitCashAmount).toLocaleString()}</div>}
                                     {approval && isApprover && <div className='deptdesc' style={{ fontSize: '13px', color: 'red' }}>{
                                         approval.data?.voidReceipt &&
                                         <div onClick={() => { setShowReceiptsModal(true) }}><span style={{ fontWeight: 'bold' }}>Void Receipt Reason:</span> Receipt "{approval.data?.voidReceipt.voidReceipt}" already used on the date {approval.data?.voidReceipt.voidReceiptDate} for {payPoints[approval.data?.voidReceipt.voidReceiptPoint]}. <span>Click to Find Receipt Report</span></div>
@@ -2330,7 +2333,10 @@ const Accommodation = () => {
                                                     const paymentFields = {
                                                         paymentAmount: accommodationFields.paymentAmount,
                                                         payPoint: accommodationFields.payPoint,
-                                                        paymentReceipt: accommodationFields.paymentReceipt
+                                                        paymentReceipt: accommodationFields.paymentReceipt,
+                                                        // The approver sees, and the server posts, the cash part
+                                                        // of a split payment along with the main one.
+                                                        ...(accommodationFields.payPoint !== 'cash' && Number(splitCashAmount) > 0 && { splitCashAmount: Number(splitCashAmount) })
                                                     }
                                                     const usedReceipt = findUsedReceipt(paymentReceipts, accommodationFields.paymentReceipt, accommodationFields.payPoint)
                                                     const voidReceiptDetails = usedReceipt ? usedReceiptDetails(usedReceipt) : null

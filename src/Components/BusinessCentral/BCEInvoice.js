@@ -4,7 +4,7 @@ import { formatAgo, formatDateTime, formatValue, todayString } from './bcFormat'
 import { downloadTemplate, printInvoice, readSpreadsheet } from './bcEinvFiles'
 import { useUrlState } from './bcUrl'
 import { confirmAction } from '../../Resources/confirmAction'
-import { Button, Dialog, LoadFailed, Loading, Notice, TableRoom } from '../Shared/ui/kit'
+import { Button, LoadFailed, Loading, Notice, Paged, Pager, SlideOver, TableRoom } from '../Shared/ui/kit'
 
 // How often the page asks the server to look at the ERP for new documents.
 const LIVE_POLL_MS = 45000
@@ -74,7 +74,7 @@ const reasonOf = (doc) => {
 
 // ------------------------------------------------------------ Invoices ----
 
-const InvoiceDetail = ({ api, id, onClose, onChanged, notify }) => {
+const InvoiceDetail = ({ api, id, onClose, onChanged, notify, onFix }) => {
     const canSend = useBCAccess().can('einvoice.send')
     const [data, setData] = useState(null)
     const [error, setError] = useState('')
@@ -97,8 +97,26 @@ const InvoiceDetail = ({ api, id, onClose, onChanged, notify }) => {
     // Invoices read from an ERP get their payments from its ledger. The rest
     // have them entered here.
     const ownLedger = String(doc?.sourceKey || '').startsWith('bc:')
+    const subtitle = doc ? [doc.issueDate, [doc.buyerRef, doc.buyerName].filter(Boolean).join(' '), `${doc.currency} ${money(doc.total)}`].filter(Boolean).join(', ') : ''
     return (
-        <Dialog wide className='bc-dialog-wide' title={heading} onClose={onClose} footer={<Button onClick={onClose}>Close</Button>}>
+        <SlideOver
+            wide
+            className='bc-panel'
+            title={heading}
+            subtitle={subtitle}
+            onClose={() => { if (!busy) onClose() }}
+            footer={(
+                <>
+                    {doc && canSend && !['signed', 'sending', 'excluded'].includes(doc.status) ? <Button disabled={busy} onClick={() => act(() => api.einvExclude([doc.id], true), 'Left out of e-invoicing.')}>Leave out</Button> : null}
+                    {doc && canSend && doc.status === 'excluded' ? <Button disabled={busy} onClick={() => act(() => api.einvExclude([doc.id], false), 'Brought back.')}>Bring back</Button> : null}
+                    <span className='ux-push' />
+                    <Button disabled={busy} onClick={onClose}>Close</Button>
+                    {doc ? <Button disabled={busy} onClick={print}>{doc.status === 'signed' ? 'Print stamped invoice' : 'Print draft'}</Button> : null}
+                    {doc && canSend && doc.status === 'signed' ? <Button disabled={busy} onClick={() => act(() => api.einvRefresh(doc.id))}>Check with NRS</Button> : null}
+                    {doc && canSend && ['ready', 'failed', 'rejected'].includes(doc.status) && doc.payload ? <Button variant='primary' disabled={busy} onClick={() => act(() => api.einvSend([doc.id]), 'Sent to NRS. See the status above for the answer.')}>{busy ? 'Sending...' : (doc.status === 'ready' ? 'Send to NRS' : 'Try again')}</Button> : null}
+                </>
+            )}
+        >
                     {error && <LoadFailed onRetry={load}>{error}</LoadFailed>}
                     {!doc && !error && <Loading label='Loading the document' />}
                     {doc && (
@@ -128,17 +146,10 @@ const InvoiceDetail = ({ api, id, onClose, onChanged, notify }) => {
                                 <div>
                                     <h4>What is missing</h4>
                                     <ul className='bc-einv-list'>{doc.issues.map((issue) => <li key={`${issue.field}${issue.message}`}>{issue.message}</li>)}</ul>
+                                    {canSend && onFix ? <p><Button small onClick={onFix}>Fix what is missing</Button></p> : null}
                                 </div>
                             )}
                             {doc.warnings?.length > 0 && <ul className='bc-einv-list bc-muted'>{doc.warnings.map((warning) => <li key={warning.code}>{warning.message}</li>)}</ul>}
-
-                            <div className='bc-einv-actions'>
-                                {canSend && ['ready', 'failed', 'rejected'].includes(doc.status) && doc.payload && <button type='button' className='ux-btn is-primary' disabled={busy} onClick={() => act(() => api.einvSend([doc.id]), 'Sent to NRS. See the status above for the answer.')}>{doc.status === 'ready' ? 'Send to NRS' : 'Try again'}</button>}
-                                <button type='button' className='ux-btn' onClick={print}>{doc.status === 'signed' ? 'Print stamped invoice' : 'Print draft'}</button>
-                                {canSend && doc.status === 'signed' && <button type='button' className='ux-btn' disabled={busy} onClick={() => act(() => api.einvRefresh(doc.id))}>Check with NRS</button>}
-                                {canSend && !['signed', 'sending', 'excluded'].includes(doc.status) && <button type='button' className='ux-btn' disabled={busy} onClick={() => act(() => api.einvExclude([doc.id], true), 'Left out of e-invoicing.')}>Leave out</button>}
-                                {canSend && doc.status === 'excluded' && <button type='button' className='ux-btn' disabled={busy} onClick={() => act(() => api.einvExclude([doc.id], false), 'Brought back.')}>Bring back</button>}
-                            </div>
 
                             {doc.status === 'signed' && doc.docType === 'invoice' && !ownLedger && doc.payment?.status !== 'PAID' && (
                                 <div className='bc-einv-toolbar'>
@@ -149,17 +160,19 @@ const InvoiceDetail = ({ api, id, onClose, onChanged, notify }) => {
 
                             <div>
                                 <h4>Lines</h4>
-                                <TableRoom>
+                                <Paged rows={doc.invoice?.lines || []} label='lines'>
+                                    {(page, start) => (
                                     <table className='ux-table'>
                                         <thead><tr><th>Item</th><th>Description</th><th className='is-num'>Quantity</th><th>Unit</th><th className='is-num'>Price</th><th className='is-num'>Amount</th><th className='is-num'>VAT</th></tr></thead>
                                         <tbody>
-                                            {(doc.invoice?.lines || []).map((line, index) => (
+                                            {page.map((line, index) => (
                                                 // eslint-disable-next-line react/no-array-index-key
-                                                <tr key={index}><td>{line.itemRef}</td><td>{line.name}</td><td className='is-num'>{formatValue(line.quantity, 'number')}</td><td>{line.unitSource}</td><td className='is-num'>{money(line.unitPrice)}</td><td className='is-num'>{money(line.lineAmount)}</td><td className='is-num'>{money(line.vatAmount)}</td></tr>
+                                                <tr key={start + index}><td>{line.itemRef}</td><td>{line.name}</td><td className='is-num'>{formatValue(line.quantity, 'number')}</td><td>{line.unitSource}</td><td className='is-num'>{money(line.unitPrice)}</td><td className='is-num'>{money(line.lineAmount)}</td><td className='is-num'>{money(line.vatAmount)}</td></tr>
                                             ))}
                                         </tbody>
                                     </table>
-                                </TableRoom>
+                                    )}
+                                </Paged>
                             </div>
 
                             <div>
@@ -184,7 +197,7 @@ const InvoiceDetail = ({ api, id, onClose, onChanged, notify }) => {
                             )}
                         </>
                     )}
-        </Dialog>
+        </SlideOver>
     )
 }
 
@@ -204,6 +217,8 @@ const Invoices = ({ api, counts, onCounts, notify, onGoTo, ready }) => {
     const [search, setSearch] = useState('')
     const [page, setPage] = useState(1)
     const [list, setList] = useState({ documents: [], total: 0, pageSize: 50 })
+    // Until the first answer, an empty list means "not loaded yet", not "none".
+    const [loaded, setLoaded] = useState(false)
     const [chosen, setChosen] = useState([])
     const [open, setOpen] = useState(null)
     const [busy, setBusy] = useState('')
@@ -218,6 +233,7 @@ const Invoices = ({ api, counts, onCounts, notify, onGoTo, ready }) => {
         try {
             const response = await api.einvDocuments({ status, search, page, from: range.from, to: range.to })
             setList(response)
+            setLoaded(true)
             onCounts(response.counts)
             setError('')
         } catch (failure) { setError(failure.message) }
@@ -293,7 +309,7 @@ const Invoices = ({ api, counts, onCounts, notify, onGoTo, ready }) => {
                     {canSend && status === 'needsAttention' && (counts?.needsAttention?.count || 0) > 0 && <button type='button' className='ux-btn is-quiet is-small' onClick={() => onGoTo('mapping')}>Fix what is missing</button>}
                 </div>
                 {error && <Notice tone='warn' title='The documents could not be loaded' action={<Button small onClick={load}>Try again</Button>}>{error}</Notice>}
-                {list.documents.length === 0 && !error ? <p className='ux-empty'>No documents here{search ? ' match the search' : ''}{range.from || range.to ? ' for this period' : ''}.</p> : (
+                {!loaded && !error ? <Loading label='Loading the documents' /> : list.documents.length === 0 && !error ? <p className='ux-empty'>No documents here{search ? ' match the search' : ''}{range.from || range.to ? ' for this period' : ''}.</p> : (
                     <TableRoom>
                         <table className='ux-table'>
                             <thead>
@@ -319,14 +335,22 @@ const Invoices = ({ api, counts, onCounts, notify, onGoTo, ready }) => {
                     </TableRoom>
                 )}
                 {pages > 1 && (
-                    <div className='bc-einv-toolbar'>
-                        <button type='button' className='ux-btn' disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</button>
-                        <span className='bc-muted'>Page {page} of {pages} ({list.total.toLocaleString()} documents)</span>
-                        <button type='button' className='ux-btn' disabled={page >= pages} onClick={() => setPage(page + 1)}>Next</button>
-                    </div>
+                    // The server pages this list, a fixed number at a time.
+                    <Pager
+                        label='documents'
+                        page={page}
+                        pages={pages}
+                        from={(page - 1) * (list.pageSize || 50) + 1}
+                        to={(page - 1) * (list.pageSize || 50) + list.documents.length}
+                        total={list.total.toLocaleString()}
+                        size={list.pageSize || 50}
+                        sizes={[list.pageSize || 50]}
+                        onPage={setPage}
+                        onSize={() => {}}
+                    />
                 )}
             </div>
-            {open && <InvoiceDetail api={api} id={open} notify={notify} onClose={() => setOpen(null)} onChanged={load} />}
+            {open && <InvoiceDetail api={api} id={open} notify={notify} onClose={() => setOpen(null)} onChanged={load} onFix={() => { setOpen(null); onGoTo('mapping') }} />}
         </>
     )
 }
@@ -672,30 +696,36 @@ const Setup = ({ api, overview, canManage, onSaved, notify }) => {
 const Activity = ({ api }) => {
     const [log, setLog] = useState(null)
     const [error, setError] = useState('')
-    useEffect(() => { api.einvLog().then((response) => setLog(response.log)).catch((failure) => setError(failure.message)) }, [api])
-    if (error) return <div className='ux-notice is-warn bc-notice'>{error}</div>
-    if (!log) return <Loading label='Loading' />
+    const load = useCallback(() => {
+        setError('')
+        api.einvLog().then((response) => setLog(response.log)).catch((failure) => setError(failure.message || 'The calls to NRS could not be loaded.'))
+    }, [api])
+    useEffect(() => { load() }, [load])
+    if (error) return <div className='bc-card'><LoadFailed onRetry={load}>{error}</LoadFailed></div>
+    if (!log) return <Loading label='Loading the calls made to NRS' />
     if (!log.length) return <div className='bc-card'><p className='ux-empty'>Nothing has been sent to NRS yet.</p></div>
     return (
         <div className='bc-card'>
             <p className='bc-muted'>The last {log.length} calls made to NRS, newest first.</p>
-            <TableRoom>
+            <Paged rows={log} label='calls'>
+                {(page) => (
                 <table className='ux-table'>
                     <thead><tr><th>When</th><th>Document</th><th>Call</th><th>Answer</th><th className='is-num'>Time</th><th>By</th></tr></thead>
                     <tbody>
-                        {log.map((entry) => (
+                        {page.map((entry) => (
                             <tr key={`${entry.at}${entry.action}${entry.documentId}`}>
-                                <td>{formatDateTime(entry.at)}</td>
-                                <td>{String(entry.documentId || '').split('|').slice(1).join(' ')}</td>
-                                <td>{entry.action}</td>
-                                <td>{entry.ok ? 'Accepted' : `Refused (${entry.httpStatus || 'no answer'})`}</td>
-                                <td className='is-num'>{entry.ms} ms</td>
-                                <td>{entry.startedBy === 'schedule' ? 'Automatic' : (entry.startedBy || 'Automatic')}</td>
+                                <td data-label='When'>{formatDateTime(entry.at)}</td>
+                                <td data-label='Document'>{String(entry.documentId || '').split('|').slice(1).join(' ')}</td>
+                                <td data-label='Call'>{entry.action}</td>
+                                <td data-label='Answer'>{entry.ok ? 'Accepted' : `Refused (${entry.httpStatus || 'no answer'})`}</td>
+                                <td data-label='Time' className='is-num'>{entry.ms} ms</td>
+                                <td data-label='By'>{entry.startedBy === 'schedule' ? 'Automatic' : (entry.startedBy || 'Automatic')}</td>
                             </tr>
                         ))}
                     </tbody>
                 </table>
-            </TableRoom>
+                )}
+            </Paged>
         </div>
     )
 }

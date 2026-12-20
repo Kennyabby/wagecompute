@@ -6,6 +6,7 @@ import BCDataTable from './BCDataTable'
 import { MultiSelect } from './BCFilterBar'
 import { defaultRange, formatKpi, formatValue } from './bcFormat'
 import BCPreparing, { BCUpdating, usePreparingRetry } from './BCPreparing'
+import { Button, LoadFailed, Loading, SlideOver } from '../Shared/ui/kit'
 
 const letter = (index) => String.fromCharCode(65 + index)
 
@@ -169,13 +170,14 @@ const ValuePicker = ({ api, source, chosen, onChange, onClose }) => {
     const [search, setSearch] = useState('')
     const request = JSON.stringify(source)
 
+    const [attempt, setAttempt] = useState(0)
     useEffect(() => {
         let active = true
         setList(null)
         setFailure('')
-        api.getFieldValues(JSON.parse(request)).then((response) => { if (active) setList(response.list) }).catch((error) => { if (active) setFailure(error.message) })
+        api.getFieldValues(JSON.parse(request)).then((response) => { if (active) setList(response.list) }).catch((error) => { if (active) setFailure(error.message || 'The values could not be read.') })
         return () => { active = false }
-    }, [api, request])
+    }, [api, request, attempt])
 
     const needle = search.trim().toLowerCase()
     const matches = (list?.values || []).filter((value) => !needle || value.toLowerCase().includes(needle))
@@ -189,8 +191,8 @@ const ValuePicker = ({ api, source, chosen, onChange, onClose }) => {
                 {chosen.length > 0 && <button type='button' className='ux-btn is-quiet is-small' onClick={() => onChange([])}>Clear</button>}
                 <button type='button' className='ux-btn' onClick={onClose}>Done</button>
             </div>
-            {failure && <p className='bc-neg'>{failure}</p>}
-            {!list && !failure && <p className='bc-muted'>Reading the values from Business Central...</p>}
+            {failure && <LoadFailed onRetry={() => setAttempt((count) => count + 1)}>{failure} A value can still be typed in the filter instead.</LoadFailed>}
+            {!list && !failure && <Loading label='Reading the values from Business Central' rows={2} />}
             {list && (
                 <>
                     <div className='bc-column-chooser bc-picker-list'>
@@ -229,7 +231,18 @@ const BCBuilder = ({ api, saved = null, onSaved, onClose, notify }) => {
     const [report, setReport] = useState(null)
     const [busy, setBusy] = useState('')
     const [error, setError] = useState('')
-    const [guideOpen, setGuideOpen] = useState(!saved)
+    const [schemaError, setSchemaError] = useState('')
+    const [schemaAttempt, setSchemaAttempt] = useState(0)
+    // The guide opens by itself for someone's first new report only; after
+    // that it is one press away, and does not cover the form every time.
+    const [guideOpen, setGuideOpen] = useState(() => {
+        if (saved) return false
+        try { return window.localStorage.getItem('bc.builder.guideSeen') !== '1' } catch (e) { return true }
+    })
+    const closeGuide = () => {
+        setGuideOpen(false)
+        try { window.localStorage.setItem('bc.builder.guideSeen', '1') } catch (e) { /* private mode: it opens again next time */ }
+    }
     const [search, setSearch] = useState('')
     // Which filter has its list of values open: "0:2" is page 1's third filter.
     const [picking, setPicking] = useState('')
@@ -240,9 +253,10 @@ const BCBuilder = ({ api, saved = null, onSaved, onClose, notify }) => {
 
     useEffect(() => {
         let active = true
-        api.getBuilderSchema().then((response) => { if (active) setSchema(response.schema) }).catch((failure) => { if (active) setError(failure.message) })
+        setSchemaError('')
+        api.getBuilderSchema().then((response) => { if (active) setSchema(response.schema) }).catch((failure) => { if (active) setSchemaError(failure.message || 'The list of pages could not be read.') })
         return () => { active = false }
-    }, [api])
+    }, [api, schemaAttempt])
 
     const tableOf = (service) => schema?.tables.find((entry) => entry.service === service) || null
     const table = tableOf(spec.service)
@@ -465,13 +479,19 @@ const BCBuilder = ({ api, saved = null, onSaved, onClose, notify }) => {
                     <p className='bc-muted'>Make your own report from one Business Central page or several together: choose what goes down the side, which figures to work out, and how to show them.</p>
                 </div>
                 <div className='bc-actions'>
-                    <button type='button' className='ux-btn' onClick={() => setGuideOpen((open) => !open)} aria-expanded={guideOpen}>{guideOpen ? 'Hide the guide' : 'How to build a report'}</button>
+                    <Button onClick={() => setGuideOpen(true)}>How to build a report</Button>
                 </div>
             </div>
 
             {guideOpen && (
-                <section className='bc-card bc-guide'>
-                    <h3>How to build a report</h3>
+                <SlideOver
+                    className='bc-panel'
+                    title='How to build a report'
+                    subtitle='Every step of the form, with two worked examples.'
+                    onClose={closeGuide}
+                    footer={<><span className='ux-push' /><Button variant='primary' onClick={closeGuide}>Start building</Button></>}
+                >
+                <div className='bc-guide'>
                     <ol>
                         {GUIDE.map((step) => <li key={step.title}><strong>{step.title.replace(/^\d+\.\s*/, '')}.</strong> {step.body}</li>)}
                     </ol>
@@ -485,11 +505,12 @@ const BCBuilder = ({ api, saved = null, onSaved, onClose, notify }) => {
                         Figure A "Sum of Quantity sold", figure B "Sum of Sales Amount Actual". Filter "Items: Item Category Code is one of" with the finished goods ticked from "Pick values".
                         Each customer's line then shows quantity and sales for every item, the last two columns total the line, and the bottom line totals every customer.
                     </p>
-                </section>
+                </div>
+                </SlideOver>
             )}
 
-            {error && <div className='ux-notice is-warn bc-notice'>{error}</div>}
-            {!schema && !error && <p className='ux-empty'>Reading the list of pages from Business Central...</p>}
+            {schemaError && !schema && <LoadFailed onRetry={() => setSchemaAttempt((count) => count + 1)}>{schemaError}</LoadFailed>}
+            {!schema && !schemaError && <Loading label='Reading the list of pages from Business Central' />}
 
             {schema && (
                 <>
@@ -823,6 +844,8 @@ const BCBuilder = ({ api, saved = null, onSaved, onClose, notify }) => {
                                         <button type='button' className='ux-btn is-primary' disabled={!canSave || !!busy || !spec.name.trim()} title={!canSave ? 'Your access does not include saving reports' : spec.name.trim() ? '' : 'Give the report a name first'} onClick={() => save(false)}>{busy === 'save' ? 'Saving...' : (saved && !saved.draft ? 'Save changes' : 'Save report')}</button>
                                     </div>
                                 </div>
+                                {/* Said here, beside Preview and Save, which is where it was pressed. */}
+                                {error && <div className='ux-notice is-warn bc-notice' role='alert'>{error}</div>}
                                 <BCPreparing progress={preparing} />
                                 <BCUpdating since={updating} />
                                 {report && (

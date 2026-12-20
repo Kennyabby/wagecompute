@@ -19,9 +19,22 @@ const AUTO_POST_MODULES = {
 
 const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`
 const lower = (value) => String(value || '').trim().toLowerCase()
-const nameOfProfile = (profile) => {
-    const name = [profile?.firstName, profile?.lastName].filter(Boolean).join(' ') || profile?.name || ''
-    return name && lower(name) !== lower(profile?.emailid) ? `${name} (${profile.emailid})` : String(profile?.emailid || '')
+// A profile's own name field holds the workspace's name, so a person's name
+// comes from their employee record, matched on the ID they sign in with. The
+// owner made at signup has no employee record.
+const namesFrom = (employees) => {
+    const byId = new Map((employees || []).map((employee) => [lower(employee.i_d), employee]))
+    const nameOf = (profile) => {
+        const employee = byId.get(lower(profile?.emailid))
+        const full = employee ? `${employee.firstName || ''} ${employee.lastName || ''}`.trim() : ''
+        return full || (profile?.access === 'admin' ? 'Super Admin' : '')
+    }
+    const label = (profile) => {
+        const name = nameOf(profile)
+        const id = String(profile?.emailid || '')
+        return name ? `${name} (ID: ${id})` : `ID: ${id}`
+    }
+    return { nameOf, label }
 }
 const titleOf = (moduleKey) => MODULE_NAMES[moduleKey] || moduleKey.charAt(0).toUpperCase() + moduleKey.slice(1)
 const finalOf = (moduleConfig) => Math.max(1, Number(moduleConfig?.finalLevel) || 1)
@@ -65,7 +78,7 @@ const SectionPicks = ({ moduleKey, held, value, onChange, disabled, label }) => 
  * the people on it, then who else holds the permission. Used on the cards
  * and at the top of the panel.
  */
-const summaryOf = (moduleKey, moduleConfig, profiles, byEmail) => {
+const summaryOf = (moduleKey, moduleConfig, profiles, byEmail, label) => {
     const final = finalOf(moduleConfig)
     const approvers = realApprovers(moduleConfig)
     const ranks = Array.from({ length: final }, (_, i) => i + 1).map((level) => ({
@@ -81,19 +94,28 @@ const summaryOf = (moduleKey, moduleConfig, profiles, byEmail) => {
     const problems = []
     approvers.forEach(([id, entry]) => {
         const profile = byEmail.get(lower(id))
-        if (!profile) { problems.push(`${id} has no sign-in on this workspace`); return }
+        if (!profile) { problems.push(`ID: ${id} has no sign-in on this workspace`); return }
         const held = sectionsHeld(profile, moduleKey)
         const saved = sectionsOf(entry)
         const missing = (saved.includes('all') ? known : saved).filter((s) => !held.includes(s))
-        if (missing.length) problems.push(`${nameOfProfile(profile)} no longer holds ${missing.map((s) => `approve_${s}`).join(', ')}`)
+        if (missing.length) problems.push(`${label(profile)} no longer holds ${missing.map((s) => `approve_${s}`).join(', ')}`)
     })
     const noFinal = approvers.length > 0 && !ranks[final - 1].people.length
     return { final, approvers, ranks, holders, open, problems, noFinal, known }
 }
 
-const Person = ({ id, profile }) => <span className='settings-wf-person'>{profile ? nameOfProfile(profile) : id}</span>
+// Name first, ID under it, so a list of approvers reads down the names.
+const Person = ({ id, name }) => (
+    <span className='settings-wf-person'>
+        <strong>{name || 'No name on file'}</strong>
+        <small>ID: {id}</small>
+    </span>
+)
+// The same, on one line, for the module cards.
+const Chip = ({ id, name, note = '' }) => <span className='settings-wf-chip'>{name || 'No name on file'} <small>ID: {id}{note ? `, ${note}` : ''}</small></span>
 
-const ApprovalRules = ({ config, canEdit, profiles = [], focus = null, onSaveModule, onOpenTeam }) => {
+const ApprovalRules = ({ config, canEdit, profiles = [], employees = [], focus = null, onSaveModule, onOpenTeam }) => {
+    const { nameOf, label } = useMemo(() => namesFrom(employees), [employees])
     const [openKey, setOpenKey] = useState('')
     const [draft, setDraft] = useState(null) // the module being edited, a copy until saved
     const [adding, setAdding] = useState(null) // { who, rank, sections }
@@ -148,7 +170,7 @@ const ApprovalRules = ({ config, canEdit, profiles = [], focus = null, onSaveMod
     const eligible = (moduleKey, approverIds) => (profiles || [])
         .filter((p) => p?.emailid && sectionsHeld(p, moduleKey).length)
         .filter((p) => !Object.keys(approverIds || {}).some((key) => lower(key) === lower(p.emailid)))
-        .sort((a, b) => nameOfProfile(a).localeCompare(nameOfProfile(b)))
+        .sort((a, b) => label(a).localeCompare(label(b)))
 
     const confirmAdd = () => {
         if (!adding?.who || !adding.sections.length) return
@@ -161,7 +183,7 @@ const ApprovalRules = ({ config, canEdit, profiles = [], focus = null, onSaveMod
         const final = Number(draft.finalLevel)
         if (!(final >= 1)) { setProblem('The final rank has to be 1 or more.'); return }
         const empty = realApprovers(draft).find(([, entry]) => !sectionsOf(entry).length)
-        if (empty) { setProblem(`${empty[0]} covers no section. Tick at least one, or remove them.`); return }
+        if (empty) { setProblem(`${byEmail.get(lower(empty[0])) ? label(byEmail.get(lower(empty[0]))) : `ID: ${empty[0]}`} covers no section. Tick at least one, or remove them.`); return }
         setSaving(true)
         setProblem('')
         const cleaned = {
@@ -176,7 +198,7 @@ const ApprovalRules = ({ config, canEdit, profiles = [], focus = null, onSaveMod
     }
 
     const open = openKey ? (draft || savedOf(openKey)) : null
-    const sum = open ? summaryOf(openKey, open, profiles || [], byEmail) : null
+    const sum = open ? summaryOf(openKey, open, profiles || [], byEmail, label) : null
     const addingHeld = adding?.who ? sectionsHeld(byEmail.get(lower(adding.who)), openKey) : []
 
     return (
@@ -189,7 +211,7 @@ const ApprovalRules = ({ config, canEdit, profiles = [], focus = null, onSaveMod
             {!canEdit ? <div className='ux-message'><Notice tone='warn' title='You can look but not change'>Only admins, or users with configure_approvals, can change approval workflows.</Notice></div> : null}
             <div className='settings-wf-grid'>
                 {modules.map(([moduleKey, moduleConfig]) => {
-                    const s = summaryOf(moduleKey, moduleConfig, profiles || [], byEmail)
+                    const s = summaryOf(moduleKey, moduleConfig, profiles || [], byEmail, label)
                     const auto = AUTO_POST_MODULES[moduleKey] ? (moduleConfig.autoPostOnFinalApproval === true ? 'Posts on final approval' : 'Posted by hand after approval') : 'Posts on final approval'
                     return (
                         <button key={moduleKey} type='button' className={`ux-card settings-wf-card${openKey === moduleKey ? ' is-open' : ''}`} onClick={() => { setDraft(null); setProblem(''); setOpenKey(moduleKey) }} aria-label={`Open the ${titleOf(moduleKey)} workflow`}>
@@ -203,13 +225,13 @@ const ApprovalRules = ({ config, canEdit, profiles = [], focus = null, onSaveMod
                                     {s.ranks.map((rank) => (
                                         <span key={rank.level} className='settings-wf-rank'>
                                             <span className='settings-wf-level'>{rank.level === s.final ? `Rank ${rank.level}, final` : `Rank ${rank.level}`}</span>
-                                            <span className={rank.people.length ? '' : 'ux-muted'}>{rank.people.length ? rank.people.map((p) => (p.profile ? nameOfProfile(p.profile) : p.id)).join(', ') : 'Nobody'}</span>
+                                            <span className={rank.people.length ? 'settings-wf-chips' : 'ux-muted'}>{rank.people.length ? rank.people.map((p) => <Chip key={p.id} id={p.id} name={p.profile ? nameOf(p.profile) : ''} />) : 'Nobody'}</span>
                                         </span>
                                     ))}
                                 </span>
                             ) : (
                                 <span className='settings-wf-none'>
-                                    {s.holders.length ? `${plural(s.holders.length, 'person')} with the permission approve alone: ${s.holders.slice(0, 3).map(nameOfProfile).join(', ')}${s.holders.length > 3 ? ` and ${s.holders.length - 3} more` : ''}.` : 'Nobody holds an approval permission for this module yet.'}
+                                    {s.holders.length ? `${plural(s.holders.length, 'person')} with the permission approve alone: ${s.holders.slice(0, 3).map(label).join(', ')}${s.holders.length > 3 ? ` and ${s.holders.length - 3} more` : ''}.` : 'Nobody holds an approval permission for this module yet.'}
                                 </span>
                             )}
                             <span className='settings-wf-foot ux-muted'>
@@ -287,18 +309,18 @@ const ApprovalRules = ({ config, canEdit, profiles = [], focus = null, onSaveMod
                                             const level = rankOf(entry, sum.final)
                                             return (
                                                 <tr key={id}>
-                                                    <td><Person id={id} profile={profile} />{!profile ? <Tag tone='warn'>No sign-in with this ID</Tag> : null}</td>
+                                                    <td data-label='Approver'><Person id={id} name={profile ? nameOf(profile) : ''} />{!profile ? <Tag tone='warn'>No sign-in with this ID</Tag> : null}</td>
                                                     <td data-label='Rank'>
                                                         {draft
-                                                            ? <input className='ux-input settings-wf-rank-input' type='number' min='1' aria-label={`Rank of ${id}`} value={entry.rank ?? 1} onChange={(event) => setApprover(id, 'rank', event.target.value)} />
+                                                            ? <input className='ux-input settings-wf-rank-input' type='number' min='1' aria-label={`Rank of ${profile ? label(profile) : id}`} value={entry.rank ?? 1} onChange={(event) => setApprover(id, 'rank', event.target.value)} />
                                                             : <Tag tone={level === sum.final ? 'good' : ''}>{level === sum.final ? `${level}, final` : level}</Tag>}
                                                     </td>
                                                     <td data-label='Sections'>
                                                         {draft
-                                                            ? <SectionPicks moduleKey={openKey} held={[...new Set([...held, ...(saved.includes('all') ? [] : saved)])]} value={saved} label={`Sections for ${id}`} onChange={(value) => setApprover(id, 'sections', value)} />
+                                                            ? <SectionPicks moduleKey={openKey} held={[...new Set([...held, ...(saved.includes('all') ? [] : saved)])]} value={saved} label={`Sections for ${profile ? label(profile) : id}`} onChange={(value) => setApprover(id, 'sections', value)} />
                                                             : sectionWords(openKey, saved)}
                                                     </td>
-                                                    {draft ? <td className='is-end'><Button variant='quiet' small iconOnly aria-label={`Remove ${id}`} title='Remove from this workflow' onClick={() => removeApprover(id)}><IoTrash /></Button></td> : null}
+                                                    {draft ? <td className='is-end'><Button variant='quiet' small iconOnly aria-label={`Remove ${profile ? label(profile) : id}`} title='Remove from this workflow' onClick={() => removeApprover(id)}><IoTrash /></Button></td> : null}
                                                 </tr>
                                             )
                                         })}
@@ -318,8 +340,8 @@ const ApprovalRules = ({ config, canEdit, profiles = [], focus = null, onSaveMod
                                     <tr key={section}>
                                         <td>{SECTION_NAMES[section] || section}</td>
                                         <td>{onIt.length
-                                            ? onIt.sort((a, b) => rankOf(a[1], sum.final) - rankOf(b[1], sum.final)).map(([id, entry]) => `${byEmail.get(lower(id)) ? nameOfProfile(byEmail.get(lower(id))) : id}, rank ${rankOf(entry, sum.final)}`).join('; ')
-                                            : holders.length ? <>No workflow. Anyone with approve_{section} approves alone: {holders.map(nameOfProfile).join(', ')}</> : <span className='ux-muted'>Nobody yet. Give approve_{section} on Team Access.</span>}</td>
+                                            ? <span className='settings-wf-chips'>{onIt.sort((a, b) => rankOf(a[1], sum.final) - rankOf(b[1], sum.final)).map(([id, entry]) => <Chip key={id} id={id} name={byEmail.get(lower(id)) ? nameOf(byEmail.get(lower(id))) : ''} note={`rank ${rankOf(entry, sum.final)}`} />)}</span>
+                                            : holders.length ? <>No workflow. Anyone with approve_{section} approves alone: <span className='settings-wf-chips'>{holders.map((p) => <Chip key={p.emailid} id={p.emailid} name={nameOf(p)} />)}</span></> : <span className='ux-muted'>Nobody yet. Give approve_{section} on Team Access.</span>}</td>
                                     </tr>
                                 )
                             })}</tbody>
@@ -330,7 +352,7 @@ const ApprovalRules = ({ config, canEdit, profiles = [], focus = null, onSaveMod
                         <>
                             <h3 className='ux-section settings-wf-gap'>Hold the permission but are not on it</h3>
                             <p className='ux-note'>They approve only sections with no workflow. {draft ? 'Use Add an approver to put them on it.' : ''}</p>
-                            <ul className='settings-wf-list'>{sum.holders.map((p) => <li key={p.emailid}>{nameOfProfile(p)}<small className='ux-muted'> {sectionWords(openKey, sectionsHeld(p, openKey))}</small></li>)}</ul>
+                            <ul className='settings-wf-list'>{sum.holders.map((p) => <li key={p.emailid}><Person id={p.emailid} name={nameOf(p)} /><small className='ux-muted'> {sectionWords(openKey, sectionsHeld(p, openKey))}</small></li>)}</ul>
                         </>
                     ) : null}
                 </SlideOver>
@@ -362,7 +384,7 @@ const ApprovalRules = ({ config, canEdit, profiles = [], focus = null, onSaveMod
                                         setAdding((prev) => ({ ...prev, who, sections: held.length && held.length === known.length ? ['all'] : held }))
                                     }}>
                                         <option value=''>Choose a person</option>
-                                        {choices.map((p) => <option key={p.emailid} value={p.emailid}>{nameOfProfile(p)}</option>)}
+                                        {choices.map((p) => <option key={p.emailid} value={p.emailid}>{label(p)}</option>)}
                                     </select>
                                 </Field>
                                 <Field label='Rank' hint={`1 approves first. Rank ${Math.max(1, Number(draft.finalLevel) || 1)} is the final rank, whose approval posts a request.`}>

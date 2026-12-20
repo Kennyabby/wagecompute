@@ -9,7 +9,7 @@ import BCReconcileMapper from './BCReconcileMapper'
 import { useBCAccess } from './bcAccess'
 import { applySavedMapping, checkMapping, looksLikeTemplate, toSavedPart, toTemplateSheet } from './bcReconMap'
 import { confirmAction } from '../../Resources/confirmAction'
-import { TableRoom } from '../Shared/ui/kit'
+import { Button, Empty, LoadFailed, Loading, Paged, SlideOver, TableRoom } from '../Shared/ui/kit'
 
 // Reconciling a report against the person's own records. The server makes
 // the template for the report's period and does the comparing; this page
@@ -168,12 +168,13 @@ const Option = ({ entry, index }) => (
 const EntryList = ({ title, rows, measure }) => (rows?.length ? (
     <details className='bc-recon-entries'>
         <summary>{title} ({rows.length.toLocaleString()})</summary>
-        <TableRoom>
+        <Paged rows={rows} label='entries' size={10}>
+            {(page, start) => (
             <table className='ux-table'>
                 <thead><tr><th>Date</th><th>Document No.</th><th>Type</th><th>Effect</th><th>BC entry No.</th></tr></thead>
                 <tbody>
-                    {rows.map((row, index) => (
-                        <tr key={`${row.documentNo}-${index}`}>
+                    {page.map((row, index) => (
+                        <tr key={`${row.documentNo}-${start + index}`}>
                             <td>{row.date}</td>
                             <td>{row.documentNo}</td>
                             <td>{row.type}</td>
@@ -183,7 +184,8 @@ const EntryList = ({ title, rows, measure }) => (rows?.length ? (
                     ))}
                 </tbody>
             </table>
-        </TableRoom>
+            )}
+        </Paged>
     </details>
 ) : null)
 
@@ -289,6 +291,7 @@ const BCReconcile = ({ api, definition, report, companyInfo }) => {
     const [imported, setImported] = useState(null)
     const [viewing, setViewing] = useState(null)
     const [history, setHistory] = useState(null)
+    const [historyFailed, setHistoryFailed] = useState('')
     // Whether the list is everyone's runs (an admin) or the user's own.
     const [everyone, setEveryone] = useState(false)
     // The id the run on screen was saved under, to delete it.
@@ -302,9 +305,11 @@ const BCReconcile = ({ api, definition, report, companyInfo }) => {
     // The runs for the period the report is filtered to.
     const loadHistory = useCallback(() => {
         if (!seesHistory || !api.reconcileHistory) return
+        setHistoryFailed('')
         api.reconcileHistory(definition.key, { from: period.from, to: period.to })
             .then((response) => { setHistory(response.runs || []); setEveryone(!!response.everyone) })
-            .catch(() => setHistory([]))
+            // Said as a failure: an empty list here would read as "no runs".
+            .catch((failure) => { setHistory(null); setHistoryFailed(failure.message || 'The past reconciliations could not be loaded.') })
     }, [api, definition.key, seesHistory, period.from, period.to])
     useEffect(() => { loadHistory() }, [loadHistory])
 
@@ -517,6 +522,7 @@ const BCReconcile = ({ api, definition, report, companyInfo }) => {
     }
 
     const summary = result?.summary
+    const openedLine = openLine ? (result?.lines || []).find((line) => line.key === openLine) || null : null
     const lineLabel = (line) => (result?.lineColumns || []).map((column) => line.cells?.[column.key]).filter(Boolean).join(' ')
 
     return (
@@ -577,12 +583,14 @@ const BCReconcile = ({ api, definition, report, companyInfo }) => {
             {result?.problems && (
                 <div className='ux-notice is-warn bc-notice'>
                     <p><strong>{result.problemCount} {result.problemCount === 1 ? 'cell needs' : 'cells need'} fixing in {fileName} before it can be compared.</strong> Nothing was compared, so no advice is given on figures that were read wrongly.</p>
-                    <TableRoom>
-                        <table className='ux-table'>
-                            <thead><tr><th>Sheet</th><th>Row</th><th>Problem</th></tr></thead>
-                            <tbody>{result.problems.map((problem, index) => <tr key={`${problem.sheet}-${problem.row}-${index}`}><td>{problem.sheet}</td><td>{problem.row}</td><td>{problem.message}</td></tr>)}</tbody>
-                        </table>
-                    </TableRoom>
+                    <Paged rows={result.problems} label='cells to fix'>
+                        {(page, start) => (
+                            <table className='ux-table'>
+                                <thead><tr><th>Sheet</th><th>Row</th><th>Problem</th></tr></thead>
+                                <tbody>{page.map((problem, index) => <tr key={`${problem.sheet}-${problem.row}-${start + index}`}><td data-label='Sheet'>{problem.sheet}</td><td data-label='Row'>{problem.row}</td><td data-label='Problem'>{problem.message}</td></tr>)}</tbody>
+                            </table>
+                        )}
+                    </Paged>
                 </div>
             )}
             {result?.problems && imported && (
@@ -632,7 +640,8 @@ const BCReconcile = ({ api, definition, report, companyInfo }) => {
                                 <span>Only lines that do not agree</span>
                             </label>
                             {lines.length ? (
-                                <TableRoom>
+                                <Paged rows={lines} label='lines' resetKey={`${onlyDifferences}|${actionFilter}|${comparedAt || ''}`}>
+                                    {(page) => (
                                     <table className='ux-table bc-recon-lines'>
                                         <thead>
                                             <tr>
@@ -640,88 +649,100 @@ const BCReconcile = ({ api, definition, report, companyInfo }) => {
                                                 <th>Status</th>
                                                 {headline && <><th>{headline.label}: BC</th><th>Yours</th><th>Difference</th></>}
                                                 {result.lines.some((line) => line.unexplained !== null) && <th>Not explained</th>}
-                                                <th>Findings</th>
+                                                <th>Details</th>
                                             </tr>
                                         </thead>
                                         <tbody>
-                                            {lines.map((line) => {
+                                            {page.map((line) => {
                                                 const figure = line.figures.find((entry) => entry.key === headline?.key)
-                                                const open = openLine === line.key
-                                                return [
-                                                    <tr key={line.key} className={open ? 'bc-row-open' : ''}>
-                                                        {result.lineColumns.map((column) => <td key={column.key}>{line.cells?.[column.key] || ''}</td>)}
-                                                        <td><span className={`bc-status bc-status-${STATUS_TONE[line.status] || 'muted'}`}>{line.status}</span></td>
-                                                        {headline && <><td>{formatValue(figure?.erp, headline.measure)}</td><td>{formatValue(figure?.sheet, headline.measure)}</td><td>{signed(figure?.difference, headline.measure)}</td></>}
-                                                        {result.lines.some((entry) => entry.unexplained !== null) && <td>{signed(line.unexplained, result.measure)}</td>}
-                                                        <td>
+                                                return (
+                                                    <tr key={line.key} className={openLine === line.key ? 'is-selected' : ''}>
+                                                        {result.lineColumns.map((column) => <td key={column.key} data-label={column.label}>{line.cells?.[column.key] || ''}</td>)}
+                                                        <td data-label='Status'><span className={`bc-status bc-status-${STATUS_TONE[line.status] || 'muted'}`}>{line.status}</span></td>
+                                                        {headline && <><td data-label={`${headline.label}: BC`}>{formatValue(figure?.erp, headline.measure)}</td><td data-label='Yours'>{formatValue(figure?.sheet, headline.measure)}</td><td data-label='Difference'>{signed(figure?.difference, headline.measure)}</td></>}
+                                                        {result.lines.some((entry) => entry.unexplained !== null) && <td data-label='Not explained'>{signed(line.unexplained, result.measure)}</td>}
+                                                        <td data-label=''>
                                                             {line.findings.length > 0 || line.figures.length > 0
-                                                                ? <button type='button' className='ux-btn is-quiet is-small' aria-expanded={open} onClick={() => setOpenLine(open ? '' : line.key)}>{open ? 'Hide' : `Show ${line.findings.length || 'figures'}`}</button>
+                                                                ? <Button small onClick={() => setOpenLine(line.key)}>{line.findings.length ? `See what to do (${line.findings.length})` : 'See the figures'}</Button>
                                                                 : null}
                                                         </td>
-                                                    </tr>,
-                                                    open && (
-                                                        <tr key={`${line.key}-detail`} className='bc-recon-detail'>
-                                                            <td colSpan={result.lineColumns.length + 6}>
-                                                                <h4>{lineLabel(line)}</h4>
-                                                                <TableRoom>
-                                                                    <table className='ux-table'>
-                                                                        <thead><tr><th>Figure</th><th>Business Central</th><th>Your sheet</th><th>Difference</th></tr></thead>
-                                                                        <tbody>
-                                                                            {line.figures.map((entry) => (
-                                                                                <tr key={entry.key}>
-                                                                                    <td>{entry.label}{entry.workedOut ? ' (worked out from your figures)' : ''}</td>
-                                                                                    <td>{formatValue(entry.erp, entry.measure)}</td>
-                                                                                    <td>{entry.sheet === null ? <span className='bc-muted'>not given</span> : formatValue(entry.sheet, entry.measure)}</td>
-                                                                                    <td>{signed(entry.difference, entry.measure)}</td>
-                                                                                </tr>
-                                                                            ))}
-                                                                        </tbody>
-                                                                    </table>
-                                                                </TableRoom>
-                                                                {line.findings.map((id) => findingsById.get(id)).filter(Boolean).map((finding) => <Finding key={finding.id} finding={finding} measure={result.measure} />)}
-                                                            </td>
-                                                        </tr>
-                                                    ),
-                                                ]
+                                                    </tr>
+                                                )
                                             })}
                                         </tbody>
                                     </table>
-                                </TableRoom>
-                            ) : <p className='ux-empty'>{onlyDifferences ? 'Every line agrees.' : 'No lines to show.'}</p>}
+                                    )}
+                                </Paged>
+                            ) : <Empty title={onlyDifferences ? 'Every line agrees.' : 'No lines to show.'}>{onlyDifferences ? 'Untick "Only lines that do not agree" to see them all.' : ''}</Empty>}
                         </>
                     )}
 
                     {tab === 'findings' && (findings.length
-                        ? findings.map((finding) => (
-                            <div key={finding.id} className='bc-recon-group'>
-                                <p className='bc-muted'>{(() => { const line = result.lines.find((entry) => entry.key === finding.lineKey); return line ? lineLabel(line) : finding.lineKey })()}</p>
-                                <Finding finding={finding} measure={result.measure} />
-                            </div>
-                        ))
-                        : <p className='ux-empty'>Nothing to do.</p>)}
+                        ? (
+                            <Paged rows={findings} label='findings' size={10} resetKey={`${actionFilter}|${comparedAt || ''}`}>
+                                {(page) => page.map((finding) => (
+                                    <div key={finding.id} className='bc-recon-group'>
+                                        <p className='bc-muted'>{(() => { const line = result.lines.find((entry) => entry.key === finding.lineKey); return line ? lineLabel(line) : finding.lineKey })()}</p>
+                                        <Finding finding={finding} measure={result.measure} />
+                                    </div>
+                                ))}
+                            </Paged>
+                        )
+                        : <Empty title='Nothing to do.' />)}
 
                     {tab === 'transactions' && (transactions.length
                         ? <BCDataTable columns={TRANSACTION_COLUMNS} rows={transactions} totals={{}} filterable manageColumns />
                         : <p className='ux-empty'>No transactions were listed on your sheet, so none were paired. Fill in the Your transactions sheet to pin each difference to a document.</p>)}
 
                     {tab === 'imported' && imported && <ImportedData input={imported.input} original={imported.original} file={imported.file} onError={setError} />}
+
+                    {openedLine && (
+                        <SlideOver
+                            wide
+                            className='bc-panel'
+                            title={lineLabel(openedLine) || 'Line'}
+                            subtitle={`${openedLine.status}${openedLine.findings.length ? `, ${openedLine.findings.length} ${openedLine.findings.length === 1 ? 'thing' : 'things'} to act on` : ''}`}
+                            onClose={() => setOpenLine('')}
+                            footer={<><span className='ux-push' /><Button onClick={() => setOpenLine('')}>Close</Button></>}
+                        >
+                            <h4>Figures</h4>
+                            <TableRoom>
+                                <table className='ux-table'>
+                                    <thead><tr><th>Figure</th><th>Business Central</th><th>Your sheet</th><th>Difference</th></tr></thead>
+                                    <tbody>
+                                        {openedLine.figures.map((entry) => (
+                                            <tr key={entry.key}>
+                                                <td data-label='Figure'>{entry.label}{entry.workedOut ? ' (worked out from your figures)' : ''}</td>
+                                                <td data-label='Business Central'>{formatValue(entry.erp, entry.measure)}</td>
+                                                <td data-label='Your sheet'>{entry.sheet === null ? <span className='bc-muted'>not given</span> : formatValue(entry.sheet, entry.measure)}</td>
+                                                <td data-label='Difference'>{signed(entry.difference, entry.measure)}</td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </TableRoom>
+                            {openedLine.findings.length > 0 && <h4>What to do</h4>}
+                            {openedLine.findings.map((id) => findingsById.get(id)).filter(Boolean).map((finding) => <Finding key={finding.id} finding={finding} measure={result.measure} />)}
+                        </SlideOver>
+                    )}
                 </>
             )}
 
             {/* Every run is kept, with its file and result, to look at again. */}
-            {seesHistory && history !== null && (
+            {seesHistory && (history !== null || historyFailed || api.reconcileHistory) && (
                 <section className='bc-recon-history' aria-label='Past reconciliations of this report'>
                     <h4>Past reconciliations of this report</h4>
                     <p className='bc-muted'>
                         {everyone ? 'Everyone\'s runs' : 'The runs you made'} for {period.from} to {period.to}: those whose period overlaps the report&apos;s date filter. Change the dates above to see others.
                         {everyone ? '' : ' An admin can see everyone\'s.'}
                     </p>
-                    {history.length === 0 ? <p className='bc-muted'>None for this period. Each file imported here is kept, with what was read from it and the result, so it can be opened again.</p> : (
-                        <TableRoom>
+                    {historyFailed ? <LoadFailed onRetry={loadHistory}>{historyFailed}</LoadFailed> : history === null ? <Loading label='Loading past reconciliations' rows={2} /> : history.length === 0 ? <p className='bc-muted'>None for this period. Each file imported here is kept, with what was read from it and the result, so it can be opened again.</p> : (
+                        <Paged rows={history} label='runs' size={10}>
+                            {(page) => (
                             <table className='ux-table'>
-                                <thead><tr><th>Run on</th><th>By</th><th>File</th><th>Period</th><th>Read as</th><th>Result</th><th /></tr></thead>
+                                <thead><tr><th>Run on</th><th>By</th><th>File</th><th>Period</th><th>Read as</th><th>Result</th><th><span className='bc-sr'>Actions</span></th></tr></thead>
                                 <tbody>
-                                    {history.map((run) => (
+                                    {page.map((run) => (
                                         <tr key={run.id} className={viewing?.id === run.id ? 'bc-row-open' : ''}>
                                             <td>{new Date(run.createdAt).toLocaleString()}</td>
                                             <td>{run.user}</td>
@@ -730,14 +751,15 @@ const BCReconcile = ({ api, definition, report, companyInfo }) => {
                                             <td>{READ_AS[run.file?.read] || READ_AS.template}{run.file?.mappingName ? ` (${run.file.mappingName})` : ''}</td>
                                             <td>{runOutcome(run.summary)}</td>
                                             <td className='bc-recon-history-actions'>
-                                                <button type='button' className='ux-btn is-quiet is-small' disabled={!!busy} onClick={() => openRun(run.id)} aria-label={`Open the reconciliation of ${run.file?.name || 'a file'} from ${new Date(run.createdAt).toLocaleString()}`}>Open</button>
+                                                <button type='button' className='ux-btn is-quiet is-small' disabled={!!busy} onClick={() => openRun(run.id)} aria-label={`Open the reconciliation of ${run.file?.name || 'a file'} from ${new Date(run.createdAt).toLocaleString()}`}>Open the result</button>
                                                 {mayDelete && <button type='button' className='ux-btn is-quiet is-small' disabled={!!busy} onClick={() => removeRun(run)} aria-label={`Delete the reconciliation of ${run.file?.name || 'a file'} from ${new Date(run.createdAt).toLocaleString()}`}>Delete</button>}
                                             </td>
                                         </tr>
                                     ))}
                                 </tbody>
                             </table>
-                        </TableRoom>
+                            )}
+                        </Paged>
                     )}
                 </section>
             )}

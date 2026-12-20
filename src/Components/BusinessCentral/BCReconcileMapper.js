@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { checkMapping, findHeaderRow, guessMapping, toTemplateSheet } from './bcReconMap'
-import { TableRoom } from '../Shared/ui/kit'
+import { Button, SlideOver, TableRoom } from '../Shared/ui/kit'
 
 // Matching the columns of a person's own file to the ones a reconciliation
 // reads. Each part (the figures, the transactions) can come from any sheet
@@ -74,8 +74,22 @@ const BCReconcileMapper = ({ fileName, sheets, columns, initial, busy, onCompare
     }
 
     return (
-        <section className='bc-recon-mapper'>
-            <h4>Match the columns of {fileName}</h4>
+        <SlideOver
+            wide
+            className='bc-panel'
+            title='Match the columns'
+            subtitle={fileName}
+            onClose={() => { if (!busy) onCancel() }}
+            footer={(
+                <>
+                    {!ready ? <span className='bc-muted'>{chosen.length ? `${errorCount} ${errorCount === 1 ? 'thing' : 'things'} to fix first, marked in red.` : 'Choose the sheet that holds your figures or your transactions.'}</span> : null}
+                    <span className='ux-push' />
+                    <Button disabled={busy} onClick={onCancel}>Cancel</Button>
+                    <Button variant='primary' disabled={!ready || busy} onClick={compare}>{busy ? 'Comparing...' : 'Compare'}</Button>
+                </>
+            )}
+        >
+        <div className='bc-recon-mapper'>
             <p className='bc-muted'>This file is not laid out like the template, so tell Business Central which of its columns hold what. Columns are matched by their headings where they can be. Once the file passes every check and is compared, the mapping is remembered for files with these headings.</p>
             {PARTS.filter((part) => (columns[part.key] || []).length).map((part) => {
                 const entry = plan[part.key]
@@ -139,12 +153,8 @@ const BCReconcileMapper = ({ fileName, sheets, columns, initial, busy, onCompare
                     </div>
                 )
             })}
-            <div className='bc-actions'>
-                <button type='button' className='ux-btn is-primary' disabled={!ready || busy} onClick={compare}>{busy ? 'Comparing...' : 'Compare'}</button>
-                <button type='button' className='ux-btn' disabled={busy} onClick={onCancel}>Cancel</button>
-                {!ready && <span className='bc-muted'>{chosen.length ? `${errorCount} ${errorCount === 1 ? 'thing' : 'things'} to fix first.` : 'Choose the sheet that holds your figures or your transactions.'}</span>}
-            </div>
-        </section>
+        </div>
+        </SlideOver>
     )
 }
 

@@ -216,7 +216,7 @@ export const TableRoom = ({ children }) => {
 }
 
 /** Page buttons, the range on show and the rows-per-page choice. */
-const Pager = ({ label, page, pages, from, to, total, size, sizes, more, busy, onPage, onSize }) => (
+export const Pager = ({ label, page, pages, from, to, total, size, sizes, more, busy, onPage, onSize }) => (
     <nav className='ux-pager' aria-label={`Pages of ${label}`}>
         <span className='ux-pager-range' role='status'>{busy ? 'Loading older rows...' : `${from} to ${to} of ${total}${more ? '+' : ''}`}</span>
         <label className='ux-pager-size'>

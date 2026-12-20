@@ -1,4 +1,4 @@
-import { useEffect, useState, useContext } from 'react'
+import { useEffect, useState, useContext, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import ContextProvider from '../../Resources/ContextProvider'
 import { IoBusiness, IoCard, IoCheckmarkDone, IoCube, IoInformationCircle, IoLink, IoOptions, IoPeople, IoPricetags, IoRefresh, IoServer, IoShieldCheckmark, IoTime, IoTrash } from 'react-icons/io5'
@@ -716,6 +716,8 @@ const Settings = () => {
             setCurrentView('billing')
         } else if (params.get('view') === 'accounting') {
             setCurrentView('accounting')
+        } else if (params.get('view') === 'team') {
+            setCurrentView('employees')
         }
     }, [])
 
@@ -1786,6 +1788,18 @@ const Settings = () => {
         setOpened(loginFingerprint(details))
         setPanel('login')
     }
+    // Other modules (Business Central Access) link to one person's profile
+    // here, so whoever was sent can give them what is missing straight away.
+    const wantedPerson = useRef(new URLSearchParams(window.location.search).get('person'))
+    useEffect(() => {
+        const wanted = String(wantedPerson.current || '').trim().toLowerCase()
+        if (!wanted || !profiles?.length) return
+        wantedPerson.current = null
+        const found = profiles.find((profile) => String(profile.emailid || '').trim().toLowerCase() === wanted)
+        if (found) openLogin(found)
+        // openLogin is remade on every render; the profiles arriving is the trigger.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [profiles])
     const openNewLogin = () => {
         setOpened(loginFingerprint(addProfile()))
         setPanel('login')
@@ -1903,6 +1917,7 @@ const Settings = () => {
                         canEdit={canConfigureApprovals}
                         onSaveModule={saveApprovalModule}
                         profiles={profiles}
+                        employees={employees}
                         focus={approvalFocus}
                         onOpenTeam={() => setCurrentView('employees')}
                     />

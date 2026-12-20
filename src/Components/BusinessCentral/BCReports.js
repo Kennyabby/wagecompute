@@ -162,7 +162,7 @@ const ReportViewer = ({ api, definition, lookups, lastSyncedAt, onBack, onLoaded
             {error && <Notice tone='warn' title='The report could not be run' action={<Button small onClick={() => run(values)}>Try again</Button>}>{error}</Notice>}
             <BCPreparing progress={preparing} />
             <BCUpdating since={updating} />
-            {!report && loading && !preparing && <p className='ux-empty'>Running the report...</p>}
+            {!report && loading && !preparing && <Loading label='Running the report' />}
 
             {report && (
                 <div className={`bc-page ${loading ? 'bc-stale' : ''}`}>

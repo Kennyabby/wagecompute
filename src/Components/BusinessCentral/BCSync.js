@@ -4,7 +4,7 @@ import StatCard from '../Shared/ui/StatCard'
 import StatCardGrid from '../Shared/ui/StatCardGrid'
 import { formatAgo, formatDateTime, formatDuration } from './bcFormat'
 import { confirmAction } from '../../Resources/confirmAction'
-import { TableRoom } from '../Shared/ui/kit'
+import { Paged, TableRoom } from '../Shared/ui/kit'
 
 const RUN_STATUS = {
     running: 'Running',
@@ -231,7 +231,8 @@ const BCSync = ({ api, connection, datasets, status, history, canManage, onStart
             <section className='bc-card'>
                 <h3>Recent runs</h3>
                 {history.length === 0 ? <p className='ux-empty'>No runs yet.</p> : (
-                    <TableRoom>
+                    <Paged rows={history} label='runs' size={10}>
+                        {(page) => (
                         <table className='ux-table'>
                             <thead>
                                 <tr>
@@ -247,22 +248,23 @@ const BCSync = ({ api, connection, datasets, status, history, canManage, onStart
                                 </tr>
                             </thead>
                             <tbody>
-                                {history.map((entry) => (
+                                {page.map((entry) => (
                                     <tr key={entry.id}>
-                                        <td>{formatDateTime(entry.startedAt)}</td>
-                                        <td>{MODE_LABEL[entry.mode] || entry.mode}</td>
-                                        <td>{entry.trigger === 'schedule' ? 'Schedule' : (entry.startedBy || 'Manual')}</td>
-                                        <td>{entry.finishedAt ? formatDuration(entry.finishedAt - entry.startedAt) : ''}</td>
-                                        <td className='is-num'>{entry.totals.fetched.toLocaleString()}</td>
-                                        <td className='is-num'>{entry.totals.added.toLocaleString()}</td>
-                                        <td className='is-num'>{entry.totals.changed.toLocaleString()}</td>
-                                        <td className='is-num'>{entry.totals.removed.toLocaleString()}</td>
-                                        <td><span className={`bc-status bc-status-${statusTone(entry.status)}`}>{RUN_STATUS[entry.status] || entry.status}</span></td>
+                                        <td data-label='Started'>{formatDateTime(entry.startedAt)}</td>
+                                        <td data-label='Type'>{MODE_LABEL[entry.mode] || entry.mode}</td>
+                                        <td data-label='Started by'>{entry.trigger === 'schedule' ? 'Schedule' : (entry.startedBy || 'Manual')}</td>
+                                        <td data-label='Took'>{entry.finishedAt ? formatDuration(entry.finishedAt - entry.startedAt) : ''}</td>
+                                        <td data-label='Rows read' className='is-num'>{entry.totals.fetched.toLocaleString()}</td>
+                                        <td data-label='New' className='is-num'>{entry.totals.added.toLocaleString()}</td>
+                                        <td data-label='Changed' className='is-num'>{entry.totals.changed.toLocaleString()}</td>
+                                        <td data-label='Removed' className='is-num'>{entry.totals.removed.toLocaleString()}</td>
+                                        <td data-label='Result'><span className={`bc-status bc-status-${statusTone(entry.status)}`}>{RUN_STATUS[entry.status] || entry.status}</span></td>
                                     </tr>
                                 ))}
                             </tbody>
                         </table>
-                    </TableRoom>
+                        )}
+                    </Paged>
                 )}
             </section>
         </div>

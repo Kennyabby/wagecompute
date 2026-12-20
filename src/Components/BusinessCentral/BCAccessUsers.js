@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useInRouterContext, useNavigate } from 'react-router-dom'
 import { formatDateTime } from './bcFormat'
 import { MultiSelect } from './BCFilterBar'
 import { confirmAction } from '../../Resources/confirmAction'
-import { Loading } from '../Shared/ui/kit'
+import { Button, Empty, Loading, Notice, Paged, SlideOver } from '../Shared/ui/kit'
 
 /**
  * Who may do what in the module, user by user. For admins.
@@ -56,7 +57,14 @@ export const accessWarnings = (access, catalogue) => {
     return warnings
 }
 
+// Only drawn inside the app's router; the screen's own tests have none.
+const OpenProfile = ({ email }) => {
+    const navigate = useNavigate()
+    return <Button variant='primary' onClick={() => navigate(`/settings?view=team&person=${encodeURIComponent(email)}`)}>Open their profile in Team Access</Button>
+}
+
 const BCAccessUsers = ({ api, notify = () => {}, lookups = null }) => {
+    const inRouter = useInRouterContext()
     const [catalogue, setCatalogue] = useState(null)
     const [users, setUsers] = useState(null)
     const [error, setError] = useState('')
@@ -127,158 +135,182 @@ const BCAccessUsers = ({ api, notify = () => {}, lookups = null }) => {
     const warnings = draft ? accessWarnings(draft, catalogue) : []
     const others = users.filter((entry) => entry.access && entry.email !== chosen)
 
+    const [statusLabel] = user ? statusOf(user) : ['']
+    const closePanel = () => { if (!busy) { setChosen(''); setDraft(null) } }
+    const editable = user && !user.admin && user.hasModule && draft
+
     return (
         <div className='bc-access'>
             <section className='bc-card bc-access-users'>
                 <h3>Users</h3>
                 <p className='bc-muted'>Users are added in the workspace's user settings and given Business Central there. Choose one to set what they may do here.</p>
-                <input className='ux-input' aria-label='Search users' placeholder='Search by name or email' value={search} onChange={(event) => setSearch(event.target.value)} />
-                <label className='bc-einv-switch'><input type='checkbox' checked={showAll} onChange={(event) => setShowAll(event.target.checked)} /><span>Show users without Business Central</span></label>
-                <ul className='bc-access-list'>
-                    {shown.map((entry) => {
-                        const [label, tone] = statusOf(entry)
-                        return (
-                            <li key={entry.email}>
-                                <button type='button' className={`bc-access-user${entry.email === chosen ? ' active' : ''}`} onClick={() => pick(entry)}>
-                                    <strong>{entry.name}</strong>
-                                    <span className='bc-muted'>{entry.email}</span>
-                                    <span className={`bc-status bc-status-${tone}`}>{label}</span>
-                                </button>
-                            </li>
-                        )
-                    })}
-                    {!shown.length && <li className='bc-muted'>No users match.</li>}
-                </ul>
+                <div className='bc-einv-toolbar'>
+                    <label className='bc-field'><span className='bc-field-label'>Search</span><input className='ux-input' aria-label='Search users' placeholder='Search by name or ID' value={search} onChange={(event) => setSearch(event.target.value)} /></label>
+                    <label className='bc-einv-switch bc-field-toggle'><input type='checkbox' checked={showAll} onChange={(event) => setShowAll(event.target.checked)} /><span>Show users without Business Central</span></label>
+                </div>
+                {!shown.length ? <Empty title='No users match.'>Clear the search{showAll ? '' : ', or show users without Business Central'}.</Empty> : (
+                    <Paged rows={shown} label='users' resetKey={`${search}|${showAll}`} keepAs='bc.access.users'>
+                        {(rows) => (
+                            <table className='ux-table'>
+                                <thead><tr><th>Name</th><th>ID</th><th>Access here</th><th><span className='bc-sr'>Open</span></th></tr></thead>
+                                <tbody>
+                                    {rows.map((entry) => {
+                                        const [label, tone] = statusOf(entry)
+                                        const verb = entry.admin || !entry.hasModule ? 'See why' : 'Set access'
+                                        return (
+                                            <tr key={entry.email} className={entry.email === chosen ? 'is-selected' : ''}>
+                                                <td data-label='Name'><strong>{entry.name}</strong></td>
+                                                <td data-label='ID'>{entry.email}</td>
+                                                <td data-label='Access here'><span className={`bc-status bc-status-${tone}`}>{label}</span></td>
+                                                <td data-label=''><Button small aria-label={`${entry.name}: ${label}. ${verb}`} onClick={() => pick(entry)}>{verb}</Button></td>
+                                            </tr>
+                                        )
+                                    })}
+                                </tbody>
+                            </table>
+                        )}
+                    </Paged>
+                )}
             </section>
 
-            <section className='bc-card bc-access-editor'>
-                {!user && <p className='ux-empty'>Choose a user.</p>}
-                {user && user.admin && (
-                    <>
-                        <h3>{user.name}</h3>
+            {user && (
+                <SlideOver
+                    wide={!!editable}
+                    className='bc-panel'
+                    title={user.name}
+                    subtitle={`ID: ${user.email}. ${statusLabel}`}
+                    onClose={closePanel}
+                    footer={editable ? (
+                        <>
+                            {user.access ? <Button disabled={busy} onClick={reset}>Back to as before</Button> : null}
+                            <span className='ux-push' />
+                            <Button disabled={busy} onClick={closePanel}>Close</Button>
+                            <Button variant='primary' disabled={busy} onClick={save}>{busy ? 'Saving...' : 'Save access'}</Button>
+                        </>
+                    ) : (
+                        <>
+                            {!user.admin && inRouter ? <OpenProfile email={user.email} /> : null}
+                            <span className='ux-push' />
+                            <Button onClick={closePanel}>Close</Button>
+                        </>
+                    )}
+                >
+                    {user.admin && (
                         <p className='bc-muted'>Admins of the workspace can do everything in Business Central. To limit what this person can do, change their role in the workspace's user settings first.</p>
-                    </>
-                )}
-                {user && !user.admin && !user.hasModule && (
-                    <>
-                        <h3>{user.name}</h3>
-                        <p className='bc-muted'>This user does not have Business Central. Give it to them in the workspace's user settings, then set their access here.</p>
-                    </>
-                )}
-                {user && !user.admin && user.hasModule && draft && (
-                    <>
-                        <div className='bc-report-head'>
-                            <div>
-                                <h3>{user.name}</h3>
-                                <p className='bc-muted'>
-                                    {user.access ? `Set ${user.access.updatedAt ? formatDateTime(user.access.updatedAt) : ''}${user.access.updatedBy ? ` by ${user.access.updatedBy}` : ''}.` : 'Nothing saved yet: shown below is what they have now, the access everyone had before.'}
-                                </p>
-                            </div>
-                        </div>
+                    )}
+                    {!user.admin && !user.hasModule && (
+                        <Notice tone='warn' title='No Business Central'>This user does not have Business Central. Give it to them in the workspace's user settings, then set their access here.</Notice>
+                    )}
+                    {editable && (
+                        <div className='bc-access-editor'>
+                            <p className='bc-muted'>
+                                {user.access ? `Set ${user.access.updatedAt ? formatDateTime(user.access.updatedAt) : ''}${user.access.updatedBy ? ` by ${user.access.updatedBy}` : ''}.` : 'Nothing saved yet: shown below is what they have now, the access everyone had before.'}
+                            </p>
 
-                        <div className='bc-access-presets'>
-                            <span className='bc-field-label'>Start from</span>
-                            {catalogue.presets.map((preset) => (
-                                <button key={preset.key} type='button' className='ux-btn' onClick={() => setDraft(copy({ tabs: preset.tabs, actions: preset.actions, reports: { domains: [], keys: [], ...preset.reports }, limits: draft.limits }))}>{preset.label}</button>
-                            ))}
-                            {others.length > 0 && (
-                                <select className='ux-input' aria-label='Copy access from another user' value='' onChange={(event) => { const from = others.find((entry) => entry.email === event.target.value); if (from) setDraft(copy(from.access)) }}>
-                                    <option value=''>Copy from another user...</option>
-                                    {others.map((entry) => <option key={entry.email} value={entry.email}>{entry.name}</option>)}
-                                </select>
-                            )}
-                        </div>
-
-                        <h4>Tabs</h4>
-                        <div className='bc-recon-edit-checks'>
-                            {catalogue.tabs.map((tab) => (
-                                <label key={tab.key} className='bc-einv-switch' title={tab.hint || ''}>
-                                    <input type='checkbox' checked={draft.tabs.includes(tab.key)} onChange={(event) => setTab(tab.key, event.target.checked)} />
-                                    <span>{tab.label}{tab.hint ? <span className='bc-muted'> ({tab.hint})</span> : null}</span>
-                                </label>
-                            ))}
-                        </div>
-
-                        <h4>Reports</h4>
-                        <div className='bc-access-presets'>
-                            <label className='bc-einv-switch'><input type='radio' name='report-scope' checked={draft.reports.all} onChange={() => setReports({ all: true })} /><span>Every report</span></label>
-                            <label className='bc-einv-switch'><input type='radio' name='report-scope' checked={!draft.reports.all} onChange={() => setReports({ all: false })} /><span>Only the ones chosen</span></label>
-                            <label className='bc-einv-switch'><input type='checkbox' checked={draft.reports.custom} onChange={(event) => setReports({ custom: event.target.checked })} /><span>Reports built in the report builder</span></label>
-                        </div>
-                        {!draft.reports.all && (
-                            <div className='bc-access-domains'>
-                                {reportsByDomain.map((domain) => {
-                                    const whole = draft.reports.domains.includes(domain.key)
-                                    return (
-                                        <fieldset key={domain.key} className='bc-access-domain'>
-                                            <legend>
-                                                <label className='bc-einv-switch'>
-                                                    <input type='checkbox' checked={whole} onChange={(event) => setReports({ domains: toggle(draft.reports.domains, domain.key, event.target.checked) })} />
-                                                    <span>All {domain.label.toLowerCase()} reports</span>
-                                                </label>
-                                            </legend>
-                                            {domain.reports.map((report) => (
-                                                <label key={report.key} className='bc-einv-switch'>
-                                                    <input type='checkbox' disabled={whole} checked={whole || draft.reports.keys.includes(report.key)} onChange={(event) => setReports({ keys: toggle(draft.reports.keys, report.key, event.target.checked) })} />
-                                                    <span>{report.title}</span>
-                                                </label>
-                                            ))}
-                                        </fieldset>
-                                    )
-                                })}
-                            </div>
-                        )}
-
-                        {catalogue.limitFilters && (
-                            <>
-                                <h4>Limits</h4>
-                                <p className='bc-muted'>Keep this user to some values. Their reports open with these and can only be narrowed further; nothing outside them is shown. Leave a filter empty for no limit.</p>
-                                <div className='bc-access-limits'>
-                                    {catalogue.limitFilters.map((filter) => {
-                                        const options = lookups?.[filter.lookup] || []
-                                        const chosen = draft.limits.filters[filter.key] || []
-                                        // A list this company has nothing in is left off, unless a limit was already saved on it.
-                                        if (lookups && !options.length && !chosen.length) return null
-                                        return <MultiSelect key={filter.key} label={filter.label} options={options.length ? options : chosen.map((value) => ({ value, label: value }))} value={chosen} onChange={(values) => setLimitValues(filter.key, values)} />
-                                    })}
-                                    <label className='bc-field'>
-                                        <span className='bc-field-label'>Period</span>
-                                        <select className='ux-input' aria-label='Period' value={draft.limits.period} onChange={(event) => setLimits({ period: event.target.value })}>
-                                            {catalogue.limitPeriods.map((period) => <option key={period.key} value={period.key}>{period.label}</option>)}
-                                        </select>
-                                    </label>
-                                </div>
-                                {draft.limits.period !== 'any' && (
-                                    <label className='bc-einv-switch'>
-                                        <input type='checkbox' checked={draft.limits.backlog !== false} onChange={(event) => setLimits({ backlog: event.target.checked })} />
-                                        <span>Allow earlier dates<span className='bc-muted'> ({draft.limits.backlog !== false ? `reports open on ${draft.limits.period === 'day' ? 'today' : 'this month'}, and the user can choose earlier dates` : `the user sees ${draft.limits.period === 'day' ? 'today' : 'this month'} only, and earlier dates are refused`})</span></span>
-                                    </label>
+                            <div className='bc-access-presets'>
+                                <span className='bc-field-label'>Start from</span>
+                                {catalogue.presets.map((preset) => (
+                                    <Button key={preset.key} small onClick={() => setDraft(copy({ tabs: preset.tabs, actions: preset.actions, reports: { domains: [], keys: [], ...preset.reports }, limits: draft.limits }))}>{preset.label}</Button>
+                                ))}
+                                {others.length > 0 && (
+                                    <select className='ux-input' aria-label='Copy access from another user' value='' onChange={(event) => { const from = others.find((entry) => entry.email === event.target.value); if (from) setDraft(copy(from.access)) }}>
+                                        <option value=''>Copy from another user...</option>
+                                        {others.map((entry) => <option key={entry.email} value={entry.email}>{entry.name}</option>)}
+                                    </select>
                                 )}
-                                {!lookups && <p className='bc-muted'>The lists of values load with the connection data. Open the Dashboard or a report once if they are empty.</p>}
-                            </>
-                        )}
+                            </div>
 
-                        <h4>What they may do</h4>
-                        {actionGroups.map(({ group, actions }) => (
-                            <div key={group} className='bc-access-group'>
-                                <span className='bc-field-label'>{group}</span>
-                                {actions.map((action) => (
-                                    <label key={action.key} className='bc-einv-switch'>
-                                        <input type='checkbox' checked={draft.actions.includes(action.key)} onChange={(event) => setAction(action.key, event.target.checked)} />
-                                        <span>{action.label}{action.hint ? <span className='bc-muted'> ({action.hint})</span> : null}</span>
+                            <h4>Tabs</h4>
+                            <div className='bc-recon-edit-checks'>
+                                {catalogue.tabs.map((tab) => (
+                                    <label key={tab.key} className='bc-einv-switch' title={tab.hint || ''}>
+                                        <input type='checkbox' checked={draft.tabs.includes(tab.key)} onChange={(event) => setTab(tab.key, event.target.checked)} />
+                                        <span>{tab.label}{tab.hint ? <span className='bc-muted'> ({tab.hint})</span> : null}</span>
                                     </label>
                                 ))}
                             </div>
-                        ))}
 
-                        {warnings.length > 0 && <ul className='bc-recon-map-warnings'>{warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul>}
-                        <div className='bc-einv-actions'>
-                            <button type='button' className='ux-btn is-primary' disabled={busy} onClick={save}>{busy ? 'Saving...' : 'Save access'}</button>
-                            {user.access && <button type='button' className='ux-btn' disabled={busy} onClick={reset}>Back to as before</button>}
+                            <h4>Reports</h4>
+                            <div className='bc-access-presets'>
+                                <label className='bc-einv-switch'><input type='radio' name='report-scope' checked={draft.reports.all} onChange={() => setReports({ all: true })} /><span>Every report</span></label>
+                                <label className='bc-einv-switch'><input type='radio' name='report-scope' checked={!draft.reports.all} onChange={() => setReports({ all: false })} /><span>Only the ones chosen</span></label>
+                                <label className='bc-einv-switch'><input type='checkbox' checked={draft.reports.custom} onChange={(event) => setReports({ custom: event.target.checked })} /><span>Reports built in the report builder</span></label>
+                            </div>
+                            {!draft.reports.all && (
+                                <div className='bc-access-domains'>
+                                    {reportsByDomain.map((domain) => {
+                                        const whole = draft.reports.domains.includes(domain.key)
+                                        return (
+                                            <fieldset key={domain.key} className='bc-access-domain'>
+                                                <legend>
+                                                    <label className='bc-einv-switch'>
+                                                        <input type='checkbox' checked={whole} onChange={(event) => setReports({ domains: toggle(draft.reports.domains, domain.key, event.target.checked) })} />
+                                                        <span>All {domain.label.toLowerCase()} reports</span>
+                                                    </label>
+                                                </legend>
+                                                {domain.reports.map((report) => (
+                                                    <label key={report.key} className='bc-einv-switch'>
+                                                        <input type='checkbox' disabled={whole} checked={whole || draft.reports.keys.includes(report.key)} onChange={(event) => setReports({ keys: toggle(draft.reports.keys, report.key, event.target.checked) })} />
+                                                        <span>{report.title}</span>
+                                                    </label>
+                                                ))}
+                                            </fieldset>
+                                        )
+                                    })}
+                                </div>
+                            )}
+
+                            {catalogue.limitFilters && (
+                                <>
+                                    <h4>Limits</h4>
+                                    <p className='bc-muted'>Keep this user to some values. Their reports open with these and can only be narrowed further; nothing outside them is shown. Leave a filter empty for no limit.</p>
+                                    <div className='bc-access-limits'>
+                                        {catalogue.limitFilters.map((filter) => {
+                                            const options = lookups?.[filter.lookup] || []
+                                            const picked = draft.limits.filters[filter.key] || []
+                                            // A list this company has nothing in is left off, unless a limit was already saved on it.
+                                            if (lookups && !options.length && !picked.length) return null
+                                            return <MultiSelect key={filter.key} label={filter.label} options={options.length ? options : picked.map((value) => ({ value, label: value }))} value={picked} onChange={(values) => setLimitValues(filter.key, values)} />
+                                        })}
+                                        <label className='bc-field'>
+                                            <span className='bc-field-label'>Period</span>
+                                            <select className='ux-input' aria-label='Period' value={draft.limits.period} onChange={(event) => setLimits({ period: event.target.value })}>
+                                                {catalogue.limitPeriods.map((period) => <option key={period.key} value={period.key}>{period.label}</option>)}
+                                            </select>
+                                        </label>
+                                    </div>
+                                    {draft.limits.period !== 'any' && (
+                                        <label className='bc-einv-switch'>
+                                            <input type='checkbox' checked={draft.limits.backlog !== false} onChange={(event) => setLimits({ backlog: event.target.checked })} />
+                                            <span>Allow earlier dates<span className='bc-muted'> ({draft.limits.backlog !== false ? `reports open on ${draft.limits.period === 'day' ? 'today' : 'this month'}, and the user can choose earlier dates` : `the user sees ${draft.limits.period === 'day' ? 'today' : 'this month'} only, and earlier dates are refused`})</span></span>
+                                        </label>
+                                    )}
+                                    {!lookups && <p className='bc-muted'>The lists of values load with the connection data. Open the Dashboard or a report once if they are empty.</p>}
+                                </>
+                            )}
+
+                            <h4>What they may do</h4>
+                            {actionGroups.map(({ group, actions }) => (
+                                <div key={group} className='bc-access-group'>
+                                    <span className='bc-field-label'>{group}</span>
+                                    {actions.map((action) => (
+                                        <label key={action.key} className='bc-einv-switch'>
+                                            <input type='checkbox' checked={draft.actions.includes(action.key)} onChange={(event) => setAction(action.key, event.target.checked)} />
+                                            <span>{action.label}{action.hint ? <span className='bc-muted'> ({action.hint})</span> : null}</span>
+                                        </label>
+                                    ))}
+                                </div>
+                            ))}
+
+                            {warnings.length > 0 && (
+                                <Notice tone='warn' title='Check these before saving'>
+                                    <ul className='bc-recon-map-warnings'>{warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul>
+                                </Notice>
+                            )}
                         </div>
-                    </>
-                )}
-            </section>
+                    )}
+                </SlideOver>
+            )}
         </div>
     )
 }

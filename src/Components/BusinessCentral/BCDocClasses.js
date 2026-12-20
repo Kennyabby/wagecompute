@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { formatValue } from './bcFormat'
-import { TableRoom } from '../Shared/ui/kit'
+import { LoadFailed, Loading, TableRoom } from '../Shared/ui/kit'
 
 /**
  * Document classes: names for the number series that tell apart postings
@@ -56,12 +56,12 @@ const BCDocClasses = ({ api, notify }) => {
             <p className='bc-muted'>
                 Postings Business Central calls the same thing, such as negative adjustments, can be told apart by how their document numbers begin: IJ for real adjustments, DMG for damages, CSM for consumption, for example. Name each prefix below. The income statement, the profit tiles and their breakdowns then show each class as its own figure. A number that matches no prefix counts as Other. The longest matching prefix wins.
             </p>
-            {error && <div className='ux-notice is-warn bc-notice'>{error}</div>}
+            {error && (found ? <div className='ux-notice is-warn bc-notice'>{error}</div> : <LoadFailed onRetry={discover}>{error}</LoadFailed>)}
             <div className='bc-einv-toolbar'>
                 <button type='button' className='ux-btn' disabled={!!busy} onClick={discover}>{busy === 'discover' ? 'Looking...' : 'Look for prefixes again'}</button>
                 {found && <span className='bc-muted'>Found in adjustment postings from {found.from} to {found.to}.</span>}
             </div>
-            {!found && !error && <p className='ux-empty'>Looking at the document numbers in your adjustments...</p>}
+            {!found && !error && <Loading label='Looking at the document numbers in your adjustments' rows={2} />}
             {found && (
                 <TableRoom>
                     <table className='ux-table'>

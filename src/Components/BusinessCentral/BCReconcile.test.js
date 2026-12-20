@@ -106,10 +106,14 @@ test('an imported template is compared and the fixes are shown, adjustment last'
 
     // Lines that agree are hidden until asked for.
     expect(screen.queryByRole('cell', { name: 'B' })).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Show 2' }))
+    // A line's figures and what to do open in a side panel.
+    fireEvent.click(screen.getByRole('button', { name: 'See what to do (2)' }))
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
     expect(screen.getByText('Your sheet has 3 of A as damage.')).toBeInTheDocument()
     expect(screen.getByText('Last resort')).toBeInTheDocument()
     expect(screen.getByText(/Business Central entries behind this figure/)).toBeInTheDocument()
+    fireEvent.click(screen.getAllByRole('button', { name: 'Close' })[0])
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
 
     // Filtering to what needs posting leaves the adjustment out.
     fireEvent.click(screen.getByRole('button', { name: 'What to do (2)' }))
@@ -194,7 +198,7 @@ describe('a file of the person\'s own', () => {
     test('opens the mapping, checks every cell, and stops on a value that is not a number', async () => {
         const api = { reconcileRun: jest.fn(), reconcileTemplate: jest.fn() }
         await importFile(api, ownFile())
-        await screen.findByText(/Match the columns of counts.xlsx/)
+        await screen.findByRole('dialog', { name: 'Match the columns' })
         // Headings found below the title, and columns matched by their words.
         expect(screen.getByLabelText('Heading row for Your figures')).toHaveValue(2)
         expect(screen.getByLabelText('Your column for Location code')).toHaveDisplayValue('Store')
@@ -211,7 +215,7 @@ describe('a file of the person\'s own', () => {
     test('a file that passes is compared, laid out like the template, and its mapping is kept', async () => {
         const api = { reconcileRun: jest.fn(() => Promise.resolve({ ok: true, result })), reconcileTemplate: jest.fn() }
         await importFile(api, ownFile(10))
-        await screen.findByText(/Match the columns of counts.xlsx/)
+        await screen.findByRole('dialog', { name: 'Match the columns' })
         fireEvent.change(screen.getByLabelText('Your column for Item No.'), { target: { value: '0' } })
         fireEvent.click(screen.getByRole('button', { name: 'Compare' }))
         await screen.findByText(/The mapping is saved/)
