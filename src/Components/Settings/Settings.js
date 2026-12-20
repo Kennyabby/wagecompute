@@ -5,7 +5,7 @@ import { IoBusiness, IoCard, IoCheckmarkDone, IoCube, IoInformationCircle, IoLin
 import { Button, Card, ConfirmPassword, Dialog, Empty, Field, Notice, Paged, SectionHead, Tabs, Toast } from '../Shared/ui/kit'
 import AccountingLinks from './AccountingLinks'
 import ApprovalRules from './ApprovalRules'
-import { MODULE_NAMES } from '../../Resources/approvalWorkflow'
+import { MODULE_NAMES, describeApprovalChanges } from '../../Resources/approvalWorkflow'
 import StockControlSettings from './StockControlSettings'
 import BillingSettingsPanel from './BillingSettingsPanel'
 import ChangeHistory from './ChangeHistory'
@@ -192,6 +192,16 @@ const Settings = () => {
     // Team Access: search and order the logins.
     const [teamQuery, setTeamQuery] = useState('')
     const [teamSort, setTeamSort] = useState('name-asc')
+    // Active means the login can sign in. Opens on active, so blocked and
+    // dismissed logins stay out of the way unless asked for.
+    const [teamStatus, setTeamStatus] = useState('active')
+    // What the server took off Approval Rules after a change to someone's
+    // access, shown until read (wageserver Approvals/approverPrune.js).
+    const [approvalReport, setApprovalReport] = useState(null)
+    const reportApprovalChanges = (list) => {
+        const lines = (list || []).flatMap(({ who, changes }) => describeApprovalChanges(changes, who))
+        if (lines.length) setApprovalReport(lines)
+    }
     const [currentProfiles, setCurrentProfiles] = useState([])
     const [deleteCount, setDeleteCount] = useState(0)
     const [accountingMappings, setAccountingMappings] = useState(null)
@@ -834,9 +844,10 @@ const Settings = () => {
         const rows = (profiles || []).map((profile) => {
             const employee = (employees || []).find((e) => e.i_d === profile.emailid)
             const isSuperAdmin = profile.status === 'admin' || profile.access === 'admin'
-            const name = employee ? `${employee.firstName || ''} ${employee.lastName || ''}`.trim() : (isSuperAdmin ? 'Super Admin' : profile.emailid)
+            const name = employee ? `${employee.firstName || ''} ${employee.lastName || ''}`.trim() : (profile.access === 'admin' ? 'Super Admin' : profile.emailid)
             return { profile, employee, isSuperAdmin, name: String(name || ''), id: String(profile.emailid || '') }
         }).filter((row) => !query || row.name.toLowerCase().includes(query) || row.id.toLowerCase().includes(query))
+            .filter((row) => teamStatus === 'all' || (teamStatus === 'active') === !!row.profile.enableLogin)
         const [key, direction] = teamSort.split('-')
         const sign = direction === 'desc' ? -1 : 1
         return rows.sort((a, b) => sign * a[key].localeCompare(b[key], undefined, { numeric: true, sensitivity: 'base' }))
@@ -1484,10 +1495,14 @@ const Settings = () => {
                         level: loginDetails.accessLevel
                     }, "setUserAccess")
                     if (accessResp.err) {
+                        reportApprovalChanges(resps.approvalChanges)
                         fail(accessResp.mess)
                         return
                     }
                     setSelectedEmployee((current) => { if (!current) return current; const { access, ...rest } = current; return { ...rest, status: loginDetails.accessLevel } })
+                    reportApprovalChanges([...(resps.approvalChanges || []), ...(accessResp.approvalChanges || [])])
+                } else {
+                    reportApprovalChanges(resps.approvalChanges)
                 }
                 setLoginDetails((current) => ({ ...current, password: '' }))
                 setOpened(loginFingerprint({ ...loginDetails, password: '' }))
@@ -1610,6 +1625,7 @@ const Settings = () => {
                     }, 3000)
                     fetchProfiles(company)
                     closePanel()
+                    reportApprovalChanges(resps.approvalChanges)
                     setLoginDetails({
                         email: '',
                         password: '',
@@ -1823,6 +1839,8 @@ const Settings = () => {
                         onQuery={setTeamQuery}
                         sort={teamSort}
                         onSort={setTeamSort}
+                        status={teamStatus}
+                        onStatus={setTeamStatus}
                         pages={MODULE_PAGES}
                         onOpen={openLogin}
                         onAdd={openNewLogin}
@@ -2081,6 +2099,18 @@ const Settings = () => {
                     approvalConfig={approvalConfig}
                     onOpenApprovals={canConfigureApprovals ? (moduleKey, who) => { closePanel(); setApprovalFocus({ module: moduleKey, who, at: Date.now() }); setCurrentView('approvals') } : null}
                 />
+            )}
+
+            {approvalReport && (
+                <Dialog
+                    title='Approval Rules were updated'
+                    onClose={() => setApprovalReport(null)}
+                    onSubmit={() => setApprovalReport(null)}
+                    footer={<Button variant='primary' type='submit'>OK</Button>}
+                >
+                    {approvalReport.map((line) => <p key={line}>{line}</p>)}
+                    <p className='ux-note'>Requests already approved by them keep those approvals. Change the workflows any time in Settings, Approval Rules.</p>
+                </Dialog>
             )}
 
             {discarding && (

@@ -2,7 +2,8 @@ import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { IoAdd, IoCloudUploadOutline, IoDownloadOutline, IoFunnelOutline } from 'react-icons/io5'
 import ContextProvider from '../../Resources/ContextProvider'
 import { uploadFile } from '../../Resources/ClientServerAPIConn/API/fileCrudApi'
-import { Button, Card, Empty, Field, LoadFailed, Loading, Paged, SearchBox, SectionHead, Tabs } from '../Shared/ui/kit'
+import { Button, Card, Dialog, Empty, Field, LoadFailed, Loading, Paged, SearchBox, SectionHead, Tabs } from '../Shared/ui/kit'
+import { approvalsLost, describeApprovalChanges } from '../../Resources/approvalWorkflow'
 import Avatar from '../Shared/lists/Avatar'
 import ListExport from '../Shared/lists/ListExport'
 import ListImport from '../Shared/lists/ListImport'
@@ -41,8 +42,10 @@ const Employees = () => {
         storePath, fetchServer, server, intervalPeriod,
         company, companyRecord, departments, positions, editAccess,
         employees, setEmployees, getEmployees,
-        setAlert, setAlertState, setAlertTimeout, fileSrc,
+        setAlert, setAlertState, setAlertTimeout, fileSrc, profiles, settings,
     } = useContext(ContextProvider)
+    // What a dismissal took off Approval Rules, shown until read.
+    const [approvalReport, setApprovalReport] = useState(null)
     const [side, setSide] = useKept('side', 'current')
     const [query, setQuery] = useKept('query', '')
     const [filters, setFilters] = useKept('filters', NO_FILTERS)
@@ -198,6 +201,9 @@ const Employees = () => {
                 const resp = await write(opened.i_d, record)
                 // `updated` is false when no record has this ID, which used to be
                 // reported as a success while the old figures came back on reload.
+                if (!resp.err && resp.approvalChanges?.length) {
+                    setApprovalReport(resp.approvalChanges.flatMap(({ who, changes }) => describeApprovalChanges(changes, who)))
+                }
                 if (resp.err || resp.updated !== true) {
                     setStatus('')
                     // A dismissal refused because of open sessions lists them here.
@@ -295,6 +301,17 @@ const Employees = () => {
         setFilters((current) => ({ ...current, from: '', to: '' }))
         if (next === 'current' && LIST_COLUMNS.find((column) => column.key === sort.key)?.dismissed) setSort(FIRST_SORT)
     }
+
+    // A dismissal that takes effect now ends the login, and the server then
+    // takes it off Approval Rules. Said before saving, so it is no surprise.
+    const dismissalWarning = (() => {
+        if (!editing || isNew || !fields.dismissalDate || opened?.dismissalDate) return []
+        if (String(fields.dismissalDate).slice(0, 10) > new Date().toISOString().slice(0, 10)) return []
+        const login = (profiles || []).find((p) => String(p?.emailid || '').trim().toLowerCase() === String(fields.i_d || '').trim().toLowerCase())
+        if (!login) return []
+        const modules = (settings || []).find((entry) => entry?.name === 'approvalConfig')?.modules
+        return describeApprovalChanges(approvalsLost(modules, login.emailid, null), login.emailid)
+    })()
 
     return (
         <main className='ux emp'>
@@ -416,6 +433,7 @@ const Employees = () => {
                     from={from}
                     onBack={back}
                     onClose={close}
+                    notice={dismissalWarning}
                 />
             ) : null}
             {moving === 'import' ? <ListImport path='employees' words={IMPORT_WORDS} ask={(path, body) => fetchServer('POST', body, path, server)} onDone={() => refresh(true)} onClose={() => setMoving('')} /> : null}
@@ -431,6 +449,17 @@ const Employees = () => {
                     company={companyRecord?.name || company}
                     onClose={() => setMoving('')}
                 />
+            ) : null}
+            {approvalReport ? (
+                <Dialog
+                    title='Approval Rules were updated'
+                    onClose={() => setApprovalReport(null)}
+                    onSubmit={() => setApprovalReport(null)}
+                    footer={<Button variant='primary' type='submit'>OK</Button>}
+                >
+                    {approvalReport.map((line) => <p key={line}>{line}</p>)}
+                    <p className='ux-note'>The dismissal ended this login, so it can no longer approve. Change the workflows any time in Settings, Approval Rules.</p>
+                </Dialog>
             ) : null}
         </main>
     )

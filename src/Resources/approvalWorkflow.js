@@ -70,9 +70,11 @@ export const isOnWorkflow = (rules, section, emailid) => {
 // narrowed goes on the sections whose approve_ box is ticked for them.
 const isAdminProfile = (profile) => lower(profile?.access) === 'admin' || (profile?.permissions || []).map(lower).includes('all')
 
-// The sections of a module this profile may be put on: admins every one,
-// everyone else those whose approve_<section> they hold.
+// The sections of a module this profile may be put on: admins holding
+// everything every one, everyone else those whose approve_<section> they
+// hold. None for a login that is turned off.
 export const sectionsHeld = (profile, moduleKey) => {
+    if (!profile || profile.enableLogin === false) return []
     const known = APPROVAL_SECTIONS[moduleKey] || []
     if (isAdminProfile(profile)) return known
     const held = (profile?.permissions || []).map(lower)
@@ -94,3 +96,55 @@ export const waitsForMe = (item, me, cfg) => {
     const level = Number(cfg.level) || 1
     return ranked ? level > top : top <= level
 }
+
+// What would come off Approval Rules for this login, given their profile as
+// it will be once saved (null when the login is being deleted). The server
+// does the same after saving (wageserver UserModule/Approvals/approverPrune.js)
+// and answers with the same shape; change both together. Each entry is
+// { module, rank, removed, left, whole, afterwards } where afterwards is
+// 'ok', 'nofinal' (approvers left, none at the final rank) or 'none'.
+export const approvalsLost = (modules, emailid, profile) => {
+    const out = []
+    Object.entries(modules || {}).forEach(([moduleKey, rules]) => {
+        const ids = rules?.approverIds || {}
+        const key = Object.keys(ids).find((id) => lower(id) === lower(emailid))
+        if (key === undefined) return
+        const known = APPROVAL_SECTIONS[lower(moduleKey)]
+        const gone = !profile || profile.enableLogin === false
+        if (!known && !gone) return
+        const entry = ids[key] || {}
+        const listed = sectionsOf(entry)
+        const wanted = listed.includes('all') ? (known || []) : listed
+        const have = sectionsHeld(profile, lower(moduleKey))
+        const left = known ? wanted.filter((section) => have.includes(section)) : []
+        if (known && left.length === wanted.length && wanted.length) return
+        const rankOf = (value) => Number(value?.[rules?.type || 'rank']) || 1
+        const final = Math.max(1, Number(rules?.finalLevel) || 1)
+        const others = Object.entries(ids).filter(([id]) => id !== key && id !== 'emailid')
+        const othersLeft = left.length ? [...others, [key, entry]] : others
+        out.push({
+            module: lower(moduleKey),
+            rank: rankOf(entry),
+            removed: wanted.filter((section) => !left.includes(section)),
+            left,
+            whole: !left.length,
+            afterwards: !othersLeft.length ? 'none' : (othersLeft.some(([, value]) => rankOf(value) >= final) ? 'ok' : 'nofinal'),
+        })
+    })
+    return out
+}
+
+// The same, in words, for the person making the change.
+export const describeApprovalChanges = (changes, who) => (changes || []).map((change) => {
+    const moduleName = MODULE_NAMES[change.module] || change.module
+    const sections = change.removed.map((section) => SECTION_NAMES[section] || section).join(', ')
+    const what = change.whole
+        ? `${who} comes off the ${moduleName} workflow (rank ${change.rank}${sections ? `: ${sections}` : ''}).`
+        : `${who} stops approving ${sections} on the ${moduleName} workflow (rank ${change.rank}).`
+    const after = change.afterwards === 'none'
+        ? ` Nobody is listed for ${moduleName} now, so anyone holding its approval permission approves alone.`
+        : change.afterwards === 'nofinal'
+            ? ` ${moduleName} has nobody at its final rank now, so its requests wait until someone is added in Approval Rules.`
+            : ''
+    return what + after
+})

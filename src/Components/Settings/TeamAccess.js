@@ -4,10 +4,10 @@ import { PASSWORD_HINT } from '../../Resources/passwordRule'
 import { Button, Card, Check, Empty, Loading, Field, Notice, Paged, SearchBox, SectionHead, SlideOver, Switch, Tag } from '../Shared/ui/kit'
 import SignInDevices from './SignInDevices'
 import { permissionFits, permissionLabel } from './permissionLabels'
-import { APPROVAL_SECTIONS, MODULE_NAMES, SECTION_NAMES, hasWorkflow, isOnWorkflow, moduleOfSection } from '../../Resources/approvalWorkflow'
+import { APPROVAL_SECTIONS, MODULE_NAMES, SECTION_NAMES, approvalsLost, describeApprovalChanges, hasWorkflow, isOnWorkflow, moduleOfSection } from '../../Resources/approvalWorkflow'
 
 /** Everyone who can sign in. Picking a person opens their access beside the list. */
-export const TeamList = ({ rows, total, query, onQuery, sort, onSort, pages, onOpen, onAdd, selectedId }) => (
+export const TeamList = ({ rows, total, query, onQuery, sort, onSort, status = 'active', onStatus, pages, onOpen, onAdd, selectedId }) => (
     <>
         <SectionHead
             title='Team Access'
@@ -16,6 +16,11 @@ export const TeamList = ({ rows, total, query, onQuery, sort, onSort, pages, onO
         />
         <div className='ux-toolbar'>
             <SearchBox label='Search team by name or ID' value={query} onChange={(event) => onQuery(event.target.value)} />
+            <select className='ux-input' aria-label='Show active or inactive logins' value={status} onChange={(event) => onStatus(event.target.value)}>
+                <option value='active'>Active (can sign in)</option>
+                <option value='inactive'>Not active (sign-in off)</option>
+                <option value='all'>Everyone</option>
+            </select>
             <select className='ux-input' aria-label='Sort team' value={sort} onChange={(event) => onSort(event.target.value)}>
                 <option value='name-asc'>Name, A to Z</option>
                 <option value='name-desc'>Name, Z to A</option>
@@ -26,8 +31,8 @@ export const TeamList = ({ rows, total, query, onQuery, sort, onSort, pages, onO
         </div>
         <Card flush>
             {/* The list always holds at least the person reading it, so an empty one is still loading. */}
-            {rows.length === 0 ? (query ? <Empty>No one on the team matches that search.</Empty> : <Loading label='Loading the team' rows={4} />) : (
-                <Paged rows={rows} label='the team' resetKey={`${query}|${sort}`}>{(shown) => <table className='ux-table'>
+            {rows.length === 0 ? (query || status === 'inactive' ? <Empty>{query ? 'No one on the team matches that search.' : 'Every login can sign in. None is turned off.'}</Empty> : <Loading label='Loading the team' rows={4} />) : (
+                <Paged rows={rows} label='the team' resetKey={`${query}|${sort}|${status}`}>{(shown) => <table className='ux-table'>
                     <thead><tr><th>Name</th><th>Access level</th><th>Sign-in</th><th className='is-num'>Permissions</th><th>Opens on</th><th aria-label='Open' /></tr></thead>
                     <tbody>
                         {shown.map(({ profile, name, isSuperAdmin }, index) => (
@@ -38,7 +43,7 @@ export const TeamList = ({ rows, total, query, onQuery, sort, onSort, pages, onO
                                 </td>
                                 <td data-label='Access level'>{isSuperAdmin ? <Tag tone='info'>Admin</Tag> : <Tag>User</Tag>}</td>
                                 <td data-label='Sign-in'>{profile.enableLogin ? <Tag tone='good'>On</Tag> : <Tag tone='warn'>Off</Tag>}</td>
-                                <td data-label='Permissions' className='is-num'>{isSuperAdmin || (profile.permissions || []).includes('all') ? 'All' : (profile.permissions || []).length}</td>
+                                <td data-label='Permissions' className='is-num'>{profile.access === 'admin' || (profile.permissions || []).includes('all') ? 'All' : (profile.permissions || []).length}</td>
                                 <td data-label='Opens on'>{profile.defaultModule ? (pages.find((page) => page.key === profile.defaultModule)?.label || profile.defaultModule) : 'Automatic'}</td>
                                 <td className='is-end settings-chevron'><IoChevronForward aria-hidden='true' /></td>
                             </tr>
@@ -135,6 +140,17 @@ export const ProfilePanel = ({
         })
         .reduce((byModule, section) => ({ ...byModule, [moduleOfSection(section)]: [...(byModule[moduleOfSection(section)] || []), section] }), {}))
 
+    // Said before saving or removing: whatever this person could no longer
+    // approve comes off Approval Rules at once (the server does it after the
+    // save and reports back what it did).
+    const after = person ? {
+        access: person.access,
+        status: details.accessLevel,
+        enableLogin: details.enableLogin,
+        permissions: details.accessLevel === 'admin' ? (targetAdmin ? held : [...held, 'all']) : held.filter((key) => key !== 'all'),
+    } : null
+    const losing = person && mayEdit ? approvalsLost(approvalConfig?.modules, person.emailid, confirmingDelete ? null : after) : []
+
     let levelHint = ''
     if (person && isOwner) levelHint = 'The workspace owner is always an admin.'
     else if (person && isSelf) levelHint = 'Another admin has to change your own access level.'
@@ -165,6 +181,7 @@ export const ProfilePanel = ({
             )}
         >
             <div className='ux-block'>
+                {losing.length ? <div className='settings-gap-below'><Notice tone='warn' title={confirmingDelete ? 'Removing this profile also changes Approval Rules' : 'Saving also changes Approval Rules'}>{describeApprovalChanges(losing, login).map((line) => <p key={line}>{line}</p>)}</Notice></div> : null}
                 {!canSave && <div className='settings-gap-below'><Notice tone='plain'>{ownerProfile ? 'The workspace owner holds every permission. This profile is shown for reference.' : 'Only the workspace owner can change or remove an admin. Ask the owner to make changes here.'}</Notice></div>}
                 <h3 className='ux-section'>Sign-in details</h3>
                 <div className='ux-grid'>

@@ -48,7 +48,7 @@ const EditField = ({ field, value, options, isNew, onField }) => {
 const EmployeePanel = ({
     employee, fields, isNew, editing, canEdit, canSeePay, photos, avatar, pending, choices,
     saving, status, problem, changed,
-    onField, onPhoto, onEdit, onDiscard, onSave, onCheckDelete, onDelete, onPrint, from, onBack, onClose,
+    onField, onPhoto, onEdit, onDiscard, onSave, onCheckDelete, onDelete, onPrint, from, onBack, onClose, notice = [],
 }) => {
     const [tab, setTab] = useKept(isNew ? '' : `tab ${employee.i_d}`, 'basic')
     const [asking, setAsking] = useState('')
@@ -104,6 +104,7 @@ const EmployeePanel = ({
                     </div>
                 ) : null}
                 {problem || status ? <div className='ux-message'><Notice tone={problem ? 'warn' : 'plain'} title={problem ? 'This needs your attention' : ''}><span role='status'>{problem || status}</span></Notice></div> : null}
+                {notice.length ? <div className='ux-message'><Notice tone='warn' title='Saving this dismissal also changes Approval Rules'>{notice.map((line) => <p key={line}>{line}</p>)}</Notice></div> : null}
                 <Tabs label='Parts of the employee record' items={TABS} value={tab} onChange={setTab} />
                 {photo ? (
                     <div className='emp-photo'>
