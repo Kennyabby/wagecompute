@@ -3,8 +3,7 @@ import BCCustomise from './BCCustomise'
 import { keepToLimits, useBCAccess } from './bcAccess'
 import { useUrlState } from './bcUrl'
 import ContextProvider from '../../Resources/ContextProvider'
-import StatCard from '../Shared/ui/StatCard'
-import StatCardGrid from '../Shared/ui/StatCardGrid'
+import { StatCard, StatCardGrid } from './bcUi'
 import BCChart from './BCChart'
 import BCDataTable, { isNumericColumn } from './BCDataTable'
 import BCBuilder from './BCBuilder'
@@ -15,6 +14,7 @@ import { whereFromDefinition } from '../../utils/exportAddress'
 import BCFilterBar, { initialFilterValues } from './BCFilterBar'
 import { formatKpi, formatValue } from './bcFormat'
 import BCPreparing, { BCUpdating, usePreparingRetry } from './BCPreparing'
+import { Button, Dialog, Field, Loading, Notice } from '../Shared/ui/kit'
 
 // Filter values written out for the export header, so a printed report says
 // what it was filtered to.
@@ -144,14 +144,14 @@ const ReportViewer = ({ api, definition, lookups, lastSyncedAt, onBack, onLoaded
         <div className='bc-page'>
             <div className='bc-report-head'>
                 <div>
-                    <button type='button' className='bc-link-button' onClick={onBack}>&larr; All reports</button>
+                    <button type='button' className='ux-btn is-quiet is-small' onClick={onBack}>&larr; All reports</button>
                     <h2>{definition.title}</h2>
                     <p className='bc-muted'>{definition.description}</p>
                 </div>
                 <div className='bc-actions'>
-                    {mayEdit && !definition.custom && <button type='button' className='bc-button' aria-expanded={customising} onClick={() => setCustomising(!customising)}>Edit report</button>}
-                    <button type='button' className='bc-button' disabled={!can('reports.export') || !report?.rows.length || !!exporting} onClick={() => exportReport('excel')}>{exporting === 'excel' ? 'Exporting...' : 'Export Excel'}</button>
-                    <button type='button' className='bc-button' disabled={!can('reports.export') || !report?.rows.length || !!exporting} onClick={() => exportReport('pdf')}>{exporting === 'pdf' ? 'Exporting...' : 'Export PDF'}</button>
+                    {mayEdit && !definition.custom && <button type='button' className='ux-btn' aria-expanded={customising} onClick={() => setCustomising(!customising)}>Edit report</button>}
+                    <button type='button' className='ux-btn' disabled={!can('reports.export') || !report?.rows.length || !!exporting} onClick={() => exportReport('excel')}>{exporting === 'excel' ? 'Exporting...' : 'Export to Excel'}</button>
+                    <button type='button' className='ux-btn' disabled={!can('reports.export') || !report?.rows.length || !!exporting} onClick={() => exportReport('pdf')}>{exporting === 'pdf' ? 'Exporting...' : 'Download as PDF'}</button>
                 </div>
             </div>
 
@@ -159,10 +159,10 @@ const ReportViewer = ({ api, definition, lookups, lastSyncedAt, onBack, onLoaded
 
             <BCFilterBar filters={filters} values={values} onChange={setValues} lookups={reportLookups} onSubmit={() => run(values)} busy={loading} />
 
-            {error && <div className='bc-banner bc-banner-error'>{error}</div>}
+            {error && <Notice tone='warn' title='The report could not be run' action={<Button small onClick={() => run(values)}>Try again</Button>}>{error}</Notice>}
             <BCPreparing progress={preparing} />
             <BCUpdating since={updating} />
-            {!report && loading && !preparing && <p className='bc-empty'>Running the report...</p>}
+            {!report && loading && !preparing && <p className='ux-empty'>Running the report...</p>}
 
             {report && (
                 <div className={`bc-page ${loading ? 'bc-stale' : ''}`}>
@@ -183,13 +183,13 @@ const ReportViewer = ({ api, definition, lookups, lastSyncedAt, onBack, onLoaded
                             {report.charts.map((chart) => <BCChart key={chart.key} chart={chart} />)}
                         </div>
                     )}
-                    {report.meta?.note && <div className='bc-banner bc-banner-info'>{report.meta.note}</div>}
+                    {report.meta?.note && <div className='ux-notice bc-notice'>{report.meta.note}</div>}
                     {/* Another report that takes this one further, such as the
                         check behind a balance sheet that does not balance. */}
                     {onOpenReport && report.meta?.links?.length > 0 && (
                         <div className='bc-actions'>
                             {report.meta.links.map((link) => (
-                                <button key={link.report} type='button' className='bc-button bc-button-primary' onClick={() => onOpenReport(link.report, link.params)}>{link.label}</button>
+                                <button key={link.report} type='button' className='ux-btn is-primary' onClick={() => onOpenReport(link.report, link.params)}>{link.label}</button>
                             ))}
                         </div>
                     )}
@@ -231,29 +231,27 @@ export const DeleteReportDialog = ({ report, busy, onConfirm, onCancel }) => {
     const [typed, setTyped] = useState('')
     const matches = typed.trim().toLowerCase() === report.title.trim().toLowerCase()
     return (
-        <div className='bc-modal-backdrop' onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onCancel() }}>
-            <form className='bc-modal bc-modal-narrow' role='dialog' aria-modal='true' aria-label={`Delete ${report.title}`} onSubmit={(event) => { event.preventDefault(); if (matches && !busy) onConfirm() }}>
-                <header className='bc-modal-head'>
-                    <h2>Delete "{report.title}"?</h2>
-                </header>
-                <div className='bc-modal-body'>
-                    <p>
-                        This {report.custom?.draft ? 'draft' : 'report'} and everything set up in it will be removed for good: its rows, figures, formulas, filters, tiles and chart.
-                        {report.custom?.pinned ? ' It will also disappear from the dashboard.' : ''}
-                        {report.custom?.draft ? '' : ' Nobody will be able to run it any more.'} It cannot be brought back.
-                    </p>
-                    <p>The data in Business Central is not touched.</p>
-                    <label className='bc-field'>
-                        <span className='bc-field-label'>To confirm, type the report's name: <strong>{report.title}</strong></span>
-                        <input className='bc-input' autoFocus value={typed} onChange={(event) => setTyped(event.target.value)} aria-label='Type the report name to confirm' autoComplete='off' />
-                    </label>
-                    <div className='bc-actions'>
-                        <button type='button' className='bc-button' disabled={busy} onClick={onCancel}>Keep the report</button>
-                        <button type='submit' className='bc-button bc-button-danger' disabled={!matches || busy}>{busy ? 'Deleting...' : 'Delete for good'}</button>
-                    </div>
-                </div>
-            </form>
-        </div>
+        <Dialog
+            title={`Delete "${report.title}"?`}
+            onClose={() => { if (!busy) onCancel() }}
+            onSubmit={() => { if (matches && !busy) onConfirm() }}
+            footer={(
+                <>
+                    <Button disabled={busy} onClick={onCancel}>Keep the report</Button>
+                    <Button type='submit' variant='danger' disabled={!matches || busy}>{busy ? 'Deleting...' : 'Delete for good'}</Button>
+                </>
+            )}
+        >
+            <p>
+                This {report.custom?.draft ? 'draft' : 'report'} and everything set up in it will be removed for good: its rows, figures, formulas, filters, tiles and chart.
+                {report.custom?.pinned ? ' It will also disappear from the dashboard.' : ''}
+                {report.custom?.draft ? '' : ' Nobody will be able to run it any more.'} It cannot be brought back.
+            </p>
+            <p>The data in Business Central is not touched.</p>
+            <Field label={<>To confirm, type the report's name: <strong>{report.title}</strong></>}>
+                <input autoFocus value={typed} onChange={(event) => setTyped(event.target.value)} aria-label='Type the report name to confirm' autoComplete='off' />
+            </Field>
+        </Dialog>
     )
 }
 
@@ -349,14 +347,14 @@ const BCReports = ({ api, lookups, lastSyncedAt, openKey, openPreset, onOpenKey,
     return (
         <div className='bc-page'>
             {toDelete && <DeleteReportDialog report={toDelete} busy={deleting} onConfirm={() => remove(toDelete)} onCancel={() => setToDelete(null)} />}
-            {error && <div className='bc-banner bc-banner-error'>{error}</div>}
-            {!catalogue && !error && <p className='bc-empty'>Loading reports...</p>}
+            {error && <Notice tone='warn' title='The reports could not be loaded' action={<Button small onClick={() => { setError(''); setVersion((was) => was + 1) }}>Try again</Button>}>{error}</Notice>}
+            {!catalogue && !error && <Loading label='Loading reports' />}
             {catalogue && (
                 <>
                     <div className='bc-report-head'>
-                        <input className='bc-input bc-search' placeholder='Search reports' value={search} onChange={(event) => setSearch(event.target.value)} aria-label='Search reports' />
+                        <input className='ux-input bc-search' placeholder='Search reports' value={search} onChange={(event) => setSearch(event.target.value)} aria-label='Search reports' />
                         <div className='bc-actions'>
-                            {can('builder.use') && <button type='button' className='bc-button bc-button-primary' onClick={() => setBuilding({})}>Build a report</button>}
+                            {can('builder.use') && <button type='button' className='ux-btn is-primary' onClick={() => setBuilding({})}>Build a report</button>}
                         </div>
                     </div>
                     {catalogue.domains.map((domain) => {
@@ -388,8 +386,8 @@ const BCReports = ({ api, lookups, lastSyncedAt, openKey, openPreset, onOpenKey,
                                             <div key={report.key} className='bc-report-own'>
                                                 {card}
                                                 <span className='bc-report-own-actions'>
-                                                    {can('builder.use') && <button type='button' className='bc-link-button' onClick={() => edit(report)}>{report.custom.draft ? 'Continue' : 'Edit'}</button>}
-                                                    {can('builder.save') && <button type='button' className='bc-link-button' onClick={() => setToDelete(report)}>Delete</button>}
+                                                    {can('builder.use') && <button type='button' className='ux-btn is-quiet is-small' onClick={() => edit(report)}>{report.custom.draft ? 'Continue' : 'Edit'}</button>}
+                                                    {can('builder.save') && <button type='button' className='ux-btn is-quiet is-small' onClick={() => setToDelete(report)}>Delete</button>}
                                                     {report.custom.createdBy && <span className='bc-muted'>By {report.custom.createdBy}</span>}
                                                 </span>
                                             </div>
@@ -402,7 +400,7 @@ const BCReports = ({ api, lookups, lastSyncedAt, openKey, openPreset, onOpenKey,
                     {catalogue.reports.some((report) => !report.available) && (
                         <p className='bc-muted'>
                             Reports that are not available yet need a page that is not published, mapped or synced.
-                            {' '}<button type='button' className='bc-link-button' onClick={() => onGoTo('data')}>Open Data</button>
+                            {' '}<button type='button' className='ux-btn is-quiet is-small' onClick={() => onGoTo('data')}>Open Data</button>
                         </p>
                     )}
                 </>

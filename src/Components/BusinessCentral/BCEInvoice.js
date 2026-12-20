@@ -4,6 +4,7 @@ import { formatAgo, formatDateTime, formatValue, todayString } from './bcFormat'
 import { downloadTemplate, printInvoice, readSpreadsheet } from './bcEinvFiles'
 import { useUrlState } from './bcUrl'
 import { confirmAction } from '../../Resources/confirmAction'
+import { Button, Dialog, LoadFailed, Loading, Notice, TableRoom } from '../Shared/ui/kit'
 
 // How often the page asks the server to look at the ERP for new documents.
 const LIVE_POLL_MS = 45000
@@ -97,15 +98,9 @@ const InvoiceDetail = ({ api, id, onClose, onChanged, notify }) => {
     // have them entered here.
     const ownLedger = String(doc?.sourceKey || '').startsWith('bc:')
     return (
-        <div className='bc-modal-backdrop' onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
-            <div className='bc-modal' role='dialog' aria-modal='true' aria-label={heading}>
-                <header className='bc-modal-head'>
-                    <h3>{heading}</h3>
-                    <button type='button' className='bc-button' onClick={onClose}>Close</button>
-                </header>
-                <div className='bc-modal-body'>
-                    {error && <div className='bc-banner bc-banner-error'>{error}</div>}
-                    {!doc && !error && <p className='bc-empty'>Loading...</p>}
+        <Dialog wide className='bc-dialog-wide' title={heading} onClose={onClose} footer={<Button onClick={onClose}>Close</Button>}>
+                    {error && <LoadFailed onRetry={load}>{error}</LoadFailed>}
+                    {!doc && !error && <Loading label='Loading the document' />}
                     {doc && (
                         <>
                             <div className='bc-einv-facts'>
@@ -128,7 +123,7 @@ const InvoiceDetail = ({ api, id, onClose, onChanged, notify }) => {
                                 </div>
                             )}
 
-                            {reasonOf(doc) && doc.status !== 'needsAttention' && <div className={`bc-banner ${['signed', 'excluded'].includes(doc.status) ? 'bc-banner-info' : 'bc-banner-error'}`}>{reasonOf(doc)}</div>}
+                            {reasonOf(doc) && doc.status !== 'needsAttention' && <div className={`ux-notice bc-notice ${['signed', 'excluded'].includes(doc.status) ? '' : 'is-warn'}`}>{reasonOf(doc)}</div>}
                             {doc.issues?.length > 0 && doc.status !== 'excluded' && (
                                 <div>
                                     <h4>What is missing</h4>
@@ -138,33 +133,33 @@ const InvoiceDetail = ({ api, id, onClose, onChanged, notify }) => {
                             {doc.warnings?.length > 0 && <ul className='bc-einv-list bc-muted'>{doc.warnings.map((warning) => <li key={warning.code}>{warning.message}</li>)}</ul>}
 
                             <div className='bc-einv-actions'>
-                                {canSend && ['ready', 'failed', 'rejected'].includes(doc.status) && doc.payload && <button type='button' className='bc-button bc-button-primary' disabled={busy} onClick={() => act(() => api.einvSend([doc.id]), 'Sent to NRS. See the status above for the answer.')}>{doc.status === 'ready' ? 'Send to NRS' : 'Try again'}</button>}
-                                <button type='button' className='bc-button' onClick={print}>{doc.status === 'signed' ? 'Print stamped invoice' : 'Print draft'}</button>
-                                {canSend && doc.status === 'signed' && <button type='button' className='bc-button' disabled={busy} onClick={() => act(() => api.einvRefresh(doc.id))}>Check with NRS</button>}
-                                {canSend && !['signed', 'sending', 'excluded'].includes(doc.status) && <button type='button' className='bc-button' disabled={busy} onClick={() => act(() => api.einvExclude([doc.id], true), 'Left out of e-invoicing.')}>Leave out</button>}
-                                {canSend && doc.status === 'excluded' && <button type='button' className='bc-button' disabled={busy} onClick={() => act(() => api.einvExclude([doc.id], false), 'Brought back.')}>Bring back</button>}
+                                {canSend && ['ready', 'failed', 'rejected'].includes(doc.status) && doc.payload && <button type='button' className='ux-btn is-primary' disabled={busy} onClick={() => act(() => api.einvSend([doc.id]), 'Sent to NRS. See the status above for the answer.')}>{doc.status === 'ready' ? 'Send to NRS' : 'Try again'}</button>}
+                                <button type='button' className='ux-btn' onClick={print}>{doc.status === 'signed' ? 'Print stamped invoice' : 'Print draft'}</button>
+                                {canSend && doc.status === 'signed' && <button type='button' className='ux-btn' disabled={busy} onClick={() => act(() => api.einvRefresh(doc.id))}>Check with NRS</button>}
+                                {canSend && !['signed', 'sending', 'excluded'].includes(doc.status) && <button type='button' className='ux-btn' disabled={busy} onClick={() => act(() => api.einvExclude([doc.id], true), 'Left out of e-invoicing.')}>Leave out</button>}
+                                {canSend && doc.status === 'excluded' && <button type='button' className='ux-btn' disabled={busy} onClick={() => act(() => api.einvExclude([doc.id], false), 'Brought back.')}>Bring back</button>}
                             </div>
 
                             {doc.status === 'signed' && doc.docType === 'invoice' && !ownLedger && doc.payment?.status !== 'PAID' && (
                                 <div className='bc-einv-toolbar'>
-                                    <label className='bc-field'><span className='bc-field-label'>Total paid so far</span><input className='bc-input' inputMode='decimal' value={paid} onChange={(event) => setPaid(event.target.value)} /></label>
-                                    <button type='button' className='bc-button' disabled={!canSend || busy || !(Number(paid) > 0)} onClick={() => act(() => api.einvPayment(doc.id, Number(paid)), 'Payment reported to NRS.')}>Report payment</button>
+                                    <label className='bc-field'><span className='bc-field-label'>Total paid so far</span><input className='ux-input' inputMode='decimal' value={paid} onChange={(event) => setPaid(event.target.value)} /></label>
+                                    <button type='button' className='ux-btn' disabled={!canSend || busy || !(Number(paid) > 0)} onClick={() => act(() => api.einvPayment(doc.id, Number(paid)), 'Payment reported to NRS.')}>Report payment</button>
                                 </div>
                             )}
 
                             <div>
                                 <h4>Lines</h4>
-                                <div className='bc-table-scroll'>
-                                    <table className='bc-table'>
-                                        <thead><tr><th>Item</th><th>Description</th><th className='bc-num'>Quantity</th><th>Unit</th><th className='bc-num'>Price</th><th className='bc-num'>Amount</th><th className='bc-num'>VAT</th></tr></thead>
+                                <TableRoom>
+                                    <table className='ux-table'>
+                                        <thead><tr><th>Item</th><th>Description</th><th className='is-num'>Quantity</th><th>Unit</th><th className='is-num'>Price</th><th className='is-num'>Amount</th><th className='is-num'>VAT</th></tr></thead>
                                         <tbody>
                                             {(doc.invoice?.lines || []).map((line, index) => (
                                                 // eslint-disable-next-line react/no-array-index-key
-                                                <tr key={index}><td>{line.itemRef}</td><td>{line.name}</td><td className='bc-num'>{formatValue(line.quantity, 'number')}</td><td>{line.unitSource}</td><td className='bc-num'>{money(line.unitPrice)}</td><td className='bc-num'>{money(line.lineAmount)}</td><td className='bc-num'>{money(line.vatAmount)}</td></tr>
+                                                <tr key={index}><td>{line.itemRef}</td><td>{line.name}</td><td className='is-num'>{formatValue(line.quantity, 'number')}</td><td>{line.unitSource}</td><td className='is-num'>{money(line.unitPrice)}</td><td className='is-num'>{money(line.lineAmount)}</td><td className='is-num'>{money(line.vatAmount)}</td></tr>
                                             ))}
                                         </tbody>
                                     </table>
-                                </div>
+                                </TableRoom>
                             </div>
 
                             <div>
@@ -189,16 +184,14 @@ const InvoiceDetail = ({ api, id, onClose, onChanged, notify }) => {
                             )}
                         </>
                     )}
-                </div>
-            </div>
-        </div>
+        </Dialog>
     )
 }
 
 // Says what the background reading is doing, in one line.
 const LiveStrip = ({ live }) => {
     if (!live) return null
-    if (live.error) return <div className='bc-banner bc-banner-warn'>Business Central could not be read just now, so this list may be behind: {live.error}</div>
+    if (live.error) return <div className='ux-notice is-warn bc-notice'>Business Central could not be read just now, so this list may be behind: {live.error}</div>
     const history = live.history
     let text = live.lastFetch ? `Live from Business Central. Last checked ${formatAgo(live.lastFetch.at).toLowerCase()}.` : 'Reading Business Central for the first time...'
     if (history && !history.complete) text = `${text} Older invoices are still arriving: read back to ${history.next || 'the start'} so far, of history that begins ${history.earliest || 'earlier'}.`
@@ -272,14 +265,14 @@ const Invoices = ({ api, counts, onCounts, notify, onGoTo, ready }) => {
             <div className='bc-card'>
                 <LiveStrip live={live} />
                 <div className='bc-einv-toolbar'>
-                    <label className='bc-field bc-field-narrow'><span className='bc-field-label'>Show posted from</span><input type='date' className='bc-input' value={range.from} onChange={(event) => { setRange({ ...range, from: event.target.value }); setPage(1) }} /></label>
-                    <label className='bc-field bc-field-narrow'><span className='bc-field-label'>To</span><input type='date' className='bc-input' value={range.to} onChange={(event) => { setRange({ ...range, to: event.target.value }); setPage(1) }} /></label>
-                    <button type='button' className='bc-button' onClick={() => { setRange({ from: '', to: '' }); setPage(1) }}>All dates</button>
-                    {canSend && <button type='button' className='bc-button bc-button-primary' disabled={!!busy || !ready || !counts?.ready?.count} title={ready ? '' : 'Finish the setup page first'} onClick={() => run('send', () => api.einvSend(), sentSummary)}>{busy === 'send' ? 'Sending...' : `Send all ready (${counts?.ready?.count || 0})`}</button>}
+                    <label className='bc-field bc-field-narrow'><span className='bc-field-label'>Show posted from</span><input type='date' className='ux-input' value={range.from} onChange={(event) => { setRange({ ...range, from: event.target.value }); setPage(1) }} /></label>
+                    <label className='bc-field bc-field-narrow'><span className='bc-field-label'>To</span><input type='date' className='ux-input' value={range.to} onChange={(event) => { setRange({ ...range, to: event.target.value }); setPage(1) }} /></label>
+                    <button type='button' className='ux-btn' onClick={() => { setRange({ from: '', to: '' }); setPage(1) }}>All dates</button>
+                    {canSend && <button type='button' className='ux-btn is-primary' disabled={!!busy || !ready || !counts?.ready?.count} title={ready ? '' : 'Finish the setup page first'} onClick={() => run('send', () => api.einvSend(), sentSummary)}>{busy === 'send' ? 'Sending...' : `Send all ready (${counts?.ready?.count || 0})`}</button>}
                 </div>
                 <p className='bc-muted'>
                     The dates only choose what is shown. Invoices posted in Business Central arrive here by themselves, whatever period is picked.{' '}
-                    {canSend && <button type='button' className='bc-link-button' disabled={!!busy} onClick={() => run('fetch', () => api.einvFetch(range), fetchSummary)}>{busy === 'fetch' ? 'Reading...' : 'Read this period again now'}</button>}
+                    {canSend && <button type='button' className='ux-btn is-quiet is-small' disabled={!!busy} onClick={() => run('fetch', () => api.einvFetch(range), fetchSummary)}>{busy === 'fetch' ? 'Reading...' : 'Read this period again now'}</button>}
                     {' '}to pick up a correction made in Business Central to an invoice that has not been sent.
                 </p>
             </div>
@@ -293,43 +286,43 @@ const Invoices = ({ api, counts, onCounts, notify, onGoTo, ready }) => {
                     ))}
                 </nav>
                 <div className='bc-einv-toolbar'>
-                    <input type='search' className='bc-input bc-search' placeholder='Search number, customer or reference' aria-label='Search documents' value={search} onChange={(event) => { setSearch(event.target.value); setPage(1) }} />
-                    {canSend && chosen.length > 0 && sendable && <button type='button' className='bc-button bc-button-primary' disabled={!!busy || !ready} onClick={() => run('send', () => api.einvSend(chosen), sentSummary)}>Send {chosen.length} selected</button>}
-                    {canSend && chosen.length > 0 && !['signed', 'excluded'].includes(status) && <button type='button' className='bc-button' disabled={!!busy} onClick={() => run('exclude', () => api.einvExclude(chosen, true), (response) => `${response.changed} document(s) left out.`)}>Leave out {chosen.length}</button>}
-                    {canSend && chosen.length > 0 && status === 'excluded' && <button type='button' className='bc-button' disabled={!!busy} onClick={() => run('exclude', () => api.einvExclude(chosen, false), (response) => `${response.changed} document(s) brought back.`)}>Bring back {chosen.length}</button>}
-                    {canSend && status === 'needsAttention' && (counts?.needsAttention?.count || 0) > 0 && <button type='button' className='bc-link-button' onClick={() => onGoTo('mapping')}>Fix what is missing</button>}
+                    <input type='search' className='ux-input bc-search' placeholder='Search number, customer or reference' aria-label='Search documents' value={search} onChange={(event) => { setSearch(event.target.value); setPage(1) }} />
+                    {canSend && chosen.length > 0 && sendable && <button type='button' className='ux-btn is-primary' disabled={!!busy || !ready} onClick={() => run('send', () => api.einvSend(chosen), sentSummary)}>Send {chosen.length} selected</button>}
+                    {canSend && chosen.length > 0 && !['signed', 'excluded'].includes(status) && <button type='button' className='ux-btn' disabled={!!busy} onClick={() => run('exclude', () => api.einvExclude(chosen, true), (response) => `${response.changed} document(s) left out.`)}>Leave out {chosen.length}</button>}
+                    {canSend && chosen.length > 0 && status === 'excluded' && <button type='button' className='ux-btn' disabled={!!busy} onClick={() => run('exclude', () => api.einvExclude(chosen, false), (response) => `${response.changed} document(s) brought back.`)}>Bring back {chosen.length}</button>}
+                    {canSend && status === 'needsAttention' && (counts?.needsAttention?.count || 0) > 0 && <button type='button' className='ux-btn is-quiet is-small' onClick={() => onGoTo('mapping')}>Fix what is missing</button>}
                 </div>
-                {error && <div className='bc-banner bc-banner-error'>{error}</div>}
-                {list.documents.length === 0 && !error ? <p className='bc-empty'>No documents here{search ? ' match the search' : ''}{range.from || range.to ? ' for this period' : ''}.</p> : (
-                    <div className='bc-table-scroll'>
-                        <table className='bc-table'>
+                {error && <Notice tone='warn' title='The documents could not be loaded' action={<Button small onClick={load}>Try again</Button>}>{error}</Notice>}
+                {list.documents.length === 0 && !error ? <p className='ux-empty'>No documents here{search ? ' match the search' : ''}{range.from || range.to ? ' for this period' : ''}.</p> : (
+                    <TableRoom>
+                        <table className='ux-table'>
                             <thead>
                                 <tr>
                                     <th><input type='checkbox' aria-label='Select all on this page' checked={allChosen} onChange={() => setChosen(allChosen ? [] : list.documents.map((doc) => doc.id))} /></th>
-                                    <th>Number</th><th>Date</th><th>Customer</th><th className='bc-num'>Total</th><th>Status</th><th>Reason</th>
+                                    <th>Number</th><th>Date</th><th>Customer</th><th className='is-num'>Total</th><th>Status</th><th>Reason</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 {list.documents.map((doc) => (
                                     <tr key={doc.id}>
                                         <td><input type='checkbox' aria-label={`Select ${doc.documentNo}`} checked={chosen.includes(doc.id)} onChange={() => setChosen(chosen.includes(doc.id) ? chosen.filter((id) => id !== doc.id) : [...chosen, doc.id])} /></td>
-                                        <td><button type='button' className='bc-link-button' onClick={() => setOpen(doc.id)}>{doc.documentNo}</button>{doc.docType === 'creditNote' ? ' (credit note)' : ''}</td>
+                                        <td><button type='button' className='ux-btn is-quiet is-small' onClick={() => setOpen(doc.id)}>{doc.documentNo}</button>{doc.docType === 'creditNote' ? ' (credit note)' : ''}</td>
                                         <td>{doc.issueDate}</td>
                                         <td>{doc.buyerRef} {doc.buyerName}</td>
-                                        <td className='bc-num'>{money(doc.total)}</td>
+                                        <td className='is-num'>{money(doc.total)}</td>
                                         <td><StatusBadge status={doc.status} /></td>
                                         <td className='bc-einv-reason'>{reasonOf(doc)}</td>
                                     </tr>
                                 ))}
                             </tbody>
                         </table>
-                    </div>
+                    </TableRoom>
                 )}
                 {pages > 1 && (
                     <div className='bc-einv-toolbar'>
-                        <button type='button' className='bc-button' disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</button>
+                        <button type='button' className='ux-btn' disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</button>
                         <span className='bc-muted'>Page {page} of {pages} ({list.total.toLocaleString()} documents)</span>
-                        <button type='button' className='bc-button' disabled={page >= pages} onClick={() => setPage(page + 1)}>Next</button>
+                        <button type='button' className='ux-btn' disabled={page >= pages} onClick={() => setPage(page + 1)}>Next</button>
                     </div>
                 )}
             </div>
@@ -357,10 +350,10 @@ const GapRow = ({ gap, onSave, busy }) => {
                     {ordered.map(([field, label, hint]) => (
                         <label key={field} className='bc-field'>
                             <span className='bc-field-label'>{label}{gap.fields.includes(field) || (field === 'hsCode' && gap.fields.includes('productCategory')) ? ' (missing)' : ''}</span>
-                            <input className='bc-input' aria-label={`${label} for ${gap.key}`} placeholder={hint} value={values[field] || ''} onChange={(event) => setValues({ ...values, [field]: event.target.value })} />
+                            <input className='ux-input' aria-label={`${label} for ${gap.key}`} placeholder={hint} value={values[field] || ''} onChange={(event) => setValues({ ...values, [field]: event.target.value })} />
                         </label>
                     ))}
-                    <button type='button' className='bc-button bc-button-primary' disabled={busy || !typed} onClick={() => onSave(gap, values)}>Save</button>
+                    <button type='button' className='ux-btn is-primary' disabled={busy || !typed} onClick={() => onSave(gap, values)}>Save</button>
                 </div>
             )}
         </div>
@@ -393,18 +386,18 @@ const Mapping = ({ api, onCounts, notify, onGoTo }) => {
         return [...byKind]
     }, [gaps])
 
-    if (error) return <div className='bc-banner bc-banner-error'>{error}</div>
-    if (!gaps) return <p className='bc-empty'>Loading...</p>
-    if (!gaps.length) return <div className='bc-card'><p className='bc-empty'>Nothing is missing. Every staged document is either ready, sent or left out.</p></div>
+    if (error) return <div className='ux-notice is-warn bc-notice'>{error}</div>
+    if (!gaps) return <Loading label='Loading' />
+    if (!gaps.length) return <div className='bc-card'><p className='ux-empty'>Nothing is missing. Every staged document is either ready, sent or left out.</p></div>
     return (
         <>
-            <div className='bc-banner bc-banner-info'>
+            <div className='ux-notice bc-notice'>
                 Each row is one thing to fix, with the number of documents waiting on it. What you enter here is used in place of what Business Central holds, so a gap can be closed without waiting for the ERP to be corrected. Correcting it in Business Central and reading the period again works too.
             </div>
             {grouped.map(([kind, rows]) => (
                 <div key={kind} className='bc-card'>
                     <h3>{KIND_TITLES[kind] || kind} ({rows.length})</h3>
-                    {kind === 'setup' && <p className='bc-muted'>These are fixed on the setup page. <button type='button' className='bc-link-button' onClick={() => onGoTo('setup')}>Open setup</button></p>}
+                    {kind === 'setup' && <p className='bc-muted'>These are fixed on the setup page. <button type='button' className='ux-btn is-quiet is-small' onClick={() => onGoTo('setup')}>Open setup</button></p>}
                     {rows.map((gap) => <GapRow key={`${gap.kind}|${gap.key}`} gap={gap} busy={busy} onSave={save} />)}
                 </div>
             ))}
@@ -455,38 +448,38 @@ const AddInvoices = ({ api, onCounts, notify, onGoTo }) => {
 
     return (
         <>
-            <div className='bc-banner bc-banner-info'>Invoices posted in Business Central arrive by themselves and do not need adding here. This page is for invoices kept somewhere else. They go through the same checks and appear in the same list. <button type='button' className='bc-link-button' onClick={() => onGoTo('invoices')}>Back to the list</button></div>
+            <div className='ux-notice bc-notice'>Invoices posted in Business Central arrive by themselves and do not need adding here. This page is for invoices kept somewhere else. They go through the same checks and appear in the same list. <button type='button' className='ux-btn is-quiet is-small' onClick={() => onGoTo('invoices')}>Back to the list</button></div>
             <div className='bc-card'>
                 <h3>From a spreadsheet</h3>
                 <p className='bc-muted'>One row per invoice line. Uploading the same file twice does not add anything twice: an invoice is known by its number.</p>
                 <div className='bc-einv-toolbar'>
-                    <button type='button' className='bc-button' onClick={downloadTemplate}>Download the template</button>
-                    <label className='bc-button bc-button-primary bc-einv-upload'>{busy ? 'Working...' : 'Upload a spreadsheet'}<input type='file' accept='.xlsx,.xls,.csv' aria-label='Upload a spreadsheet' disabled={busy} onChange={upload} /></label>
+                    <button type='button' className='ux-btn' onClick={downloadTemplate}>Download the template</button>
+                    <label className='ux-btn is-primary bc-einv-upload'>{busy ? 'Working...' : 'Upload a spreadsheet'}<input type='file' accept='.xlsx,.xls,.csv' aria-label='Upload a spreadsheet' disabled={busy} onChange={upload} /></label>
                 </div>
                 {problems.length > 0 && <ul className='bc-einv-list'>{problems.slice(0, 20).map((problem) => <li key={problem}>{problem}</li>)}</ul>}
             </div>
             <div className='bc-card'>
                 <h3>Type one in</h3>
                 <div className='bc-einv-form'>
-                    <label className='bc-field'><span className='bc-field-label'>Document number</span><input className='bc-input' value={entry.documentNo} onChange={(event) => setEntry({ ...entry, documentNo: event.target.value })} /></label>
-                    <label className='bc-field'><span className='bc-field-label'>Type</span><select className='bc-input' value={entry.docType} onChange={(event) => setEntry({ ...entry, docType: event.target.value })}><option value='invoice'>Invoice</option><option value='creditNote'>Credit note</option></select></label>
-                    <label className='bc-field'><span className='bc-field-label'>Date</span><input className='bc-input' type='date' value={entry.issueDate} onChange={(event) => setEntry({ ...entry, issueDate: event.target.value })} /></label>
-                    <label className='bc-field'><span className='bc-field-label'>Kind</span><select className='bc-input' value={entry.kind} onChange={(event) => setEntry({ ...entry, kind: event.target.value })}><option value='B2B'>Business (B2B)</option><option value='B2C'>Consumer (B2C)</option><option value='B2G'>Government (B2G)</option></select></label>
-                    {entry.docType === 'creditNote' && <label className='bc-field'><span className='bc-field-label'>Invoice it corrects</span><input className='bc-input' value={entry.originalDocumentNo} onChange={(event) => setEntry({ ...entry, originalDocumentNo: event.target.value })} /></label>}
+                    <label className='bc-field'><span className='bc-field-label'>Document number</span><input className='ux-input' value={entry.documentNo} onChange={(event) => setEntry({ ...entry, documentNo: event.target.value })} /></label>
+                    <label className='bc-field'><span className='bc-field-label'>Type</span><select className='ux-input' value={entry.docType} onChange={(event) => setEntry({ ...entry, docType: event.target.value })}><option value='invoice'>Invoice</option><option value='creditNote'>Credit note</option></select></label>
+                    <label className='bc-field'><span className='bc-field-label'>Date</span><input className='ux-input' type='date' value={entry.issueDate} onChange={(event) => setEntry({ ...entry, issueDate: event.target.value })} /></label>
+                    <label className='bc-field'><span className='bc-field-label'>Kind</span><select className='ux-input' value={entry.kind} onChange={(event) => setEntry({ ...entry, kind: event.target.value })}><option value='B2B'>Business (B2B)</option><option value='B2C'>Consumer (B2C)</option><option value='B2G'>Government (B2G)</option></select></label>
+                    {entry.docType === 'creditNote' && <label className='bc-field'><span className='bc-field-label'>Invoice it corrects</span><input className='ux-input' value={entry.originalDocumentNo} onChange={(event) => setEntry({ ...entry, originalDocumentNo: event.target.value })} /></label>}
                 </div>
                 <div className='bc-einv-form'>
-                    {BUYER_BOXES.map(([field, label]) => <label key={field} className='bc-field'><span className='bc-field-label'>{label}</span><input className='bc-input' value={entry.buyer[field]} onChange={(event) => setEntry({ ...entry, buyer: { ...entry.buyer, [field]: event.target.value } })} /></label>)}
+                    {BUYER_BOXES.map(([field, label]) => <label key={field} className='bc-field'><span className='bc-field-label'>{label}</span><input className='ux-input' value={entry.buyer[field]} onChange={(event) => setEntry({ ...entry, buyer: { ...entry.buyer, [field]: event.target.value } })} /></label>)}
                 </div>
                 {lines.map((line, index) => (
                     // eslint-disable-next-line react/no-array-index-key
                     <div key={index} className='bc-einv-form bc-einv-entry-line'>
-                        {LINE_BOXES.map(([field, label]) => <label key={field} className='bc-field bc-field-narrow'><span className='bc-field-label'>{label}</span><input className='bc-input' aria-label={`${label}, line ${index + 1}`} value={line[field]} onChange={(event) => setLine(index, field, event.target.value)} /></label>)}
-                        {lines.length > 1 && <button type='button' className='bc-button' onClick={() => setLines(lines.filter((unused, at) => at !== index))}>Remove</button>}
+                        {LINE_BOXES.map(([field, label]) => <label key={field} className='bc-field bc-field-narrow'><span className='bc-field-label'>{label}</span><input className='ux-input' aria-label={`${label}, line ${index + 1}`} value={line[field]} onChange={(event) => setLine(index, field, event.target.value)} /></label>)}
+                        {lines.length > 1 && <button type='button' className='ux-btn' onClick={() => setLines(lines.filter((unused, at) => at !== index))}>Remove</button>}
                     </div>
                 ))}
                 <div className='bc-einv-actions'>
-                    <button type='button' className='bc-button' onClick={() => setLines([...lines, { ...EMPTY_LINE }])}>Add a line</button>
-                    <button type='button' className='bc-button bc-button-primary' disabled={busy || !typed} onClick={saveEntry}>Add this invoice</button>
+                    <button type='button' className='ux-btn' onClick={() => setLines([...lines, { ...EMPTY_LINE }])}>Add a line</button>
+                    <button type='button' className='ux-btn is-primary' disabled={busy || !typed} onClick={saveEntry}>Add this invoice</button>
                 </div>
             </div>
         </>
@@ -537,22 +530,22 @@ const ApiKeys = ({ api, keys, notify, onChanged }) => {
             <p className='bc-muted'>
                 An ERP that is not Business Central can push its invoices here and ask what became of them. Make a key for it below. It sends the key in the header x-einvoice-key to this workspace&apos;s own address: POST /einvoice/api/v1/invoices to hand invoices over, GET /einvoice/api/v1/invoices/NUMBER to ask for the status, reference and QR code, and POST /einvoice/api/v1/invoices/NUMBER/payment to report a payment.
             </p>
-            {made && <div className='bc-banner bc-banner-warn'>Copy this key now. It is shown this once and cannot be read again: <code className='bc-einv-key'>{made.key}</code></div>}
+            {made && <div className='ux-notice is-warn bc-notice'>Copy this key now. It is shown this once and cannot be read again: <code className='bc-einv-key'>{made.key}</code></div>}
             {keys.length > 0 && (
-                <div className='bc-table-scroll'>
-                    <table className='bc-table'>
+                <TableRoom>
+                    <table className='ux-table'>
                         <thead><tr><th>Name</th><th>Made</th><th>Last used</th><th /></tr></thead>
                         <tbody>
                             {keys.map((entry) => (
-                                <tr key={entry.id}><td>{entry.name}</td><td>{formatDateTime(entry.createdAt)}</td><td>{entry.lastUsedAt ? formatDateTime(entry.lastUsedAt) : 'Never'}</td><td><button type='button' className='bc-button bc-button-danger' disabled={busy} onClick={() => remove(entry)}>Remove</button></td></tr>
+                                <tr key={entry.id}><td>{entry.name}</td><td>{formatDateTime(entry.createdAt)}</td><td>{entry.lastUsedAt ? formatDateTime(entry.lastUsedAt) : 'Never'}</td><td><button type='button' className='ux-btn is-danger' disabled={busy} onClick={() => remove(entry)}>Remove</button></td></tr>
                             ))}
                         </tbody>
                     </table>
-                </div>
+                </TableRoom>
             )}
             <div className='bc-einv-toolbar'>
-                <label className='bc-field'><span className='bc-field-label'>Name of the system</span><input className='bc-input' placeholder='For example Odoo' value={name} onChange={(event) => setName(event.target.value)} /></label>
-                <button type='button' className='bc-button' disabled={busy || !name.trim()} onClick={create}>Make a key</button>
+                <label className='bc-field'><span className='bc-field-label'>Name of the system</span><input className='ux-input' placeholder='For example Odoo' value={name} onChange={(event) => setName(event.target.value)} /></label>
+                <button type='button' className='ux-btn' disabled={busy || !name.trim()} onClick={create}>Make a key</button>
             </div>
         </div>
     )
@@ -587,13 +580,13 @@ const Setup = ({ api, overview, canManage, onSaved, notify }) => {
     // Only blanks are filled, so details already corrected here are kept.
     const fillSeller = () => { if (source?.seller) setSeller((current) => ({ ...Object.fromEntries(Object.entries(source.seller).filter(([, value]) => value)), ...Object.fromEntries(Object.entries(current).filter(([, value]) => value)) })) }
 
-    if (!canManage) return <div className='bc-banner bc-banner-info'>Only an admin can see and change the e-invoicing setup.</div>
+    if (!canManage) return <div className='ux-notice bc-notice'>Only an admin can see and change the e-invoicing setup.</div>
     const stored = (field) => (saved[`${field}Set`] ? 'Stored. Leave blank to keep it.' : '')
     const lastPass = saved.cycle?.last
     return (
         <>
-            {!overview.secretsConfigured && <div className='bc-banner bc-banner-error'>The server cannot store keys yet (TENANT_SECRETS_KEY is not set). Ask the platform operator to configure it.</div>}
-            {overview.gaps.length > 0 && <div className='bc-banner bc-banner-warn'>Still to do before anything can be sent: {overview.gaps.join(' ')}</div>}
+            {!overview.secretsConfigured && <div className='ux-notice is-warn bc-notice'>The server cannot store keys yet (TENANT_SECRETS_KEY is not set). Ask the platform operator to configure it.</div>}
+            {overview.gaps.length > 0 && <div className='ux-notice is-warn bc-notice'>Still to do before anything can be sent: {overview.gaps.join(' ')}</div>}
 
             <div className='bc-card'>
                 <h3>How to get your NRS keys</h3>
@@ -605,19 +598,19 @@ const Setup = ({ api, overview, canManage, onSaved, notify }) => {
                 <h3>NRS connection</h3>
                 <div className='bc-einv-form'>
                     <label className='bc-field'><span className='bc-field-label'>Environment</span>
-                        <select className='bc-input' value={form.environment} onChange={set('environment')}><option value='test'>Test</option><option value='production'>Production</option></select>
+                        <select className='ux-input' value={form.environment} onChange={set('environment')}><option value='test'>Test</option><option value='production'>Production</option></select>
                     </label>
-                    <label className='bc-field bc-field-range'><span className='bc-field-label'>NRS address (base URL)</span><input className='bc-input' placeholder='https://...' value={form.baseUrl} onChange={set('baseUrl')} /></label>
-                    <label className='bc-field'><span className='bc-field-label'>API key</span><input className='bc-input' type='password' autoComplete='off' placeholder={stored('apiKey')} value={form.apiKey} onChange={set('apiKey')} /></label>
-                    <label className='bc-field'><span className='bc-field-label'>API secret</span><input className='bc-input' type='password' autoComplete='off' placeholder={stored('apiSecret')} value={form.apiSecret} onChange={set('apiSecret')} /></label>
-                    <label className='bc-field'><span className='bc-field-label'>Service ID</span><input className='bc-input' maxLength={8} placeholder='8 letters and digits' value={form.serviceId} onChange={set('serviceId')} /></label>
-                    <label className='bc-field bc-field-range'><span className='bc-field-label'>Business ID</span><input className='bc-input' value={form.businessId} onChange={set('businessId')} /></label>
-                    <label className='bc-field bc-field-range'><span className='bc-field-label'>Report Host (only for fiscalization reporting)</span><input className='bc-input' placeholder='As shown on your NRS dashboard' value={form.reportHost} onChange={set('reportHost')} /></label>
-                    <label className='bc-field bc-field-wide'><span className='bc-field-label'>Public key (from the keys file)</span><textarea className='bc-input' rows={2} placeholder={stored('publicKey')} value={form.publicKey} onChange={set('publicKey')} /></label>
-                    <label className='bc-field bc-field-wide'><span className='bc-field-label'>Certificate (from the keys file)</span><textarea className='bc-input' rows={2} placeholder={stored('certificate')} value={form.certificate} onChange={set('certificate')} /></label>
-                    <label className='bc-field'><span className='bc-field-label'>Send invoices posted from</span><input className='bc-input' type='date' value={form.startDate} onChange={set('startDate')} /></label>
+                    <label className='bc-field bc-field-range'><span className='bc-field-label'>NRS address (base URL)</span><input className='ux-input' placeholder='https://...' value={form.baseUrl} onChange={set('baseUrl')} /></label>
+                    <label className='bc-field'><span className='bc-field-label'>API key</span><input className='ux-input' type='password' autoComplete='off' placeholder={stored('apiKey')} value={form.apiKey} onChange={set('apiKey')} /></label>
+                    <label className='bc-field'><span className='bc-field-label'>API secret</span><input className='ux-input' type='password' autoComplete='off' placeholder={stored('apiSecret')} value={form.apiSecret} onChange={set('apiSecret')} /></label>
+                    <label className='bc-field'><span className='bc-field-label'>Service ID</span><input className='ux-input' maxLength={8} placeholder='8 letters and digits' value={form.serviceId} onChange={set('serviceId')} /></label>
+                    <label className='bc-field bc-field-range'><span className='bc-field-label'>Business ID</span><input className='ux-input' value={form.businessId} onChange={set('businessId')} /></label>
+                    <label className='bc-field bc-field-range'><span className='bc-field-label'>Report Host (only for fiscalization reporting)</span><input className='ux-input' placeholder='As shown on your NRS dashboard' value={form.reportHost} onChange={set('reportHost')} /></label>
+                    <label className='bc-field bc-field-wide'><span className='bc-field-label'>Public key (from the keys file)</span><textarea className='ux-input' rows={2} placeholder={stored('publicKey')} value={form.publicKey} onChange={set('publicKey')} /></label>
+                    <label className='bc-field bc-field-wide'><span className='bc-field-label'>Certificate (from the keys file)</span><textarea className='ux-input' rows={2} placeholder={stored('certificate')} value={form.certificate} onChange={set('certificate')} /></label>
+                    <label className='bc-field'><span className='bc-field-label'>Send invoices posted from</span><input className='ux-input' type='date' value={form.startDate} onChange={set('startDate')} /></label>
                     <label className='bc-field'><span className='bc-field-label'>Customers are normally</span>
-                        <select className='bc-input' value={form.defaultKind} onChange={set('defaultKind')}><option value='B2B'>Businesses (B2B)</option><option value='B2C'>Consumers (B2C)</option><option value='B2G'>Government (B2G)</option></select>
+                        <select className='ux-input' value={form.defaultKind} onChange={set('defaultKind')}><option value='B2B'>Businesses (B2B)</option><option value='B2C'>Consumers (B2C)</option><option value='B2G'>Government (B2G)</option></select>
                     </label>
                 </div>
                 <p className='bc-muted'>Every invoice in Business Central is kept here whatever its date. Those posted before this date are held under &quot;Left out&quot; and are never sent, so switching e-invoicing on does not offer years of old invoices to NRS. Set it to the day your business starts e-invoicing.</p>
@@ -632,23 +625,23 @@ const Setup = ({ api, overview, canManage, onSaved, notify }) => {
                     </label>
                 ))}
                 {lastPass && <p className='bc-muted'>Last pass {formatDateTime(lastPass.at)}{lastPass.errors?.length ? `, with problems: ${lastPass.errors.join(' ')}` : ', with no problems'}.</p>}
-                {saved.writeBack && <div className='bc-einv-toolbar'><button type='button' className='bc-button' disabled={!!busy} onClick={stampNow}>{busy === 'stamps' ? 'Working...' : 'Hand stamps to Business Central now'}</button></div>}
+                {saved.writeBack && <div className='bc-einv-toolbar'><button type='button' className='ux-btn' disabled={!!busy} onClick={stampNow}>{busy === 'stamps' ? 'Working...' : 'Hand stamps to Business Central now'}</button></div>}
             </div>
 
             <div className='bc-card'>
                 <h3>Your business, as it appears on every invoice</h3>
                 <div className='bc-einv-toolbar'>
-                    <button type='button' className='bc-button' disabled={!!busy} onClick={readSource}>{busy === 'source' ? 'Reading...' : 'Check Business Central pages'}</button>
-                    {source?.seller && <button type='button' className='bc-button' onClick={fillSeller}>Fill blanks from Company Information</button>}
+                    <button type='button' className='ux-btn' disabled={!!busy} onClick={readSource}>{busy === 'source' ? 'Reading...' : 'Check Business Central pages'}</button>
+                    {source?.seller && <button type='button' className='ux-btn' onClick={fillSeller}>Fill blanks from Company Information</button>}
                 </div>
                 <div className='bc-einv-form'>
                     {SELLER_FIELDS.map(([field, label]) => (
-                        <label key={field} className='bc-field'><span className='bc-field-label'>{label}</span><input className='bc-input' value={seller[field] || ''} onChange={(event) => setSeller({ ...seller, [field]: event.target.value })} /></label>
+                        <label key={field} className='bc-field'><span className='bc-field-label'>{label}</span><input className='ux-input' value={seller[field] || ''} onChange={(event) => setSeller({ ...seller, [field]: event.target.value })} /></label>
                     ))}
                 </div>
                 {source && (
-                    <div className='bc-table-scroll'>
-                        <table className='bc-table'>
+                    <TableRoom>
+                        <table className='ux-table'>
                             <thead><tr><th>Needed from Business Central</th><th>Page found</th><th>Fields it does not supply</th></tr></thead>
                             <tbody>
                                 {Object.entries(source.pages).map(([role, info]) => (
@@ -660,13 +653,13 @@ const Setup = ({ api, overview, canManage, onSaved, notify }) => {
                                 ))}
                             </tbody>
                         </table>
-                    </div>
+                    </TableRoom>
                 )}
             </div>
 
             <div className='bc-einv-actions'>
-                <button type='button' className='bc-button bc-button-primary' disabled={!!busy || !overview.secretsConfigured} onClick={save}>{busy === 'save' ? 'Saving...' : 'Save'}</button>
-                <button type='button' className='bc-button' disabled={!!busy || !saved.apiKeySet} onClick={test}>{busy === 'test' ? 'Testing...' : 'Test keys'}</button>
+                <button type='button' className='ux-btn is-primary' disabled={!!busy || !overview.secretsConfigured} onClick={save}>{busy === 'save' ? 'Saving...' : 'Save'}</button>
+                <button type='button' className='ux-btn' disabled={!!busy || !saved.apiKeySet} onClick={test}>{busy === 'test' ? 'Testing...' : 'Test keys'}</button>
             </div>
 
             <ApiKeys api={api} keys={saved.apiKeys || []} notify={notify} onChanged={onSaved} />
@@ -680,15 +673,15 @@ const Activity = ({ api }) => {
     const [log, setLog] = useState(null)
     const [error, setError] = useState('')
     useEffect(() => { api.einvLog().then((response) => setLog(response.log)).catch((failure) => setError(failure.message)) }, [api])
-    if (error) return <div className='bc-banner bc-banner-error'>{error}</div>
-    if (!log) return <p className='bc-empty'>Loading...</p>
-    if (!log.length) return <div className='bc-card'><p className='bc-empty'>Nothing has been sent to NRS yet.</p></div>
+    if (error) return <div className='ux-notice is-warn bc-notice'>{error}</div>
+    if (!log) return <Loading label='Loading' />
+    if (!log.length) return <div className='bc-card'><p className='ux-empty'>Nothing has been sent to NRS yet.</p></div>
     return (
         <div className='bc-card'>
             <p className='bc-muted'>The last {log.length} calls made to NRS, newest first.</p>
-            <div className='bc-table-scroll'>
-                <table className='bc-table'>
-                    <thead><tr><th>When</th><th>Document</th><th>Call</th><th>Answer</th><th className='bc-num'>Time</th><th>By</th></tr></thead>
+            <TableRoom>
+                <table className='ux-table'>
+                    <thead><tr><th>When</th><th>Document</th><th>Call</th><th>Answer</th><th className='is-num'>Time</th><th>By</th></tr></thead>
                     <tbody>
                         {log.map((entry) => (
                             <tr key={`${entry.at}${entry.action}${entry.documentId}`}>
@@ -696,13 +689,13 @@ const Activity = ({ api }) => {
                                 <td>{String(entry.documentId || '').split('|').slice(1).join(' ')}</td>
                                 <td>{entry.action}</td>
                                 <td>{entry.ok ? 'Accepted' : `Refused (${entry.httpStatus || 'no answer'})`}</td>
-                                <td className='bc-num'>{entry.ms} ms</td>
+                                <td className='is-num'>{entry.ms} ms</td>
                                 <td>{entry.startedBy === 'schedule' ? 'Automatic' : (entry.startedBy || 'Automatic')}</td>
                             </tr>
                         ))}
                     </tbody>
                 </table>
-            </div>
+            </TableRoom>
         </div>
     )
 }
@@ -732,8 +725,8 @@ const BCEInvoice = ({ api, notify }) => {
     }, [api])
     useEffect(() => { load() }, [load])
 
-    if (error && !overview) return <div className='bc-banner bc-banner-error'>{error}</div>
-    if (!overview) return <p className='bc-empty'>Loading e-invoicing...</p>
+    if (error && !overview) return <div className='ux-notice is-warn bc-notice'>{error}</div>
+    if (!overview) return <Loading label='Loading e-invoicing' />
 
     const ready = overview.gaps.filter((gap) => !/QR code/.test(gap)).length === 0
     const sections = [
@@ -757,9 +750,9 @@ const BCEInvoice = ({ api, notify }) => {
                 ))}
             </div>
             {!ready && section !== 'setup' && (
-                <div className='bc-banner bc-banner-warn'>
+                <div className='ux-notice is-warn bc-notice'>
                     Invoices are being read from Business Central, but nothing can be sent to NRS yet. {overview.gaps.join(' ')}
-                    {canManage ? <> <button type='button' className='bc-link-button' onClick={() => setSection('setup')}>Open setup</button></> : ' An admin needs to finish the setup.'}
+                    {canManage ? <> <button type='button' className='ux-btn is-quiet is-small' onClick={() => setSection('setup')}>Open setup</button></> : ' An admin needs to finish the setup.'}
                 </div>
             )}
             <nav className='bc-tabs bc-tabs-inner' aria-label='E-invoicing sections'>

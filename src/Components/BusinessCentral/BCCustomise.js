@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useBCAccess } from './bcAccess'
 import { confirmAction } from '../../Resources/confirmAction'
+import { TableRoom } from '../Shared/ui/kit'
 
 /**
  * The editor for a report that comes with the module. What the report works
@@ -174,31 +175,31 @@ const BCCustomise = ({ api, definition, report, values, onSaved, onClose, notify
         <section className='bc-card'>
             <h3>Edit this report</h3>
             <p className='bc-muted'>Change how the report shows and what it lets readers do. What it works out does not change, and every change can be undone with "Back to the original". Saved for everyone who opens it in this workspace.</p>
-            <label className='bc-field bc-field-wide'><span className='bc-field-label'>Report title</span><input className='bc-input' placeholder={definition.originalTitle || definition.title} value={title} onChange={(event) => setTitle(event.target.value)} /></label>
+            <label className='bc-field bc-field-wide'><span className='bc-field-label'>Report title</span><input className='ux-input' placeholder={definition.originalTitle || definition.title} value={title} onChange={(event) => setTitle(event.target.value)} /></label>
             <nav className='bc-tabs bc-tabs-inner' aria-label='Parts of the report to edit'>
                 {shownTabs.map(([key, label]) => <button key={key} type='button' className={tab === key ? 'active' : ''} aria-current={tab === key ? 'page' : undefined} onClick={() => setTab(key)}>{label}</button>)}
             </nav>
 
             {tab === 'columns' && (
                 <>
-                    <div className='bc-table-scroll'>
-                        <table className='bc-table'>
+                    <TableRoom>
+                        <table className='ux-table'>
                             <thead><tr><th>Show</th><th>Column</th><th>Show it as</th><th>Order</th></tr></thead>
                             <tbody>
                                 {columns.map((column, index) => (
                                     <tr key={column.key}>
                                         <td><input type='checkbox' aria-label={`Show ${column.original}`} checked={!column.hidden} onChange={() => update(index, { hidden: !column.hidden })} /></td>
                                         <td>{column.original}</td>
-                                        <td><input className='bc-input' aria-label={`New name for ${column.original}`} placeholder={column.original} value={column.label} onChange={(event) => update(index, { label: event.target.value })} /></td>
+                                        <td><input className='ux-input' aria-label={`New name for ${column.original}`} placeholder={column.original} value={column.label} onChange={(event) => update(index, { label: event.target.value })} /></td>
                                         <td className='bc-arrange-moves'>
-                                            <button type='button' className='bc-button' aria-label={`Move ${column.original} up`} disabled={index === 0} onClick={() => move(index, -1)}>Up</button>
-                                            <button type='button' className='bc-button' aria-label={`Move ${column.original} down`} disabled={index === columns.length - 1} onClick={() => move(index, 1)}>Down</button>
+                                            <button type='button' className='ux-btn' aria-label={`Move ${column.original} up`} disabled={index === 0} onClick={() => move(index, -1)}>Up</button>
+                                            <button type='button' className='ux-btn' aria-label={`Move ${column.original} down`} disabled={index === columns.length - 1} onClick={() => move(index, 1)}>Down</button>
                                         </td>
                                     </tr>
                                 ))}
                             </tbody>
                         </table>
-                    </div>
+                    </TableRoom>
                     <p className='bc-muted'>A calculated column joins this list once it is saved.</p>
                     <label className='bc-einv-switch'>
                         <input type='checkbox' checked={keepFilters} onChange={(event) => setKeepFilters(event.target.checked)} />
@@ -213,14 +214,14 @@ const BCCustomise = ({ api, definition, report, values, onSaved, onClose, notify
                     <p className='bc-muted'>Columns: {ownColumns.map((column) => `[${column.label}]`).join(' ')}</p>
                     {calcs.map((calc, index) => (
                         <div key={calc.key || `calc-${index}`} className='bc-recon-edit-row'>
-                            <input className='bc-input' aria-label={`Name of calculated column ${index + 1}`} placeholder='Name' value={calc.label} onChange={(event) => calcEdits.change(index, { label: event.target.value })} />
-                            <input className='bc-input bc-recon-edit-wide' aria-label={`Formula of calculated column ${index + 1}`} placeholder='[Closing qty] * [Unit cost]' value={calc.expression} onChange={(event) => calcEdits.change(index, { expression: event.target.value })} />
-                            <select className='bc-input' aria-label={`Kind of figure for calculated column ${index + 1}`} value={calc.format} onChange={(event) => calcEdits.change(index, { format: event.target.value })}>{FORMATS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
+                            <input className='ux-input' aria-label={`Name of calculated column ${index + 1}`} placeholder='Name' value={calc.label} onChange={(event) => calcEdits.change(index, { label: event.target.value })} />
+                            <input className='ux-input bc-recon-edit-wide' aria-label={`Formula of calculated column ${index + 1}`} placeholder='[Closing qty] * [Unit cost]' value={calc.expression} onChange={(event) => calcEdits.change(index, { expression: event.target.value })} />
+                            <select className='ux-input' aria-label={`Kind of figure for calculated column ${index + 1}`} value={calc.format} onChange={(event) => calcEdits.change(index, { format: event.target.value })}>{FORMATS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
                             <label className='bc-einv-switch'><input type='checkbox' checked={calc.total} onChange={(event) => calcEdits.change(index, { total: event.target.checked })} /><span>Total</span></label>
-                            <button type='button' className='bc-button' onClick={() => calcEdits.remove(index)}>Remove</button>
+                            <button type='button' className='ux-btn' onClick={() => calcEdits.remove(index)}>Remove</button>
                         </div>
                     ))}
-                    <button type='button' className='bc-button' disabled={calcs.length >= 10} onClick={() => setCalcs([...calcs, emptyCalc()])}>Add a calculated column</button>
+                    <button type='button' className='ux-btn' disabled={calcs.length >= 10} onClick={() => setCalcs([...calcs, emptyCalc()])}>Add a calculated column</button>
                 </>
             )}
 
@@ -230,30 +231,30 @@ const BCCustomise = ({ api, definition, report, values, onSaved, onClose, notify
                     <p className='bc-muted'>Rows that do not meet every condition are left out, and the totals follow. The tiles and charts stay as the report works them out. Reconciliation leaves the same rows out.</p>
                     {conditions.map((condition, index) => (
                         <div key={`condition-${index}`} className='bc-recon-edit-row'>
-                            <select className='bc-input' aria-label={`Column of condition ${index + 1}`} value={condition.column} onChange={(event) => conditionEdits.change(index, { column: event.target.value })}>
+                            <select className='ux-input' aria-label={`Column of condition ${index + 1}`} value={condition.column} onChange={(event) => conditionEdits.change(index, { column: event.target.value })}>
                                 <option value=''>Choose a column</option>
                                 {allColumns.map((column) => <option key={column.key} value={column.key}>{column.label}</option>)}
                             </select>
-                            <select className='bc-input' aria-label={`Test of condition ${index + 1}`} value={condition.operator} onChange={(event) => conditionEdits.change(index, { operator: event.target.value })}>{OPERATORS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
-                            {!['blank', 'notblank'].includes(condition.operator) && <input className='bc-input' aria-label={`Value of condition ${index + 1}`} value={condition.value} onChange={(event) => conditionEdits.change(index, { value: event.target.value })} />}
-                            <button type='button' className='bc-button' onClick={() => conditionEdits.remove(index)}>Remove</button>
+                            <select className='ux-input' aria-label={`Test of condition ${index + 1}`} value={condition.operator} onChange={(event) => conditionEdits.change(index, { operator: event.target.value })}>{OPERATORS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
+                            {!['blank', 'notblank'].includes(condition.operator) && <input className='ux-input' aria-label={`Value of condition ${index + 1}`} value={condition.value} onChange={(event) => conditionEdits.change(index, { value: event.target.value })} />}
+                            <button type='button' className='ux-btn' onClick={() => conditionEdits.remove(index)}>Remove</button>
                         </div>
                     ))}
-                    <button type='button' className='bc-button' disabled={conditions.length >= 10} onClick={() => setConditions([...conditions, { column: '', operator: 'eq', value: '' }])}>Add a condition</button>
+                    <button type='button' className='ux-btn' disabled={conditions.length >= 10} onClick={() => setConditions([...conditions, { column: '', operator: 'eq', value: '' }])}>Add a condition</button>
 
                     <h4>Filters for the reader</h4>
                     <p className='bc-muted'>Each one is added to the report's filter bar, listing the values the column has. A reader's choice narrows the report and its reconciliation the same way.</p>
                     {prompts.map((prompt, index) => (
                         <div key={`prompt-${index}`} className='bc-recon-edit-row'>
-                            <select className='bc-input' aria-label={`Column of reader filter ${index + 1}`} value={prompt.column} onChange={(event) => promptEdits.change(index, { column: event.target.value })}>
+                            <select className='ux-input' aria-label={`Column of reader filter ${index + 1}`} value={prompt.column} onChange={(event) => promptEdits.change(index, { column: event.target.value })}>
                                 <option value=''>Choose a column</option>
                                 {allColumns.map((column) => <option key={column.key} value={column.key}>{column.label}</option>)}
                             </select>
-                            <input className='bc-input' aria-label={`Name of reader filter ${index + 1}`} placeholder='Name in the filter bar' value={prompt.label} onChange={(event) => promptEdits.change(index, { label: event.target.value })} />
-                            <button type='button' className='bc-button' onClick={() => promptEdits.remove(index)}>Remove</button>
+                            <input className='ux-input' aria-label={`Name of reader filter ${index + 1}`} placeholder='Name in the filter bar' value={prompt.label} onChange={(event) => promptEdits.change(index, { label: event.target.value })} />
+                            <button type='button' className='ux-btn' onClick={() => promptEdits.remove(index)}>Remove</button>
                         </div>
                     ))}
-                    <button type='button' className='bc-button' disabled={prompts.length >= 6} onClick={() => setPrompts([...prompts, { column: '', label: '' }])}>Add a filter for the reader</button>
+                    <button type='button' className='ux-btn' disabled={prompts.length >= 6} onClick={() => setPrompts([...prompts, { column: '', label: '' }])}>Add a filter for the reader</button>
                 </>
             )}
 
@@ -267,9 +268,9 @@ const BCCustomise = ({ api, definition, report, values, onSaved, onClose, notify
                         <>
                             <p className='bc-muted'>This report reconciles as {builtIn.title.toLowerCase()}. Its filters, conditions and reader filters always apply. Leave a box empty to keep the module's own setting.</p>
                             <div className='bc-recon-edit-row'>
-                                <label className='bc-field'><span className='bc-field-label'>Ignore differences up to</span><input className='bc-input' type='number' min={0} step='any' placeholder='0.005' value={recon.tolerance} onChange={(event) => setRecon({ ...recon, tolerance: event.target.value })} /></label>
-                                <label className='bc-field'><span className='bc-field-label'>Look this many days either side of the period</span><input className='bc-input' type='number' min={0} max={366} placeholder='31' value={recon.windowDays} onChange={(event) => setRecon({ ...recon, windowDays: event.target.value })} /></label>
-                                <label className='bc-field'><span className='bc-field-label'>Pair transactions up to this many days apart</span><input className='bc-input' type='number' min={0} max={60} placeholder='7' value={recon.matchDays} onChange={(event) => setRecon({ ...recon, matchDays: event.target.value })} /></label>
+                                <label className='bc-field'><span className='bc-field-label'>Ignore differences up to</span><input className='ux-input' type='number' min={0} step='any' placeholder='0.005' value={recon.tolerance} onChange={(event) => setRecon({ ...recon, tolerance: event.target.value })} /></label>
+                                <label className='bc-field'><span className='bc-field-label'>Look this many days either side of the period</span><input className='ux-input' type='number' min={0} max={366} placeholder='31' value={recon.windowDays} onChange={(event) => setRecon({ ...recon, windowDays: event.target.value })} /></label>
+                                <label className='bc-field'><span className='bc-field-label'>Pair transactions up to this many days apart</span><input className='ux-input' type='number' min={0} max={60} placeholder='7' value={recon.matchDays} onChange={(event) => setRecon({ ...recon, matchDays: event.target.value })} /></label>
                             </div>
                             {ADJUSTING.includes(builtIn.kind) && (
                                 <label className='bc-einv-switch'>
@@ -316,7 +317,7 @@ const BCCustomise = ({ api, definition, report, values, onSaved, onClose, notify
                                             </label>
                                         ))}
                                     </div>
-                                    {nothingCompared && <p className='bc-banner bc-banner-warn'>Nothing is compared, so an import would find no differences. Tick at least one figure.</p>}
+                                    {nothingCompared && <p className='ux-notice is-warn bc-notice'>Nothing is compared, so an import would find no differences. Tick at least one figure.</p>}
                                 </>
                             )}
                         </>
@@ -342,16 +343,16 @@ const BCCustomise = ({ api, definition, report, values, onSaved, onClose, notify
                                     </label>
                                 ))}
                             </div>
-                            {(!recon.keyColumns.length || !recon.compareColumns.length) && <p className='bc-banner bc-banner-warn'>Choose at least one column that names a line and one figure, or readers will not be offered a reconciliation.</p>}
+                            {(!recon.keyColumns.length || !recon.compareColumns.length) && <p className='ux-notice is-warn bc-notice'>Choose at least one column that names a line and one figure, or readers will not be offered a reconciliation.</p>}
                         </>
                     )}
                 </>
             )}
 
             <div className='bc-einv-actions'>
-                <button type='button' className='bc-button bc-button-primary' disabled={busy} onClick={save}>{busy ? 'Saving...' : 'Save changes'}</button>
-                {definition.customised && <button type='button' className='bc-button' disabled={busy} onClick={reset}>Back to the original</button>}
-                <button type='button' className='bc-button' onClick={onClose}>Close</button>
+                <button type='button' className='ux-btn is-primary' disabled={busy} onClick={save}>{busy ? 'Saving...' : 'Save changes'}</button>
+                {definition.customised && <button type='button' className='ux-btn' disabled={busy} onClick={reset}>Back to the original</button>}
+                <button type='button' className='ux-btn' onClick={onClose}>Close</button>
             </div>
         </section>
     )

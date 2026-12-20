@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { formatDateTime } from './bcFormat'
 import { MultiSelect } from './BCFilterBar'
 import { confirmAction } from '../../Resources/confirmAction'
+import { Loading } from '../Shared/ui/kit'
 
 /**
  * Who may do what in the module, user by user. For admins.
@@ -83,8 +84,8 @@ const BCAccessUsers = ({ api, notify = () => {}, lookups = null }) => {
     const reportsByDomain = useMemo(() => (catalogue ? catalogue.domains.map((domain) => ({ ...domain, reports: catalogue.reports.filter((report) => report.domain === domain.key) })).filter((domain) => domain.reports.length) : []), [catalogue])
     const actionGroups = useMemo(() => (catalogue ? [...new Set(catalogue.actions.map((action) => action.group))].map((group) => ({ group, actions: catalogue.actions.filter((action) => action.group === group) })) : []), [catalogue])
 
-    if (error && !catalogue) return <div className='bc-banner bc-banner-error'>{error}</div>
-    if (!catalogue || !users) return <p className='bc-empty'>Loading users...</p>
+    if (error && !catalogue) return <div className='ux-notice is-warn bc-notice'>{error}</div>
+    if (!catalogue || !users) return <Loading label='Loading users' />
 
     const shown = users.filter((entry) => (showAll || entry.hasModule) && `${entry.name} ${entry.email}`.toLowerCase().includes(search.trim().toLowerCase()))
     const toggle = (list, value, on) => (on ? [...new Set([...list, value])] : list.filter((entry) => entry !== value))
@@ -131,7 +132,7 @@ const BCAccessUsers = ({ api, notify = () => {}, lookups = null }) => {
             <section className='bc-card bc-access-users'>
                 <h3>Users</h3>
                 <p className='bc-muted'>Users are added in the workspace's user settings and given Business Central there. Choose one to set what they may do here.</p>
-                <input className='bc-input' aria-label='Search users' placeholder='Search by name or email' value={search} onChange={(event) => setSearch(event.target.value)} />
+                <input className='ux-input' aria-label='Search users' placeholder='Search by name or email' value={search} onChange={(event) => setSearch(event.target.value)} />
                 <label className='bc-einv-switch'><input type='checkbox' checked={showAll} onChange={(event) => setShowAll(event.target.checked)} /><span>Show users without Business Central</span></label>
                 <ul className='bc-access-list'>
                     {shown.map((entry) => {
@@ -151,7 +152,7 @@ const BCAccessUsers = ({ api, notify = () => {}, lookups = null }) => {
             </section>
 
             <section className='bc-card bc-access-editor'>
-                {!user && <p className='bc-empty'>Choose a user.</p>}
+                {!user && <p className='ux-empty'>Choose a user.</p>}
                 {user && user.admin && (
                     <>
                         <h3>{user.name}</h3>
@@ -178,10 +179,10 @@ const BCAccessUsers = ({ api, notify = () => {}, lookups = null }) => {
                         <div className='bc-access-presets'>
                             <span className='bc-field-label'>Start from</span>
                             {catalogue.presets.map((preset) => (
-                                <button key={preset.key} type='button' className='bc-button' onClick={() => setDraft(copy({ tabs: preset.tabs, actions: preset.actions, reports: { domains: [], keys: [], ...preset.reports }, limits: draft.limits }))}>{preset.label}</button>
+                                <button key={preset.key} type='button' className='ux-btn' onClick={() => setDraft(copy({ tabs: preset.tabs, actions: preset.actions, reports: { domains: [], keys: [], ...preset.reports }, limits: draft.limits }))}>{preset.label}</button>
                             ))}
                             {others.length > 0 && (
-                                <select className='bc-input' aria-label='Copy access from another user' value='' onChange={(event) => { const from = others.find((entry) => entry.email === event.target.value); if (from) setDraft(copy(from.access)) }}>
+                                <select className='ux-input' aria-label='Copy access from another user' value='' onChange={(event) => { const from = others.find((entry) => entry.email === event.target.value); if (from) setDraft(copy(from.access)) }}>
                                     <option value=''>Copy from another user...</option>
                                     {others.map((entry) => <option key={entry.email} value={entry.email}>{entry.name}</option>)}
                                 </select>
@@ -242,7 +243,7 @@ const BCAccessUsers = ({ api, notify = () => {}, lookups = null }) => {
                                     })}
                                     <label className='bc-field'>
                                         <span className='bc-field-label'>Period</span>
-                                        <select className='bc-input' aria-label='Period' value={draft.limits.period} onChange={(event) => setLimits({ period: event.target.value })}>
+                                        <select className='ux-input' aria-label='Period' value={draft.limits.period} onChange={(event) => setLimits({ period: event.target.value })}>
                                             {catalogue.limitPeriods.map((period) => <option key={period.key} value={period.key}>{period.label}</option>)}
                                         </select>
                                     </label>
@@ -272,8 +273,8 @@ const BCAccessUsers = ({ api, notify = () => {}, lookups = null }) => {
 
                         {warnings.length > 0 && <ul className='bc-recon-map-warnings'>{warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul>}
                         <div className='bc-einv-actions'>
-                            <button type='button' className='bc-button bc-button-primary' disabled={busy} onClick={save}>{busy ? 'Saving...' : 'Save access'}</button>
-                            {user.access && <button type='button' className='bc-button' disabled={busy} onClick={reset}>Back to as before</button>}
+                            <button type='button' className='ux-btn is-primary' disabled={busy} onClick={save}>{busy ? 'Saving...' : 'Save access'}</button>
+                            {user.access && <button type='button' className='ux-btn' disabled={busy} onClick={reset}>Back to as before</button>}
                         </div>
                     </>
                 )}

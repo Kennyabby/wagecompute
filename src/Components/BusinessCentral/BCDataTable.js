@@ -1,4 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
+import { IoArrowDown, IoArrowUp } from 'react-icons/io5'
+import { Button, Check, Paged, SearchBox } from '../Shared/ui/kit'
+import '../Shared/lists/lists.css'
 import { formatValue } from './bcFormat'
 
 const PAGE_SIZE = 100
@@ -111,10 +114,11 @@ const cellTest = (column, typed) => {
  */
 const BCDataTable = ({ columns, rows, totals = {}, onDrill, filterable = false, onView, manageColumns = false, pageSizes = null }) => {
     const [sort, setSort] = useState(null)
-    const [page, setPage] = useState(0)
+    // Goes up with each new set of rows, so the pages start again from the first.
+    const [round, setRound] = useState(0)
     const [hidden, setHidden] = useState([])
     const [choosing, setChoosing] = useState(false)
-    const [pageSize, setPageSize] = useState(pageSizes?.includes(PAGE_SIZE) ? PAGE_SIZE : (pageSizes?.[0] || PAGE_SIZE))
+    const pageSize = pageSizes?.includes(PAGE_SIZE) ? PAGE_SIZE : (pageSizes?.[0] || PAGE_SIZE)
     const shown = useMemo(() => (hidden.length ? columns.filter((column) => !hidden.includes(column.key)) : columns), [columns, hidden])
     const [search, setSearch] = useState('')
     const [columnFilters, setColumnFilters] = useState({})
@@ -124,7 +128,7 @@ const BCDataTable = ({ columns, rows, totals = {}, onDrill, filterable = false, 
     const groups = useMemo(() => groupsOf(rows), [rows])
     const [open, setOpen] = useState(() => startOpen(rows))
 
-    useEffect(() => { setPage(0); setSort(null); setSearch(''); setColumnFilters({}); setOpen(startOpen(rows)) }, [rows])
+    useEffect(() => { setRound((value) => value + 1); setSort(null); setSearch(''); setColumnFilters({}); setOpen(startOpen(rows)) }, [rows])
 
     // Text columns with few different values are filtered from a pick list.
     const pickLists = useMemo(() => {
@@ -175,8 +179,8 @@ const BCDataTable = ({ columns, rows, totals = {}, onDrill, filterable = false, 
         ]))
     }, [narrowed, totals, columns, filtered])
 
-    const setFilter = (key, value) => { setColumnFilters((current) => ({ ...current, [key]: value })); setPage(0) }
-    const clearFilters = () => { setColumnFilters({}); setSearch(''); setPage(0) }
+    const setFilter = (key, value) => { setColumnFilters((current) => ({ ...current, [key]: value })) }
+    const clearFilters = () => { setColumnFilters({}); setSearch('') }
     const anyFilter = activeFilters.length > 0 || !!search.trim()
 
     const sorted = useMemo(() => {
@@ -210,154 +214,141 @@ const BCDataTable = ({ columns, rows, totals = {}, onDrill, filterable = false, 
         return next
     })
 
-    const pageCount = Math.max(Math.ceil(listed.length / pageSize), 1)
-    const visible = listed.slice(page * pageSize, (page + 1) * pageSize)
     // The toggle goes in the indented column, or the first one when none is.
     const toggleKey = (shown.find((column) => column.indent) || shown[0])?.key
     const hasTotals = shown.some((column) => column.total)
     const toggleColumn = (key) => setHidden((current) => (current.includes(key) ? current.filter((entry) => entry !== key) : (current.length < columns.length - 1 ? [...current, key] : current)))
 
     const toggleSort = (key) => {
-        setPage(0)
         setSort((current) => {
             if (!current || current.key !== key) return { key, descending: false }
             return current.descending ? null : { key, descending: true }
         })
     }
+    // Any change to what is listed goes back to the first page.
+    const resetKey = `${round}|${search}|${JSON.stringify(columnFilters)}|${sort ? `${sort.key}:${sort.descending}` : ''}|${grouped}`
+
+    const cell = (row, column, toggle) => {
+        const toggleHere = toggle && column.key === toggleKey
+        const numeric = isNumericColumn(column)
+        const text = formatValue(row[column.key], column.type)
+        // A zero has nothing behind it worth opening. `pick` makes a column
+        // of names clickable too, for a caller that offers something to do
+        // with the name.
+        const drillable = onDrill && !row._noDrill && ((column.drill && Number(row[column.key])) || (column.pick && row[column.key] !== undefined && row[column.key] !== ''))
+        const indent = column.indent && row._level ? { paddingLeft: `calc(14px + ${Math.min(row._level, 8) * 18}px)` } : undefined
+        const tone = numeric && column.signed && Number(row[column.key]) ? (Number(row[column.key]) > 0 ? ' bc-pos' : ' bc-neg') : ''
+        return (
+            <td key={column.key} data-label={column.label} className={numeric ? `is-num${tone}` : (column.wrap ? 'bc-wrap' : '')} style={indent} title={numeric || column.wrap ? undefined : String(row[column.key] ?? '')}>
+                {toggleHere && (
+                    <button
+                        type='button'
+                        className='bc-tree-toggle'
+                        aria-expanded={toggle.open}
+                        aria-label={`${toggle.open ? 'Collapse' : 'Expand'} ${String(rows[toggle.group.start]?.[column.key] || 'group').trim()}`}
+                        onClick={() => toggleGroup(toggle.group.start)}
+                    >
+                        {toggle.open ? '\u25BE' : '\u25B8'}
+                    </button>
+                )}
+                {drillable
+                    ? <button type='button' className='bc-drill' title={column.pick ? 'Show only this, or leave it out' : `See what makes up this ${column.label.toLowerCase()}`} onClick={() => onDrill(row, column)}>{text}</button>
+                    : text}
+            </td>
+        )
+    }
 
     return (
         <div className='bc-data-table'>
-            <div className='bc-table-tools'>
-                <input className='bc-input' placeholder='Search these rows' value={search} onChange={(event) => { setSearch(event.target.value); setPage(0) }} aria-label='Search rows' />
-                <span className='bc-table-count bc-muted'>
+            <div className='ux-toolbar bc-table-tools'>
+                <SearchBox label='Search these rows' value={search} onChange={(event) => setSearch(event.target.value)} />
+                {filterable && anyFilter && <Button small variant='quiet' onClick={clearFilters}>Clear filters</Button>}
+                {grouped && (
+                    <>
+                        <Button small variant='quiet' onClick={() => setOpen(new Set(groups.map((group) => group.start)))}>Open every group</Button>
+                        <Button small variant='quiet' onClick={() => setOpen(new Set())}>Close every group</Button>
+                    </>
+                )}
+                {manageColumns && (
+                    <Button small aria-expanded={choosing} onClick={() => setChoosing((was) => !was)}>
+                        {choosing ? 'Done choosing columns' : `Choose the columns${hidden.length ? ` (${hidden.length} hidden)` : ''}`}
+                    </Button>
+                )}
+                <span className='ux-count'>
                     {filtered.length === rows.length ? `${rows.length.toLocaleString()} rows` : `${filtered.length.toLocaleString()} of ${rows.length.toLocaleString()} rows`}
-                    {filterable && anyFilter && <button type='button' className='bc-link-button' onClick={clearFilters}>Clear filters</button>}
-                    {grouped && (
-                        <>
-                            <button type='button' className='bc-link-button' onClick={() => { setOpen(new Set(groups.map((group) => group.start))); setPage(0) }}>Expand all</button>
-                            <button type='button' className='bc-link-button' onClick={() => { setOpen(new Set()); setPage(0) }}>Collapse all</button>
-                        </>
-                    )}
-                    {manageColumns && (
-                        <button type='button' className='bc-link-button' aria-expanded={choosing} onClick={() => setChoosing((open) => !open)}>
-                            {choosing ? 'Done choosing columns' : `Columns${hidden.length ? ` (${hidden.length} hidden)` : ''}`}
-                        </button>
-                    )}
                 </span>
             </div>
             {manageColumns && choosing && (
                 <div className='bc-column-chooser' role='group' aria-label='Columns to show'>
-                    {columns.map((column) => (
-                        <label key={column.key} className='bc-check'>
-                            <input type='checkbox' checked={!hidden.includes(column.key)} onChange={() => toggleColumn(column.key)} />
-                            <span>{column.label}</span>
-                        </label>
-                    ))}
-                    {hidden.length > 0 && <button type='button' className='bc-link-button' onClick={() => setHidden([])}>Show all</button>}
+                    {columns.map((column) => <Check key={column.key} label={column.label} checked={!hidden.includes(column.key)} onChange={() => toggleColumn(column.key)} />)}
+                    {hidden.length > 0 && <Button small variant='quiet' onClick={() => setHidden([])}>Show every column</Button>}
                 </div>
             )}
-            <div className='bc-table-scroll'>
-                <table className='bc-table'>
-                    <thead>
-                        <tr>
-                            {shown.map((column) => (
-                                <th key={column.key} className={isNumericColumn(column) ? 'bc-num' : ''} aria-sort={sort?.key === column.key ? (sort.descending ? 'descending' : 'ascending') : 'none'}>
-                                    <button type='button' onClick={() => toggleSort(column.key)}>
-                                        {column.label}
-                                        <span className='bc-sort'>{sort?.key === column.key ? (sort.descending ? '▼' : '▲') : ''}</span>
-                                    </button>
-                                </th>
-                            ))}
-                        </tr>
-                        {filterable && (
-                            <tr className='bc-filter-row'>
-                                {shown.map((column) => (
-                                    <th key={column.key} className={isNumericColumn(column) ? 'bc-num' : ''}>
-                                        {pickLists[column.key] ? (
-                                            <select className='bc-input bc-column-filter' value={columnFilters[column.key] || ''} onChange={(event) => setFilter(column.key, event.target.value)} aria-label={`Filter by ${column.label}`}>
-                                                <option value=''>All</option>
-                                                {pickLists[column.key].map((value) => <option key={value} value={value || BLANK}>{value || '(blank)'}</option>)}
-                                            </select>
-                                        ) : (
-                                            <input
-                                                className='bc-input bc-column-filter'
-                                                value={columnFilters[column.key] || ''}
-                                                onChange={(event) => setFilter(column.key, event.target.value)}
-                                                placeholder={isNumericColumn(column) ? 'e.g. >100' : (column.type === 'date' ? 'e.g. 2026-09' : 'Contains')}
-                                                title={isNumericColumn(column) || column.type === 'date' ? 'Type part of the value, or use >, >=, <, <=, = or from..to' : 'Type part of the value'}
-                                                aria-label={`Filter by ${column.label}`}
-                                            />
-                                        )}
-                                    </th>
-                                ))}
-                            </tr>
-                        )}
-                    </thead>
-                    <tbody>
-                        {visible.map(({ row, toggle }, index) => (
-                            <tr key={page * pageSize + index} className={row._emphasis ? 'bc-row-strong' : ''}>
+            <Paged rows={listed} label='rows' size={pageSize} sizes={pageSizes || []} resetKey={resetKey}>
+                {(page) => (
+                    <table className='ux-table'>
+                        <thead>
+                            <tr>
                                 {shown.map((column) => {
-                                    const toggleHere = toggle && column.key === toggleKey
-                                    const numeric = isNumericColumn(column)
-                                    const text = formatValue(row[column.key], column.type)
-                                    // A zero has nothing behind it worth opening.
-                                    // `pick` makes a column of names clickable too, for a
-                                    // caller that offers something to do with the name.
-                                    const drillable = onDrill && !row._noDrill && ((column.drill && Number(row[column.key])) || (column.pick && row[column.key] !== undefined && row[column.key] !== ''))
-                                    const indent = column.indent && row._level ? { paddingLeft: `calc(var(--space-3) + ${Math.min(row._level, 8) * 18}px)` } : undefined
+                                    const on = sort?.key === column.key
                                     return (
-                                        <td key={column.key} className={numeric ? `bc-num${column.signed && Number(row[column.key]) ? (Number(row[column.key]) > 0 ? ' bc-pos' : ' bc-neg') : ''}` : (column.wrap ? 'bc-wrap' : '')} style={indent} title={numeric || column.wrap ? undefined : String(row[column.key] ?? '')}>
-                                            {toggleHere && (
-                                                <button
-                                                    type='button'
-                                                    className='bc-tree-toggle'
-                                                    aria-expanded={toggle.open}
-                                                    aria-label={`${toggle.open ? 'Collapse' : 'Expand'} ${String(rows[toggle.group.start]?.[column.key] || 'group').trim()}`}
-                                                    onClick={() => toggleGroup(toggle.group.start)}
-                                                >
-                                                    {toggle.open ? '▾' : '▸'}
-                                                </button>
-                                            )}
-                                            {drillable
-                                                ? <button type='button' className='bc-drill' title={column.pick ? 'Show only this, or leave it out' : `See what makes up this ${column.label.toLowerCase()}`} onClick={() => onDrill(row, column)}>{text}</button>
-                                                : text}
-                                        </td>
+                                        <th key={column.key} className={isNumericColumn(column) ? 'is-num' : ''} aria-sort={on ? (sort.descending ? 'descending' : 'ascending') : 'none'}>
+                                            <button type='button' className='ux-heading' onClick={() => toggleSort(column.key)}>
+                                                {column.label}
+                                                {on && sort.descending ? <IoArrowDown aria-hidden='true' /> : <IoArrowUp aria-hidden='true' className={on ? undefined : 'is-idle'} />}
+                                            </button>
+                                        </th>
                                     )
                                 })}
                             </tr>
-                        ))}
-                        {visible.length === 0 && (
-                            <tr><td colSpan={shown.length} className='bc-empty'>No rows match.</td></tr>
+                            {filterable && (
+                                <tr className='bc-filter-row'>
+                                    {shown.map((column) => (
+                                        <th key={column.key} className={isNumericColumn(column) ? 'is-num' : ''}>
+                                            {pickLists[column.key] ? (
+                                                <select className='ux-input bc-column-filter' value={columnFilters[column.key] || ''} onChange={(event) => setFilter(column.key, event.target.value)} aria-label={`Filter by ${column.label}`}>
+                                                    <option value=''>All</option>
+                                                    {pickLists[column.key].map((value) => <option key={value} value={value || BLANK}>{value || '(blank)'}</option>)}
+                                                </select>
+                                            ) : (
+                                                <input
+                                                    className='ux-input bc-column-filter'
+                                                    value={columnFilters[column.key] || ''}
+                                                    onChange={(event) => setFilter(column.key, event.target.value)}
+                                                    placeholder={isNumericColumn(column) ? 'e.g. >100' : (column.type === 'date' ? 'e.g. 2026-09' : 'Contains')}
+                                                    title={isNumericColumn(column) || column.type === 'date' ? 'Type part of the value, or use >, >=, <, <=, = or from..to' : 'Type part of the value'}
+                                                    aria-label={`Filter by ${column.label}`}
+                                                />
+                                            )}
+                                        </th>
+                                    ))}
+                                </tr>
+                            )}
+                        </thead>
+                        <tbody>
+                            {page.map(({ row, index, toggle }, at) => (
+                                <tr key={index ?? `${resetKey}-${at}`} className={row._emphasis ? 'bc-row-strong' : ''}>
+                                    {shown.map((column) => cell(row, column, toggle))}
+                                </tr>
+                            ))}
+                            {page.length === 0 && (
+                                <tr><td colSpan={shown.length} className='ux-empty'>{rows.length ? 'No rows match. Clear the search or filters to see them all.' : 'No rows.'}</td></tr>
+                            )}
+                        </tbody>
+                        {hasTotals && rows.length > 0 && (
+                            <tfoot>
+                                <tr className='is-total'>
+                                    {shown.map((column, index) => (
+                                        <td key={column.key} data-label={column.label} className={isNumericColumn(column) ? 'is-num' : ''}>
+                                            {column.total && !(narrowed && column.additive === false) ? formatValue(shownTotals[column.key], column.type) : (index === 0 ? (narrowed ? 'Total (filtered)' : 'Total') : '')}
+                                        </td>
+                                    ))}
+                                </tr>
+                            </tfoot>
                         )}
-                    </tbody>
-                    {hasTotals && rows.length > 0 && (
-                        <tfoot>
-                            <tr>
-                                {shown.map((column, index) => (
-                                    <td key={column.key} className={isNumericColumn(column) ? 'bc-num' : ''}>
-                                        {column.total && !(narrowed && column.additive === false) ? formatValue(shownTotals[column.key], column.type) : (index === 0 ? (narrowed ? 'Total (filtered)' : 'Total') : '')}
-                                    </td>
-                                ))}
-                            </tr>
-                        </tfoot>
-                    )}
-                </table>
-            </div>
-            {(pageCount > 1 || pageSizes) && (
-                <div className='bc-pager'>
-                    {pageSizes && (
-                        <label className='bc-page-size'>
-                            <span className='bc-muted'>Rows per page</span>
-                            <select className='bc-input' value={pageSize} onChange={(event) => { setPageSize(Number(event.target.value)); setPage(0) }}>
-                                {pageSizes.map((size) => <option key={size} value={size}>{size}</option>)}
-                            </select>
-                        </label>
-                    )}
-                    <button type='button' className='bc-button' disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</button>
-                    <span className='bc-muted'>Page {page + 1} of {pageCount}</span>
-                    <button type='button' className='bc-button' disabled={page >= pageCount - 1} onClick={() => setPage(page + 1)}>Next</button>
-                </div>
-            )}
+                    </table>
+                )}
+            </Paged>
         </div>
     )
 }

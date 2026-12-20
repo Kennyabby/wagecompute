@@ -20,7 +20,7 @@ test('a built report is only deleted after its name has been typed', async () =>
     render(<BCReports api={api} lookups={{}} openKey='' onOpenKey={() => {}} onGoTo={() => {}} notify={notify} />)
 
     fireEvent.click(await screen.findByRole('button', { name: 'Delete' }))
-    const box = within(screen.getByRole('dialog', { name: 'Delete Item Sales Customer Wise' }))
+    const box = within(screen.getByRole('dialog', { name: 'Delete "Item Sales Customer Wise"?' }))
     // What will be lost is spelled out, and nothing has been deleted yet.
     expect(box.getByText(/removed for good/)).toHaveTextContent('It will also disappear from the dashboard.')
     expect(box.getByText('The data in Business Central is not touched.')).toBeInTheDocument()

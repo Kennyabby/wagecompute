@@ -8,6 +8,7 @@ import { mergeWhere, whereFromFilters } from '../../utils/exportAddress'
 import BCFilterBar, { initialFilterValues } from './BCFilterBar'
 import { formatValue } from './bcFormat'
 import BCPreparing, { BCUpdating, usePreparingRetry } from './BCPreparing'
+import { Button, Loading, Notice } from '../Shared/ui/kit'
 
 const REPORT_KEY = 'transactionHistory'
 const PAGE_SIZES = [25, 50, 100, 250]
@@ -153,7 +154,7 @@ const BCTransactions = ({ api, lookups, lastSyncedAt, onLoaded, onGoTo }) => {
                 <div className='bc-card bc-first-sync'>
                     <h3>Transaction history is not available yet</h3>
                     <p className='bc-muted'>{unavailable}</p>
-                    <button type='button' className='bc-button bc-button-primary' onClick={() => onGoTo('dashboard')}>See what to publish</button>
+                    <button type='button' className='ux-btn is-primary' onClick={() => onGoTo('dashboard')}>See what to publish</button>
                 </div>
             </div>
         )
@@ -163,15 +164,15 @@ const BCTransactions = ({ api, lookups, lastSyncedAt, onLoaded, onGoTo }) => {
         <div className='bc-page'>
             {definition && values && (
                 <BCFilterBar filters={definition.filters} values={values} onChange={setValues} lookups={lookups} onSubmit={() => run(values)} submitLabel='Apply filters' busy={loading}>
-                    <button type='button' className='bc-button' disabled={loading} onClick={reset}>Reset</button>
-                    <button type='button' className='bc-button' disabled={loading} onClick={() => run(values)} title='Read again with the same filters'>Refresh</button>
+                    <button type='button' className='ux-btn' disabled={loading} onClick={reset}>Reset</button>
+                    <button type='button' className='ux-btn' disabled={loading} onClick={() => run(values)} title='Read again with the same filters'>Refresh</button>
                 </BCFilterBar>
             )}
 
-            {error && <div className='bc-banner bc-banner-error'>{error}</div>}
+            {error && <Notice tone='warn' title='The transactions could not be loaded' action={<Button small onClick={() => run(values)}>Try again</Button>}>{error}</Notice>}
             <BCPreparing progress={preparing} />
             <BCUpdating since={updating} />
-            {!report && loading && !preparing && <p className='bc-empty'>Loading transactions...</p>}
+            {!report && loading && !preparing && <Loading label='Loading transactions' />}
 
             {report && summary && (
                 <div className={`bc-page ${loading ? 'bc-stale' : ''}`}>
@@ -188,15 +189,15 @@ const BCTransactions = ({ api, lookups, lastSyncedAt, onLoaded, onGoTo }) => {
                             <strong className='bc-th-value'>{(report.meta.duplicates || 0).toLocaleString()}</strong>
                             <span className='bc-th-line'>Same entry number, document, item, quantity, place, day and customer</span>
                             <span className='bc-th-actions'>
-                                <button type='button' className='bc-button' disabled={!report.meta.duplicates} onClick={() => setDuplicatesOnly((current) => !current)}>
+                                <button type='button' className='ux-btn' disabled={!report.meta.duplicates} onClick={() => setDuplicatesOnly((current) => !current)}>
                                     {duplicatesOnly ? 'Show all transactions' : 'Show only these'}
                                 </button>
-                                <button type='button' className='bc-link-button' disabled={!report.meta.duplicates} onClick={() => openCard({ key: 'duplicates', label: 'Possible duplicate sales', figure: report.meta.duplicates })}>Open as a list</button>
+                                <button type='button' className='ux-btn is-quiet is-small' disabled={!report.meta.duplicates} onClick={() => openCard({ key: 'duplicates', label: 'Possible duplicate sales', figure: report.meta.duplicates })}>Open as a list</button>
                             </span>
                         </div>
                     </div>
 
-                    {report.meta.note && <div className='bc-banner bc-banner-info'>{report.meta.note}</div>}
+                    {report.meta.note && <div className='ux-notice bc-notice'>{report.meta.note}</div>}
 
                     <section className='bc-card'>
                         <div className='bc-report-head'>
@@ -210,8 +211,8 @@ const BCTransactions = ({ api, lookups, lastSyncedAt, onLoaded, onGoTo }) => {
                                 </p>
                             </div>
                             <div className='bc-actions'>
-                                <button type='button' className='bc-button' disabled={!canExport || !rows.length || !!exporting} onClick={() => runExport('excel')}>{exporting === 'excel' ? 'Exporting...' : 'Export Excel'}</button>
-                                <button type='button' className='bc-button' disabled={!canExport || !rows.length || !!exporting} onClick={() => runExport('pdf')}>{exporting === 'pdf' ? 'Exporting...' : 'Export PDF'}</button>
+                                <button type='button' className='ux-btn' disabled={!canExport || !rows.length || !!exporting} onClick={() => runExport('excel')}>{exporting === 'excel' ? 'Exporting...' : 'Export to Excel'}</button>
+                                <button type='button' className='ux-btn' disabled={!canExport || !rows.length || !!exporting} onClick={() => runExport('pdf')}>{exporting === 'pdf' ? 'Exporting...' : 'Download as PDF'}</button>
                             </div>
                         </div>
                         <BCDataTable columns={report.columns} rows={rows} totals={report.totals} filterable manageColumns pageSizes={PAGE_SIZES} onView={onView} />

@@ -40,18 +40,18 @@ const ChartTooltip = ({ active, payload, label, format, series }) => {
 
 const ChartTable = ({ chart }) => (
     <div className='bc-chart-table'>
-        <table className='bc-table bc-dashboard-table'>
+        <table className='ux-table bc-dashboard-table'>
             <thead>
                 <tr>
                     <th>{chart.xKey === 'period' ? 'Period' : 'Name'}</th>
-                    {chart.series.map((series) => <th key={series.key} className='bc-num'>{series.label}</th>)}
+                    {chart.series.map((series) => <th key={series.key} className='is-num'>{series.label}</th>)}
                 </tr>
             </thead>
             <tbody>
                 {chart.data.map((row, index) => (
                     <tr key={index}>
                         <td data-label={chart.xKey === 'period' ? 'Period' : 'Name'}>{formatPeriod(row[chart.xKey])}</td>
-                        {chart.series.map((series) => <td key={series.key} data-label={series.label} className='bc-num'>{formatValue(row[series.key], chart.format)}</td>)}
+                        {chart.series.map((series) => <td key={series.key} data-label={series.label} className='is-num'>{formatValue(row[series.key], chart.format)}</td>)}
                     </tr>
                 ))}
             </tbody>
@@ -137,8 +137,8 @@ const BCChart = ({ chart, onOpen }) => {
                 <h3>{chart.title}</h3>
                 {hasData && (
                     <span className='bc-chart-actions'>
-                        {onOpen && <button type='button' className='bc-link-button' onClick={onOpen}>Open report</button>}
-                        <button type='button' className='bc-link-button' onClick={() => setAsTable((value) => !value)}>
+                        {onOpen && <button type='button' className='ux-btn is-quiet is-small' onClick={onOpen}>Open report</button>}
+                        <button type='button' className='ux-btn is-quiet is-small' onClick={() => setAsTable((value) => !value)}>
                             {asTable ? 'Show chart' : 'Show as table'}
                         </button>
                     </span>
@@ -151,7 +151,7 @@ const BCChart = ({ chart, onOpen }) => {
                     ))}
                 </div>
             )}
-            {!hasData && <p className='bc-empty'>Nothing to show for this selection.</p>}
+            {!hasData && <p className='ux-empty'>Nothing to show for this selection.</p>}
             {hasData && (asTable ? <ChartTable chart={chart} /> : <Plot chart={chart} onOpen={onOpen} />)}
         </section>
     )

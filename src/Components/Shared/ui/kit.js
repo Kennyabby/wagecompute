@@ -440,14 +440,14 @@ export const SlideOver = ({ title, subtitle, wide = false, className = '', foote
 
 /** A short question over the page. Enter submits it when onSubmit is given. */
 /** wide: for a question that comes with a table to look at first. */
-export const Dialog = ({ title, footer, wide = false, onClose, onSubmit, children }) => {
+export const Dialog = ({ title, footer, wide = false, className = '', onClose, onSubmit, children }) => {
     const { ref, onKeyDown, scrim, onEdit, warn } = useOverlay(onClose)
     const id = useId()
     // The title and the buttons stay in place while a long body scrolls, so
     // closing never needs a scroll to find the button.
     return createPortal(
         <div className='ux ux-dialog-scrim' {...scrim}>
-            <form className={join('ux-dialog', wide && 'is-wide')} role='dialog' aria-modal='true' aria-labelledby={id} tabIndex={-1} ref={ref} onKeyDown={onKeyDown} onInput={onEdit} onChange={onEdit} onSubmit={(event) => { event.preventDefault(); onSubmit?.() }}>
+            <form className={join('ux-dialog', wide && 'is-wide', className)} role='dialog' aria-modal='true' aria-labelledby={id} tabIndex={-1} ref={ref} onKeyDown={onKeyDown} onInput={onEdit} onChange={onEdit} onSubmit={(event) => { event.preventDefault(); onSubmit?.() }}>
                 <div className='ux-dialog-head'>
                     <h2 className='ux-section' id={id}>{title}</h2>
                     {onClose ? <Button variant='quiet' iconOnly aria-label='Close' onClick={onClose}><IoClose /></Button> : null}

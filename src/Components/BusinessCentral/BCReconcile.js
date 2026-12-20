@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import StatCard from '../Shared/ui/StatCard'
-import StatCardGrid from '../Shared/ui/StatCardGrid'
+import { StatCard, StatCardGrid } from './bcUi'
 import BCDataTable from './BCDataTable'
 import BCPreparing, { BCUpdating, usePreparingRetry } from './BCPreparing'
 import { downloadReconExcel, downloadReconPdf, verdictOf } from './bcReconExport'
@@ -10,6 +9,7 @@ import BCReconcileMapper from './BCReconcileMapper'
 import { useBCAccess } from './bcAccess'
 import { applySavedMapping, checkMapping, looksLikeTemplate, toSavedPart, toTemplateSheet } from './bcReconMap'
 import { confirmAction } from '../../Resources/confirmAction'
+import { TableRoom } from '../Shared/ui/kit'
 
 // Reconciling a report against the person's own records. The server makes
 // the template for the report's period and does the comparing; this page
@@ -168,8 +168,8 @@ const Option = ({ entry, index }) => (
 const EntryList = ({ title, rows, measure }) => (rows?.length ? (
     <details className='bc-recon-entries'>
         <summary>{title} ({rows.length.toLocaleString()})</summary>
-        <div className='bc-table-scroll'>
-            <table className='bc-table'>
+        <TableRoom>
+            <table className='ux-table'>
                 <thead><tr><th>Date</th><th>Document No.</th><th>Type</th><th>Effect</th><th>BC entry No.</th></tr></thead>
                 <tbody>
                     {rows.map((row, index) => (
@@ -183,7 +183,7 @@ const EntryList = ({ title, rows, measure }) => (rows?.length ? (
                     ))}
                 </tbody>
             </table>
-        </div>
+        </TableRoom>
     </details>
 ) : null)
 
@@ -221,8 +221,8 @@ export const ImportedData = ({ input, original, file, onError }) => {
     return (
         <div className='bc-recon-imported'>
             <div className='bc-actions'>
-                {original && <button type='button' className='bc-button' onClick={() => save(original, '')}>Download the file as uploaded</button>}
-                {names.length > 0 && <button type='button' className='bc-button' onClick={() => save(input, ' (as read)')}>Download what was read</button>}
+                {original && <button type='button' className='ux-btn' onClick={() => save(original, '')}>Download the file as uploaded</button>}
+                {names.length > 0 && <button type='button' className='ux-btn' onClick={() => save(input, ' (as read)')}>Download what was read</button>}
             </div>
             {!original && file?.originalLeftOut && <p className='bc-muted'>{file.originalLeftOut}</p>}
             {names.length > 1 && (
@@ -230,7 +230,7 @@ export const ImportedData = ({ input, original, file, onError }) => {
                     {names.map((name) => <button key={name} type='button' className={shown === name ? 'active' : ''} aria-current={shown === name ? 'page' : undefined} onClick={() => setShown(name)}>{name}</button>)}
                 </nav>
             )}
-            {shown ? <BCDataTable key={shown} columns={columns} rows={tableRows} totals={{}} filterable /> : <p className='bc-empty'>Nothing was read from the file.</p>}
+            {shown ? <BCDataTable key={shown} columns={columns} rows={tableRows} totals={{}} filterable /> : <p className='ux-empty'>Nothing was read from the file.</p>}
         </div>
     )
 }
@@ -247,15 +247,15 @@ const Finding = ({ finding, measure }) => {
             </header>
             <p>{finding.detail}</p>
             {pair.some(Boolean) && (
-                <div className='bc-table-scroll'>
-                    <table className='bc-table bc-recon-pair'>
+                <TableRoom>
+                    <table className='ux-table bc-recon-pair'>
                         <thead><tr><th /><th>Date</th><th>Document No.</th><th>Type</th><th>Figure</th></tr></thead>
                         <tbody>
                             {finding.sheetTransaction && <tr><th>Your sheet{finding.sheetTransaction.sheetRows?.length ? `, row ${finding.sheetTransaction.sheetRows.join(', ')}` : ''}</th><td>{finding.sheetTransaction.date}</td><td>{finding.sheetTransaction.documentNo}</td><td>{finding.sheetTransaction.type}</td><td>{signed(finding.sheetTransaction.quantity ?? finding.sheetTransaction.amount, finding.measure || measure)}</td></tr>}
                             {finding.erpTransaction && <tr><th>Business Central{finding.erpTransaction.entryNos?.length ? `, entry ${finding.erpTransaction.entryNos.join(', ')}` : ''}</th><td>{finding.erpTransaction.date}</td><td>{finding.erpTransaction.documentNo}</td><td>{finding.erpTransaction.type}</td><td>{signed(finding.erpTransaction.quantity ?? finding.erpTransaction.amount, finding.measure || measure)}</td></tr>}
                         </tbody>
                     </table>
-                </div>
+                </TableRoom>
             )}
             {finding.openDocuments?.length > 0 && (
                 <p className='bc-muted'>Open in Business Central: {finding.openDocuments.map((doc) => `${doc.page?.name || ''} ${doc.documentNo} (${formatValue(doc.quantity ?? doc.amount, doc.quantity !== undefined ? 'qty' : 'money')}${doc.explainsAll ? ', explains all of it' : ''})`).join('; ')}</p>
@@ -532,21 +532,21 @@ const BCReconcile = ({ api, definition, report, companyInfo }) => {
                     </p>
                 </div>
                 <div className='bc-actions'>
-                    <button type='button' className='bc-button' disabled={!!busy} onClick={downloadTemplate}>{busy === 'template' ? 'Preparing...' : 'Download template'}</button>
-                    <label className='bc-button bc-button-primary bc-einv-upload'>
+                    <button type='button' className='ux-btn' disabled={!!busy} onClick={downloadTemplate}>{busy === 'template' ? 'Preparing...' : 'Download template'}</button>
+                    <label className='ux-btn is-primary bc-einv-upload'>
                         {busy === 'import' ? 'Comparing...' : 'Import filled template'}
                         <input type='file' accept='.xlsx,.xls' aria-label='Import filled template' disabled={!!busy} onChange={importFile} />
                     </label>
                 </div>
             </div>
 
-            {error && <div className='bc-banner bc-banner-error'>{error}</div>}
-            {mappingNote && <div className='bc-banner bc-banner-info'>{mappingNote}</div>}
+            {error && <div className='ux-notice is-warn bc-notice'>{error}</div>}
+            {mappingNote && <div className='ux-notice bc-notice'>{mappingNote}</div>}
             {usedMapping && !mapper && (
-                <div className='bc-banner bc-banner-info'>
+                <div className='ux-notice bc-notice'>
                     Read {usedMapping.fileName} with the mapping saved for this layout{usedMapping.savedAt ? ` (last used ${new Date(usedMapping.savedAt).toLocaleDateString()})` : ''}.
-                    {' '}<button type='button' className='bc-link-button' onClick={() => setMapper({ fileName: usedMapping.fileName, sheets: usedMapping.sheets, columns: usedMapping.columns, initial: usedMapping.plan })}>Change the mapping</button>
-                    {' '}<button type='button' className='bc-link-button' onClick={forgetMapping}>Forget it</button>
+                    {' '}<button type='button' className='ux-btn is-quiet is-small' onClick={() => setMapper({ fileName: usedMapping.fileName, sheets: usedMapping.sheets, columns: usedMapping.columns, initial: usedMapping.plan })}>Change the mapping</button>
+                    {' '}<button type='button' className='ux-btn is-quiet is-small' onClick={forgetMapping}>Forget it</button>
                 </div>
             )}
             {mapper && <BCReconcileMapper key={mapper.fileName} fileName={mapper.fileName} sheets={mapper.sheets} columns={mapper.columns} initial={mapper.initial} busy={busy === 'import'} onCompare={compareMapped} onCancel={() => setMapper(null)} />}
@@ -554,10 +554,10 @@ const BCReconcile = ({ api, definition, report, companyInfo }) => {
             <BCUpdating since={updating} />
 
             {viewing && (
-                <div className='bc-banner bc-banner-info' role='status'>
+                <div className='ux-notice bc-notice' role='status'>
                     Looking at a past reconciliation: {viewing.file?.name || 'a file'}, run by {viewing.user || 'someone'} on {new Date(viewing.createdAt).toLocaleString()}, for {viewing.params?.from} to {viewing.params?.to}.
                     {' '}Read as: {READ_AS[viewing.file?.read] || READ_AS.template}{viewing.file?.mappingName ? ` (${viewing.file.mappingName})` : ''}.
-                    {' '}<button type='button' className='bc-link-button' onClick={closeRun}>Close it</button>
+                    {' '}<button type='button' className='ux-btn is-quiet is-small' onClick={closeRun}>Close it</button>
                 </div>
             )}
 
@@ -566,23 +566,23 @@ const BCReconcile = ({ api, definition, report, companyInfo }) => {
                     <p><strong>{verdictOf(result)}</strong></p>
                     {result.filters?.length > 0 && <p className='bc-muted'>Filters: {result.filters.map((entry) => `${entry.label} ${entry.value}`).join('; ')}</p>}
                     <div className='bc-actions'>
-                        <button type='button' className='bc-button' disabled={!!busy} onClick={() => exportAll('excel')}>{busy === 'excel' ? 'Preparing...' : 'Download the reconciliation (Excel)'}</button>
-                        <button type='button' className='bc-button' disabled={!!busy} onClick={() => exportAll('pdf')}>{busy === 'pdf' ? 'Preparing...' : 'Download the reconciliation (PDF)'}</button>
-                        {mayDelete && savedRunId && <button type='button' className='bc-button bc-button-danger' disabled={!!busy} onClick={() => removeRun({ id: savedRunId, file: imported?.file, createdAt: viewing?.createdAt })}>Delete this run</button>}
+                        <button type='button' className='ux-btn' disabled={!!busy} onClick={() => exportAll('excel')}>{busy === 'excel' ? 'Preparing...' : 'Download the reconciliation (Excel)'}</button>
+                        <button type='button' className='ux-btn' disabled={!!busy} onClick={() => exportAll('pdf')}>{busy === 'pdf' ? 'Preparing...' : 'Download the reconciliation (PDF)'}</button>
+                        {mayDelete && savedRunId && <button type='button' className='ux-btn is-danger' disabled={!!busy} onClick={() => removeRun({ id: savedRunId, file: imported?.file, createdAt: viewing?.createdAt })}>Delete this run</button>}
                     </div>
                     <p className='bc-muted'>Every line, difference, transaction, Business Central entry and step to settle it, to review before posting anything.</p>
                 </div>
             )}
 
             {result?.problems && (
-                <div className='bc-banner bc-banner-error'>
+                <div className='ux-notice is-warn bc-notice'>
                     <p><strong>{result.problemCount} {result.problemCount === 1 ? 'cell needs' : 'cells need'} fixing in {fileName} before it can be compared.</strong> Nothing was compared, so no advice is given on figures that were read wrongly.</p>
-                    <div className='bc-table-scroll'>
-                        <table className='bc-table'>
+                    <TableRoom>
+                        <table className='ux-table'>
                             <thead><tr><th>Sheet</th><th>Row</th><th>Problem</th></tr></thead>
                             <tbody>{result.problems.map((problem, index) => <tr key={`${problem.sheet}-${problem.row}-${index}`}><td>{problem.sheet}</td><td>{problem.row}</td><td>{problem.message}</td></tr>)}</tbody>
                         </table>
-                    </div>
+                    </TableRoom>
                 </div>
             )}
             {result?.problems && imported && (
@@ -594,7 +594,7 @@ const BCReconcile = ({ api, definition, report, companyInfo }) => {
 
             {result && !result.problems && (
                 <>
-                    <div className='bc-banner bc-banner-info'>
+                    <div className='ux-notice bc-notice'>
                         Compared {fileName} for {result.params.from} to {result.params.to}{result.periodFrom === 'template' ? ', the period the template was made for' : ''}.
                         Differences are your figure less Business Central&apos;s: a plus means your sheet is higher.
                         {(result.notes || []).map((note) => <span key={note}> {note}</span>)}
@@ -632,8 +632,8 @@ const BCReconcile = ({ api, definition, report, companyInfo }) => {
                                 <span>Only lines that do not agree</span>
                             </label>
                             {lines.length ? (
-                                <div className='bc-table-scroll'>
-                                    <table className='bc-table bc-recon-lines'>
+                                <TableRoom>
+                                    <table className='ux-table bc-recon-lines'>
                                         <thead>
                                             <tr>
                                                 {result.lineColumns.map((column) => <th key={column.key}>{column.label}</th>)}
@@ -655,7 +655,7 @@ const BCReconcile = ({ api, definition, report, companyInfo }) => {
                                                         {result.lines.some((entry) => entry.unexplained !== null) && <td>{signed(line.unexplained, result.measure)}</td>}
                                                         <td>
                                                             {line.findings.length > 0 || line.figures.length > 0
-                                                                ? <button type='button' className='bc-link-button' aria-expanded={open} onClick={() => setOpenLine(open ? '' : line.key)}>{open ? 'Hide' : `Show ${line.findings.length || 'figures'}`}</button>
+                                                                ? <button type='button' className='ux-btn is-quiet is-small' aria-expanded={open} onClick={() => setOpenLine(open ? '' : line.key)}>{open ? 'Hide' : `Show ${line.findings.length || 'figures'}`}</button>
                                                                 : null}
                                                         </td>
                                                     </tr>,
@@ -663,8 +663,8 @@ const BCReconcile = ({ api, definition, report, companyInfo }) => {
                                                         <tr key={`${line.key}-detail`} className='bc-recon-detail'>
                                                             <td colSpan={result.lineColumns.length + 6}>
                                                                 <h4>{lineLabel(line)}</h4>
-                                                                <div className='bc-table-scroll'>
-                                                                    <table className='bc-table'>
+                                                                <TableRoom>
+                                                                    <table className='ux-table'>
                                                                         <thead><tr><th>Figure</th><th>Business Central</th><th>Your sheet</th><th>Difference</th></tr></thead>
                                                                         <tbody>
                                                                             {line.figures.map((entry) => (
@@ -677,7 +677,7 @@ const BCReconcile = ({ api, definition, report, companyInfo }) => {
                                                                             ))}
                                                                         </tbody>
                                                                     </table>
-                                                                </div>
+                                                                </TableRoom>
                                                                 {line.findings.map((id) => findingsById.get(id)).filter(Boolean).map((finding) => <Finding key={finding.id} finding={finding} measure={result.measure} />)}
                                                             </td>
                                                         </tr>
@@ -686,8 +686,8 @@ const BCReconcile = ({ api, definition, report, companyInfo }) => {
                                             })}
                                         </tbody>
                                     </table>
-                                </div>
-                            ) : <p className='bc-empty'>{onlyDifferences ? 'Every line agrees.' : 'No lines to show.'}</p>}
+                                </TableRoom>
+                            ) : <p className='ux-empty'>{onlyDifferences ? 'Every line agrees.' : 'No lines to show.'}</p>}
                         </>
                     )}
 
@@ -698,11 +698,11 @@ const BCReconcile = ({ api, definition, report, companyInfo }) => {
                                 <Finding finding={finding} measure={result.measure} />
                             </div>
                         ))
-                        : <p className='bc-empty'>Nothing to do.</p>)}
+                        : <p className='ux-empty'>Nothing to do.</p>)}
 
                     {tab === 'transactions' && (transactions.length
                         ? <BCDataTable columns={TRANSACTION_COLUMNS} rows={transactions} totals={{}} filterable manageColumns />
-                        : <p className='bc-empty'>No transactions were listed on your sheet, so none were paired. Fill in the Your transactions sheet to pin each difference to a document.</p>)}
+                        : <p className='ux-empty'>No transactions were listed on your sheet, so none were paired. Fill in the Your transactions sheet to pin each difference to a document.</p>)}
 
                     {tab === 'imported' && imported && <ImportedData input={imported.input} original={imported.original} file={imported.file} onError={setError} />}
                 </>
@@ -717,8 +717,8 @@ const BCReconcile = ({ api, definition, report, companyInfo }) => {
                         {everyone ? '' : ' An admin can see everyone\'s.'}
                     </p>
                     {history.length === 0 ? <p className='bc-muted'>None for this period. Each file imported here is kept, with what was read from it and the result, so it can be opened again.</p> : (
-                        <div className='bc-table-scroll'>
-                            <table className='bc-table'>
+                        <TableRoom>
+                            <table className='ux-table'>
                                 <thead><tr><th>Run on</th><th>By</th><th>File</th><th>Period</th><th>Read as</th><th>Result</th><th /></tr></thead>
                                 <tbody>
                                     {history.map((run) => (
@@ -730,14 +730,14 @@ const BCReconcile = ({ api, definition, report, companyInfo }) => {
                                             <td>{READ_AS[run.file?.read] || READ_AS.template}{run.file?.mappingName ? ` (${run.file.mappingName})` : ''}</td>
                                             <td>{runOutcome(run.summary)}</td>
                                             <td className='bc-recon-history-actions'>
-                                                <button type='button' className='bc-link-button' disabled={!!busy} onClick={() => openRun(run.id)} aria-label={`Open the reconciliation of ${run.file?.name || 'a file'} from ${new Date(run.createdAt).toLocaleString()}`}>Open</button>
-                                                {mayDelete && <button type='button' className='bc-link-button' disabled={!!busy} onClick={() => removeRun(run)} aria-label={`Delete the reconciliation of ${run.file?.name || 'a file'} from ${new Date(run.createdAt).toLocaleString()}`}>Delete</button>}
+                                                <button type='button' className='ux-btn is-quiet is-small' disabled={!!busy} onClick={() => openRun(run.id)} aria-label={`Open the reconciliation of ${run.file?.name || 'a file'} from ${new Date(run.createdAt).toLocaleString()}`}>Open</button>
+                                                {mayDelete && <button type='button' className='ux-btn is-quiet is-small' disabled={!!busy} onClick={() => removeRun(run)} aria-label={`Delete the reconciliation of ${run.file?.name || 'a file'} from ${new Date(run.createdAt).toLocaleString()}`}>Delete</button>}
                                             </td>
                                         </tr>
                                     ))}
                                 </tbody>
                             </table>
-                        </div>
+                        </TableRoom>
                     )}
                 </section>
             )}

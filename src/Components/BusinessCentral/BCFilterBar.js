@@ -35,17 +35,17 @@ export const MultiSelect = ({ label, options, value, onChange, limited = false }
     return (
         <div className='bc-field bc-multi' ref={ref}>
             <span className='bc-field-label'>{label}</span>
-            <button type='button' className='bc-input bc-multi-button' onClick={() => setOpen((state) => !state)} aria-expanded={open}>
+            <button type='button' className='ux-input bc-multi-button' onClick={() => setOpen((state) => !state)} aria-expanded={open}>
                 <span>{summary}</span>
             </button>
             {open && (
                 <div className='bc-multi-panel'>
                     {options.length > 8 && (
-                        <input className='bc-input' autoFocus placeholder={`Search ${label.toLowerCase()}`} value={search} onChange={(event) => setSearch(event.target.value)} />
+                        <input className='ux-input' autoFocus placeholder={`Search ${label.toLowerCase()}`} value={search} onChange={(event) => setSearch(event.target.value)} />
                     )}
                     <div className='bc-multi-list'>
                         {matches.slice(0, VISIBLE_OPTIONS).map((option) => (
-                            <label key={option.value} className='bc-check'>
+                            <label key={option.value} className='ux-check'>
                                 <input type='checkbox' checked={value.includes(option.value)} onChange={() => toggle(option.value)} />
                                 <span>{option.label}</span>
                             </label>
@@ -54,7 +54,7 @@ export const MultiSelect = ({ label, options, value, onChange, limited = false }
                         {options.length > 0 && matches.length === 0 && <p className='bc-muted'>No matches.</p>}
                         {matches.length > VISIBLE_OPTIONS && <p className='bc-muted'>Showing the first {VISIBLE_OPTIONS}. Search to narrow the list.</p>}
                     </div>
-                    {value.length > 0 && <button type='button' className='bc-link-button' onClick={() => onChange([])}>Clear selection</button>}
+                    {value.length > 0 && <button type='button' className='ux-btn is-quiet is-small' onClick={() => onChange([])}>Clear selection</button>}
                 </div>
             )}
         </div>
@@ -114,10 +114,10 @@ const BCFilterBar = ({ filters, values, onChange, lookups, onSubmit, submitLabel
                         <div key={filter.key} className='bc-field bc-field-range'>
                             <span className='bc-field-label'>{filter.label}</span>
                             <div className='bc-range'>
-                                <input type='date' className='bc-input' value={values.from || ''} min={window?.start} max={values.to || window?.end || undefined} onChange={(event) => set({ from: event.target.value })} aria-label='From date' />
+                                <input type='date' className='ux-input' value={values.from || ''} min={window?.start} max={values.to || window?.end || undefined} onChange={(event) => set({ from: event.target.value })} aria-label='From date' />
                                 <span className='bc-muted'>to</span>
-                                <input type='date' className='bc-input' value={values.to || ''} min={values.from || window?.start || undefined} max={window?.end} onChange={(event) => set({ to: event.target.value })} aria-label='To date' />
-                                <select className='bc-input bc-preset' value='' onChange={(event) => { const preset = DATE_PRESETS.find((entry) => entry.key === event.target.value); if (preset) set(preset.resolve()) }} aria-label='Quick period'>
+                                <input type='date' className='ux-input' value={values.to || ''} min={values.from || window?.start || undefined} max={window?.end} onChange={(event) => set({ to: event.target.value })} aria-label='To date' />
+                                <select className='ux-input bc-preset' value='' onChange={(event) => { const preset = DATE_PRESETS.find((entry) => entry.key === event.target.value); if (preset) set(preset.resolve()) }} aria-label='Quick period'>
                                     <option value=''>Quick period</option>
                                     {DATE_PRESETS.map((preset) => <option key={preset.key} value={preset.key}>{preset.label}</option>)}
                                 </select>
@@ -129,7 +129,7 @@ const BCFilterBar = ({ filters, values, onChange, lookups, onSubmit, submitLabel
                     return (
                         <label key={filter.key} className='bc-field'>
                             <span className='bc-field-label'>{filter.label}</span>
-                            <input type='date' className='bc-input' value={values[filter.key] || ''} min={window?.start} max={window?.end} onChange={(event) => set({ [filter.key]: event.target.value })} />
+                            <input type='date' className='ux-input' value={values[filter.key] || ''} min={window?.start} max={window?.end} onChange={(event) => set({ [filter.key]: event.target.value })} />
                         </label>
                     )
                 }
@@ -145,7 +145,7 @@ const BCFilterBar = ({ filters, values, onChange, lookups, onSubmit, submitLabel
                     return (
                         <label key={filter.key} className='bc-field'>
                             <span className='bc-field-label'>{filter.label}</span>
-                            <select className='bc-input' value={values[filter.key] ?? filter.default} onChange={(event) => set({ [filter.key]: event.target.value })}>
+                            <select className='ux-input' value={values[filter.key] ?? filter.default} onChange={(event) => set({ [filter.key]: event.target.value })}>
                                 {filter.options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
                             </select>
                         </label>
@@ -155,7 +155,7 @@ const BCFilterBar = ({ filters, values, onChange, lookups, onSubmit, submitLabel
                     return (
                         <label key={filter.key} className='bc-field bc-field-narrow'>
                             <span className='bc-field-label'>{filter.label}</span>
-                            <input type='number' className='bc-input' min={filter.min} max={filter.max} value={values[filter.key] ?? ''} onChange={(event) => set({ [filter.key]: event.target.value })} />
+                            <input type='number' className='ux-input' min={filter.min} max={filter.max} value={values[filter.key] ?? ''} onChange={(event) => set({ [filter.key]: event.target.value })} />
                         </label>
                     )
                 }
@@ -163,13 +163,13 @@ const BCFilterBar = ({ filters, values, onChange, lookups, onSubmit, submitLabel
                     return (
                         <label key={filter.key} className='bc-field'>
                             <span className='bc-field-label'>{filter.label}</span>
-                            <input type='text' className='bc-input' value={values[filter.key] || ''} onChange={(event) => set({ [filter.key]: event.target.value })} />
+                            <input type='text' className='ux-input' value={values[filter.key] || ''} onChange={(event) => set({ [filter.key]: event.target.value })} />
                         </label>
                     )
                 }
                 if (filter.type === 'toggle') {
                     return (
-                        <label key={filter.key} className='bc-check bc-field-toggle' title={filter.hint || ''}>
+                        <label key={filter.key} className='ux-check bc-field-toggle' title={filter.hint || ''}>
                             <input type='checkbox' checked={!!values[filter.key]} onChange={(event) => set({ [filter.key]: event.target.checked })} />
                             <span>{filter.label}</span>
                         </label>
@@ -177,7 +177,7 @@ const BCFilterBar = ({ filters, values, onChange, lookups, onSubmit, submitLabel
                 }
                 return null
             })}
-            <button type='submit' className='bc-button bc-button-primary' disabled={busy}>{busy ? 'Working...' : submitLabel}</button>
+            <button type='submit' className='ux-btn is-primary' disabled={busy}>{busy ? 'Working...' : submitLabel}</button>
             {children}
             {note && <p className='bc-muted bc-filter-limits'>{note}</p>}
         </form>

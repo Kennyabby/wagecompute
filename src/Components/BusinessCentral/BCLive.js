@@ -1,8 +1,8 @@
 import { useBCAccess } from './bcAccess'
 import { useCallback, useEffect, useState } from 'react'
-import StatCard from '../Shared/ui/StatCard'
-import StatCardGrid from '../Shared/ui/StatCardGrid'
+import { StatCard, StatCardGrid } from './bcUi'
 import { formatAgo, formatDateTime } from './bcFormat'
+import { TableRoom } from '../Shared/ui/kit'
 
 const POLL_MS = 2000
 
@@ -87,13 +87,13 @@ const BCLive = ({ api, canManage, notify, onGoTo }) => {
                             </p>
                         )}
                     </div>
-                    <button type='button' className='bc-button bc-button-primary' disabled={!can('sync.run') || busy || loading} onClick={reload}>
+                    <button type='button' className='ux-btn is-primary' disabled={!can('sync.run') || busy || loading} onClick={reload}>
                         {loading ? 'Reading...' : 'Reload from Business Central'}
                     </button>
                 </div>
                 {loading && <div className='bc-progress bc-progress-busy' role='progressbar' aria-label='Reading from Business Central'><div /></div>}
                 {live?.error && !loading && (
-                    <div className='bc-banner bc-banner-error'>
+                    <div className='ux-notice is-warn bc-notice'>
                         The last read from Business Central failed: {live.error}
                         {live.ready ? ' Reports are showing the figures from the read before it.' : ''}
                     </div>
@@ -103,8 +103,8 @@ const BCLive = ({ api, canManage, notify, onGoTo }) => {
             <section className='bc-card'>
                 <h3>Changes picked up from Business Central</h3>
                 {live?.changes?.length ? (
-                    <div className='bc-table-scroll'>
-                        <table className='bc-table'>
+                    <TableRoom>
+                        <table className='ux-table'>
                             <thead><tr><th>When</th><th>Table</th><th>What changed</th><th>Note</th></tr></thead>
                             <tbody>
                                 {live.changes.map((change) => (
@@ -117,9 +117,9 @@ const BCLive = ({ api, canManage, notify, onGoTo }) => {
                                 ))}
                             </tbody>
                         </table>
-                    </div>
+                    </TableRoom>
                 ) : (
-                    <p className='bc-empty'>Nothing has changed in Business Central since the data was read.</p>
+                    <p className='ux-empty'>Nothing has changed in Business Central since the data was read.</p>
                 )}
             </section>
 
@@ -133,7 +133,7 @@ const BCLive = ({ api, canManage, notify, onGoTo }) => {
                 </p>
                 {canManage ? (
                     <div>
-                        <button type='button' className='bc-button' onClick={() => onGoTo('connection')}>Choose where data is kept</button>
+                        <button type='button' className='ux-btn' onClick={() => onGoTo('connection')}>Choose where data is kept</button>
                     </div>
                 ) : (
                     <p className='bc-muted'>An admin can switch this on from the Connection page.</p>

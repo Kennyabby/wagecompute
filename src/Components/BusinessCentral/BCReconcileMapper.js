@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { checkMapping, findHeaderRow, guessMapping, toTemplateSheet } from './bcReconMap'
+import { TableRoom } from '../Shared/ui/kit'
 
 // Matching the columns of a person's own file to the ones a reconciliation
 // reads. Each part (the figures, the transactions) can come from any sheet
@@ -91,7 +92,7 @@ const BCReconcileMapper = ({ fileName, sheets, columns, initial, busy, onCompare
                         <div className='bc-recon-map-pick'>
                             <label className='bc-field'>
                                 <span className='bc-field-label'>Sheet</span>
-                                <select className='bc-input' aria-label={`Sheet for ${part.title}`} value={entry?.sheetName || ''} onChange={(event) => chooseSheet(part.key, event.target.value)}>
+                                <select className='ux-input' aria-label={`Sheet for ${part.title}`} value={entry?.sheetName || ''} onChange={(event) => chooseSheet(part.key, event.target.value)}>
                                     <option value=''>Not in this file</option>
                                     {names.map((name) => <option key={name} value={name}>{name}</option>)}
                                 </select>
@@ -99,13 +100,13 @@ const BCReconcileMapper = ({ fileName, sheets, columns, initial, busy, onCompare
                             {entry && (
                                 <label className='bc-field'>
                                     <span className='bc-field-label'>Heading row</span>
-                                    <input className='bc-input' type='number' min={1} aria-label={`Heading row for ${part.title}`} value={entry.headerAt + 1} onChange={(event) => chooseHeader(part.key, event.target.value)} />
+                                    <input className='ux-input' type='number' min={1} aria-label={`Heading row for ${part.title}`} value={entry.headerAt + 1} onChange={(event) => chooseHeader(part.key, event.target.value)} />
                                 </label>
                             )}
                         </div>
                         {entry && (
-                            <div className='bc-table-scroll'>
-                                <table className='bc-table'>
+                            <TableRoom>
+                                <table className='ux-table'>
                                     <thead><tr><th>Business Central needs</th><th>Kind</th><th>Your column</th><th>First values</th></tr></thead>
                                     <tbody>
                                         {columns[part.key].map((column) => {
@@ -116,7 +117,7 @@ const BCReconcileMapper = ({ fileName, sheets, columns, initial, busy, onCompare
                                                     <td>{column.label}{column.required ? <span className='bc-status bc-status-warn'> Required</span> : null}</td>
                                                     <td>{TYPE_WORDS[column.type] || 'text'}</td>
                                                     <td>
-                                                        <select className='bc-input' aria-label={`Your column for ${column.label}`} value={index} onChange={(event) => setPart(part.key, { mapping: { ...entry.mapping, [column.key]: Number(event.target.value) } })}>
+                                                        <select className='ux-input' aria-label={`Your column for ${column.label}`} value={index} onChange={(event) => setPart(part.key, { mapping: { ...entry.mapping, [column.key]: Number(event.target.value) } })}>
                                                             <option value={-1}>{column.required ? 'Choose a column' : 'Not in this file'}</option>
                                                             {header.map((name, at) => (blank(name) ? null : <option key={`${name}-${at}`} value={at}>{String(name)}</option>))}
                                                         </select>
@@ -127,7 +128,7 @@ const BCReconcileMapper = ({ fileName, sheets, columns, initial, busy, onCompare
                                         })}
                                     </tbody>
                                 </table>
-                            </div>
+                            </TableRoom>
                         )}
                         {part.key === 'transactions' && entry && columns.types?.length > 0 && <p className='bc-muted'>The Type column can say, for example: {columns.types.join(', ')}.</p>}
                         {check?.errors.length > 0 && (
@@ -139,8 +140,8 @@ const BCReconcileMapper = ({ fileName, sheets, columns, initial, busy, onCompare
                 )
             })}
             <div className='bc-actions'>
-                <button type='button' className='bc-button bc-button-primary' disabled={!ready || busy} onClick={compare}>{busy ? 'Comparing...' : 'Compare'}</button>
-                <button type='button' className='bc-button' disabled={busy} onClick={onCancel}>Cancel</button>
+                <button type='button' className='ux-btn is-primary' disabled={!ready || busy} onClick={compare}>{busy ? 'Comparing...' : 'Compare'}</button>
+                <button type='button' className='ux-btn' disabled={busy} onClick={onCancel}>Cancel</button>
                 {!ready && <span className='bc-muted'>{chosen.length ? `${errorCount} ${errorCount === 1 ? 'thing' : 'things'} to fix first.` : 'Choose the sheet that holds your figures or your transactions.'}</span>}
             </div>
         </section>

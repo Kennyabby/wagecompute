@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { formatDateTime } from './bcFormat'
+import { Notice, TableRoom } from '../Shared/ui/kit'
 
 /**
  * Moving a Business Central connection between workspaces. The workspace
@@ -111,13 +112,13 @@ const BCTransfer = ({ api, connection, connections = [], onChanged, notify = () 
         <section className='bc-card bc-transfer'>
             <h3>Move between workspaces</h3>
             <p className='bc-muted'>A Business Central company belongs to one workspace at a time, and once moved it is no longer here. To move it to another, make a code here and enter it in the workspace that should have it. The connection moves with its report edits, built reports, saved column mappings, dashboard layout and, if chosen, its stored copy and e-invoicing records.</p>
-            {error && <div className='bc-banner bc-banner-error'>{error}</div>}
+            {error && <Notice tone='warn'>{error}</Notice>}
 
             <div className='bc-transfer-part'>
                 <h4>Receive a connection</h4>
                 <div className='bc-transfer-row'>
-                    <input className='bc-input' aria-label='Transfer code' placeholder='XXXX-XXXX-XXXX-XXXX' value={code} onChange={(event) => setCode(event.target.value.toUpperCase())} />
-                    <button type='button' className='bc-button bc-button-primary' disabled={busy === 'accept' || code.replace(/[^A-Z0-9]/g, '').length < 16} onClick={accept}>{busy === 'accept' ? 'Checking...' : 'Receive'}</button>
+                    <input className='ux-input' aria-label='Transfer code' placeholder='XXXX-XXXX-XXXX-XXXX' value={code} onChange={(event) => setCode(event.target.value.toUpperCase())} />
+                    <button type='button' className='ux-btn is-primary' disabled={busy === 'accept' || code.replace(/[^A-Z0-9]/g, '').length < 16} onClick={accept}>{busy === 'accept' ? 'Checking...' : 'Receive'}</button>
                 </div>
             </div>
 
@@ -136,21 +137,21 @@ const BCTransfer = ({ api, connection, connections = [], onChanged, notify = () 
                         <span>Move e-invoicing records and settings<span className='bc-muted'> (when e-invoicing reads this connection)</span></span>
                     </label>
                     <div className='bc-transfer-row'>
-                        <button type='button' className='bc-button' disabled={busy === 'start'} onClick={start}>{busy === 'start' ? 'Making...' : 'Make a transfer code'}</button>
+                        <button type='button' className='ux-btn' disabled={busy === 'start'} onClick={start}>{busy === 'start' ? 'Making...' : 'Make a transfer code'}</button>
                     </div>
                     {made && (
-                        <div className='bc-banner bc-banner-info bc-transfer-code'>
+                        <div className='ux-notice bc-notice bc-transfer-code'>
                             <p>Enter this code in the workspace that should have the connection. It works once, until {formatDateTime(made.transfer.expiresAt)}, and is not shown again.</p>
                             <code aria-label='The transfer code'>{made.code}</code>
-                            <button type='button' className='bc-button' onClick={() => { navigator.clipboard?.writeText(made.code); notify('success', 'Copied.') }}>Copy</button>
+                            <button type='button' className='ux-btn' onClick={() => { navigator.clipboard?.writeText(made.code); notify('success', 'Copied.') }}>Copy</button>
                         </div>
                     )}
                 </div>
             )}
 
             {transfers.length > 0 && (
-                <div className='bc-table-scroll'>
-                    <table className='bc-table'>
+                <TableRoom>
+                    <table className='ux-table'>
                         <thead><tr><th>Direction</th><th>Company</th><th>Made</th><th>Status</th><th>Progress</th><th /></tr></thead>
                         <tbody>
                             {transfers.map((entry) => (
@@ -160,12 +161,12 @@ const BCTransfer = ({ api, connection, connections = [], onChanged, notify = () 
                                     <td>{formatDateTime(entry.createdAt)}{entry.createdBy ? ` by ${entry.createdBy}` : ''}</td>
                                     <td><span className={`bc-status bc-status-${entry.status === 'done' ? 'ok' : entry.status === 'moving' ? 'info' : 'muted'}`}>{STATUS[entry.status] || entry.status}</span></td>
                                     <td>{entry.status === 'moving' ? stepText(entry.progress) : entry.error ? <span className='bc-muted'>Stopped: {entry.error}. It carries on by itself.</span> : ''}</td>
-                                    <td>{entry.status === 'pending' && entry.direction === 'out' && <button type='button' className='bc-link-button' onClick={() => cancel(entry.id)}>Cancel</button>}</td>
+                                    <td>{entry.status === 'pending' && entry.direction === 'out' && <button type='button' className='ux-btn is-quiet is-small' onClick={() => cancel(entry.id)}>Cancel</button>}</td>
                                 </tr>
                             ))}
                         </tbody>
                     </table>
-                </div>
+                </TableRoom>
             )}
         </section>
     )

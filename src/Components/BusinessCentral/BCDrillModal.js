@@ -1,5 +1,5 @@
-import { useCallback, useContext, useEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
+import { useCallback, useContext, useEffect, useState } from 'react'
+import { Button, Dialog, Loading, Notice } from '../Shared/ui/kit'
 import ContextProvider from '../../Resources/ContextProvider'
 import { useBCAccess } from './bcAccess'
 import BCDataTable from './BCDataTable'
@@ -33,7 +33,6 @@ const BCDrillModal = ({ api, report, target, filters, where, onClose }) => {
     const [view, setView] = useState(null)
     const onView = useCallback((next) => setView(next), [])
     const { preparing, updating, awaitData } = usePreparingRetry()
-    const closeButton = useRef(null)
 
     const { column, row, caption } = target
     const heading = `${column.label}${caption ? `: ${caption}` : ''}`
@@ -48,17 +47,6 @@ const BCDrillModal = ({ api, report, target, filters, where, onClose }) => {
             .catch((failure) => setError(failure.message))
     }, [api, awaitData, report.key, report.params, column.key, row])
 
-    // Escape closes, focus starts on Close, and the page behind does not scroll.
-    useEffect(() => {
-        const onKey = (event) => { if (event.key === 'Escape') onClose() }
-        document.addEventListener('keydown', onKey)
-        const previous = document.activeElement
-        closeButton.current?.focus()
-        return () => {
-            document.removeEventListener('keydown', onKey)
-            if (previous && previous.focus) previous.focus()
-        }
-    }, [onClose])
 
     const runExport = async (kind) => {
         setExporting(kind)
@@ -90,43 +78,38 @@ const BCDrillModal = ({ api, report, target, filters, where, onClose }) => {
     const hasRows = breakdown?.rows.length > 0
     const canExport = useBCAccess().can('reports.export') && hasRows && (!view || view.rows.length > 0)
     const exportHint = view?.filtered ? 'Exports the filtered rows and their totals' : undefined
-    // Rendered on the page body, outside the module, so it sits above the
-    // side menu and the top banner instead of being cut off by them.
-    return createPortal((
-        <div className='bc-modal-backdrop' onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
-            <div className='bc-modal' role='dialog' aria-modal='true' aria-label={heading}>
-                <header className='bc-modal-head'>
-                    <div>
-                        <h2>{heading}</h2>
-                        <p className='bc-muted'>
-                            {report.title}. Figure in the report: <strong>{figure}</strong>
-                            {breakdown ? `, made up of ${breakdown.meta.rowCount.toLocaleString()} ${unitOf(breakdown.kind, breakdown.meta.rowCount)}.` : '.'}
-                        </p>
-                    </div>
-                    <div className='bc-actions'>
-                        <button type='button' className='bc-button' disabled={!canExport || !!exporting} title={exportHint} onClick={() => runExport('excel')}>{exporting === 'excel' ? 'Exporting...' : 'Export Excel'}</button>
-                        <button type='button' className='bc-button' disabled={!canExport || !!exporting} title={exportHint} onClick={() => runExport('pdf')}>{exporting === 'pdf' ? 'Exporting...' : 'Export PDF'}</button>
-                        <button type='button' className='bc-button' ref={closeButton} onClick={onClose}>Close</button>
-                    </div>
-                </header>
-
-                <div className='bc-modal-body'>
-                    {error && <div className='bc-banner bc-banner-error'>{error}</div>}
-                    <BCPreparing progress={preparing} />
-                    <BCUpdating since={updating} />
-                    {!breakdown && !error && !preparing && <p className='bc-empty'>Loading the breakdown...</p>}
-                    {breakdown && (
-                        <>
-                            {breakdown.meta.note && <div className='bc-banner bc-banner-info'>{breakdown.meta.note}</div>}
-                            {hasRows
-                                ? <BCDataTable columns={breakdown.columns} rows={breakdown.rows} totals={breakdown.totals} filterable manageColumns onView={onView} />
-                                : <p className='bc-empty'>No entries were found behind this figure.</p>}
-                        </>
-                    )}
-                </div>
-            </div>
-        </div>
-    ), document.body)
+    return (
+        <Dialog
+            wide
+            className='bc-dialog-wide'
+            title={heading}
+            onClose={onClose}
+            footer={(
+                <>
+                    <Button className='ux-push' onClick={onClose}>Close</Button>
+                    <Button disabled={!canExport || !!exporting} title={exportHint} onClick={() => runExport('excel')}>{exporting === 'excel' ? 'Exporting...' : 'Export to Excel'}</Button>
+                    <Button disabled={!canExport || !!exporting} title={exportHint} onClick={() => runExport('pdf')}>{exporting === 'pdf' ? 'Preparing the PDF...' : 'Download as PDF'}</Button>
+                </>
+            )}
+        >
+            <p className='bc-muted'>
+                {report.title}. Figure in the report: <strong>{figure}</strong>
+                {breakdown ? `, made up of ${breakdown.meta.rowCount.toLocaleString()} ${unitOf(breakdown.kind, breakdown.meta.rowCount)}.` : '.'}
+            </p>
+            {error && <Notice tone='warn' title='The breakdown could not be loaded'>{error}</Notice>}
+            <BCPreparing progress={preparing} />
+            <BCUpdating since={updating} />
+            {!breakdown && !error && !preparing && <Loading label='Loading the breakdown' />}
+            {breakdown && (
+                <>
+                    {breakdown.meta.note && <Notice>{breakdown.meta.note}</Notice>}
+                    {hasRows
+                        ? <BCDataTable columns={breakdown.columns} rows={breakdown.rows} totals={breakdown.totals} filterable manageColumns onView={onView} />
+                        : <p className='ux-empty'>No entries were found behind this figure.</p>}
+                </>
+            )}
+        </Dialog>
+    )
 }
 
 export default BCDrillModal

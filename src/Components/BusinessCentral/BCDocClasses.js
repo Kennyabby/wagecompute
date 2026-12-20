@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { formatValue } from './bcFormat'
+import { TableRoom } from '../Shared/ui/kit'
 
 /**
  * Document classes: names for the number series that tell apart postings
@@ -55,47 +56,47 @@ const BCDocClasses = ({ api, notify }) => {
             <p className='bc-muted'>
                 Postings Business Central calls the same thing, such as negative adjustments, can be told apart by how their document numbers begin: IJ for real adjustments, DMG for damages, CSM for consumption, for example. Name each prefix below. The income statement, the profit tiles and their breakdowns then show each class as its own figure. A number that matches no prefix counts as Other. The longest matching prefix wins.
             </p>
-            {error && <div className='bc-banner bc-banner-error'>{error}</div>}
+            {error && <div className='ux-notice is-warn bc-notice'>{error}</div>}
             <div className='bc-einv-toolbar'>
-                <button type='button' className='bc-button' disabled={!!busy} onClick={discover}>{busy === 'discover' ? 'Looking...' : 'Look for prefixes again'}</button>
+                <button type='button' className='ux-btn' disabled={!!busy} onClick={discover}>{busy === 'discover' ? 'Looking...' : 'Look for prefixes again'}</button>
                 {found && <span className='bc-muted'>Found in adjustment postings from {found.from} to {found.to}.</span>}
             </div>
-            {!found && !error && <p className='bc-empty'>Looking at the document numbers in your adjustments...</p>}
+            {!found && !error && <p className='ux-empty'>Looking at the document numbers in your adjustments...</p>}
             {found && (
-                <div className='bc-table-scroll'>
-                    <table className='bc-table'>
+                <TableRoom>
+                    <table className='ux-table'>
                         <thead>
-                            <tr><th>Prefix</th><th className='bc-num'>Item postings</th><th className='bc-num'>G/L postings</th><th className='bc-num'>Amount</th><th>Examples</th><th>Class name</th></tr>
+                            <tr><th>Prefix</th><th className='is-num'>Item postings</th><th className='is-num'>G/L postings</th><th className='is-num'>Amount</th><th>Examples</th><th>Class name</th></tr>
                         </thead>
                         <tbody>
                             {found.prefixes.map((entry) => (
                                 <tr key={entry.prefix}>
                                     <td><strong>{entry.prefix}</strong></td>
-                                    <td className='bc-num'>{entry.items.toLocaleString()}</td>
-                                    <td className='bc-num'>{entry.ledger.toLocaleString()}</td>
-                                    <td className='bc-num'>{formatValue(entry.amount, 'money')}</td>
+                                    <td className='is-num'>{entry.items.toLocaleString()}</td>
+                                    <td className='is-num'>{entry.ledger.toLocaleString()}</td>
+                                    <td className='is-num'>{formatValue(entry.amount, 'money')}</td>
                                     <td>{entry.examples.join(', ')}</td>
-                                    <td><input className='bc-input' aria-label={`Class name for ${entry.prefix}`} placeholder='Leave blank to count as Other' value={names[entry.prefix] || ''} onChange={(event) => setNames({ ...names, [entry.prefix]: event.target.value })} /></td>
+                                    <td><input className='ux-input' aria-label={`Class name for ${entry.prefix}`} placeholder='Leave blank to count as Other' value={names[entry.prefix] || ''} onChange={(event) => setNames({ ...names, [entry.prefix]: event.target.value })} /></td>
                                 </tr>
                             ))}
                             {namedOnly.map((prefix) => (
                                 <tr key={prefix}>
                                     <td><strong>{prefix}</strong></td>
                                     <td colSpan={4} className='bc-muted'>Not seen in the last year's adjustments</td>
-                                    <td><input className='bc-input' aria-label={`Class name for ${prefix}`} value={names[prefix] || ''} onChange={(event) => setNames({ ...names, [prefix]: event.target.value })} /></td>
+                                    <td><input className='ux-input' aria-label={`Class name for ${prefix}`} value={names[prefix] || ''} onChange={(event) => setNames({ ...names, [prefix]: event.target.value })} /></td>
                                 </tr>
                             ))}
                         </tbody>
                     </table>
-                </div>
+                </TableRoom>
             )}
             <div className='bc-einv-form'>
-                <label className='bc-field bc-field-narrow'><span className='bc-field-label'>Another prefix</span><input className='bc-input' placeholder='For example DMG' value={extra.prefix} onChange={(event) => setExtra({ ...extra, prefix: event.target.value })} /></label>
-                <label className='bc-field'><span className='bc-field-label'>Its class name</span><input className='bc-input' placeholder='For example Damages' value={extra.label} onChange={(event) => setExtra({ ...extra, label: event.target.value })} /></label>
-                <button type='button' className='bc-button' disabled={!extra.prefix.trim() || !extra.label.trim()} onClick={addExtra}>Add</button>
+                <label className='bc-field bc-field-narrow'><span className='bc-field-label'>Another prefix</span><input className='ux-input' placeholder='For example DMG' value={extra.prefix} onChange={(event) => setExtra({ ...extra, prefix: event.target.value })} /></label>
+                <label className='bc-field'><span className='bc-field-label'>Its class name</span><input className='ux-input' placeholder='For example Damages' value={extra.label} onChange={(event) => setExtra({ ...extra, label: event.target.value })} /></label>
+                <button type='button' className='ux-btn' disabled={!extra.prefix.trim() || !extra.label.trim()} onClick={addExtra}>Add</button>
             </div>
             <div className='bc-einv-actions'>
-                <button type='button' className='bc-button bc-button-primary' disabled={!!busy} onClick={save}>{busy === 'save' ? 'Saving...' : 'Save document classes'}</button>
+                <button type='button' className='ux-btn is-primary' disabled={!!busy} onClick={save}>{busy === 'save' ? 'Saving...' : 'Save document classes'}</button>
             </div>
         </section>
     )

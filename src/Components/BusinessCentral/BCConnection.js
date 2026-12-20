@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { formatDateTime } from './bcFormat'
+import { TableRoom } from '../Shared/ui/kit'
 
 const GROUP_LABEL = { ledger: 'Ledgers', master: 'Master data', document: 'Open documents', postedDocument: 'Posted documents' }
 const GROUP_ORDER = ['ledger', 'master', 'document', 'postedDocument']
@@ -62,7 +63,7 @@ const FieldMapping = ({ dataset, config, onSave, busy }) => {
                         <label key={field.name} className='bc-field'>
                             <span className='bc-field-label'>{fieldLabel(field.name)}{required ? ' (required)' : ''}</span>
                             <select
-                                className={`bc-input ${!current && required ? 'bc-input-error' : ''}`}
+                                className={`ux-input ${!current && required ? 'bc-input-error' : ''}`}
                                 value={current}
                                 onChange={(event) => setOverrides({ ...overrides, [field.name]: event.target.value })}
                             >
@@ -73,7 +74,7 @@ const FieldMapping = ({ dataset, config, onSave, busy }) => {
                     )
                 })}
             </div>
-            <button type='button' className='bc-button bc-button-primary' disabled={!changed || busy} onClick={() => onSave({ overrides }).then(() => setOverrides({}))}>
+            <button type='button' className='ux-btn is-primary' disabled={!changed || busy} onClick={() => onSave({ overrides }).then(() => setOverrides({}))}>
                 Save mapping
             </button>
         </div>
@@ -189,11 +190,11 @@ const BCConnection = ({ api, connection, datasets, secretsConfigured, syncRunnin
     return (
         <div className='bc-page'>
             {!secretsConfigured && (
-                <div className='bc-banner bc-banner-error'>
+                <div className='ux-notice is-warn bc-notice'>
                     This server cannot store Business Central passwords yet. The platform operator needs to set TENANT_SECRETS_KEY on the server.
                 </div>
             )}
-            {syncRunning && <div className='bc-banner bc-banner-info'>A sync is running. Connection settings can be changed when it finishes.</div>}
+            {syncRunning && <div className='ux-notice bc-notice'>A sync is running. Connection settings can be changed when it finishes.</div>}
 
             <section className='bc-card'>
                 <h3>{adding ? 'New Business Central connection' : 'Business Central server'}</h3>
@@ -203,7 +204,7 @@ const BCConnection = ({ api, connection, datasets, secretsConfigured, syncRunnin
                         : 'The OData address of your Business Central server, and an account that can read the published pages. A dedicated account with a read-only permission set (such as D365 READ) is the safest choice.'}
                 </p>
                 {adding && template && (
-                    <label className='bc-check'>
+                    <label className='ux-check'>
                         <input
                             type='checkbox'
                             checked={sameServer}
@@ -219,15 +220,15 @@ const BCConnection = ({ api, connection, datasets, secretsConfigured, syncRunnin
                 <div className='bc-form-grid'>
                     <label className='bc-field bc-field-wide'>
                         <span className='bc-field-label'>Name of this connection</span>
-                        <input className='bc-input' maxLength={60} placeholder='Shown in the switcher. Blank uses the company name' value={form.name} onChange={(event) => set({ name: event.target.value })} />
+                        <input className='ux-input' maxLength={60} placeholder='Shown in the switcher. Blank uses the company name' value={form.name} onChange={(event) => set({ name: event.target.value })} />
                     </label>
                     <label className='bc-field bc-field-wide'>
                         <span className='bc-field-label'>OData address</span>
-                        <input className='bc-input' placeholder='http://203.0.113.10:8080/bcodata' value={form.baseUrl} onChange={(event) => set({ baseUrl: event.target.value })} />
+                        <input className='ux-input' placeholder='http://203.0.113.10:8080/bcodata' value={form.baseUrl} onChange={(event) => set({ baseUrl: event.target.value })} />
                     </label>
                     <label className='bc-field'>
                         <span className='bc-field-label'>Sign-in type</span>
-                        <select className='bc-input' value={form.authType} onChange={(event) => set({ authType: event.target.value })}>
+                        <select className='ux-input' value={form.authType} onChange={(event) => set({ authType: event.target.value })}>
                             <option value='ntlm'>Windows account (NTLM)</option>
                             <option value='basic'>User name and web service access key (Basic)</option>
                         </select>
@@ -235,7 +236,7 @@ const BCConnection = ({ api, connection, datasets, secretsConfigured, syncRunnin
                     <label className='bc-field'>
                         <span className='bc-field-label'>{form.authType === 'ntlm' ? 'Domain or server name (optional)' : 'Domain (optional)'}</span>
                         <input
-                            className='bc-input'
+                            className='ux-input'
                             placeholder={form.authType === 'ntlm' ? "Blank uses the server's own name" : ''}
                             value={form.domain}
                             onChange={(event) => set({ domain: event.target.value })}
@@ -243,12 +244,12 @@ const BCConnection = ({ api, connection, datasets, secretsConfigured, syncRunnin
                     </label>
                     <label className='bc-field'>
                         <span className='bc-field-label'>User name</span>
-                        <input className='bc-input' autoComplete='off' value={form.username} onChange={(event) => set({ username: event.target.value })} />
+                        <input className='ux-input' autoComplete='off' value={form.username} onChange={(event) => set({ username: event.target.value })} />
                     </label>
                     <label className='bc-field'>
                         <span className='bc-field-label'>{form.authType === 'ntlm' ? 'Password' : 'Web service access key'}</span>
                         <input
-                            className='bc-input'
+                            className='ux-input'
                             type='password'
                             autoComplete='new-password'
                             placeholder={connection?.hasPassword ? 'Saved. Leave blank to keep it' : (adding && sameServer ? 'Leave blank to use the saved one' : '')}
@@ -258,13 +259,13 @@ const BCConnection = ({ api, connection, datasets, secretsConfigured, syncRunnin
                     </label>
                 </div>
                 {insecure && (
-                    <div className='bc-banner bc-banner-warn'>
+                    <div className='ux-notice is-warn bc-notice'>
                         This address uses http, so the account password and your data travel across the internet unencrypted.
                         Use an https address when the server supports it.
                     </div>
                 )}
                 <div className='bc-actions'>
-                    <button type='button' className='bc-button' disabled={locked || !form.baseUrl || !form.username} onClick={test}>{busy === 'test' ? 'Testing...' : 'Test connection'}</button>
+                    <button type='button' className='ux-btn' disabled={locked || !form.baseUrl || !form.username} onClick={test}>{busy === 'test' ? 'Testing...' : 'Test connection'}</button>
                     {testResult && <span className={`bc-status bc-status-${testResult.ok ? 'ok' : 'error'}`}>{testResult.text}</span>}
                 </div>
             </section>
@@ -274,7 +275,7 @@ const BCConnection = ({ api, connection, datasets, secretsConfigured, syncRunnin
                 <div className='bc-form-grid'>
                     <label className='bc-field'>
                         <span className='bc-field-label'>Company</span>
-                        <select className='bc-input' value={form.company} onChange={(event) => set({ company: event.target.value })}>
+                        <select className='ux-input' value={form.company} onChange={(event) => set({ company: event.target.value })}>
                             <option value=''>{companies.length ? 'Choose a company' : 'Test the connection to list companies'}</option>
                             {/* BC's Display Name first when it differs; the Name is what is saved. */}
                             {companies.map((name) => <option key={name} value={name}>{companyNames[name] && companyNames[name] !== name ? `${companyNames[name]} (${name})` : name}</option>)}
@@ -282,14 +283,14 @@ const BCConnection = ({ api, connection, datasets, secretsConfigured, syncRunnin
                     </label>
                     <label className='bc-field'>
                         <span className='bc-field-label'>Branch is held in</span>
-                        <select className='bc-input' value={form.branchDimension} onChange={(event) => set({ branchDimension: event.target.value })}>
+                        <select className='ux-input' value={form.branchDimension} onChange={(event) => set({ branchDimension: event.target.value })}>
                             <option value='none'>We do not track branches</option>
                             <option value='dim1'>Global Dimension 1</option>
                             <option value='dim2'>Global Dimension 2</option>
                         </select>
                     </label>
                     {form.branchDimension !== 'none' && (
-                        <label className='bc-check bc-field-wide' title='From the other lines of the same document, then from the location'>
+                        <label className='ux-check bc-field-wide' title='From the other lines of the same document, then from the location'>
                             <input type='checkbox' checked={form.inferBranch !== false} onChange={(event) => set({ inferBranch: event.target.checked })} />
                             <span>Work out the branch for entries posted without one, from their document or location</span>
                         </label>
@@ -297,7 +298,7 @@ const BCConnection = ({ api, connection, datasets, secretsConfigured, syncRunnin
                     {canStore && (
                         <label className='bc-field bc-field-wide'>
                             <span className='bc-field-label'>Where reports get their data</span>
-                            <select className='bc-input' value={form.storageMode} onChange={(event) => set({ storageMode: event.target.value })}>
+                            <select className='ux-input' value={form.storageMode} onChange={(event) => set({ storageMode: event.target.value })}>
                                 <option value='live'>Read live from Business Central (nothing is stored in the database)</option>
                                 <option value='stored'>Store a copy in the database and keep it in sync</option>
                             </select>
@@ -314,7 +315,7 @@ const BCConnection = ({ api, connection, datasets, secretsConfigured, syncRunnin
                     </p>
                 ) : (
                     <>
-                        <div className='bc-banner bc-banner-warn'>
+                        <div className='ux-notice is-warn bc-notice'>
                             A stored copy takes database space in proportion to your history, roughly 2 KB for every ledger entry.
                             A company with a few hundred thousand entries needs several hundred megabytes, which is more than a
                             free database plan allows. Check the space available before switching this on.
@@ -322,17 +323,17 @@ const BCConnection = ({ api, connection, datasets, secretsConfigured, syncRunnin
                         <div className='bc-form-grid'>
                             <label className='bc-field'>
                                 <span className='bc-field-label'>Load posted documents from</span>
-                                <input type='date' className='bc-input' value={form.documentsFrom} onChange={(event) => set({ documentsFrom: event.target.value })} />
+                                <input type='date' className='ux-input' value={form.documentsFrom} onChange={(event) => set({ documentsFrom: event.target.value })} />
                             </label>
                             <label className='bc-field'>
                                 <span className='bc-field-label'>Sync every (minutes)</span>
-                                <input type='number' min={15} className='bc-input' value={form.syncIntervalMinutes} disabled={!form.autoSync} onChange={(event) => set({ syncIntervalMinutes: event.target.value })} />
+                                <input type='number' min={15} className='ux-input' value={form.syncIntervalMinutes} disabled={!form.autoSync} onChange={(event) => set({ syncIntervalMinutes: event.target.value })} />
                             </label>
                             <label className='bc-field'>
                                 <span className='bc-field-label'>Full check for changes every (hours)</span>
-                                <input type='number' min={0} className='bc-input' value={form.verifyIntervalHours} disabled={!form.autoSync} onChange={(event) => set({ verifyIntervalHours: event.target.value })} />
+                                <input type='number' min={0} className='ux-input' value={form.verifyIntervalHours} disabled={!form.autoSync} onChange={(event) => set({ verifyIntervalHours: event.target.value })} />
                             </label>
-                            <label className='bc-check bc-field-toggle'>
+                            <label className='ux-check bc-field-toggle'>
                                 <input type='checkbox' checked={form.autoSync} onChange={(event) => set({ autoSync: event.target.checked })} />
                                 <span>Sync automatically</span>
                             </label>
@@ -346,8 +347,8 @@ const BCConnection = ({ api, connection, datasets, secretsConfigured, syncRunnin
                     </>
                 )}
                 <div className='bc-actions'>
-                    <button type='button' className='bc-button bc-button-primary' disabled={locked || !secretsConfigured || !form.baseUrl || !form.username} onClick={save}>{busy === 'save' ? 'Saving...' : (adding ? 'Add connection' : 'Save connection')}</button>
-                    {adding && onCancel && <button type='button' className='bc-button' disabled={!!busy} onClick={onCancel}>Cancel</button>}
+                    <button type='button' className='ux-btn is-primary' disabled={locked || !secretsConfigured || !form.baseUrl || !form.username} onClick={save}>{busy === 'save' ? 'Saving...' : (adding ? 'Add connection' : 'Save connection')}</button>
+                    {adding && onCancel && <button type='button' className='ux-btn' disabled={!!busy} onClick={onCancel}>Cancel</button>}
                     {connection?.updatedAt && <span className='bc-muted'>Last saved {formatDateTime(connection.updatedAt)}{connection.updatedBy ? ` by ${connection.updatedBy}` : ''}</span>}
                 </div>
             </section>
@@ -363,14 +364,14 @@ const BCConnection = ({ api, connection, datasets, secretsConfigured, syncRunnin
                                     : 'Choose a company and save to read the list of published pages.'}
                             </p>
                         </div>
-                        <button type='button' className='bc-button' disabled={locked || !connection.company} onClick={discover}>{busy === 'discover' ? 'Reading...' : 'Discover again'}</button>
+                        <button type='button' className='ux-btn' disabled={locked || !connection.company} onClick={discover}>{busy === 'discover' ? 'Reading...' : 'Discover again'}</button>
                     </div>
 
                     {connection.discoveredAt && grouped.map(({ group, rows }) => (
                         <div key={group} className='bc-dataset-group'>
                             <h4>{GROUP_LABEL[group]}</h4>
-                            <div className='bc-table-scroll'>
-                                <table className='bc-table'>
+                            <TableRoom>
+                                <table className='ux-table'>
                                     <thead><tr><th>Use</th><th>Table</th><th>Published page (service name)</th><th>Status</th><th /></tr></thead>
                                     <tbody>
                                         {rows.map((dataset) => {
@@ -391,7 +392,7 @@ const BCConnection = ({ api, connection, datasets, secretsConfigured, syncRunnin
                                                     <td>{dataset.label}</td>
                                                     <td>
                                                         <select
-                                                            className='bc-input'
+                                                            className='ux-input'
                                                             aria-label={`Published page for ${dataset.label}`}
                                                             value={config?.available ? config.service : ''}
                                                             disabled={locked}
@@ -404,7 +405,7 @@ const BCConnection = ({ api, connection, datasets, secretsConfigured, syncRunnin
                                                     <td><span className={`bc-status bc-status-${status.tone}`}>{status.text}</span></td>
                                                     <td>
                                                         {config?.available && (
-                                                            <button type='button' className='bc-link-button' aria-expanded={isOpen} onClick={() => setOpenDataset(isOpen ? '' : dataset.key)}>
+                                                            <button type='button' className='ux-btn is-quiet is-small' aria-expanded={isOpen} onClick={() => setOpenDataset(isOpen ? '' : dataset.key)}>
                                                                 {isOpen ? 'Close' : 'Fields'}
                                                             </button>
                                                         )}
@@ -421,7 +422,7 @@ const BCConnection = ({ api, connection, datasets, secretsConfigured, syncRunnin
                                         })}
                                     </tbody>
                                 </table>
-                            </div>
+                            </TableRoom>
                         </div>
                     ))}
 
@@ -431,12 +432,12 @@ const BCConnection = ({ api, connection, datasets, secretsConfigured, syncRunnin
                             <p className='bc-muted'>These services are published in Business Central but are not mapped to a built-in data table, so the VM does not sync them.</p>
                             <details>
                                 <summary>Show service names</summary>
-                                <div className='bc-table-scroll'>
-                                    <table className='bc-table'>
+                                <TableRoom>
+                                    <table className='ux-table'>
                                         <thead><tr><th>Published page (service name)</th></tr></thead>
                                         <tbody>{otherServices.map((service) => <tr key={service}><td>{service}</td></tr>)}</tbody>
                                     </table>
-                                </div>
+                                </TableRoom>
                             </details>
                         </div>
                     )}
@@ -448,18 +449,18 @@ const BCConnection = ({ api, connection, datasets, secretsConfigured, syncRunnin
                     <h3>Remove connection</h3>
                     <p className='bc-muted'>Forgets the address and password of {connection.name || connection.company || 'this connection'}. Its reports stop working until it is set up again. Other connections are not affected.</p>
                     {!confirmRemove ? (
-                        <button type='button' className='bc-button bc-button-danger' disabled={locked} onClick={() => setConfirmRemove(true)}>Remove connection</button>
+                        <button type='button' className='ux-btn is-danger' disabled={locked} onClick={() => setConfirmRemove(true)}>Remove connection</button>
                     ) : (
                         <div className='bc-confirm'>
                             {connection.primary !== false && (
-                                <label className='bc-check'>
+                                <label className='ux-check'>
                                     <input type='checkbox' checked={purge} onChange={(event) => setPurge(event.target.checked)} />
                                     <span>Also delete any data copied from Business Central, including the change history</span>
                                 </label>
                             )}
                             <div className='bc-actions'>
-                                <button type='button' className='bc-button bc-button-danger' disabled={locked} onClick={remove}>{busy === 'remove' ? 'Removing...' : (purge ? 'Remove and delete data' : 'Remove, keep data')}</button>
-                                <button type='button' className='bc-button' disabled={!!busy} onClick={() => setConfirmRemove(false)}>Keep connection</button>
+                                <button type='button' className='ux-btn is-danger' disabled={locked} onClick={remove}>{busy === 'remove' ? 'Removing...' : (purge ? 'Remove and delete data' : 'Remove, keep data')}</button>
+                                <button type='button' className='ux-btn' disabled={!!busy} onClick={() => setConfirmRemove(false)}>Keep connection</button>
                             </div>
                         </div>
                     )}

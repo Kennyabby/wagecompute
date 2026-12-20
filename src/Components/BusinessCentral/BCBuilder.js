@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import StatCard from '../Shared/ui/StatCard'
+import { StatCard, StatCardGrid } from './bcUi'
 import { useBCAccess } from './bcAccess'
-import StatCardGrid from '../Shared/ui/StatCardGrid'
 import BCChart from './BCChart'
 import BCDataTable from './BCDataTable'
 import { MultiSelect } from './BCFilterBar'
@@ -159,7 +158,7 @@ const HeadingBox = ({ value, placeholder, label, onCommit }) => {
     const [draft, setDraft] = useState(value || '')
     useEffect(() => { setDraft(value || '') }, [value])
     const commit = () => { if (draft.trim() !== (value || '')) onCommit(draft.trim()) }
-    return <input className='bc-input' value={draft} maxLength={60} placeholder={placeholder} aria-label={label} onChange={(event) => setDraft(event.target.value)} onBlur={commit} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); commit() } }} />
+    return <input className='ux-input' value={draft} maxLength={60} placeholder={placeholder} aria-label={label} onChange={(event) => setDraft(event.target.value)} onBlur={commit} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); commit() } }} />
 }
 
 // The values a field holds, to tick from. Read from Business Central once
@@ -185,10 +184,10 @@ const ValuePicker = ({ api, source, chosen, onChange, onClose }) => {
     return (
         <div className='bc-builder-block bc-picker'>
             <div className='bc-builder-line'>
-                <input className='bc-input' value={search} onChange={(event) => setSearch(event.target.value)} placeholder='Search the values' aria-label='Search the values' />
+                <input className='ux-input' value={search} onChange={(event) => setSearch(event.target.value)} placeholder='Search the values' aria-label='Search the values' />
                 <span className='bc-muted'>{chosen.length ? `${chosen.length} ticked` : 'Nothing ticked'}</span>
-                {chosen.length > 0 && <button type='button' className='bc-link-button' onClick={() => onChange([])}>Clear</button>}
-                <button type='button' className='bc-button' onClick={onClose}>Done</button>
+                {chosen.length > 0 && <button type='button' className='ux-btn is-quiet is-small' onClick={() => onChange([])}>Clear</button>}
+                <button type='button' className='ux-btn' onClick={onClose}>Done</button>
             </div>
             {failure && <p className='bc-neg'>{failure}</p>}
             {!list && !failure && <p className='bc-muted'>Reading the values from Business Central...</p>}
@@ -196,7 +195,7 @@ const ValuePicker = ({ api, source, chosen, onChange, onClose }) => {
                 <>
                     <div className='bc-column-chooser bc-picker-list'>
                         {matches.slice(0, 300).map((value) => (
-                            <label key={value} className='bc-check'>
+                            <label key={value} className='ux-check'>
                                 <input type='checkbox' checked={chosen.includes(value)} onChange={() => toggle(value)} />
                                 <span>{value}</span>
                             </label>
@@ -393,13 +392,13 @@ const BCBuilder = ({ api, saved = null, onSaved, onClose, notify }) => {
     }
 
     const fieldSelect = (value, onChange, options, label, placeholder = 'Choose a field') => (
-        <select className='bc-input' value={value || ''} onChange={(event) => onChange(event.target.value)} aria-label={label}>
+        <select className='ux-input' value={value || ''} onChange={(event) => onChange(event.target.value)} aria-label={label}>
             <option value=''>{placeholder}</option>
             {options.map((field) => <option key={field.name} value={field.name}>{field.label}</option>)}
         </select>
     )
     const pageSelect = (value, onChange, label) => (
-        <select className='bc-input' value={value} onChange={(event) => onChange(event.target.value)} aria-label={label}>
+        <select className='ux-input' value={value} onChange={(event) => onChange(event.target.value)} aria-label={label}>
             <option value=''>Choose a page</option>
             {(schema?.tables || []).map((entry) => <option key={entry.service} value={entry.service}>{entry.label} ({entry.fields.length} fields)</option>)}
         </select>
@@ -418,14 +417,14 @@ const BCBuilder = ({ api, saved = null, onSaved, onClose, notify }) => {
             <div key={id}>
                 <div className='bc-builder-line'>
                     {fieldSelect(test.field, (value) => { set({ field: value, value: '' }); setPicking('') }, fieldsOf(page), `${named_} field`)}
-                    <select className='bc-input' value={test.operator || 'eq'} onChange={(event) => set({ operator: event.target.value })} aria-label={`${named_} test`}>
+                    <select className='ux-input' value={test.operator || 'eq'} onChange={(event) => set({ operator: event.target.value })} aria-label={`${named_} test`}>
                         {Object.entries(schema.operators).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                     </select>
                     {!NO_VALUE.includes(test.operator) && (
-                        <input className='bc-input' value={test.value || ''} onChange={(event) => set({ value: event.target.value })} placeholder={typeOf(page, test.field) === 'date' ? '2026-09-30' : (['inclass', 'notinclass'].includes(test.operator) ? `Classes: ${(classNames || []).join(', ') || 'name them on the Connection tab first'}` : (['in', 'notin'].includes(test.operator) ? 'Values, with commas between' : 'Value'))} aria-label={`${named_} value`} />
+                        <input className='ux-input' value={test.value || ''} onChange={(event) => set({ value: event.target.value })} placeholder={typeOf(page, test.field) === 'date' ? '2026-09-30' : (['inclass', 'notinclass'].includes(test.operator) ? `Classes: ${(classNames || []).join(', ') || 'name them on the Connection tab first'}` : (['in', 'notin'].includes(test.operator) ? 'Values, with commas between' : 'Value'))} aria-label={`${named_} value`} />
                     )}
-                    {source && <button type='button' className='bc-button' aria-expanded={picking === id} onClick={() => setPicking(picking === id ? '' : id)}>Pick values</button>}
-                    <button type='button' className='bc-link-button' onClick={onRemove}>Remove</button>
+                    {source && <button type='button' className='ux-btn' aria-expanded={picking === id} onClick={() => setPicking(picking === id ? '' : id)}>Pick values</button>}
+                    <button type='button' className='ux-btn is-quiet is-small' onClick={onRemove}>Remove</button>
                 </div>
                 {source && picking === id && <ValuePicker api={api} source={source} chosen={listOf(test.value)} onChange={(values) => set(pickedInto(test, values))} onClose={() => setPicking('')} />}
             </div>
@@ -436,7 +435,7 @@ const BCBuilder = ({ api, saved = null, onSaved, onClose, notify }) => {
     const filterLines = (list, page, onList, named_) => (
         <>
             {list.map((filter, index) => testLine(filter, page, (patch) => onList(list.map((entry, at) => (at === index ? { ...entry, ...patch } : entry))), `${named_} ${index + 1}`, `${page}:${index}`, () => onList(list.filter((entry, at) => at !== index))))}
-            {list.length < limits.filters && <button type='button' className='bc-button' onClick={() => onList([...list, { ...EMPTY_TEST }])}>Add a filter</button>}
+            {list.length < limits.filters && <button type='button' className='ux-btn' onClick={() => onList([...list, { ...EMPTY_TEST }])}>Add a filter</button>}
         </>
     )
 
@@ -461,12 +460,12 @@ const BCBuilder = ({ api, saved = null, onSaved, onClose, notify }) => {
         <div className='bc-page bc-builder'>
             <div className='bc-report-head'>
                 <div>
-                    <button type='button' className='bc-link-button' onClick={onClose}>&larr; All reports</button>
+                    <button type='button' className='ux-btn is-quiet is-small' onClick={onClose}>&larr; All reports</button>
                     <h2>{saved ? `${saved.draft ? 'Carry on with' : 'Edit'} "${saved.name}"` : 'Build a report'}</h2>
                     <p className='bc-muted'>Make your own report from one Business Central page or several together: choose what goes down the side, which figures to work out, and how to show them.</p>
                 </div>
                 <div className='bc-actions'>
-                    <button type='button' className='bc-button' onClick={() => setGuideOpen((open) => !open)} aria-expanded={guideOpen}>{guideOpen ? 'Hide the guide' : 'How to build a report'}</button>
+                    <button type='button' className='ux-btn' onClick={() => setGuideOpen((open) => !open)} aria-expanded={guideOpen}>{guideOpen ? 'Hide the guide' : 'How to build a report'}</button>
                 </div>
             </div>
 
@@ -489,8 +488,8 @@ const BCBuilder = ({ api, saved = null, onSaved, onClose, notify }) => {
                 </section>
             )}
 
-            {error && <div className='bc-banner bc-banner-error'>{error}</div>}
-            {!schema && !error && <p className='bc-empty'>Reading the list of pages from Business Central...</p>}
+            {error && <div className='ux-notice is-warn bc-notice'>{error}</div>}
+            {!schema && !error && <p className='ux-empty'>Reading the list of pages from Business Central...</p>}
 
             {schema && (
                 <>
@@ -499,19 +498,19 @@ const BCBuilder = ({ api, saved = null, onSaved, onClose, notify }) => {
                         <div className='bc-form-grid'>
                             <label className='bc-field'>
                                 <span className='bc-field-label'>Report name</span>
-                                <input className='bc-input' maxLength={80} value={spec.name} onChange={(event) => setSpec({ ...spec, name: event.target.value })} placeholder='For example: Profit by customer' />
+                                <input className='ux-input' maxLength={80} value={spec.name} onChange={(event) => setSpec({ ...spec, name: event.target.value })} placeholder='For example: Profit by customer' />
                             </label>
                             <label className='bc-field bc-field-wide'>
                                 <span className='bc-field-label'>What it shows (optional)</span>
-                                <input className='bc-input' maxLength={300} value={spec.description} onChange={(event) => setSpec({ ...spec, description: event.target.value })} />
+                                <input className='ux-input' maxLength={300} value={spec.description} onChange={(event) => setSpec({ ...spec, description: event.target.value })} />
                             </label>
                             <label className='bc-field'>
                                 <span className='bc-field-label'>Find a page</span>
-                                <input className='bc-input' value={search} onChange={(event) => setSearch(event.target.value)} placeholder={`Search ${schema.tables.length} published pages`} />
+                                <input className='ux-input' value={search} onChange={(event) => setSearch(event.target.value)} placeholder={`Search ${schema.tables.length} published pages`} />
                             </label>
                             <label className='bc-field'>
                                 <span className='bc-field-label'>Business Central page</span>
-                                <select className='bc-input' value={spec.service} onChange={(event) => chooseTable(event.target.value)} aria-label='Business Central page'>
+                                <select className='ux-input' value={spec.service} onChange={(event) => chooseTable(event.target.value)} aria-label='Business Central page'>
                                     <option value=''>Choose a page</option>
                                     {tables.map((entry) => <option key={entry.service} value={entry.service}>{entry.label} ({entry.fields.length} fields)</option>)}
                                 </select>
@@ -540,7 +539,7 @@ const BCBuilder = ({ api, saved = null, onSaved, onClose, notify }) => {
                                             <div className='bc-builder-line'>
                                                 <span className='bc-builder-letter' aria-hidden='true'>L{index + 1}</span>
                                                 {several && (
-                                                    <select className='bc-input' value={link.page} onChange={(event) => changeLink(index, { page: Number(event.target.value), from: '' })} aria-label={`Link ${index + 1} on page`} disabled={inUse}>
+                                                    <select className='ux-input' value={link.page} onChange={(event) => changeLink(index, { page: Number(event.target.value), from: '' })} aria-label={`Link ${index + 1} on page`} disabled={inUse}>
                                                         {pageTables.map((entry, page) => <option key={page} value={page}>{pageName(page)}</option>)}
                                                     </select>
                                                 )}
@@ -548,7 +547,7 @@ const BCBuilder = ({ api, saved = null, onSaved, onClose, notify }) => {
                                                 <span className='bc-muted'>and find it in</span>
                                                 {pageSelect(link.service, (value) => changeLink(index, { service: value, to: '', fields: [] }), `Link ${index + 1} looks up`)}
                                                 {other && fieldSelect(link.to, (value) => changeLink(index, { to: value }), other.fields, `Link ${index + 1} matching field`, 'Where this field is the same')}
-                                                <button type='button' className='bc-link-button' disabled={inUse} title={inUse ? 'Take its fields out of the rows, figures, filters and calculations first' : ''} onClick={() => removeLink(index)}>Remove</button>
+                                                <button type='button' className='ux-btn is-quiet is-small' disabled={inUse} title={inUse ? 'Take its fields out of the rows, figures, filters and calculations first' : ''} onClick={() => removeLink(index)}>Remove</button>
                                             </div>
                                             {other && (
                                                 <div className='bc-builder-line'>
@@ -565,7 +564,7 @@ const BCBuilder = ({ api, saved = null, onSaved, onClose, notify }) => {
                                         </div>
                                     )
                                 })}
-                                {spec.links.length < limits.links && <button type='button' className='bc-button' onClick={() => change({ links: [...spec.links, { ...EMPTY_LINK }] })}>Add a link</button>}
+                                {spec.links.length < limits.links && <button type='button' className='ux-btn' onClick={() => change({ links: [...spec.links, { ...EMPTY_LINK }] })}>Add a link</button>}
                                 {spec.links.length === 0 && <p className='bc-muted'>A link works like a spreadsheet lookup: customer number in, customer name out.</p>}
 
                                 <h4>Calculated fields</h4>
@@ -576,18 +575,18 @@ const BCBuilder = ({ api, saved = null, onSaved, onClose, notify }) => {
                                         <div key={index} className='bc-builder-line'>
                                             <span className='bc-builder-letter' aria-hidden='true'>C{index + 1}</span>
                                             {several && (
-                                                <select className='bc-input' value={calc.page || 0} onChange={(event) => changeIn('calcs', index, { page: Number(event.target.value) })} aria-label={`Calculation ${index + 1} page`} disabled={inUse}>
+                                                <select className='ux-input' value={calc.page || 0} onChange={(event) => changeIn('calcs', index, { page: Number(event.target.value) })} aria-label={`Calculation ${index + 1} page`} disabled={inUse}>
                                                     {pageTables.map((entry, page) => <option key={page} value={page}>{pageName(page)}</option>)}
                                                 </select>
                                             )}
-                                            <input className='bc-input' value={calc.label} maxLength={60} onChange={(event) => changeIn('calcs', index, { label: event.target.value })} placeholder='Name, such as Quantity in packs' aria-label={`Calculation ${index + 1} name`} />
-                                            <input className='bc-input bc-builder-formula' value={calc.expression} maxLength={200} onChange={(event) => changeIn('calcs', index, { expression: event.target.value })} placeholder='=ABS([Quantity])' aria-label={`Calculation ${index + 1}`} />
+                                            <input className='ux-input' value={calc.label} maxLength={60} onChange={(event) => changeIn('calcs', index, { label: event.target.value })} placeholder='Name, such as Quantity in packs' aria-label={`Calculation ${index + 1} name`} />
+                                            <input className='ux-input bc-builder-formula' value={calc.expression} maxLength={200} onChange={(event) => changeIn('calcs', index, { expression: event.target.value })} placeholder='=ABS([Quantity])' aria-label={`Calculation ${index + 1}`} />
                                             {fieldSelect('', (value) => value && changeIn('calcs', index, { expression: `${calc.expression || '='}[${value}]` }), usable, `Calculation ${index + 1} insert a field`, 'Insert a field')}
-                                            <button type='button' className='bc-link-button' disabled={inUse} title={inUse ? 'Take it out of the figures and filters first' : ''} onClick={() => removeCalc(index)}>Remove</button>
+                                            <button type='button' className='ux-btn is-quiet is-small' disabled={inUse} title={inUse ? 'Take it out of the figures and filters first' : ''} onClick={() => removeCalc(index)}>Remove</button>
                                         </div>
                                     )
                                 })}
-                                {spec.calcs.length < limits.calcs && <button type='button' className='bc-button' onClick={() => change({ calcs: [...spec.calcs, { ...EMPTY_CALC }] })}>Add a calculated field</button>}
+                                {spec.calcs.length < limits.calcs && <button type='button' className='ux-btn' onClick={() => change({ calcs: [...spec.calcs, { ...EMPTY_CALC }] })}>Add a calculated field</button>}
                                 {spec.calcs.length === 0 && <p className='bc-muted'>Worked out on every row before adding up: =ABS([Quantity]) / [Qty per Unit of Measure] gives packs. Then use it in a figure.</p>}
 
                                 <h4>Other pages</h4>
@@ -600,7 +599,7 @@ const BCBuilder = ({ api, saved = null, onSaved, onClose, notify }) => {
                                                 <span className='bc-builder-letter' aria-hidden='true'>P{number}</span>
                                                 {pageSelect(page.service, (value) => choosePageTable(index, value), `Page ${number}`)}
                                                 {pageTables[index + 1] && fieldSelect(page.dateField, (value) => changePage(index, { dateField: value }), dates(ownFields(index + 1)), `Page ${number} period field`, dates(ownFields(index + 1)).length ? 'No period (read everything)' : 'This page has no dates')}
-                                                <button type='button' className='bc-link-button' disabled={inUse} title={inUse ? 'Remove the figures, links and calculations that use this page first' : ''} onClick={() => removePage(index)}>Remove</button>
+                                                <button type='button' className='ux-btn is-quiet is-small' disabled={inUse} title={inUse ? 'Remove the figures, links and calculations that use this page first' : ''} onClick={() => removePage(index)}>Remove</button>
                                             </div>
                                             {pageTables[index + 1] && (
                                                 <>
@@ -623,11 +622,11 @@ const BCBuilder = ({ api, saved = null, onSaved, onClose, notify }) => {
                                         </div>
                                     )
                                 })}
-                                {spec.pages.length < limits.pages && <button type='button' className='bc-button' onClick={addPage}>Add a page</button>}
+                                {spec.pages.length < limits.pages && <button type='button' className='ux-btn' onClick={addPage}>Add a page</button>}
                                 {several && (
                                     <div className='bc-builder-line'>
                                         <span className='bc-muted'>Lines to show</span>
-                                        <select className='bc-input' value={spec.join || 'all'} onChange={(event) => change({ join: event.target.value })} aria-label='Lines to show'>
+                                        <select className='ux-input' value={spec.join || 'all'} onChange={(event) => change({ join: event.target.value })} aria-label='Lines to show'>
                                             {Object.entries(joins).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                                         </select>
                                     </div>
@@ -654,22 +653,22 @@ const BCBuilder = ({ api, saved = null, onSaved, onClose, notify }) => {
                                     <div key={index} className='bc-builder-line'>
                                         {fieldSelect(row.field, (value) => changeIn('rows', index, { field: value, by: typeOf(0, value) === 'date' ? 'month' : undefined }), fields, `Row ${index + 1}`)}
                                         {typeOf(0, row.field) === 'date' && (
-                                            <select className='bc-input' value={row.by || 'month'} onChange={(event) => changeIn('rows', index, { by: event.target.value })} aria-label={`Row ${index + 1} grouped by`}>
+                                            <select className='ux-input' value={row.by || 'month'} onChange={(event) => changeIn('rows', index, { by: event.target.value })} aria-label={`Row ${index + 1} grouped by`}>
                                                 {Object.entries(schema.periods).map(([value, label]) => <option key={value} value={value}>By {label.toLowerCase()}</option>)}
                                             </select>
                                         )}
-                                        <input className='bc-input' value={row.label || ''} maxLength={60} onChange={(event) => changeIn('rows', index, { label: event.target.value })} placeholder='Column heading (optional)' aria-label={`Row ${index + 1} heading`} />
-                                        <button type='button' className='bc-link-button' onClick={() => change(withoutRow(index))}>Remove</button>
+                                        <input className='ux-input' value={row.label || ''} maxLength={60} onChange={(event) => changeIn('rows', index, { label: event.target.value })} placeholder='Column heading (optional)' aria-label={`Row ${index + 1} heading`} />
+                                        <button type='button' className='ux-btn is-quiet is-small' onClick={() => change(withoutRow(index))}>Remove</button>
                                     </div>
                                 ))}
-                                {spec.rows.length < limits.rows && <button type='button' className='bc-button' onClick={addRow}>Add a row grouping</button>}
+                                {spec.rows.length < limits.rows && <button type='button' className='ux-btn' onClick={addRow}>Add a row grouping</button>}
                                 {spec.rows.length === 0 && <p className='bc-muted'>With no rows, the report is one line of totals.</p>}
 
                                 <h4>Columns across (optional)</h4>
                                 <div className='bc-builder-line'>
                                     {fieldSelect(spec.across?.field, (value) => change({ across: value ? { field: value, by: typeOf(0, value) === 'date' ? 'month' : undefined } : null }), fields, 'Columns across', 'None')}
                                     {spec.across && typeOf(0, spec.across.field) === 'date' && (
-                                        <select className='bc-input' value={spec.across.by || 'month'} onChange={(event) => change({ across: { ...spec.across, by: event.target.value } })} aria-label='Columns across grouped by'>
+                                        <select className='ux-input' value={spec.across.by || 'month'} onChange={(event) => change({ across: { ...spec.across, by: event.target.value } })} aria-label='Columns across grouped by'>
                                             {Object.entries(schema.periods).map(([value, label]) => <option key={value} value={value}>By {label.toLowerCase()}</option>)}
                                         </select>
                                     )}
@@ -684,22 +683,22 @@ const BCBuilder = ({ api, saved = null, onSaved, onClose, notify }) => {
                                             <div className='bc-builder-line'>
                                                 <span className='bc-builder-letter' aria-hidden='true'>{letter(index)}</span>
                                                 {several && (
-                                                    <select className='bc-input' value={page} onChange={(event) => changeIn('measures', index, { page: Number(event.target.value), field: '', when: undefined, when2: undefined })} aria-label={`Figure ${letter(index)} page`}>
+                                                    <select className='ux-input' value={page} onChange={(event) => changeIn('measures', index, { page: Number(event.target.value), field: '', when: undefined, when2: undefined })} aria-label={`Figure ${letter(index)} page`}>
                                                         {pageTables.map((entry, at) => <option key={at} value={at}>{pageName(at)}</option>)}
                                                     </select>
                                                 )}
-                                                <select className='bc-input' value={measure.aggregate} onChange={(event) => changeIn('measures', index, { aggregate: event.target.value, ...(event.target.value === 'count' ? { field: '' } : {}) })} aria-label={`Figure ${letter(index)} works out`}>
+                                                <select className='ux-input' value={measure.aggregate} onChange={(event) => changeIn('measures', index, { aggregate: event.target.value, ...(event.target.value === 'count' ? { field: '' } : {}) })} aria-label={`Figure ${letter(index)} works out`}>
                                                     {Object.entries(schema.aggregates).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                                                 </select>
                                                 {measure.aggregate !== 'count' && fieldSelect(measure.field, (value) => changeIn('measures', index, { field: value }), anyField ? fieldsOf(page) : numbers(fieldsOf(page)), `Figure ${letter(index)} field`, anyField ? 'Choose a field' : 'Choose a number field')}
-                                                <input className='bc-input' value={measure.label} maxLength={60} onChange={(event) => changeIn('measures', index, { label: event.target.value })} placeholder='Column heading (optional)' aria-label={`Figure ${letter(index)} heading`} />
+                                                <input className='ux-input' value={measure.label} maxLength={60} onChange={(event) => changeIn('measures', index, { label: event.target.value })} placeholder='Column heading (optional)' aria-label={`Figure ${letter(index)} heading`} />
                                                 {!['count', 'distinct', 'first'].includes(measure.aggregate) && (
-                                                    <select className='bc-input' value={measure.format || 'money'} onChange={(event) => changeIn('measures', index, { format: event.target.value })} aria-label={`Figure ${letter(index)} shown as`}>
+                                                    <select className='ux-input' value={measure.format || 'money'} onChange={(event) => changeIn('measures', index, { format: event.target.value })} aria-label={`Figure ${letter(index)} shown as`}>
                                                         {FORMATS.filter((format) => format.value !== 'percent').map((format) => <option key={format.value} value={format.value}>{format.label}</option>)}
                                                     </select>
                                                 )}
                                                 {schema.spans && !['first'].includes(measure.aggregate) && (page === 0 ? spec.dateField : spec.pages[page - 1]?.dateField) && (
-                                                    <select className='bc-input' value={measure.span || 'period'} onChange={(event) => changeIn('measures', index, { span: event.target.value })} aria-label={`Figure ${letter(index)} reads rows`}>
+                                                    <select className='ux-input' value={measure.span || 'period'} onChange={(event) => changeIn('measures', index, { span: event.target.value })} aria-label={`Figure ${letter(index)} reads rows`}>
                                                         {Object.entries(schema.spans).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                                                     </select>
                                                 )}
@@ -708,35 +707,35 @@ const BCBuilder = ({ api, saved = null, onSaved, onClose, notify }) => {
                                                         <input type='checkbox' checked={!!measure.inSalesUnit} onChange={(event) => changeIn('measures', index, { inSalesUnit: event.target.checked })} /> In the sales unit
                                                     </label>
                                                 )}
-                                                {!measure.when && <button type='button' className='bc-link-button' onClick={() => changeIn('measures', index, { when: { ...EMPTY_TEST } })}>Only where...</button>}
-                                                {spec.measures.length > 1 && <button type='button' className='bc-link-button' onClick={() => change(withoutMeasure(index))}>Remove</button>}
+                                                {!measure.when && <button type='button' className='ux-btn is-quiet is-small' onClick={() => changeIn('measures', index, { when: { ...EMPTY_TEST } })}>Only where...</button>}
+                                                {spec.measures.length > 1 && <button type='button' className='ux-btn is-quiet is-small' onClick={() => change(withoutMeasure(index))}>Remove</button>}
                                             </div>
                                             {measure.when && (
                                                 <div className='bc-builder-block'>
                                                     <span className='bc-muted'>Figure {letter(index)} only counts rows where</span>
                                                     {testLine(measure.when, page, (patch) => changeIn('measures', index, { when: { ...measure.when, ...patch } }), `Figure ${letter(index)} only where`, `m:${index}`, () => changeIn('measures', index, { when: measure.when2, when2: undefined }))}
                                                     {measure.when2 && testLine(measure.when2, page, (patch) => changeIn('measures', index, { when2: { ...measure.when2, ...patch } }), `Figure ${letter(index)} and where`, `m2:${index}`, () => changeIn('measures', index, { when2: undefined }))}
-                                                    {!measure.when2 && <button type='button' className='bc-link-button' onClick={() => changeIn('measures', index, { when2: { ...EMPTY_TEST } })}>And where...</button>}
+                                                    {!measure.when2 && <button type='button' className='ux-btn is-quiet is-small' onClick={() => changeIn('measures', index, { when2: { ...EMPTY_TEST } })}>And where...</button>}
                                                 </div>
                                             )}
                                         </div>
                                     )
                                 })}
-                                {spec.measures.length < limits.measures && <button type='button' className='bc-button' onClick={() => change({ measures: [...spec.measures, { page: 0, field: '', aggregate: 'sum', label: '', format: 'money' }] })}>Add a figure</button>}
+                                {spec.measures.length < limits.measures && <button type='button' className='ux-btn' onClick={() => change({ measures: [...spec.measures, { page: 0, field: '', aggregate: 'sum', label: '', format: 'money' }] })}>Add a figure</button>}
 
                                 <h4>Formulas</h4>
                                 <p className='bc-muted'>Work on the figures by their letters, like spreadsheet columns: =A+B, =(A+B)/A*100. {(schema.functions || ['ABS', 'ROUND', 'MIN', 'MAX', 'IF']).join(', ')} are understood: =IF(A&gt;B, A-B, 0).</p>
                                 {spec.formulas.map((formula, index) => (
                                     <div key={index} className='bc-builder-line'>
-                                        <input className='bc-input' value={formula.label} maxLength={60} onChange={(event) => changeIn('formulas', index, { label: event.target.value })} placeholder='Column heading' aria-label={`Formula ${index + 1} heading`} />
-                                        <input className='bc-input bc-builder-formula' value={formula.expression} maxLength={200} onChange={(event) => changeIn('formulas', index, { expression: event.target.value })} placeholder='=A-B' aria-label={`Formula ${index + 1}`} />
-                                        <select className='bc-input' value={formula.format || 'number'} onChange={(event) => changeIn('formulas', index, { format: event.target.value })} aria-label={`Formula ${index + 1} shown as`}>
+                                        <input className='ux-input' value={formula.label} maxLength={60} onChange={(event) => changeIn('formulas', index, { label: event.target.value })} placeholder='Column heading' aria-label={`Formula ${index + 1} heading`} />
+                                        <input className='ux-input bc-builder-formula' value={formula.expression} maxLength={200} onChange={(event) => changeIn('formulas', index, { expression: event.target.value })} placeholder='=A-B' aria-label={`Formula ${index + 1}`} />
+                                        <select className='ux-input' value={formula.format || 'number'} onChange={(event) => changeIn('formulas', index, { format: event.target.value })} aria-label={`Formula ${index + 1} shown as`}>
                                             {FORMATS.map((format) => <option key={format.value} value={format.value}>{format.label}</option>)}
                                         </select>
-                                        <button type='button' className='bc-link-button' onClick={() => change(withoutFormula(index))}>Remove</button>
+                                        <button type='button' className='ux-btn is-quiet is-small' onClick={() => change(withoutFormula(index))}>Remove</button>
                                     </div>
                                 ))}
-                                {spec.formulas.length < limits.formulas && <button type='button' className='bc-button' onClick={() => change({ formulas: [...spec.formulas, { label: '', expression: '=', format: 'money' }] })}>Add a formula</button>}
+                                {spec.formulas.length < limits.formulas && <button type='button' className='ux-btn' onClick={() => change({ formulas: [...spec.formulas, { label: '', expression: '=', format: 'money' }] })}>Add a formula</button>}
                             </section>
 
                             <section className='bc-card'>
@@ -749,11 +748,11 @@ const BCBuilder = ({ api, saved = null, onSaved, onClose, notify }) => {
                                 {spec.prompts.map((prompt, index) => (
                                     <div key={index} className='bc-builder-line'>
                                         {fieldSelect(prompt.field, (value) => changeIn('prompts', index, { field: value }), fields.filter((field) => field.type !== 'date' && !CALCULATED.test(field.name)), `Reader filter ${index + 1} field`)}
-                                        <input className='bc-input' value={prompt.label || ''} maxLength={60} onChange={(event) => changeIn('prompts', index, { label: event.target.value })} placeholder='What to call it (optional)' aria-label={`Reader filter ${index + 1} name`} />
-                                        <button type='button' className='bc-link-button' onClick={() => { setPromptValues({}); removeFrom('prompts', index) }}>Remove</button>
+                                        <input className='ux-input' value={prompt.label || ''} maxLength={60} onChange={(event) => changeIn('prompts', index, { label: event.target.value })} placeholder='What to call it (optional)' aria-label={`Reader filter ${index + 1} name`} />
+                                        <button type='button' className='ux-btn is-quiet is-small' onClick={() => { setPromptValues({}); removeFrom('prompts', index) }}>Remove</button>
                                     </div>
                                 ))}
-                                {spec.prompts.length < limits.prompts && <button type='button' className='bc-button' onClick={() => change({ prompts: [...spec.prompts, { field: '', label: '' }] })}>Add a filter for the reader</button>}
+                                {spec.prompts.length < limits.prompts && <button type='button' className='ux-btn' onClick={() => change({ prompts: [...spec.prompts, { field: '', label: '' }] })}>Add a filter for the reader</button>}
                             </section>
 
                             <section className='bc-card'>
@@ -761,7 +760,7 @@ const BCBuilder = ({ api, saved = null, onSaved, onClose, notify }) => {
                                 <h4>Tiles at the top</h4>
                                 <div className='bc-column-chooser'>
                                     {numericOutputs.map((output) => (
-                                        <label key={output.index} className='bc-check'>
+                                        <label key={output.index} className='ux-check'>
                                             <input type='checkbox' checked={spec.tiles.some((tile) => tile.output === output.index)} onChange={() => change({ tiles: spec.tiles.some((tile) => tile.output === output.index) ? spec.tiles.filter((tile) => tile.output !== output.index) : (spec.tiles.length < limits.tiles ? [...spec.tiles, { output: output.index, label: '' }] : spec.tiles) })} />
                                             <span>{output.label}</span>
                                         </label>
@@ -769,7 +768,7 @@ const BCBuilder = ({ api, saved = null, onSaved, onClose, notify }) => {
                                 </div>
                                 <h4>Chart</h4>
                                 <div className='bc-builder-line'>
-                                    <select className='bc-input' value={spec.chart.type} onChange={(event) => change({ chart: { ...spec.chart, type: event.target.value } })} aria-label='Chart type' disabled={!spec.rows.length}>
+                                    <select className='ux-input' value={spec.chart.type} onChange={(event) => change({ chart: { ...spec.chart, type: event.target.value } })} aria-label='Chart type' disabled={!spec.rows.length}>
                                         {schema.charts.map((type) => <option key={type} value={type}>{CHART_LABELS[type]}</option>)}
                                     </select>
                                     {!spec.rows.length && <span className='bc-muted'>A chart needs at least one row grouping to plot against.</span>}
@@ -777,7 +776,7 @@ const BCBuilder = ({ api, saved = null, onSaved, onClose, notify }) => {
                                 {spec.chart.type !== 'none' && spec.rows.length > 0 && (
                                     <div className='bc-column-chooser'>
                                         {numericOutputs.map((output) => (
-                                            <label key={output.index} className='bc-check'>
+                                            <label key={output.index} className='ux-check'>
                                                 <input type='checkbox' checked={spec.chart.outputs.includes(output.index)} onChange={() => change({ chart: { ...spec.chart, outputs: toggle(spec.chart.outputs, output.index, 3) } })} />
                                                 <span>{output.label}</span>
                                             </label>
@@ -786,21 +785,21 @@ const BCBuilder = ({ api, saved = null, onSaved, onClose, notify }) => {
                                 )}
                                 <h4>Order and length</h4>
                                 <div className='bc-builder-line'>
-                                    <select className='bc-input' value={spec.sort.output === null || spec.sort.output === undefined ? '' : spec.sort.output} onChange={(event) => change({ sort: { ...spec.sort, output: event.target.value === '' ? null : Number(event.target.value) } })} aria-label='Sort by'>
+                                    <select className='ux-input' value={spec.sort.output === null || spec.sort.output === undefined ? '' : spec.sort.output} onChange={(event) => change({ sort: { ...spec.sort, output: event.target.value === '' ? null : Number(event.target.value) } })} aria-label='Sort by'>
                                         <option value=''>In row order</option>
                                         {outputs.map((output) => <option key={output.index} value={output.index}>By {output.label}</option>)}
                                     </select>
-                                    <select className='bc-input' value={spec.sort.descending ? 'down' : 'up'} onChange={(event) => change({ sort: { ...spec.sort, descending: event.target.value === 'down' } })} aria-label='Sort direction'>
+                                    <select className='ux-input' value={spec.sort.descending ? 'down' : 'up'} onChange={(event) => change({ sort: { ...spec.sort, descending: event.target.value === 'down' } })} aria-label='Sort direction'>
                                         <option value='down'>Largest first</option>
                                         <option value='up'>Smallest first</option>
                                     </select>
                                     <label className='bc-builder-inline'>
                                         <span className='bc-muted'>Show up to</span>
-                                        <input className='bc-input' type='number' min={1} max={5000} value={spec.limit} onChange={(event) => change({ limit: Number(event.target.value) || 500 })} aria-label='Rows to show' />
+                                        <input className='ux-input' type='number' min={1} max={5000} value={spec.limit} onChange={(event) => change({ limit: Number(event.target.value) || 500 })} aria-label='Rows to show' />
                                         <span className='bc-muted'>rows</span>
                                     </label>
                                 </div>
-                                <label className='bc-check'>
+                                <label className='ux-check'>
                                     <input type='checkbox' checked={spec.pinned} onChange={(event) => setSpec({ ...spec, pinned: event.target.checked })} />
                                     <span>Show this report's tiles and chart on the dashboard</span>
                                 </label>
@@ -812,23 +811,23 @@ const BCBuilder = ({ api, saved = null, onSaved, onClose, notify }) => {
                                         <h3>6. Preview and save</h3>
                                         {hasPeriod && (
                                             <div className='bc-range'>
-                                                <input type='date' className='bc-input' value={range.from} max={range.to} onChange={(event) => setRange({ ...range, from: event.target.value })} aria-label='Preview from' />
+                                                <input type='date' className='ux-input' value={range.from} max={range.to} onChange={(event) => setRange({ ...range, from: event.target.value })} aria-label='Preview from' />
                                                 <span className='bc-muted'>to</span>
-                                                <input type='date' className='bc-input' value={range.to} min={range.from} onChange={(event) => setRange({ ...range, to: event.target.value })} aria-label='Preview to' />
+                                                <input type='date' className='ux-input' value={range.to} min={range.from} onChange={(event) => setRange({ ...range, to: event.target.value })} aria-label='Preview to' />
                                             </div>
                                         )}
                                     </div>
                                     <div className='bc-actions'>
-                                        <button type='button' className='bc-button' disabled={!!busy} onClick={preview}>{busy === 'preview' ? 'Running...' : 'Preview'}</button>
-                                        <button type='button' className='bc-button' disabled={!canSave || !!busy || !spec.name.trim()} title={!canSave ? 'Your access does not include saving reports' : spec.name.trim() ? 'Keep it as a draft, finished or not, and carry on later' : 'Give the report a name first'} onClick={() => save(true)}>{busy === 'draft' ? 'Saving...' : 'Save progress'}</button>
-                                        <button type='button' className='bc-button bc-button-primary' disabled={!canSave || !!busy || !spec.name.trim()} title={!canSave ? 'Your access does not include saving reports' : spec.name.trim() ? '' : 'Give the report a name first'} onClick={() => save(false)}>{busy === 'save' ? 'Saving...' : (saved && !saved.draft ? 'Save changes' : 'Save report')}</button>
+                                        <button type='button' className='ux-btn' disabled={!!busy} onClick={preview}>{busy === 'preview' ? 'Running...' : 'Preview'}</button>
+                                        <button type='button' className='ux-btn' disabled={!canSave || !!busy || !spec.name.trim()} title={!canSave ? 'Your access does not include saving reports' : spec.name.trim() ? 'Keep it as a draft, finished or not, and carry on later' : 'Give the report a name first'} onClick={() => save(true)}>{busy === 'draft' ? 'Saving...' : 'Save progress'}</button>
+                                        <button type='button' className='ux-btn is-primary' disabled={!canSave || !!busy || !spec.name.trim()} title={!canSave ? 'Your access does not include saving reports' : spec.name.trim() ? '' : 'Give the report a name first'} onClick={() => save(false)}>{busy === 'save' ? 'Saving...' : (saved && !saved.draft ? 'Save changes' : 'Save report')}</button>
                                     </div>
                                 </div>
                                 <BCPreparing progress={preparing} />
                                 <BCUpdating since={updating} />
                                 {report && (
                                     <div className='bc-page'>
-                                        {report.meta?.note && <div className='bc-banner bc-banner-info'>{report.meta.note}</div>}
+                                        {report.meta?.note && <div className='ux-notice bc-notice'>{report.meta.note}</div>}
 
                                         {(report.meta?.prompts || []).length > 0 && (
                                             <div className='bc-filter-bar' role='group' aria-label='Filters for the reader'>
@@ -876,9 +875,9 @@ const BCBuilder = ({ api, saved = null, onSaved, onClose, notify }) => {
                                             {clicked && (
                                                 <div className='bc-builder-line' role='status'>
                                                     <span>"{clicked.value}" in {clicked.label}:</span>
-                                                    <button type='button' className='bc-button' onClick={() => changeAndRun(narrowed(clicked.field, clicked.value, true))}>Show only this</button>
-                                                    <button type='button' className='bc-button' onClick={() => changeAndRun(narrowed(clicked.field, clicked.value, false))}>Leave this out</button>
-                                                    <button type='button' className='bc-link-button' onClick={() => setClicked(null)}>Cancel</button>
+                                                    <button type='button' className='ux-btn' onClick={() => changeAndRun(narrowed(clicked.field, clicked.value, true))}>Show only this</button>
+                                                    <button type='button' className='ux-btn' onClick={() => changeAndRun(narrowed(clicked.field, clicked.value, false))}>Leave this out</button>
+                                                    <button type='button' className='ux-btn is-quiet is-small' onClick={() => setClicked(null)}>Cancel</button>
                                                 </div>
                                             )}
                                         </div>

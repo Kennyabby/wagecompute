@@ -18,8 +18,8 @@ const totals = { quantity: -3000, salesAmount: 450000 }
 // A table's row groups come in order: heading, body, footer.
 const group = (index) => within(screen.getAllByRole('rowgroup')[index])
 const footer = () => group(2).getAllByRole('cell').map((cell) => cell.textContent)
-// The "No rows match." line is itself a row, so it is not counted.
-const bodyRows = () => (screen.queryByText('No rows match.') ? 0 : group(1).getAllByRole('row').length)
+// The "No rows match" line is itself a row, so it is not counted.
+const bodyRows = () => (screen.queryByText(/^No rows match/) ? 0 : group(1).getAllByRole('row').length)
 
 const setup = () => {
     const onView = jest.fn()
@@ -74,7 +74,7 @@ test('dates and numbers accept ranges, comparisons and part of a value', () => {
     type('Quantity', '5,000')
     expect(bodyRows()).toBe(1)
     type('Quantity', '>99999')
-    expect(screen.getByText('No rows match.')).toBeInTheDocument()
+    expect(screen.getByText(/^No rows match/)).toBeInTheDocument()
     expect(footer()).toEqual(['Total (filtered)', '', '', '0', '0.00'])
 })
 
@@ -113,15 +113,15 @@ test('a statement opens with its groups closed to their totals, and each opens o
     expect(shownNames()).toEqual(['Cost of sales', 'Materials', 'Caps', 'Labels', 'Total materials', 'Freight', 'Total cost of sales', 'Summary', 'Net'])
     fireEvent.click(screen.getByRole('button', { name: 'Collapse Cost of sales' }))
     expect(shownNames()).toEqual(['Total cost of sales', 'Summary', 'Net'])
-    fireEvent.click(screen.getByRole('button', { name: 'Expand all' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Open every group' }))
     expect(shownNames()).toHaveLength(statement.length)
-    fireEvent.click(screen.getByRole('button', { name: 'Collapse all' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Close every group' }))
     expect(shownNames()).toEqual(['Total cost of sales', 'Summary'])
 })
 
 test('sorted or searched, a statement lists every row flat', () => {
     render(<BCDataTable columns={statementColumns} rows={statement} />)
-    fireEvent.change(screen.getByLabelText('Search rows'), { target: { value: 'a' } })
+    fireEvent.change(screen.getByLabelText('Search these rows'), { target: { value: 'a' } })
     expect(shownNames()).toContain('Caps')
     expect(screen.queryByRole('button', { name: /^Expand / })).toBeNull()
 })

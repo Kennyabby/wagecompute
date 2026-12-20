@@ -1,7 +1,6 @@
 import { useContext, useMemo, useState } from 'react'
 import ContextProvider from '../../Resources/ContextProvider'
-import StatCard from '../Shared/ui/StatCard'
-import StatCardGrid from '../Shared/ui/StatCardGrid'
+import { StatCard, StatCardGrid } from './bcUi'
 import BCDataTable from './BCDataTable'
 import { useBCAccess } from './bcAccess'
 import { companyInfoFrom, exportTable } from './bcExport'
@@ -9,6 +8,7 @@ import { whereFromFilters } from '../../utils/exportAddress'
 import { formatValue, todayString } from './bcFormat'
 import BCPreparing, { BCUpdating, usePreparingRetry } from './BCPreparing'
 import { ROLES, TEMPLATE_EXAMPLE, TEMPLATE_HEADERS, TEMPLATE_NOTES, findHeaderRow, guessMapping, sampleRows, toLines, validateStatement } from './bcStatement'
+import { TableRoom } from '../Shared/ui/kit'
 
 // The spreadsheet library is large and only needed here, so it is fetched
 // when someone actually opens a file or asks for the template.
@@ -168,24 +168,24 @@ const BCBankStatement = ({ api, lookups }) => {
                         </p>
                     </div>
                     <div className='bc-actions'>
-                        <button type='button' className='bc-button' onClick={downloadTemplate}>Download template</button>
+                        <button type='button' className='ux-btn' onClick={downloadTemplate}>Download template</button>
                     </div>
                 </div>
                 <div className='bc-form-grid'>
                     <label className='bc-field'>
                         <span className='bc-field-label'>Bank account</span>
-                        <select className='bc-input' aria-label='Bank account' value={bankAccountNo} onChange={(event) => { setBankAccountNo(event.target.value); setResult(null) }}>
+                        <select className='ux-input' aria-label='Bank account' value={bankAccountNo} onChange={(event) => { setBankAccountNo(event.target.value); setResult(null) }}>
                             <option value=''>{banks.length ? 'Choose a bank account' : 'Bank accounts are still being read'}</option>
                             {banks.map((bank) => <option key={bank.value} value={bank.value}>{bank.label}</option>)}
                         </select>
                     </label>
                     <label className='bc-field'>
                         <span className='bc-field-label'>Statement file (.xlsx, .xls or .csv)</span>
-                        <input className='bc-input' type='file' accept='.xlsx,.xls,.csv' onChange={openFile} aria-label='Statement file' />
+                        <input className='ux-input' type='file' accept='.xlsx,.xls,.csv' onChange={openFile} aria-label='Statement file' />
                     </label>
                     <label className='bc-field bc-field-narrow'>
                         <span className='bc-field-label'>Match within (days)</span>
-                        <input className='bc-input' type='number' min={0} max={31} value={tolerance} onChange={(event) => { setTolerance(Math.min(Math.max(Number(event.target.value) || 0, 0), 31)); setResult(null) }} title='A line and an entry with the same amount are matched when their dates are this close' />
+                        <input className='ux-input' type='number' min={0} max={31} value={tolerance} onChange={(event) => { setTolerance(Math.min(Math.max(Number(event.target.value) || 0, 0), 31)); setResult(null) }} title='A line and an entry with the same amount are matched when their dates are this close' />
                     </label>
                 </div>
                 <p className='bc-muted'>
@@ -193,7 +193,7 @@ const BCBankStatement = ({ api, lookups }) => {
                 </p>
             </section>
 
-            {error && <div className='bc-banner bc-banner-error'>{error}</div>}
+            {error && <div className='ux-notice is-warn bc-notice'>{error}</div>}
 
             {file && mapping && (
                 <section className='bc-card'>
@@ -204,11 +204,11 @@ const BCBankStatement = ({ api, lookups }) => {
                     <div className='bc-form-grid'>
                         <label className='bc-field bc-field-narrow'>
                             <span className='bc-field-label'>Heading row</span>
-                            <input className='bc-input' type='number' min={1} max={file.rows.length} value={headerRow + 1} onChange={(event) => changeHeaderRow(event.target.value)} />
+                            <input className='ux-input' type='number' min={1} max={file.rows.length} value={headerRow + 1} onChange={(event) => changeHeaderRow(event.target.value)} />
                         </label>
                         <label className='bc-field'>
                             <span className='bc-field-label'>A date like 03/04/2026 is</span>
-                            <select className='bc-input' value={order} onChange={(event) => { setOrder(event.target.value); setResult(null) }}>
+                            <select className='ux-input' value={order} onChange={(event) => { setOrder(event.target.value); setResult(null) }}>
                                 <option value='dmy'>3 April (day first)</option>
                                 <option value='mdy'>4 March (month first)</option>
                             </select>
@@ -216,15 +216,15 @@ const BCBankStatement = ({ api, lookups }) => {
                         {ROLES.map((role) => (
                             <label key={role.key} className='bc-field' title={role.hint}>
                                 <span className='bc-field-label'>{role.label}{role.required ? ' (required)' : ''}</span>
-                                <select className='bc-input' value={mapping[role.key]} onChange={(event) => { setMapping({ ...mapping, [role.key]: Number(event.target.value) }); setResult(null) }} aria-label={`Column for ${role.label}`}>
+                                <select className='ux-input' value={mapping[role.key]} onChange={(event) => { setMapping({ ...mapping, [role.key]: Number(event.target.value) }); setResult(null) }} aria-label={`Column for ${role.label}`}>
                                     <option value={-1}>Not in this file</option>
                                     {headers.map((header, index) => <option key={index} value={index}>{header}</option>)}
                                 </select>
                             </label>
                         ))}
                     </div>
-                    <div className='bc-table-scroll'>
-                        <table className='bc-table'>
+                    <TableRoom>
+                        <table className='ux-table'>
                             <thead><tr><th>Row</th>{headers.map((header, index) => <th key={index}>{header}</th>)}</tr></thead>
                             <tbody>
                                 {sampleRows(file.rows, headerRow).map((row, index) => (
@@ -235,7 +235,7 @@ const BCBankStatement = ({ api, lookups }) => {
                                 ))}
                             </tbody>
                         </table>
-                    </div>
+                    </TableRoom>
                 </section>
             )}
 
@@ -251,7 +251,7 @@ const BCBankStatement = ({ api, lookups }) => {
                             </p>
                         </div>
                         <div className='bc-actions'>
-                            <button type='button' className='bc-button bc-button-primary' disabled={!analysis.ok || !!busy} onClick={match}>{busy === 'match' ? 'Matching...' : 'Match against Business Central'}</button>
+                            <button type='button' className='ux-btn is-primary' disabled={!analysis.ok || !!busy} onClick={match}>{busy === 'match' ? 'Matching...' : 'Match against Business Central'}</button>
                         </div>
                     </div>
                     {analysis.stats.usable > 0 && (
@@ -290,8 +290,8 @@ const BCBankStatement = ({ api, lookups }) => {
                                 </p>
                             </div>
                             <div className='bc-actions'>
-                                <button type='button' className='bc-button' disabled={!canExport || !table.rows.length || !!busy} onClick={() => runExport('excel')}>{busy === 'excel' ? 'Exporting...' : 'Export Excel'}</button>
-                                <button type='button' className='bc-button' disabled={!canExport || !table.rows.length || !!busy} onClick={() => runExport('pdf')}>{busy === 'pdf' ? 'Exporting...' : 'Export PDF'}</button>
+                                <button type='button' className='ux-btn' disabled={!canExport || !table.rows.length || !!busy} onClick={() => runExport('excel')}>{busy === 'excel' ? 'Exporting...' : 'Export to Excel'}</button>
+                                <button type='button' className='ux-btn' disabled={!canExport || !table.rows.length || !!busy} onClick={() => runExport('pdf')}>{busy === 'pdf' ? 'Exporting...' : 'Download as PDF'}</button>
                             </div>
                         </div>
                         <nav className='bc-tabs bc-tabs-inner' aria-label='Results of the match'>
@@ -304,7 +304,7 @@ const BCBankStatement = ({ api, lookups }) => {
                         <p className='bc-muted'>{RESULT_TABS.find((entry) => entry.key === tab).hint}</p>
                         {table.rows.length
                             ? <BCDataTable key={tab} columns={table.columns} rows={table.rows} totals={table.totals} filterable manageColumns onView={setView} />
-                            : <p className='bc-empty'>Nothing here.</p>}
+                            : <p className='ux-empty'>Nothing here.</p>}
                     </section>
                 </>
             )}

@@ -40,11 +40,11 @@ test('View opens a pop-up with that table\'s changes, filterable, and Close or E
     // The list on the page is left as it was.
     expect(screen.getAllByText('C04000 JS SI').length).toBe(1)
 
-    fireEvent.keyDown(document, { key: 'Escape' })
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
     expect(screen.queryByRole('dialog')).toBeNull()
 
     fireEvent.click(screen.getByRole('button', { name: 'View changes in Customers' }))
     const second = await screen.findByRole('dialog', { name: 'Changes in Customers' })
-    fireEvent.click(within(second).getByRole('button', { name: 'Close' }))
+    fireEvent.click(within(second).getAllByRole('button', { name: 'Close' }).pop())
     expect(screen.queryByRole('dialog')).toBeNull()
 })

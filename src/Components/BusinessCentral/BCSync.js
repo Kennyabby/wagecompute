@@ -4,6 +4,7 @@ import StatCard from '../Shared/ui/StatCard'
 import StatCardGrid from '../Shared/ui/StatCardGrid'
 import { formatAgo, formatDateTime, formatDuration } from './bcFormat'
 import { confirmAction } from '../../Resources/confirmAction'
+import { TableRoom } from '../Shared/ui/kit'
 
 const RUN_STATUS = {
     running: 'Running',
@@ -116,12 +117,12 @@ const BCSync = ({ api, connection, datasets, status, history, canManage, onStart
                     </div>
                     <div className='bc-actions'>
                         {running ? (
-                            can('sync.run') ? <button type='button' className='bc-button bc-button-danger' disabled={busy} onClick={onCancel}>Cancel</button> : null
+                            can('sync.run') ? <button type='button' className='ux-btn is-danger' disabled={busy} onClick={onCancel}>Cancel</button> : null
                         ) : (
                             <>
-                                {can('sync.run') && <button type='button' className='bc-button bc-button-primary' disabled={busy || !usable.length} onClick={() => onStart('incremental')}>Sync now</button>}
-                                {can('sync.run') && <button type='button' className='bc-button' disabled={busy || !usable.length} onClick={() => onStart('verify')}>Check for changes</button>}
-                                {can('sync.full') && <button type='button' className='bc-button' disabled={busy || !usable.length} onClick={() => onStart('full')}>Full reload</button>}
+                                {can('sync.run') && <button type='button' className='ux-btn is-primary' disabled={busy || !usable.length} onClick={() => onStart('incremental')}>Sync now</button>}
+                                {can('sync.run') && <button type='button' className='ux-btn' disabled={busy || !usable.length} onClick={() => onStart('verify')}>Check for changes</button>}
+                                {can('sync.full') && <button type='button' className='ux-btn' disabled={busy || !usable.length} onClick={() => onStart('full')}>Full reload</button>}
                             </>
                         )}
                     </div>
@@ -132,25 +133,25 @@ const BCSync = ({ api, connection, datasets, status, history, canManage, onStart
                     </div>
                 )}
                 {!running && run?.status && run.status !== 'completed' && (
-                    <div className={`bc-banner ${run.status === 'cancelled' ? 'bc-banner-info' : 'bc-banner-error'}`}>
+                    <div className={`ux-notice bc-notice ${run.status === 'cancelled' ? '' : 'is-warn'}`}>
                         The last run ended as "{RUN_STATUS[run.status] || run.status}"{run.error ? `: ${run.error}` : '.'}
                     </div>
                 )}
                 {!running && outOfStep > 0 && (
-                    <div className='bc-banner bc-banner-error bc-sync-repair'>
+                    <div className='ux-notice is-warn bc-notice bc-sync-repair'>
                         <span>
                             {outOfStep === 1 ? 'One table holds' : `${outOfStep} tables hold`} a different number of rows from Business Central.
                             {' '}Repair compares every row of {outOfStep === 1 ? 'it' : 'them'} with Business Central, reads what is missing or different, and removes what Business Central no longer has.
                             {canReload ? ' If a table is still out of step after that, use Reload on its row to read it again from the start.' : ''}
                         </span>
-                        {can('sync.run') && <button type='button' className='bc-button' disabled={busy} onClick={() => onStart('verify', outOfStepKeys)}>Repair {outOfStep === 1 ? 'this table' : 'these tables'}</button>}
+                        {can('sync.run') && <button type='button' className='ux-btn' disabled={busy} onClick={() => onStart('verify', outOfStepKeys)}>Repair {outOfStep === 1 ? 'this table' : 'these tables'}</button>}
                     </div>
                 )}
                 {!usable.length && (
-                    <div className='bc-banner bc-banner-info'>
+                    <div className='ux-notice bc-notice'>
                         No table is ready to sync.
                         {' '}{canManage
-                            ? <button type='button' className='bc-link-button' onClick={() => onGoTo('connection')}>Open Connection</button>
+                            ? <button type='button' className='ux-btn is-quiet is-small' onClick={() => onGoTo('connection')}>Open Connection</button>
                             : 'Ask an admin to finish the connection setup.'}
                     </div>
                 )}
@@ -162,12 +163,12 @@ const BCSync = ({ api, connection, datasets, status, history, canManage, onStart
                 return (
                     <section key={group} className='bc-card'>
                         <h3>{GROUP_LABEL[group]}</h3>
-                        <div className='bc-table-scroll'>
-                            <table className='bc-table'>
+                        <TableRoom>
+                            <table className='ux-table'>
                                 <thead>
                                     <tr>
                                         <th>Table</th>
-                                        <th className='bc-num'>Rows</th>
+                                        <th className='is-num'>Rows</th>
                                         <th>Last synced</th>
                                         <th>Last full check</th>
                                         <th>Status</th>
@@ -182,7 +183,7 @@ const BCSync = ({ api, connection, datasets, status, history, canManage, onStart
                                         return (
                                             <tr key={dataset.key}>
                                                 <td>{dataset.label}</td>
-                                                <td className='bc-num'>{datasetState.rowCount !== undefined ? datasetState.rowCount.toLocaleString() : ''}</td>
+                                                <td className='is-num'>{datasetState.rowCount !== undefined ? datasetState.rowCount.toLocaleString() : ''}</td>
                                                 <td>{formatAgo(datasetState.lastSyncedAt)}</td>
                                                 <td>{formatAgo(datasetState.lastVerifiedAt)}</td>
                                                 <td>
@@ -194,7 +195,7 @@ const BCSync = ({ api, connection, datasets, status, history, canManage, onStart
                                                 {canReload && (
                                                     <td>
                                                         {tableUsable(dataset.key) && (
-                                                            <button type='button' className='bc-link-button' disabled={busy || running} title='Read this table again from the start and remove rows Business Central no longer has' onClick={() => reloadTable(dataset)}>Reload</button>
+                                                            <button type='button' className='ux-btn is-quiet is-small' disabled={busy || running} title='Read this table again from the start and remove rows Business Central no longer has' onClick={() => reloadTable(dataset)}>Reload</button>
                                                         )}
                                                     </td>
                                                 )}
@@ -203,7 +204,7 @@ const BCSync = ({ api, connection, datasets, status, history, canManage, onStart
                                     })}
                                 </tbody>
                             </table>
-                        </div>
+                        </TableRoom>
                     </section>
                 )
             })}
@@ -229,19 +230,19 @@ const BCSync = ({ api, connection, datasets, status, history, canManage, onStart
 
             <section className='bc-card'>
                 <h3>Recent runs</h3>
-                {history.length === 0 ? <p className='bc-empty'>No runs yet.</p> : (
-                    <div className='bc-table-scroll'>
-                        <table className='bc-table'>
+                {history.length === 0 ? <p className='ux-empty'>No runs yet.</p> : (
+                    <TableRoom>
+                        <table className='ux-table'>
                             <thead>
                                 <tr>
                                     <th>Started</th>
                                     <th>Type</th>
                                     <th>Started by</th>
                                     <th>Took</th>
-                                    <th className='bc-num'>Rows read</th>
-                                    <th className='bc-num'>New</th>
-                                    <th className='bc-num'>Changed</th>
-                                    <th className='bc-num'>Removed</th>
+                                    <th className='is-num'>Rows read</th>
+                                    <th className='is-num'>New</th>
+                                    <th className='is-num'>Changed</th>
+                                    <th className='is-num'>Removed</th>
                                     <th>Result</th>
                                 </tr>
                             </thead>
@@ -252,16 +253,16 @@ const BCSync = ({ api, connection, datasets, status, history, canManage, onStart
                                         <td>{MODE_LABEL[entry.mode] || entry.mode}</td>
                                         <td>{entry.trigger === 'schedule' ? 'Schedule' : (entry.startedBy || 'Manual')}</td>
                                         <td>{entry.finishedAt ? formatDuration(entry.finishedAt - entry.startedAt) : ''}</td>
-                                        <td className='bc-num'>{entry.totals.fetched.toLocaleString()}</td>
-                                        <td className='bc-num'>{entry.totals.added.toLocaleString()}</td>
-                                        <td className='bc-num'>{entry.totals.changed.toLocaleString()}</td>
-                                        <td className='bc-num'>{entry.totals.removed.toLocaleString()}</td>
+                                        <td className='is-num'>{entry.totals.fetched.toLocaleString()}</td>
+                                        <td className='is-num'>{entry.totals.added.toLocaleString()}</td>
+                                        <td className='is-num'>{entry.totals.changed.toLocaleString()}</td>
+                                        <td className='is-num'>{entry.totals.removed.toLocaleString()}</td>
                                         <td><span className={`bc-status bc-status-${statusTone(entry.status)}`}>{RUN_STATUS[entry.status] || entry.status}</span></td>
                                     </tr>
                                 ))}
                             </tbody>
                         </table>
-                    </div>
+                    </TableRoom>
                 )}
             </section>
         </div>

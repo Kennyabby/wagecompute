@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
+import { useCallback, useEffect, useState } from 'react'
+import { Button, Dialog, Loading, Notice, TableRoom } from '../Shared/ui/kit'
 import { formatDateTime } from './bcFormat'
 
 const TYPE_LABEL = { added: 'New', changed: 'Changed', removed: 'Removed' }
@@ -44,7 +44,7 @@ const useChangeList = (api, dataset, type) => {
 const TypeFilter = ({ value, onChange }) => (
     <label className='bc-field'>
         <span className='bc-field-label'>Kind of difference</span>
-        <select className='bc-input' value={value} onChange={(event) => onChange(event.target.value)}>
+        <select className='ux-input' value={value} onChange={(event) => onChange(event.target.value)}>
             <option value=''>All</option>
             <option value='changed'>Changed</option>
             <option value='removed'>Removed</option>
@@ -58,9 +58,9 @@ const ChangeList = ({ list }) => {
     const { changes, hasMore, loading, error, load } = list
     return (
         <>
-            {error && <div className='bc-banner bc-banner-error'>{error}</div>}
-            {loading && changes.length === 0 && <p className='bc-muted'>Loading...</p>}
-            {changes.length === 0 && !loading && !error && <p className='bc-empty'>No differences match this filter.</p>}
+            {error && <Notice tone='warn' title='The changes could not be loaded' action={<Button small onClick={() => load()}>Try again</Button>}>{error}</Notice>}
+            {loading && changes.length === 0 && <Loading label='Loading' />}
+            {changes.length === 0 && !loading && !error && <p className='ux-empty'>No differences match this filter.</p>}
 
             <ul className='bc-change-list'>
                 {changes.map((change) => {
@@ -79,13 +79,13 @@ const ChangeList = ({ list }) => {
                                 </div>
                                 <span className='bc-muted'>{formatDateTime(change.at)}</span>
                                 {canExpand && (
-                                    <button type='button' className='bc-link-button' aria-expanded={open} onClick={() => setExpanded((current) => ({ ...current, [change.id]: !open }))}>
+                                    <button type='button' className='ux-btn is-quiet is-small' aria-expanded={open} onClick={() => setExpanded((current) => ({ ...current, [change.id]: !open }))}>
                                         {open ? 'Hide values' : 'Show values'}
                                     </button>
                                 )}
                             </div>
                             {open && (
-                                <table className='bc-table bc-change-fields'>
+                                <table className='ux-table bc-change-fields'>
                                     <thead><tr><th>Field</th><th>Stored before</th><th>Now in Business Central</th></tr></thead>
                                     <tbody>
                                         {change.fields.map((field) => (
@@ -107,7 +107,7 @@ const ChangeList = ({ list }) => {
             </ul>
 
             {hasMore && (
-                <button type='button' className='bc-button' disabled={loading} onClick={() => load(changes[changes.length - 1].id)}>
+                <button type='button' className='ux-btn' disabled={loading} onClick={() => load(changes[changes.length - 1].id)}>
                     {loading ? 'Loading...' : 'Show older'}
                 </button>
             )}
@@ -120,48 +120,23 @@ const ChangeList = ({ list }) => {
 const BCChangesModal = ({ api, entry, summaryDays, onClose }) => {
     const [type, setType] = useState('')
     const list = useChangeList(api, entry.dataset, type)
-    const closeButton = useRef(null)
     const { load } = list
 
     useEffect(() => { load() }, [load])
 
-    // Escape closes, focus starts on Close and goes back to View afterwards.
-    useEffect(() => {
-        const onKey = (event) => { if (event.key === 'Escape') onClose() }
-        document.addEventListener('keydown', onKey)
-        const previous = document.activeElement
-        closeButton.current?.focus()
-        return () => {
-            document.removeEventListener('keydown', onKey)
-            if (previous && previous.focus) previous.focus()
-        }
-    }, [onClose])
 
     const heading = `Changes in ${entry.label}`
-    // On the page body so it sits above the side menu and the top banner.
-    return createPortal((
-        <div className='bc-modal-backdrop' onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
-            <div className='bc-modal' role='dialog' aria-modal='true' aria-label={heading}>
-                <header className='bc-modal-head'>
-                    <div>
-                        <h2>{heading}</h2>
-                        <p className='bc-muted'>
-                            {`Last ${summaryDays} days: ${entry.added.toLocaleString()} new, ${entry.changed.toLocaleString()} changed, ${entry.removed.toLocaleString()} removed. Most recent ${formatDateTime(entry.lastAt)}.`}
-                        </p>
-                    </div>
-                    <div className='bc-actions'>
-                        <button type='button' className='bc-button' ref={closeButton} onClick={onClose}>Close</button>
-                    </div>
-                </header>
-                <div className='bc-modal-body'>
-                    <div className='bc-filter-bar bc-filter-bar-plain'>
-                        <TypeFilter value={type} onChange={setType} />
-                    </div>
-                    <ChangeList key={type} list={list} />
-                </div>
+    return (
+        <Dialog wide className='bc-dialog-wide' title={heading} onClose={onClose} footer={<Button onClick={onClose}>Close</Button>}>
+            <p className='bc-muted'>
+                {`Last ${summaryDays} days: ${entry.added.toLocaleString()} new, ${entry.changed.toLocaleString()} changed, ${entry.removed.toLocaleString()} removed. Most recent ${formatDateTime(entry.lastAt)}.`}
+            </p>
+            <div className='bc-filter-bar bc-filter-bar-plain'>
+                <TypeFilter value={type} onChange={setType} />
             </div>
-        </div>
-    ), document.body)
+            <ChangeList key={type} list={list} />
+        </Dialog>
+    )
 }
 
 /**
@@ -185,31 +160,31 @@ const BCChanges = ({ api, datasets, lastSyncedAt, onGoTo }) => {
             <section className='bc-card'>
                 <h3>Differences found in the last {summaryDays} days</h3>
                 {summary.length === 0 ? (
-                    <p className='bc-empty'>
+                    <p className='ux-empty'>
                         No differences have been recorded. Each sync compares what it reads with the stored copy, and the
                         scheduled full check compares every row.
-                        {' '}<button type='button' className='bc-link-button' onClick={() => onGoTo('data')}>Run a check now</button>
+                        {' '}<button type='button' className='ux-btn is-quiet is-small' onClick={() => onGoTo('data')}>Run a check now</button>
                     </p>
                 ) : (
-                    <div className='bc-table-scroll'>
-                        <table className='bc-table'>
+                    <TableRoom>
+                        <table className='ux-table'>
                             <thead>
-                                <tr><th>Table</th><th className='bc-num'>New</th><th className='bc-num'>Changed</th><th className='bc-num'>Removed</th><th>Most recent</th><th /></tr>
+                                <tr><th>Table</th><th className='is-num'>New</th><th className='is-num'>Changed</th><th className='is-num'>Removed</th><th>Most recent</th><th /></tr>
                             </thead>
                             <tbody>
                                 {summary.map((entry) => (
                                     <tr key={entry.dataset}>
                                         <td>{entry.label}</td>
-                                        <td className='bc-num'>{entry.added.toLocaleString()}</td>
-                                        <td className='bc-num'>{entry.changed.toLocaleString()}</td>
-                                        <td className='bc-num'>{entry.removed.toLocaleString()}</td>
+                                        <td className='is-num'>{entry.added.toLocaleString()}</td>
+                                        <td className='is-num'>{entry.changed.toLocaleString()}</td>
+                                        <td className='is-num'>{entry.removed.toLocaleString()}</td>
                                         <td>{formatDateTime(entry.lastAt)}</td>
-                                        <td><button type='button' className='bc-link-button' aria-label={`View changes in ${entry.label}`} onClick={() => setViewing(entry)}>View</button></td>
+                                        <td><button type='button' className='ux-btn is-quiet is-small' aria-label={`View changes in ${entry.label}`} onClick={() => setViewing(entry)}>View</button></td>
                                     </tr>
                                 ))}
                             </tbody>
                         </table>
-                    </div>
+                    </TableRoom>
                 )}
                 <p className='bc-muted'>
                     New ledger entries are normal activity and are counted on each run under Data Sync, not listed here.
@@ -221,7 +196,7 @@ const BCChanges = ({ api, datasets, lastSyncedAt, onGoTo }) => {
                 <div className='bc-filter-bar bc-filter-bar-plain'>
                     <label className='bc-field'>
                         <span className='bc-field-label'>Table</span>
-                        <select className='bc-input' value={dataset} onChange={(event) => setDataset(event.target.value)}>
+                        <select className='ux-input' value={dataset} onChange={(event) => setDataset(event.target.value)}>
                             <option value=''>All tables</option>
                             {datasets.map((entry) => <option key={entry.key} value={entry.key}>{entry.label}</option>)}
                         </select>

@@ -76,7 +76,7 @@ test('a custom import row must follow its headings and each source column is use
     const file = sheetFile([['Title'], ['Product', 'Price'], ['Drink', 20]], 'a.xlsx')
     const options = { sheetName: 'Sheet1', headerRow: 2, columnMap: { firstName: 0, salary: 1 } }
     await expect(readListFile(file, spec, words, { ...options, startRow: 2 })).rejects.toThrow('after the headings')
-    await expect(readListFile(file, spec, words, { ...options, startRow: 3, columnMap: { firstName: 0, salary: 0 } })).rejects.toThrow('more than one product field')
+    await expect(readListFile(file, spec, words, { ...options, startRow: 3, columnMap: { firstName: 0, salary: 0 } })).rejects.toThrow('more than one field')
 })
 
 test('an export can be imported again without changing anything', async () => {
@@ -122,4 +122,13 @@ test('a short list needs only its names, and its template has no Lists sheet', a
     const book = makeTemplate(XLSX, short, named)
     expect(book.SheetNames).toEqual(['Departments', 'Guide'])
     await expect(readListFile(bookFile(book), short, named)).rejects.toThrow('no departments')
+})
+
+test('a file with a heading written twice can still be read when its columns are matched by hand', async () => {
+    const file = sheetFile([['First name', 'First name', 'Salary'], ['Ada', 'Lovelace', '500']], 'a.xlsx')
+    await expect(readListFile(file, spec, words)).rejects.toThrow('twice')
+    const inspected = await inspectListFile(file, spec, words)
+    expect(inspected.headerRow).toBe(1)
+    const { rows } = await readListFile(file, spec, words, { sheetName: inspected.sheetName, headerRow: 1, startRow: 2, columnMap: { firstName: 0, salary: 2 } })
+    expect(rows).toEqual([{ firstName: 'Ada', salary: '500', line: 2 }])
 })

@@ -99,7 +99,7 @@ export const BCUpdating = ({ since }) => {
 const BCPreparing = ({ progress }) => {
     if (!progress) return null
     return (
-        <div className='bc-banner bc-banner-info bc-preparing' role='status'>
+        <div className='ux-notice bc-notice bc-preparing' role='status'>
             <span className='bc-dot bc-dot-live' />
             <div>
                 <strong>Reading from Business Central.</strong>

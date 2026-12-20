@@ -1,188 +1,155 @@
-/* Business Central Reports module. Built on the platform tokens
-   (src/styles/tokens.css); every class is prefixed bc- so nothing here can
-   reach another module. */
+/* Business Central Reports. The page is drawn with the shared kit
+   (Shared/ui/kit.js and kit.css), like every redesigned module. What is left
+   here is the layout of this module's own parts. Every class is prefixed bc-
+   so nothing here reaches another module.
 
-.bc-root {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-6);
-    color: var(--brand-text);
-    font-family: 'Inter Variable', 'Segoe UI', system-ui, sans-serif;
-    font-size: 14px;
-    line-height: 1.45;
-    min-width: 0;
-    -webkit-font-smoothing: antialiased;
-}
+   Breakdowns and documents open in kit dialogs, which are drawn on the page
+   body outside .bcx. Rules their content needs are scoped to
+   .bc-dialog-wide as well. */
 
-.bc-root h1 { font-size: clamp(24px, 2.2vw, 30px); line-height: 1.2; font-weight: 650; letter-spacing: -0.02em; margin: 0; color: var(--brand-primary); text-align: left; }
-/* The shared stat tile is sized for a handful of short figures. These pages
-   show six money amounts in a row, which need a smaller size to stay on one line. */
-.bc-root .ui-stat-value { font-size: var(--font-xl); }
-.bc-root .ui-stat-card { padding: var(--space-4) var(--space-5); }
-.bc-root h2 { font-size: 20px; line-height: 1.3; font-weight: 600; margin: 0 0 var(--space-3); color: var(--brand-primary); }
-.bc-root h3 { font-size: 15px; line-height: 1.35; font-weight: 600; margin: 0; color: var(--brand-primary); }
-.bc-root h4 { font-size: 13px; line-height: 1.4; font-weight: 600; margin: var(--space-5) 0 var(--space-2); text-transform: none; letter-spacing: normal; color: var(--brand-text-muted); }
-.bc-root p { margin: 0; line-height: 1.5; }
+.ux.bcx { min-height: 100%; padding: 20px 24px 88px; background: var(--brand-bg-soft); }
+.ux.bcx > .ux-notice { margin-bottom: 16px; }
+.bc-main, .bc-page { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.ux .ux-dialog.bc-dialog-wide { width: min(1200px, 100%); }
 
-.bc-muted { color: var(--brand-text-muted); font-size: var(--font-sm); }
-.bc-eyebrow { display: block; margin-bottom: 5px; color: var(--brand-secondary); font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
-.bc-sub { display: block; color: var(--brand-text-muted); font-size: var(--font-xs); }
-.bc-empty { color: var(--brand-text-muted); padding: var(--space-5) 0; text-align: center; }
+:is(.ux.bcx, .ux .bc-dialog-wide) h2 { font-size: var(--ux-title); line-height: 1.3; font-weight: 600; }
+:is(.ux.bcx, .ux .bc-dialog-wide) h3 { font-size: var(--ux-section); line-height: 1.35; font-weight: 600; }
+:is(.ux.bcx, .ux .bc-dialog-wide) h4 { margin: 16px 0 6px; font-size: var(--ux-label); font-weight: 600; color: var(--ux-muted); }
+:is(.ux.bcx, .ux .bc-dialog-wide) p { line-height: 1.5; }
+
+.bc-muted { color: var(--ux-muted, #5d6c63); font-size: var(--ux-label, 13px); }
+.bc-sub { display: block; color: var(--ux-muted, #5d6c63); font-size: var(--ux-note, 12px); }
 .bc-stale { opacity: 0.55; transition: opacity 0.15s; }
 
-.bc-page { display: flex; flex-direction: column; gap: var(--space-5); min-width: 0; }
-.bc-main { display: flex; flex-direction: column; gap: var(--space-5); min-width: 0; }
-
-/* ---- Header and tabs ---- */
-.bc-header {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    gap: var(--space-4) var(--space-5);
-    padding: var(--space-5) var(--space-6);
-    border: 1px solid var(--brand-border);
-    border-radius: var(--radius-lg);
-    background: var(--brand-card);
-}
-.bc-header-title { min-width: 0; grid-column: 1; grid-row: 1; }
-.bc-header-title .bc-muted { margin-top: 5px; max-width: 72ch; }
-.bc-switcher { grid-column: 2; grid-row: 1; justify-self: end; }
-.bc-header-actions { grid-column: 1; grid-row: 2; }
-.bc-sync-chip { grid-column: 2; grid-row: 2; justify-self: end; }
-
-.bc-sync-chip {
-    display: inline-flex; align-items: center; gap: var(--space-2);
-    min-height: 36px; padding: 0 var(--space-3);
-    border: 1px solid var(--brand-border); border-radius: var(--radius-sm);
-    background: var(--gray-50); color: var(--brand-text); font-size: var(--font-sm); font-weight: 500; cursor: pointer;
-}
-.bc-sync-chip:disabled { cursor: not-allowed; opacity: 0.7; }
-.bc-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--gray-400); }
+/* The sync state beside the page actions opens Data Sync. */
+.ux .ux-btn.bc-sync-chip { gap: 8px; font-weight: 500; }
+.bc-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--gray-400); flex: none; }
 .bc-dot-live { background: var(--color-info); animation: bc-pulse 1.2s ease-in-out infinite; }
 .bc-dot-on { background: var(--color-success); }
 @keyframes bc-pulse { 50% { opacity: 0.3; } }
 @media (prefers-reduced-motion: reduce) { .bc-dot-live { animation: none; } }
+.ux .ux-input.bc-switch { width: auto; min-width: 200px; max-width: 320px; }
 
-.bc-tabs { min-width: 0; border-bottom: 1px solid var(--brand-border); }
-.bc-tab-list { display: flex; gap: var(--space-5); overflow-x: auto; scrollbar-width: thin; }
-.bc-tabs button {
-    min-height: 42px; padding: var(--space-2) 0; border: 0; background: none; cursor: pointer;
-    font-size: var(--font-sm); font-weight: 500; color: var(--brand-text-muted);
-    border-bottom: 2px solid transparent; white-space: nowrap;
-}
-.bc-tabs button:hover { color: var(--brand-primary); }
-.bc-tabs button.active { color: var(--brand-primary); border-bottom-color: var(--brand-secondary); font-weight: 600; }
-.bc-tabs-mobile { display: none; padding: var(--space-2) 0; }
-
-/* ---- Cards ---- */
+/* A card of this module: the kit's card with its padding built in, since
+   these pages put their heading and body straight inside. */
 .bc-card {
-    background: var(--brand-card); border: 1px solid var(--brand-border); border-radius: var(--radius-lg);
-    padding: var(--space-5);
-    display: flex; flex-direction: column; gap: var(--space-4); min-width: 0;
+    display: flex; flex-direction: column; gap: 16px; min-width: 0;
+    padding: 20px; border: 1px solid var(--ux-line, var(--gray-200)); border-radius: var(--ux-radius-card, 8px); background: #fff;
 }
 .bc-first-sync { align-items: flex-start; }
-.bc-boot { flex-direction: row; align-items: center; }
-.bc-load-error { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); }
-.bc-load-error > span { flex: 1 1 280px; min-width: 0; }
 
-/* ---- Buttons and inputs ---- */
-.bc-button {
-    min-height: 36px; padding: 0 14px; border-radius: 6px;
-    border: 1px solid var(--gray-300); background: #fff; color: var(--brand-text);
-    font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; white-space: nowrap;
-    transition: background-color 0.12s ease, border-color 0.12s ease;
-}
-.bc-button:hover:not(:disabled) { background: var(--gray-100); }
-.bc-button:disabled { opacity: 0.55; cursor: not-allowed; }
-.bc-button-primary { background: var(--brand-secondary); border-color: var(--brand-secondary); color: #fff; }
-.bc-button-primary:hover:not(:disabled) { background: var(--brand-primary); border-color: var(--brand-primary); }
-.bc-button-danger { color: var(--color-error); border-color: var(--color-error-border); }
-.bc-button-danger:hover:not(:disabled) { background: var(--color-error-bg); }
-
-.bc-link-button { border: 0; background: none; padding: 0; color: var(--brand-secondary); font-size: var(--font-sm); font-weight: 600; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
-
-.bc-root button:focus-visible, .bc-root input:focus-visible, .bc-root select:focus-visible,
-.bc-modal button:focus-visible, .bc-modal input:focus-visible { outline: 2px solid var(--brand-secondary); outline-offset: 2px; }
-
-.bc-input {
-    width: 100%; box-sizing: border-box; padding: 0 11px;
-    border: 1px solid #a9b5ad; border-radius: 6px;
-    background: #fff; color: var(--brand-text); font: inherit; font-size: 14px; min-height: 36px;
-}
-.bc-input:hover:not(:disabled) { border-color: #7f8f85; }
-.bc-input:focus-visible { outline: 2px solid var(--brand-secondary); outline-offset: -1px; border-color: var(--brand-secondary); }
-.bc-input:disabled { background: var(--gray-100); border-color: var(--gray-200); color: var(--gray-600); }
-.bc-input-error { border-color: var(--color-error); }
-.bc-search { max-width: 360px; }
-
-.bc-field { display: flex; flex-direction: column; gap: var(--space-1); min-width: 160px; flex: 1 1 180px; max-width: 280px; }
-.bc-field-label { font-size: 13px; font-weight: 500; color: var(--brand-text-muted); }
+/* Fields written as label > span + input, laid out in rows that wrap. */
+.bc-field { display: flex; flex-direction: column; gap: 5px; min-width: 160px; flex: 1 1 180px; max-width: 280px; }
+.bc-field-label { font-size: var(--ux-label, 13px); font-weight: 500; color: var(--ux-soft-ink, var(--gray-700)); }
 .bc-field-range { flex: 2 1 480px; max-width: 560px; }
 .bc-field-narrow { flex: 0 1 190px; }
 .bc-field-wide { flex: 1 1 100%; max-width: none; }
 .bc-field-toggle { align-self: flex-end; min-height: 36px; }
-.bc-range { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-width: 0; }
-.bc-range .bc-input { width: auto; flex: 1 1 130px; min-width: 0; }
-
-.bc-check { display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--font-sm); cursor: pointer; }
-.bc-check input { width: 16px; height: 16px; accent-color: var(--brand-secondary); flex: none; }
+.bc-range { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.bc-range .ux-input { width: auto; flex: 1 1 130px; min-width: 0; }
+.ux .ux-input.bc-input-error { border-color: var(--color-error); }
+.bc-search { max-width: 360px; }
 
 .bc-filter-bar {
-    display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-4);
-    background: var(--brand-card); border: 1px solid var(--brand-border); border-radius: var(--radius-lg); padding: var(--space-4);
+    display: flex; flex-wrap: wrap; align-items: flex-end; gap: 16px;
+    padding: 16px; border: 1px solid var(--ux-line, var(--gray-200)); border-radius: var(--ux-radius-card, 8px); background: #fff;
 }
 .bc-filter-bar-plain { border: 0; padding: 0; background: none; }
-.bc-filter-limits { flex-basis: 100%; margin: 0; font-size: var(--font-sm); }
-.bc-access-limits { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--space-3); }
-.bc-form-grid { display: flex; flex-wrap: wrap; gap: var(--space-4); align-items: flex-end; }
-.bc-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
-.bc-data-age { margin-top: calc(var(--space-3) * -1); }
+.bc-filter-limits { flex-basis: 100%; margin: 0; font-size: var(--ux-label, 13px); }
+.bc-access-limits { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+.bc-form-grid { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-end; }
+.bc-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.bc-data-age { margin-top: -12px; }
 
-/* ---- Multi-select ---- */
+/* Picking several values from a list. */
 .bc-multi { position: relative; }
 .bc-multi-button { text-align: left; cursor: pointer; display: flex; align-items: center; }
 .bc-multi-button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bc-multi-panel {
     position: absolute; top: calc(100% + 4px); left: 0; z-index: 30; width: max(100%, 280px);
-    background: #fff; border: 1px solid var(--gray-300); border-radius: var(--radius-md); box-shadow: var(--shadow-md);
-    padding: var(--space-3); display: flex; flex-direction: column; gap: var(--space-2);
+    display: flex; flex-direction: column; gap: 8px; padding: 12px;
+    border: 1px solid var(--ux-line-strong, var(--gray-300)); border-radius: var(--ux-radius-card, 8px); background: #fff; box-shadow: var(--shadow-md);
 }
-.bc-multi-list { max-height: 260px; overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-2); }
+.bc-multi-list { max-height: 260px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
 
-/* ---- Banners and status ---- */
-.bc-banner { padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); border: 1px solid; font-size: 13px; line-height: 1.5; }
-.bc-banner-error { background: var(--color-error-bg); border-color: var(--color-error-border); color: var(--color-error); }
-.bc-banner-warn { background: var(--color-warning-bg); border-color: var(--color-warning-border); color: var(--color-warning); }
-.bc-banner-info { background: var(--color-info-bg); border-color: var(--color-info-border); color: var(--color-info); }
+/* Messages here often carry a link or a figure inside the sentence, so they
+   flow as text instead of the kit's row of parts. */
+.ux .ux-notice.bc-notice { display: block; }
 
-.bc-status { display: inline-block; font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 4px; }
+/* States of a row, drawn as the kit's tags. */
+.bc-status {
+    display: inline-flex; align-items: center; gap: 5px; min-height: 22px; padding: 1px 8px; border-radius: 4px;
+    font-size: var(--ux-note, 12px); font-weight: 500; line-height: 1.4; white-space: nowrap; background: var(--gray-100); color: var(--ux-soft-ink, var(--gray-700));
+}
+.bc-status::before { content: ''; flex: none; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .bc-status-ok { background: var(--color-success-bg); color: var(--color-success); }
 .bc-status-info { background: var(--color-info-bg); color: var(--color-info); }
-.bc-status-warn { background: var(--color-warning-bg); color: var(--color-warning); }
-.bc-status-error { background: var(--color-error-bg); color: var(--color-error); }
+.bc-status-warn { background: var(--color-warning-bg); color: #7a5600; }
+.bc-status-error { background: var(--color-error-bg); color: #a93226; }
 .bc-status-muted { background: var(--gray-100); color: var(--gray-600); }
 
+/* Tabs inside a section: the kit's tab look, on the buttons this module draws. */
+.bc-tabs-inner { display: flex; flex-wrap: wrap; gap: 0 20px; margin-top: 8px; border-bottom: 1px solid var(--ux-line, var(--gray-200)); }
+.bc-tabs-inner button {
+    margin: 0 0 -1px; padding: 8px 0 9px; border: 0; border-bottom: 2px solid transparent; background: none;
+    font: inherit; font-weight: 500; color: var(--ux-muted, #5d6c63); white-space: nowrap; cursor: pointer;
+}
+.bc-tabs-inner button:hover { color: var(--ux-ink, var(--gray-900)); }
+.bc-tabs-inner button.active { border-bottom-color: var(--brand-secondary); color: var(--brand-primary); font-weight: 600; }
+
+/* Rows of figures: the kit's stat row, sized by width because some pages
+   show six. The lines between tiles are drawn on the tiles, so a part-full
+   last row has no grey gaps. */
+.ux .ux-stats.bc-stats { gap: 0; background: #fff; }
+.ux .ux-stats.bc-stats > .ux-stat { box-shadow: 1px 0 0 var(--ux-line), 0 1px 0 var(--ux-line); }
+
 /* ---- Tables ---- */
-.bc-table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
-/* The app has global table rules (full black borders), so every side is set
-   here explicitly instead of relying on defaults. */
-.bc-table { width: 100%; border-collapse: collapse; border: 0; font-size: 13px; }
-.bc-table th, .bc-table td { padding: 10px 12px; text-align: left; border: 0; border-bottom: 1px solid var(--gray-200); vertical-align: middle; }
-.bc-table th { font-size: 11px; font-weight: 600; color: var(--brand-text-muted); white-space: nowrap; background: var(--gray-50); }
-.bc-table th button { border: 0; background: none; padding: 0; font: inherit; color: inherit; cursor: pointer; display: inline-flex; gap: var(--space-1); align-items: center; }
-.bc-table tbody tr:hover { background: var(--gray-50); }
-.bc-table tfoot td { font-weight: 600; border-top: 1px solid var(--gray-300); border-bottom: 0; background: var(--gray-50); }
-.bc-table .bc-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.bc-table th.bc-num button { flex-direction: row-reverse; }
-.bc-sort { font-size: 9px; min-width: 9px; }
-.bc-table-tools { display: flex; justify-content: space-between; align-items: center; gap: var(--space-4); flex-wrap: wrap; }
-.bc-table-tools .bc-input { max-width: 280px; }
-.bc-data-table { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
-.bc-data-table .bc-table-scroll { max-height: 640px; overflow-y: auto; }
-.bc-data-table thead th { position: sticky; top: 0; z-index: 1; }
-/* One line per row keeps wide reports scannable; long text is cut with an
-   ellipsis and shown in full on hover. */
-.bc-data-table td { white-space: nowrap; max-width: 320px; overflow: hidden; text-overflow: ellipsis; }
+.bc-data-table { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.bc-data-table .ux-toolbar { margin: 0; }
+/* Long reports scroll inside the table, with the headings held in view. */
+.bc-data-table .ux-table-room { max-height: 640px; overflow: auto; }
+.ux-dialog .bc-data-table .ux-table-room { max-height: 55vh; }
+.bc-data-table thead th { position: sticky; top: 0; z-index: 2; }
+/* One line per row keeps wide reports scannable; long text is cut short and
+   shown in full on hover. */
+.ux .bc-data-table table.ux-table td { white-space: nowrap; max-width: 320px; overflow: hidden; text-overflow: ellipsis; }
+.ux table.ux-table tfoot td { border-top: 1px solid var(--ux-line-strong); border-bottom: 0; background: var(--gray-50); font-weight: 600; }
+.bc-column-chooser { display: flex; flex-wrap: wrap; align-items: center; gap: 0 20px; padding: 8px 16px; border: 1px solid var(--ux-line, var(--gray-200)); border-radius: var(--ux-radius-card, 8px); background: var(--gray-50); }
+.bc-data-table thead .bc-filter-row th { top: 36px; padding-top: 4px; padding-bottom: 8px; font-weight: 400; }
+.ux table.ux-table .bc-column-filter { height: 30px; min-width: 96px; max-width: 200px; padding: 4px 8px; font-size: var(--ux-note); font-weight: 400; color: var(--ux-ink); }
+.ux table.ux-table th.is-num .bc-column-filter { text-align: right; }
+.ux table.ux-table th.is-num button.ux-heading { flex-direction: row-reverse; }
+.ux table.ux-table .bc-pos { color: #12805a; }
+.ux table.ux-table .bc-neg { color: #b8451c; }
+.ux table.ux-table .bc-row-strong td { font-weight: 700; }
+.bc-tree-toggle {
+    width: 1.4em; margin: 0; padding: 0 8px 0 0; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; color: var(--gray-600);
+}
+.bc-tree-toggle:hover { color: var(--brand-secondary); }
+.ux .bc-data-table table.ux-table td.bc-wrap { white-space: normal; min-width: 280px; max-width: 520px; overflow: visible; text-overflow: clip; line-height: 1.4; }
+.bc-missing td, .bc-missing th { white-space: normal; }
+.bc-missing code { font-family: inherit; font-weight: 600; }
+
+/* On a phone these tables stay tables and scroll sideways. Most were written
+   without a name on each cell, so the kit's one-block-per-row layout would
+   show figures with nothing to say what they are. */
+@media (max-width: 640px) {
+    :is(.ux.bcx, .ux .bc-dialog-wide) table.ux-table { display: table; width: 100%; }
+    :is(.ux.bcx, .ux .bc-dialog-wide) table.ux-table thead { display: table-header-group; }
+    :is(.ux.bcx, .ux .bc-dialog-wide) table.ux-table tbody { display: table-row-group; }
+    :is(.ux.bcx, .ux .bc-dialog-wide) table.ux-table tfoot { display: table-footer-group; }
+    :is(.ux.bcx, .ux .bc-dialog-wide) table.ux-table tr { display: table-row; padding: 0; }
+    :is(.ux.bcx, .ux .bc-dialog-wide) table.ux-table th,
+    :is(.ux.bcx, .ux .bc-dialog-wide) table.ux-table td { display: table-cell; padding: 8px 12px; border-bottom: 1px solid var(--gray-100); text-align: left; white-space: nowrap; }
+    :is(.ux.bcx, .ux .bc-dialog-wide) table.ux-table td.is-num,
+    :is(.ux.bcx, .ux .bc-dialog-wide) table.ux-table th.is-num { text-align: right; }
+    :is(.ux.bcx, .ux .bc-dialog-wide) table.ux-table td::before { content: none; }
+    .ux.bcx { padding: 16px 12px 88px; }
+    .bc-card { padding: 16px; }
+    .bc-field, .bc-field-range, .bc-field-narrow { max-width: none; flex-basis: 100%; }
+    .ux .ux-input.bc-switch { width: 100%; max-width: none; }
+}
+
 /* ---- Dashboard: profit for the period ---- */
 .bc-financial { display: flex; flex-direction: column; gap: var(--space-4); }
 .bc-financial-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: var(--space-4); }
@@ -206,7 +173,7 @@
 /* ---- Report builder ---- */
 .bc-builder h4 { margin: var(--space-4) 0 var(--space-2); font-size: var(--font-sm); }
 .bc-builder-line { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; margin-bottom: var(--space-2); }
-.bc-builder-line .bc-input { flex: 1 1 180px; max-width: 320px; }
+.bc-builder-line .ux-input { flex: 1 1 180px; max-width: 320px; }
 .bc-builder-formula { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 .bc-builder-letter { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; background: var(--brand-secondary); color: #fff; font-weight: 700; font-size: var(--font-sm); flex: 0 0 auto; }
 .bc-builder-inline { display: inline-flex; align-items: center; gap: var(--space-2); }
@@ -217,7 +184,7 @@
 .bc-chip-remove:disabled { cursor: not-allowed; opacity: 0.4; }
 /* A column of the preview, with a box to rename it. */
 .bc-chip-edit { border-radius: var(--radius-md); padding: var(--space-1) var(--space-2); }
-.bc-builder-line .bc-chip-edit .bc-input { flex: 0 1 150px; width: 150px; height: 28px; padding: 0 var(--space-2); font-size: var(--font-xs); }
+.bc-builder-line .bc-chip-edit .ux-input { flex: 0 1 150px; width: 150px; height: 28px; padding: 0 var(--space-2); font-size: var(--font-xs); }
 /* The list of a field's values to tick from. */
 .bc-picker-list { max-height: 220px; overflow-y: auto; }
 /* The report's columns drawn as a sheet: a letter over each figure. */
@@ -226,7 +193,7 @@
 .bc-sheet th, .bc-sheet td { min-width: 120px; padding: var(--space-1) var(--space-2); border: 1px solid var(--gray-200); text-align: left; white-space: nowrap; }
 .bc-sheet th { background: var(--gray-100); text-align: center; font-weight: 700; color: var(--gray-700); }
 .bc-sheet-heading { font-weight: 600; }
-.bc-builder-inline .bc-input { width: 90px; flex: 0 0 auto; }
+.bc-builder-inline .ux-input { width: 90px; flex: 0 0 auto; }
 .bc-guide ol { margin: 0; padding-left: var(--space-5); display: flex; flex-direction: column; gap: var(--space-2); font-size: var(--font-sm); line-height: 1.5; }
 .bc-report-own { display: flex; flex-direction: column; gap: var(--space-1); }
 .bc-report-own .bc-report-card { flex: 1 1 auto; }
@@ -286,13 +253,11 @@ button.bc-th-card:hover { box-shadow: 0 4px 14px rgba(23, 56, 41, 0.12); transfo
 
 /* Choosing columns and page size on a table. */
 .bc-column-chooser { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); padding: var(--space-3) var(--space-4); border: 1px solid var(--gray-200); border-radius: var(--radius-sm); background: var(--gray-50); }
-.bc-page-size { display: inline-flex; align-items: center; gap: var(--space-2); margin-right: auto; }
-.bc-page-size .bc-input { width: auto; min-height: 32px; }
-.bc-table .bc-pos { color: #12805a; }
-.bc-table .bc-neg { color: #b8451c; }
+.ux-table .bc-pos { color: #12805a; }
+.ux-table .bc-neg { color: #b8451c; }
 
 /* Headings and totals of a statement, and cells that carry a sentence. */
-.bc-table .bc-row-strong td { font-weight: 700; }
+.ux-table .bc-row-strong td { font-weight: 700; }
 /* Opens or closes a group of a statement. Sits before the line's name. */
 .bc-tree-toggle {
     border: 0; background: none; padding: 0 var(--space-2) 0 0; margin: 0; font: inherit; cursor: pointer;
@@ -302,14 +267,12 @@ button.bc-th-card:hover { box-shadow: 0 4px 14px rgba(23, 56, 41, 0.12); transfo
 .bc-data-table td.bc-wrap { white-space: normal; min-width: 280px; max-width: 520px; overflow: visible; text-overflow: clip; line-height: 1.4; }
 .bc-missing td, .bc-missing th { white-space: normal; }
 .bc-missing code { font-family: inherit; font-weight: 600; }
-.bc-pager { display: flex; justify-content: flex-end; align-items: center; gap: var(--space-3); }
-.bc-table-count { display: inline-flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
 
 /* One filter per column, in a second heading row that stays in view under
    the column names while the entries scroll. */
 .bc-data-table thead .bc-filter-row th { top: 33px; padding-top: var(--space-1); padding-bottom: var(--space-2); font-weight: 400; }
-.bc-table .bc-column-filter { min-height: 30px; min-width: 96px; max-width: 200px; padding: var(--space-1) var(--space-2); font-size: var(--font-xs); font-weight: 400; color: var(--brand-text); }
-.bc-table th.bc-num .bc-column-filter { text-align: right; }
+.ux-table .bc-column-filter { min-height: 30px; min-width: 96px; max-width: 200px; padding: var(--space-1) var(--space-2); font-size: var(--font-xs); font-weight: 400; color: var(--brand-text); }
+.ux-table th.is-num .bc-column-filter { text-align: right; }
 
 /* A figure that opens the entries behind it. It keeps the look of the number
    it is, with an underline as the only sign that it can be clicked. */
@@ -320,35 +283,12 @@ button.bc-th-card:hover { box-shadow: 0 4px 14px rgba(23, 56, 41, 0.12); transfo
 }
 .bc-drill:hover { color: var(--brand-secondary); text-decoration-color: var(--brand-secondary); text-decoration-style: solid; }
 
-/* ---- Breakdown pop-up ---- */
-.bc-modal-backdrop {
-    /* Above the side menu (which goes up to 10000), below the app's alerts. */
-    position: fixed; inset: 0; z-index: 20000; background: rgba(19, 26, 21, 0.45);
-    display: flex; align-items: center; justify-content: center; padding: var(--space-5);
-}
-.bc-modal {
-    background: var(--brand-card); border-radius: var(--radius-lg); box-shadow: var(--shadow-lg);
-    width: min(1200px, 100%); max-height: 100%; display: flex; flex-direction: column; min-height: 0;
-    color: var(--brand-text); font-size: var(--font-base);
-}
-/* A question, not a table: no wider than its text needs. */
-.bc-modal-narrow { width: min(520px, 94vw); }
-.bc-modal-head {
-    display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-4); flex-wrap: wrap;
-    padding: var(--space-5) var(--space-6); border-bottom: 1px solid var(--brand-border);
-}
-.bc-modal-head h2 { margin: 0 0 var(--space-1); font-size: var(--font-lg); color: var(--brand-primary); }
-.bc-modal-head p, .bc-modal-body p { margin: 0; line-height: 1.5; }
-.bc-modal-body { padding: var(--space-5) var(--space-6); overflow: auto; display: flex; flex-direction: column; gap: var(--space-4); min-height: 0; }
-.bc-modal .bc-data-table .bc-table-scroll { max-height: 55vh; }
-
 /* ---- Charts ---- */
 .bc-chart-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: var(--space-5); }
 .bc-chart-wide { grid-column: 1 / -1; }
 .bc-chart-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-3); }
 /* Choosing between connections, beside the page title. */
 .bc-switcher { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; margin-left: auto; }
-.bc-switcher .bc-input { width: auto; min-width: 200px; max-width: 320px; }
 .bc-chart-actions { display: inline-flex; gap: var(--space-4); flex-wrap: wrap; justify-content: flex-end; }
 
 /* A dashboard tile that opens a report. It is a button so the keyboard can
@@ -408,36 +348,6 @@ button.bc-th-card:hover { box-shadow: 0 4px 14px rgba(23, 56, 41, 0.12); transfo
 .bc-mapping-grid .bc-field { max-width: none; }
 .bc-confirm { display: flex; flex-direction: column; gap: var(--space-3); align-items: flex-start; }
 
-@media (max-width: 768px) {
-    .bc-modal-backdrop { padding: 0; }
-    .bc-modal { border-radius: 0; height: 100%; }
-    .bc-modal-head, .bc-modal-body { padding: var(--space-4); }
-    .bc-range { flex-wrap: wrap; }
-    .bc-card { padding: var(--space-4); }
-    .bc-field, .bc-field-range, .bc-field-narrow { max-width: none; flex-basis: 100%; }
-    .bc-filter-bar { padding: var(--space-4); }
-    .bc-header { grid-template-columns: minmax(0, 1fr); align-items: start; padding: var(--space-4); }
-    .bc-header-title, .bc-switcher, .bc-header-actions, .bc-sync-chip { grid-column: 1; grid-row: auto; justify-self: start; }
-    .bc-switcher { margin-left: 0; }
-    .bc-header-actions { width: 100%; }
-    .bc-sync-chip { max-width: 100%; }
-}
-
-@media (max-width: 640px) {
-    .bc-tabs { border-bottom: 0; }
-    .bc-tabs:not(.bc-tabs-inner) > .bc-tab-list { display: none; }
-    .bc-tabs:not(.bc-tabs-inner) > .bc-tabs-mobile { display: block; }
-    .bc-tabs-mobile { padding: 0; }
-    .bc-root .bc-input { min-height: 42px; font-size: 16px; }
-    .bc-root .bc-button { min-height: 42px; }
-    .bc-header-actions { align-items: stretch; }
-    .bc-header-actions .bc-button { flex: 1 1 auto; }
-    .bc-switcher { width: 100%; }
-    .bc-switcher .bc-input { width: 100%; max-width: none; }
-    .bc-sync-chip { width: 100%; justify-content: flex-start; }
-    .bc-table-scroll { scrollbar-width: thin; }
-}
-
 /* ---- E-invoicing ---- */
 .bc-einv { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
 .bc-einv-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--space-3); }
@@ -466,7 +376,7 @@ button.bc-th-card:hover { box-shadow: 0 4px 14px rgba(23, 56, 41, 0.12); transfo
 .bc-einv-gap { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3) 0; border-top: 1px solid var(--brand-border); }
 .bc-einv-gap-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-2); }
 .bc-einv-payload { max-height: 360px; overflow: auto; padding: var(--space-3); background: var(--gray-50); border: 1px solid var(--brand-border); border-radius: var(--radius-sm); font-size: var(--font-xs); }
-.bc-einv textarea.bc-input { resize: vertical; font-family: inherit; }
+.bc-einv textarea.ux-input { resize: vertical; font-family: inherit; }
 .bc-einv-live { display: flex; align-items: center; gap: var(--space-2); margin: 0; font-size: var(--font-sm); color: var(--brand-text-muted); }
 .bc-einv-stamp { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); }
 .bc-einv-stamp img { border: 1px solid var(--brand-border); border-radius: var(--radius-sm); background: #fff; }
@@ -479,7 +389,6 @@ button.bc-th-card:hover { box-shadow: 0 4px 14px rgba(23, 56, 41, 0.12); transfo
 .bc-einv-entry-line { padding-top: var(--space-3); border-top: 1px solid var(--brand-border); }
 .bc-einv-key { display: inline-block; margin-top: var(--space-1); padding: 2px var(--space-2); background: #fff; border-radius: var(--radius-sm); overflow-wrap: anywhere; user-select: all; }
 .bc-sync-health { margin: 0; padding-left: var(--space-5); display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--font-sm); line-height: 1.5; overflow-wrap: anywhere; }
-.bc-header-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
 .bc-arrange { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-4); }
 .bc-arrange-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
 .bc-arrange-list li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-width: 0; }
@@ -530,7 +439,7 @@ button.bc-th-card:hover { box-shadow: 0 4px 14px rgba(23, 56, 41, 0.12); transfo
 .bc-recon-map-errors { margin: 0; padding-left: var(--space-5); color: var(--color-error); }
 .bc-recon-map-warnings { margin: 0; padding-left: var(--space-5); color: var(--color-warning); }
 .bc-recon-edit-row { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; margin-bottom: var(--space-2); }
-.bc-recon-edit-row .bc-input { min-width: 140px; flex: 0 1 180px; }
+.bc-recon-edit-row .ux-input { min-width: 140px; flex: 0 1 180px; }
 .bc-recon-edit-row .bc-recon-edit-wide { flex: 1 1 280px; }
 .bc-recon-edit-checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--space-1) var(--space-3); }
 
@@ -554,188 +463,22 @@ button.bc-th-card:hover { box-shadow: 0 4px 14px rgba(23, 56, 41, 0.12); transfo
 .bc-transfer-part { border-top: 1px solid var(--brand-border); padding-top: var(--space-3); display: flex; flex-direction: column; gap: var(--space-2); }
 .bc-transfer-part h4 { margin: 0; }
 .bc-transfer-row { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
-.bc-transfer-row .bc-input { flex: 0 1 260px; font-family: var(--font-mono, monospace); letter-spacing: 0.08em; }
+.bc-transfer-row .ux-input { flex: 0 1 260px; font-family: var(--font-mono, monospace); letter-spacing: 0.08em; }
 .bc-transfer-code { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
 .bc-transfer-code p { margin: 0; flex-basis: 100%; }
 .bc-transfer-code code { font-size: var(--font-lg, 1.25rem); font-weight: 700; letter-spacing: 0.12em; padding: var(--space-1) var(--space-3); background: var(--brand-card); border-radius: var(--radius-sm); }
 
-/* Align every Business Central section with the shared module design. */
-.ui-page-shell.bc-shell {
-    padding: 20px 24px 88px;
-    background: var(--brand-bg-soft);
-    min-height: 100vh;
+/* Tiles of the dashboard and the Transactions page, drawn like the kit's stat row. */
+.bc-th-cards {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 0; overflow: hidden;
+    border: 1px solid var(--ux-line); border-radius: var(--ux-radius-card); background: #fff;
 }
-.bc-root.ux {
-    --bc-card-pad: 20px;
-    gap: 20px;
-    width: 100%;
-    min-width: 0;
-    max-width: 100%;
-    container: bc-layout / inline-size;
-    color: var(--ux-ink);
-    font-family: inherit;
-    font-size: var(--ux-body);
-    line-height: 1.45;
-}
-.bc-root.ux .bc-page,
-.bc-root.ux .bc-main { gap: 20px; }
-.bc-root.ux h1,
-.bc-root.ux h2 { color: var(--ux-ink); }
-.bc-root.ux h1 { font-size: var(--ux-title); line-height: 1.3; font-weight: 600; letter-spacing: -0.005em; }
-.bc-root.ux h2 { font-size: var(--ux-title); line-height: 1.3; font-weight: 600; }
-.bc-root.ux h3 { color: var(--ux-ink); font-size: var(--ux-section); line-height: 1.35; font-weight: 600; }
-.bc-root.ux h4 { color: var(--ux-muted); font-size: var(--ux-label); }
-.bc-root.ux .bc-muted,
-.bc-root.ux .bc-sub { color: var(--ux-muted); }
-.bc-root.ux .bc-muted { font-size: var(--ux-label); }
-.bc-root.ux .bc-eyebrow { display: none; }
-
-.bc-root.ux .bc-header {
-    padding: 0;
-    border: 0;
-    border-radius: 0;
-    background: transparent;
-}
-.bc-root.ux .bc-sync-chip {
-    min-height: var(--ux-control);
-    border-radius: var(--ux-radius);
-    border-color: var(--ux-line-strong);
-    background: #fff;
-    font-size: var(--ux-body);
-}
-.bc-root.ux .bc-tabs { border-color: var(--ux-line); }
-.bc-root.ux .bc-tab-list { gap: 0 20px; max-width: 100%; overflow-x: auto; }
-.bc-root.ux .bc-tabs button {
-    min-height: 40px;
-    padding: 8px 0 9px;
-    font-size: var(--ux-body);
-    font-weight: 500;
-    color: var(--ux-muted);
-}
-.bc-root.ux .bc-tabs button.active { color: var(--brand-primary); font-weight: 600; }
-
-.bc-root.ux .bc-card {
-    padding: var(--bc-card-pad);
-    border-color: var(--ux-line);
-    border-radius: var(--ux-radius-card);
-    background: #fff;
-    gap: 16px;
-}
-.bc-root.ux .bc-card > .bc-table-scroll { width: 100%; max-width: 100%; min-width: 0; margin: 0; }
-.bc-root.ux .bc-card > .bc-table-scroll:last-child { margin-bottom: 0; }
-.bc-root.ux .bc-card > table.bc-table {
-    width: 100%;
-    min-width: 0;
-    margin: 0;
-}
-.bc-root.ux .bc-chart-grid > * { min-width: 0; }
-.bc-root.ux .bc-table-scroll { width: 100%; max-width: 100%; min-width: 0; }
-.bc-root.ux .bc-dashboard-table { width: max-content; min-width: 100%; table-layout: auto; }
-.bc-root.ux .bc-dashboard-table th,
-.bc-root.ux .bc-dashboard-table td { white-space: nowrap; }
-
-.bc-root.ux .bc-table { font-size: var(--ux-body); color: var(--ux-ink); }
-.bc-root.ux .bc-table th,
-.bc-root.ux .bc-table td {
-    padding: 9px 14px;
-    border: 0;
-    border-bottom: 1px solid var(--gray-100);
-    background: transparent;
-    color: inherit;
-}
-.bc-root.ux .bc-table th {
-    padding: 8px 14px;
-    border-bottom-color: var(--ux-line);
-    background: var(--gray-50);
-    font-size: var(--ux-note);
-    font-weight: 600;
-    color: var(--ux-muted);
-}
-.bc-root.ux .bc-table tbody tr:hover td { background: var(--gray-50); }
-.bc-root.ux .bc-table tfoot td {
-    border-top: 1px solid var(--ux-line-strong);
-    border-bottom: 0;
-    background: var(--gray-50);
-    font-weight: 600;
-}
-
-.bc-root.ux .ui-stat-grid {
-    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
-    gap: 1px;
-    overflow: hidden;
-    border: 1px solid var(--ux-line);
-    border-radius: var(--ux-radius-card);
-    background: var(--ux-line);
-}
-.bc-root.ux .ui-stat-card {
-    gap: 2px;
-    padding: 14px 16px 16px;
-    border: 0;
-    border-radius: 0;
-    background: #fff;
-    box-shadow: none;
-}
-.bc-root.ux .ui-stat-label {
-    font-size: var(--ux-label);
-    font-weight: 500;
-    text-transform: none;
-    letter-spacing: normal;
-    color: var(--ux-muted);
-}
-.bc-root.ux .ui-stat-value { font-size: var(--ux-title); font-weight: 600; line-height: 1.35; color: var(--ux-ink); }
-.bc-root.ux .ui-stat-desc { font-size: var(--ux-label); color: var(--ux-muted); line-height: 1.45; }
-.bc-root.ux .bc-tile > *,
-.bc-root.ux .bc-tile:hover > * { transform: none; box-shadow: none; }
-.bc-root.ux .bc-tile:hover > * { background: var(--gray-50); }
-
-.bc-root.ux .bc-th-cards {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 1px;
-    overflow: hidden;
-    border: 1px solid var(--ux-line);
-    border-radius: var(--ux-radius-card);
-    background: var(--ux-line);
-}
-.bc-root.ux .bc-th-card {
-    padding: 14px 16px 16px;
-    border: 0;
-    border-radius: 0;
-    background: #fff;
-    color: var(--ux-ink);
-}
-.bc-root.ux .bc-th-in,
-.bc-root.ux .bc-th-out,
-.bc-root.ux .bc-th-total { border-left: 0; }
-.bc-root.ux button.bc-th-card:hover { transform: none; box-shadow: none; background: var(--gray-50); }
-.bc-root.ux .bc-th-label { font-size: var(--ux-label); font-weight: 500; color: var(--ux-muted); }
-.bc-root.ux .bc-th-value { font-size: var(--ux-title); font-weight: 600; }
-.bc-root.ux .bc-th-line { font-size: var(--ux-label); color: var(--ux-muted); }
-
-@media (max-width: 1280px) {
-    .bc-root.ux .ui-stat-grid,
-    .bc-root.ux .bc-th-cards { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
-}
-@media (max-width: 1024px) {
-    .ui-page-shell.bc-shell { padding: 14px 16px 88px; }
-    .bc-root.ux .bc-header-title { padding-left: 56px; }
-}
-@media (max-width: 900px) {
-    .bc-root.ux .bc-tabs { border-bottom: 0; }
-    .bc-root.ux .bc-tabs:not(.bc-tabs-inner) > .bc-tab-list { display: none; }
-    .bc-root.ux .bc-tabs:not(.bc-tabs-inner) > .bc-tabs-mobile { display: block; }
-}
-@media (max-width: 768px) {
-    .bc-root.ux { --bc-card-pad: 16px; }
-    .bc-root.ux .bc-header { padding: 0; }
-}
-@media (max-width: 640px) {
-    .ui-page-shell.bc-shell { padding: 14px 12px 88px; }
-    .bc-root.ux .ui-stat-grid,
-    .bc-root.ux .bc-th-cards { grid-template-columns: minmax(0, 1fr) !important; }
-}
-@container bc-layout (max-width: 620px) {
-    .bc-root.ux .ui-stat-grid,
-    .bc-root.ux .bc-th-cards { grid-template-columns: minmax(0, 1fr) !important; }
-    .bc-root.ux .bc-chart-grid { grid-template-columns: minmax(0, 1fr); }
-    .bc-root.ux .bc-chart-head { align-items: flex-start; flex-wrap: wrap; }
-}
+.bc-th-cards > .bc-th-card { border: 0; border-radius: 0; box-shadow: 1px 0 0 var(--ux-line), 0 1px 0 var(--ux-line); padding: 14px 16px 16px; }
+.ux button.bc-th-card:hover { transform: none; box-shadow: 1px 0 0 var(--ux-line), 0 1px 0 var(--ux-line); background: var(--gray-50); }
+.bc-th-cards .bc-th-label { font-size: var(--ux-label); font-weight: 500; color: var(--ux-muted); }
+.bc-th-cards .bc-th-value { font-size: var(--ux-title); font-weight: 600; }
+.bc-th-cards .bc-th-line { font-size: var(--ux-label); color: var(--ux-muted); }
+.bc-th-cards .bc-th-in { border-top: 3px solid #1baf7a; }
+.bc-th-cards .bc-th-out { border-top: 3px solid #eb6834; }
+.bc-th-cards .bc-th-total { border-top: 3px solid #2a78d6; }
+.ux .bc-tile:hover > * { transform: none; box-shadow: none; background: var(--gray-50); }

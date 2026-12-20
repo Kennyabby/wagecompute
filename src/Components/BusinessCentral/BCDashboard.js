@@ -1,11 +1,11 @@
 import { useBCAccess } from './bcAccess'
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import BCPreparing, { BCUpdating, usePreparingRetry } from './BCPreparing'
-import StatCard from '../Shared/ui/StatCard'
-import StatCardGrid from '../Shared/ui/StatCardGrid'
+import { StatCard, StatCardGrid } from './bcUi'
 import BCChart from './BCChart'
 import BCFilterBar, { initialFilterValues } from './BCFilterBar'
 import { formatKpi, formatValue, formatAgo } from './bcFormat'
+import { Button, Loading, Notice, TableRoom } from '../Shared/ui/kit'
 
 const describeChange = (change, comparedWith) => {
     if (change === null || change === undefined) return ''
@@ -52,8 +52,8 @@ const FinancialSummary = ({ financial, comparedWith, onOpen, onOpenReport }) => 
             <header className='bc-chart-head'>
                 <h3>Profit for the period</h3>
                 <span className='bc-chart-actions'>
-                    <button type='button' className='bc-link-button' aria-expanded={open} onClick={() => setOpen((current) => !current)}>{open ? 'Hide the working' : 'How net profit was reached'}</button>
-                    <button type='button' className='bc-link-button' onClick={onOpen}>Open income statement</button>
+                    <button type='button' className='ux-btn is-quiet is-small' aria-expanded={open} onClick={() => setOpen((current) => !current)}>{open ? 'Hide the working' : 'How net profit was reached'}</button>
+                    <button type='button' className='ux-btn is-quiet is-small' onClick={onOpen}>Open income statement</button>
                 </span>
             </header>
             <div className='bc-financial-row'>
@@ -79,15 +79,15 @@ const FinancialSummary = ({ financial, comparedWith, onOpen, onOpenReport }) => 
                 })}
             </div>
             {open && (
-                <div className='bc-table-scroll'>
-                    <table className='bc-table bc-working bc-dashboard-table'>
-                        <thead><tr><th>Step</th><th>Made up of</th><th className='bc-num'>Amount</th></tr></thead>
+                <TableRoom>
+                    <table className='ux-table bc-working bc-dashboard-table'>
+                        <thead><tr><th>Step</th><th>Made up of</th><th className='is-num'>Amount</th></tr></thead>
                         <tbody>
                             {financial.steps.map((step, index) => [
                                 <tr key={`step-${index}`} className={step.kind === 'subtotal' || step.kind === 'total' ? 'bc-row-strong' : ''}>
                                     <td data-label='Step'>{step.kind === 'less' ? 'Less: ' : (step.kind === 'income' ? '' : 'Gives: ')}{step.label}</td>
                                     <td data-label='Made up of' />
-                                    <td data-label='Amount' className={`bc-num ${step.kind === 'total' || step.kind === 'subtotal' ? (signedOf(step) >= 0 ? 'bc-pos' : 'bc-neg') : ''}`}>
+                                    <td data-label='Amount' className={`is-num ${step.kind === 'total' || step.kind === 'subtotal' ? (signedOf(step) >= 0 ? 'bc-pos' : 'bc-neg') : ''}`}>
                                         {/* A cost is in brackets. A cost that came out negative is a credit, shown with a plus. */}
                                         {step.kind === 'less' ? (signedOf(step) < 0 ? `+${formatValue(-signedOf(step), 'money')}` : `(${formatValue(signedOf(step), 'money')})`) : formatValue(signedOf(step), 'money')}
                                     </td>
@@ -96,14 +96,14 @@ const FinancialSummary = ({ financial, comparedWith, onOpen, onOpenReport }) => 
                                     <tr key={`part-${index}-${part.no}`} className='bc-working-part'>
                                         <td data-label='Step' />
                                         <td data-label='Made up of'>{part.label}</td>
-                                        <td data-label='Amount' className='bc-num'>{formatValue(signedOf(part), 'money')}</td>
+                                        <td data-label='Amount' className='is-num'>{formatValue(signedOf(part), 'money')}</td>
                                     </tr>
                                 )) : []),
                             ])}
                         </tbody>
                     </table>
                     <p className='bc-muted'>From the general ledger. Open the income statement to see every account, and click a figure there for its entries.</p>
-                </div>
+                </TableRoom>
             )}
         </section>
     )
@@ -193,34 +193,34 @@ const MonthlyPerformance = ({ api, monthly, branches }) => {
                     ))}
                 </div>
             </header>
-            {error && <div className='bc-banner bc-banner-error'>{error}</div>}
+            {error && <Notice tone='warn' title='The monthly figures could not be loaded' action={<Button small onClick={() => loadYear(year)}>Try again</Button>}>{error}</Notice>}
             <BCPreparing progress={preparing} />
             {loading && !Object.prototype.hasOwnProperty.call(rowsByYear, year) ? (
-                <p className='bc-empty' role='status'>Loading monthly performance...</p>
+                <Loading label='Loading monthly performance' />
             ) : error && !Object.prototype.hasOwnProperty.call(rowsByYear, year) ? (
-                <p className='bc-empty' role='status'>Monthly performance could not be loaded.</p>
+                <p className='ux-empty' role='status'>Monthly performance could not be loaded.</p>
             ) : (
                 <div className={loading ? 'bc-stale' : ''}>
                     <BCChart chart={chart} />
-                    <div className='bc-table-scroll'>
-                        <table className='bc-table bc-dashboard-table'>
-                            <thead><tr><th>Month</th>{columns.map((column) => <th key={column.key} className='bc-num'>{column.label}</th>)}</tr></thead>
+                    <TableRoom>
+                        <table className='ux-table bc-dashboard-table'>
+                            <thead><tr><th>Month</th>{columns.map((column) => <th key={column.key} className='is-num'>{column.label}</th>)}</tr></thead>
                             <tbody>
                                 {rows.map((row) => (
                                     <tr key={row.month}>
                                         <td data-label='Month'>{MONTH_NAMES[Number(row.month.slice(5, 7)) - 1]} {row.month.slice(0, 4)}</td>
-                                        {columns.map((column) => <td key={column.key} data-label={column.label} className={`bc-num ${column.key === 'netProfit' || column.key === 'grossProfit' ? (row[column.key] < 0 ? 'bc-neg' : '') : ''}`}>{formatValue(row[column.key], 'money')}</td>)}
+                                        {columns.map((column) => <td key={column.key} data-label={column.label} className={`is-num ${column.key === 'netProfit' || column.key === 'grossProfit' ? (row[column.key] < 0 ? 'bc-neg' : '') : ''}`}>{formatValue(row[column.key], 'money')}</td>)}
                                     </tr>
                                 ))}
-                                {rows.length === 0 && <tr><td colSpan={columns.length + 1} className='bc-empty'>Nothing was posted in {year}.</td></tr>}
+                                {rows.length === 0 && <tr><td colSpan={columns.length + 1} className='ux-empty'>Nothing was posted in {year}.</td></tr>}
                             </tbody>
                             {rows.length > 0 && (
                                 <tfoot>
-                                    <tr><td data-label='Month'>Total for {year}</td>{columns.map((column) => <td key={column.key} data-label={column.label} className='bc-num'>{formatValue(totals[column.key], 'money')}</td>)}</tr>
+                                    <tr><td data-label='Month'>Total for {year}</td>{columns.map((column) => <td key={column.key} data-label={column.label} className='is-num'>{formatValue(totals[column.key], 'money')}</td>)}</tr>
                                 </tfoot>
                             )}
                         </table>
-                    </div>
+                    </TableRoom>
                 </div>
             )}
         </section>
@@ -279,8 +279,8 @@ const ArrangePanel = ({ blocks, layout, onSave, onClose }) => {
                                 <li key={item.id}>
                                     <label className='bc-einv-switch'><input type='checkbox' checked={!hidden.has(item.id)} onChange={() => toggle(item.id)} /><span>{item.label}</span></label>
                                     <span className='bc-arrange-moves'>
-                                        <button type='button' className='bc-button' aria-label={`Move ${item.label} up`} disabled={index === 0} onClick={() => move(groupIndex, index, -1)}>Up</button>
-                                        <button type='button' className='bc-button' aria-label={`Move ${item.label} down`} disabled={index === group.items.length - 1} onClick={() => move(groupIndex, index, 1)}>Down</button>
+                                        <button type='button' className='ux-btn' aria-label={`Move ${item.label} up`} disabled={index === 0} onClick={() => move(groupIndex, index, -1)}>Up</button>
+                                        <button type='button' className='ux-btn' aria-label={`Move ${item.label} down`} disabled={index === group.items.length - 1} onClick={() => move(groupIndex, index, 1)}>Down</button>
                                     </span>
                                 </li>
                             ))}
@@ -289,9 +289,9 @@ const ArrangePanel = ({ blocks, layout, onSave, onClose }) => {
                 ))}
             </div>
             <div className='bc-einv-actions'>
-                <button type='button' className='bc-button bc-button-primary' onClick={() => onSave({ hidden: [...hidden], order: groups.flatMap((group) => group.items.map((item) => item.id)) })}>Save the layout</button>
-                <button type='button' className='bc-button' onClick={() => onSave({ hidden: [], order: [] })}>Back to the standard layout</button>
-                <button type='button' className='bc-button' onClick={onClose}>Cancel</button>
+                <button type='button' className='ux-btn is-primary' onClick={() => onSave({ hidden: [...hidden], order: groups.flatMap((group) => group.items.map((item) => item.id)) })}>Save the layout</button>
+                <button type='button' className='ux-btn' onClick={() => onSave({ hidden: [], order: [] })}>Back to the standard layout</button>
+                <button type='button' className='ux-btn' onClick={onClose}>Cancel</button>
             </div>
         </section>
     )
@@ -400,17 +400,17 @@ const BCDashboard = ({ api, lookups, lastSyncedAt, syncedAt, live, canManage, on
                 {' '}Click a tile or a chart to open the report behind it.
             </p>
 
-            {error && <div className='bc-banner bc-banner-error'>{error}</div>}
+            {error && <Notice tone='warn' title='The dashboard could not be loaded' action={<Button small onClick={() => load(values)}>Try again</Button>}>{error}</Notice>}
             <BCPreparing progress={preparing} />
             <BCUpdating since={updating} />
-            {!dashboard && loading && !preparing && <p className='bc-empty'>Loading the dashboard...</p>}
+            {!dashboard && loading && !preparing && <Loading label='Loading the dashboard' />}
 
             {dashboard && missing.length > 0 && (
                 <section className='bc-card bc-missing'>
                     <header className='bc-chart-head'>
                         <h3>{needed.length ? 'Pages to publish in Business Central' : 'Optional pages not published'}</h3>
                         {canManage && (
-                            <button type='button' className='bc-button bc-button-primary' disabled={discovering} onClick={discover}>
+                            <button type='button' className='ux-btn is-primary' disabled={discovering} onClick={discover}>
                                 {discovering ? 'Looking...' : 'Discover'}
                             </button>
                         )}
@@ -419,8 +419,8 @@ const BCDashboard = ({ api, lookups, lastSyncedAt, syncedAt, live, canManage, on
                         {needed.length ? 'Some reports are waiting for these.' : 'Every report can run. These add detail.'}
                         {' '}Publish each page as a web service under the name shown, then {canManage ? 'press Discover' : 'ask an admin to press Discover'}.
                     </p>
-                    <div className='bc-table-scroll'>
-                        <table className='bc-table bc-dashboard-table'>
+                    <TableRoom>
+                        <table className='ux-table bc-dashboard-table'>
                             <thead><tr><th>Page</th><th>Table</th><th>Publish as (service name)</th><th>Needed for</th></tr></thead>
                             <tbody>
                                 {missing.map((entry) => (
@@ -433,16 +433,16 @@ const BCDashboard = ({ api, lookups, lastSyncedAt, syncedAt, live, canManage, on
                                 ))}
                             </tbody>
                         </table>
-                    </div>
+                    </TableRoom>
                     {discoverNote && <p className='bc-muted' role='status'>{discoverNote}</p>}
                 </section>
             )}
 
-            {dashboard && (dashboard.notes || []).map((note) => <div key={note} className='bc-banner bc-banner-info'>{note}</div>)}
+            {dashboard && (dashboard.notes || []).map((note) => <div key={note} className='ux-notice bc-notice'>{note}</div>)}
 
             {can('dashboard.arrange') && dashboard && (
                 <div className='bc-einv-actions'>
-                    <button type='button' className='bc-button' aria-expanded={arranging} onClick={() => setArranging(!arranging)}>{arranging ? 'Close arranging' : 'Arrange dashboard'}</button>
+                    <button type='button' className='ux-btn' aria-expanded={arranging} onClick={() => setArranging(!arranging)}>{arranging ? 'Close arranging' : 'Arrange dashboard'}</button>
                 </div>
             )}
             {arranging && dashboard && <ArrangePanel blocks={allBlocks(dashboard)} layout={layout} onSave={saveLayout} onClose={() => setArranging(false)} />}
@@ -499,7 +499,7 @@ const BCDashboard = ({ api, lookups, lastSyncedAt, syncedAt, live, canManage, on
                                 <div key={pinned.key} className='bc-card bc-pinned-report'>
                                     <header className='bc-chart-head'>
                                         <h4>{pinned.title}</h4>
-                                        <button type='button' className='bc-link-button' onClick={() => onOpenReport(pinned.key, { from: dashboard.params.from, to: dashboard.params.to })}>Open report</button>
+                                        <button type='button' className='ux-btn is-quiet is-small' onClick={() => onOpenReport(pinned.key, { from: dashboard.params.from, to: dashboard.params.to })}>Open report</button>
                                     </header>
                                     {pinned.note && <p className='bc-muted'>{pinned.note}</p>}
                                     {pinned.kpis.length > 0 && (
@@ -525,51 +525,51 @@ const BCDashboard = ({ api, lookups, lastSyncedAt, syncedAt, live, canManage, on
                         <section className='bc-card'>
                             <header className='bc-chart-head'>
                                 <h3>At or below reorder point</h3>
-                                <button type='button' className='bc-link-button' onClick={() => onOpenReport('reorder')}>Reorder suggestions</button>
+                                <button type='button' className='ux-btn is-quiet is-small' onClick={() => onOpenReport('reorder')}>Reorder suggestions</button>
                             </header>
                             {dashboard.lists.lowStock.length === 0 ? (
-                                <p className='bc-empty'>No item is at or below its reorder point. Items without a reorder point on the item card are not checked.</p>
+                                <p className='ux-empty'>No item is at or below its reorder point. Items without a reorder point on the item card are not checked.</p>
                             ) : (
-                                <div className='bc-table-scroll'>
-                                    <table className='bc-table bc-dashboard-table bc-low-stock-table'>
-                                        <thead><tr><th>Item</th><th className='bc-num'>On hand</th><th className='bc-num'>Reorder point</th></tr></thead>
+                                <TableRoom>
+                                    <table className='ux-table bc-dashboard-table bc-low-stock-table'>
+                                        <thead><tr><th>Item</th><th className='is-num'>On hand</th><th className='is-num'>Reorder point</th></tr></thead>
                                         <tbody>
                                             {dashboard.lists.lowStock.map((item) => (
                                                 <tr key={item.itemNo}>
                                                     <td data-label='Item'>{item.description}<span className='bc-sub'>{item.itemNo}</span></td>
-                                                    <td data-label='On hand' className='bc-num'>{formatValue(item.onHand, 'qty')}</td>
-                                                    <td data-label='Reorder point' className='bc-num'>{formatValue(item.reorderPoint, 'qty')}</td>
+                                                    <td data-label='On hand' className='is-num'>{formatValue(item.onHand, 'qty')}</td>
+                                                    <td data-label='Reorder point' className='is-num'>{formatValue(item.reorderPoint, 'qty')}</td>
                                                 </tr>
                                             ))}
                                         </tbody>
                                     </table>
-                                </div>
+                                </TableRoom>
                             )}
                         </section>
 
                         <section className='bc-card'>
                             <header className='bc-chart-head'>
                                 <h3>Stock with no sales or consumption in the period</h3>
-                                <button type='button' className='bc-link-button' onClick={() => onOpenReport('velocity')}>Item velocity</button>
+                                <button type='button' className='ux-btn is-quiet is-small' onClick={() => onOpenReport('velocity')}>Item velocity</button>
                             </header>
                             {dashboard.lists.idleStock.length === 0 ? (
-                                <p className='bc-empty'>Every item in stock moved during this period.</p>
+                                <p className='ux-empty'>Every item in stock moved during this period.</p>
                             ) : (
-                                <div className='bc-table-scroll'>
-                                    <table className='bc-table bc-dashboard-table bc-idle-table'>
-                                        <thead><tr><th>Item</th><th className='bc-num'>On hand</th><th className='bc-num'>Value</th><th>Last moved out</th></tr></thead>
+                                <TableRoom>
+                                    <table className='ux-table bc-dashboard-table bc-idle-table'>
+                                        <thead><tr><th>Item</th><th className='is-num'>On hand</th><th className='is-num'>Value</th><th>Last moved out</th></tr></thead>
                                         <tbody>
                                             {dashboard.lists.idleStock.map((item) => (
                                                 <tr key={item.itemNo}>
                                                     <td data-label='Item'>{item.description}<span className='bc-sub'>{item.itemNo}</span></td>
-                                                    <td data-label='On hand' className='bc-num'>{formatValue(item.onHand, 'qty')}</td>
-                                                    <td data-label='Value' className='bc-num'>{formatValue(item.value, 'money')}</td>
+                                                    <td data-label='On hand' className='is-num'>{formatValue(item.onHand, 'qty')}</td>
+                                                    <td data-label='Value' className='is-num'>{formatValue(item.value, 'money')}</td>
                                                     <td data-label='Last moved out'>{item.lastOut || 'Never'}</td>
                                                 </tr>
                                             ))}
                                         </tbody>
                                     </table>
-                                </div>
+                                </TableRoom>
                             )}
                         </section>
                     </div>

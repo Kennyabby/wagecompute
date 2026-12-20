@@ -86,14 +86,15 @@ test('possible duplicates can be shown on their own, columns chosen and the page
     expect(bodyRows()).toBe(3)
 
     // Hide a column, then bring it back.
-    fireEvent.click(screen.getByRole('button', { name: 'Columns' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Choose the columns' }))
     fireEvent.click(within(screen.getByRole('group', { name: 'Columns to show' })).getByLabelText('Document No.'))
     expect(screen.queryByRole('cell', { name: 'SS-0001' })).toBeNull()
     expect(screen.getByRole('button', { name: 'Done choosing columns' })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Show all' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Show every column' }))
     expect(screen.getByRole('cell', { name: 'SS-0001' })).toBeInTheDocument()
 
-    expect([...screen.getByLabelText('Rows per page').options].map((option) => option.value)).toEqual(['25', '50', '100', '250'])
+    // Three rows fit on one page, so the page buttons and size stay away.
+    expect(screen.queryByLabelText('Rows per page')).toBeNull()
 })
 
 test('Reset puts the filters back and reads again', async () => {
