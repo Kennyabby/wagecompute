@@ -389,7 +389,7 @@ const Attendance = () => {
                 />
             ) : null}
             {moving === 'import' ? (
-                <AttendanceImport ask={ask} labels={labels} last={last} approver={!!answer?.approver} pay={pay} maxRows={answer?.maxRows || 10000} years={(years || []).map(String).filter((year) => Number(year) <= new Date().getFullYear() + 1)} onPost={postFile} onRequest={requestFile} onClose={() => setMoving('')} />
+                <AttendanceImport ask={ask} labels={labels} last={last} approver={!!answer?.postsDirectly} pay={pay} maxRows={answer?.maxRows || 10000} years={(years || []).map(String).filter((year) => Number(year) <= new Date().getFullYear() + 1)} onPost={postFile} onRequest={requestFile} onClose={() => setMoving('')} />
             ) : null}
             {moving === 'export' ? (
                 <SheetExport

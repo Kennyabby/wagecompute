@@ -50,12 +50,16 @@ const Accommodation = () => {
     const [salesOpts1, setSalesOpts1] = useState('accommodation')
 
     const [accommodationApprovals, setAccommodationApprovals] = useState([])
-    const [isApproverByRole, setIsApprover] = useState(false)
+    const [, setIsApprover] = useState(false)
+    // Admin status or the approve_ box alone no longer makes someone an
+    // approver here: with a workflow, only its listing and rank count, as the
+    // server checks (owner's rule, 2026-12-20). The old flags stay set by
+    // the code below but are not read.
     // The same rule the posting itself follows (see getApprovalConfig in
     // App.js), so the button never says one thing and does another.
-    const isApprover = isApproverByRole || canApproveSection('accommodation', 'postaccommodation')
+    const isApprover = canApproveSection('accommodation', 'postaccommodation')
     // A new payment goes through at once only for the final rank.
-    const postsNow = isApproverByRole || postsDirectly('accommodation', 'postaccommodation')
+    const postsNow = postsDirectly('accommodation', 'postaccommodation')
     // Split, badge-facing counterparts to accommodationApprovals (left
     // untouched, it's used for per-booking link matching elsewhere).
     // Approved is visible only to whoever raised the request or an admin,
@@ -746,6 +750,22 @@ const Accommodation = () => {
         // as a real payment right away (still one atomic, server-side call,
         // rather than the two amounts/statuses being computed in this file).
         const initialPaymentEvent = buildPaymentHistoryEntry(newAccommodation)
+        // The booking itself needs no approval. A payment taken with it is
+        // still a payment, so below the final rank it goes for approval like
+        // any other and is posted from what was approved.
+        if (initialPaymentEvent && Number(initialPaymentEvent.paymentAmount) > 0 && !postsNow) {
+            await runApprovalWorkFlow(initialPaymentEvent.paymentDate || postingDate, null, 'accommodation', 'postaccommodation', {
+                paymentAmount: initialPaymentEvent.paymentAmount,
+                payPoint: initialPaymentEvent.payPoint,
+                paymentReceipt: initialPaymentEvent.paymentReceipt,
+                imgId: initialPaymentEvent.imgId,
+                viewLink: initialPaymentEvent.viewLink,
+                downloadLink: initialPaymentEvent.downloadLink,
+            }, () => { }, createdAccommodation.createdAt)
+            setAccommodationStatus('Post Accommodation')
+            setFillMode('payment')
+            return
+        }
         if (initialPaymentEvent && Number(initialPaymentEvent.paymentAmount) > 0) {
             const paymentResp = await postWithResumability({
                 payment: {

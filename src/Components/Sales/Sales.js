@@ -219,17 +219,21 @@ const Sales = () => {
         setGlDeepLinkTargetKey(null)
     })
 
-    const [isApproverByRole, setIsApprover] = useState(false)
-    const [isProductApproverByRole, setIsProductApprover] = useState(false)
+    const [, setIsApprover] = useState(false)
+    const [, setIsProductApprover] = useState(false)
+    // Admin status or the approve_ box alone no longer makes someone an
+    // approver here: with a workflow, only its listing and rank count, as the
+    // server checks (owner's rule, 2026-12-20). The old flags stay set by
+    // the code below but are not read.
     // The same rule the posting itself follows (see getApprovalConfig in
     // App.js), so the button never says one thing and does another. Each tab
     // of this screen posts under its own section.
     const approvalSection = salesOpts === 'rentals' ? 'postrentals' : (salesOpts === 'recovery' ? 'postrecovery' : 'postsales')
-    const isApprover = isApproverByRole || canApproveSection('sales', approvalSection)
-    const isProductApprover = isProductApproverByRole || canApproveSection('sales', 'addSalesProduct')
+    const isApprover = canApproveSection('sales', approvalSection)
+    const isProductApprover = canApproveSection('sales', 'addSalesProduct')
     // A new posting goes through at once only for the final rank; anyone
     // else, lower ranks included, sends it for approval.
-    const postsNow = isApproverByRole || postsDirectly('sales', approvalSection)
+    const postsNow = postsDirectly('sales', approvalSection)
     const [ftrApprovals, setFtrApprovals] = useState([])
     const [productsApprovals, setProductsApprovals] = useState([])
     const [salesApprovals, setSalesApprovals] = useState([])

@@ -268,6 +268,16 @@ const upsertByKey = (prev, payload, keyOf) => {
 
 const ACCOUNTING_UI_CACHE_VERSION = 6;
 
+// Approved requests the server posts itself (approvals/postApproved), as
+// module/section in lower case.
+const SERVER_POSTED_REQUESTS = new Set([
+  'sales/postsales',
+  'sales/postrecovery',
+  'sales/postrentals',
+  'sales/addsalesproduct',
+  'accommodation/postaccommodation',
+]);
+
 // Electron desktop build only, rendered at '/', the route Electron's
 // BrowserWindow always loads on launch (electron/main.js:
 // mainWindow.loadURL('http://127.0.0.1:5001')). Used to previously always
@@ -1885,6 +1895,35 @@ function App() {
           setAlertTimeout(5000)
           setCurApproval(null)
           getApprovals(company, companyRecord)
+          return true
+        }
+        // The server refuses these screens' direct routes below the final
+        // rank, so an approved request is posted there from the figures that
+        // were approved instead of from whatever the screen holds now.
+        if (SERVER_POSTED_REQUESTS.has(`${String(module).toLowerCase()}/${String(section).toLowerCase()}`)) {
+          setAlertState('info')
+          setAlert('Posting the approved request...')
+          setAlertTimeout(100000)
+          const resp = await fetchServer("POST", {
+            database: company,
+            module,
+            section,
+            createdAt: curApproval.createdAt
+          }, "approvals/postApproved", SERVER).catch(() => null)
+          if (!resp || resp.err || !resp.posted) {
+            setAlertState('error')
+            setAlert(resp?.mess || 'It could not be posted. Please try again.')
+            setAlertTimeout(5000)
+            return true
+          }
+          setAlertState('success')
+          setAlert(resp.documentNo ? `Posted as ${resp.documentNo}.` : 'Posted.')
+          setAlertTimeout(4000)
+          setCurApproval(null)
+          getApprovals(company, companyRecord)
+          window.dispatchEvent(new CustomEvent('wc:approval-auto-posted', {
+            detail: { module, section, status: 'posted', documentNo: resp.documentNo || null }
+          }))
           return true
         }
         executePostAction()
