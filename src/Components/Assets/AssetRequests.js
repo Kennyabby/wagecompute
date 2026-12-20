@@ -105,6 +105,7 @@ const AssetRequests = ({ requests, ranks, me, admin, who, filter, onFilter, open
 
             {open ? (
                 <SlideOver
+                    wide
                     title={`${KIND[open.kind]?.label || 'Request'} ${open.requestNo}`}
                     subtitle={open.assetId ? nameOf(open.assetName, open.assetNo) : 'Every asset due'}
                     onClose={() => { if (!busy) onOpen(null) }}
