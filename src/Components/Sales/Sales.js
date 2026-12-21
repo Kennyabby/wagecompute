@@ -576,13 +576,18 @@ const Sales = () => {
                             postingDates = postingDate.concat(getDate(postingDate))
                         }
                         if (postingDate1 === postingDate) {
-                            totalAccommodationAmount += Number(accommodationAmount)
-                            totalPaymentAmount += Number(paymentAmount)
+                            // A stay booked with nothing paid yet has no paymentAmount. Read as
+                            // NaN it turned the day's cash, bank and debt into null, so the
+                            // unpaid amount was never recorded as debt.
+                            const charged = Number(accommodationAmount) || 0
+                            const paid = Number(paymentAmount) || 0
+                            totalAccommodationAmount += charged
+                            totalPaymentAmount += paid
                             if (payPoint) {
-                                allPayPoints[payPoint] = Number(allPayPoints[payPoint]) + Number(paymentAmount)
+                                allPayPoints[payPoint] = (Number(allPayPoints[payPoint]) || 0) + paid
                             }
-                            totalCashSales += payPoint === 'cash' ? Number(paymentAmount) : 0
-                            totalBankSales += payPoint !== 'cash' ? Number(paymentAmount) : 0
+                            totalCashSales += payPoint === 'cash' ? paid : 0
+                            totalBankSales += payPoint !== 'cash' ? paid : 0
                         }
                     }
                 })
@@ -646,13 +651,18 @@ const Sales = () => {
                             postingDates = postingDate.concat(getDate(postingDate))
                         }
                         if (postingDate1 === postingDate) {
-                            totalAccommodationAmount += Number(accommodationAmount)
-                            totalPaymentAmount += Number(paymentAmount)
+                            // A stay booked with nothing paid yet has no paymentAmount. Read as
+                            // NaN it turned the day's cash, bank and debt into null, so the
+                            // unpaid amount was never recorded as debt.
+                            const charged = Number(accommodationAmount) || 0
+                            const paid = Number(paymentAmount) || 0
+                            totalAccommodationAmount += charged
+                            totalPaymentAmount += paid
                             if (payPoint) {
-                                allPayPoints[payPoint] = Number(allPayPoints[payPoint]) + Number(paymentAmount)
+                                allPayPoints[payPoint] = (Number(allPayPoints[payPoint]) || 0) + paid
                             }
-                            totalCashSales += payPoint === 'cash' ? Number(paymentAmount) : 0
-                            totalBankSales += payPoint !== 'cash' ? Number(paymentAmount) : 0
+                            totalCashSales += payPoint === 'cash' ? paid : 0
+                            totalBankSales += payPoint !== 'cash' ? paid : 0
                         }
                     }
                 })
@@ -1018,8 +1028,10 @@ const Sales = () => {
                                     totalWrhTransactions[wh].totalSales += (tbankSales + tcashSales)
                                     if (index === wrhSessionOrders.length - 1) {
                                         const { debtDue, unAccountedSales, inventoryShortageDue } = session
-                                        totalWrhTransactions[wh].debt += Number(debtDue)
-                                        totalWrhTransactions[wh].unAccountedSales += Number(unAccountedSales)
+                                        // A session closed outside the POS end-of-session screen may not carry
+                                        // these, and NaN here saved the line's debt as null.
+                                        totalWrhTransactions[wh].debt += Number(debtDue || 0)
+                                        totalWrhTransactions[wh].unAccountedSales += Number(unAccountedSales || 0)
                                         if (!shortageCounted.has(session.start)) {
                                             shortageCounted.add(session.start)
                                             totalWrhTransactions[wh].inventoryShortageDue += Number(inventoryShortageDue || 0)
@@ -1412,8 +1424,10 @@ const Sales = () => {
                                     totalWrhTransactions[wh].totalSales += (tbankSales + tcashSales)
                                     if (index === wrhSessionOrders.length - 1) {
                                         const { debtDue, unAccountedSales, inventoryShortageDue } = session
-                                        totalWrhTransactions[wh].debt += Number(debtDue)
-                                        totalWrhTransactions[wh].unAccountedSales += Number(unAccountedSales)
+                                        // A session closed outside the POS end-of-session screen may not carry
+                                        // these, and NaN here saved the line's debt as null.
+                                        totalWrhTransactions[wh].debt += Number(debtDue || 0)
+                                        totalWrhTransactions[wh].unAccountedSales += Number(unAccountedSales || 0)
                                         if (!shortageCounted.has(session.start)) {
                                             shortageCounted.add(session.start)
                                             totalWrhTransactions[wh].inventoryShortageDue += Number(inventoryShortageDue || 0)
