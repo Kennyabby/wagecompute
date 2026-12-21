@@ -113,16 +113,30 @@ const Accommodation = () => {
     // or when guests are looked at, since a guest's totals and payments cover
     // every stay they ever had.
     const oldDates = !!fromDate && fromDate < daysAgo(RECENT_DAYS)
-    const wantAll = oldDates || tab === 'guests' || !!guestKey
-    const [allLoaded, setAllLoaded] = useState(false)
+    // Set when a ledger link names a booking older than the recent ones.
+    const [linkedOld, setLinkedOld] = useState(false)
+    const wantAll = oldDates || tab === 'guests' || !!guestKey || linkedOld
+    // The whole history is kept here, apart from App's shared list, because
+    // App reloads that list with the recent bookings only whenever it
+    // refreshes, which would drop the older stays again.
+    const [allStays, setAllStays] = useState(null)
+    // Dropped when no longer wanted, so a later visit never shows a stale copy.
+    useEffect(() => { if (!wantAll) setAllStays(null) }, [wantAll])
     const loadStays = async (all = wantAll) => {
         const name = company || window.localStorage.getItem('sessn-cmp')
         if (!name) return
-        const resp = await ask('getDocsDetails', { database: name, collection: 'Accommodations', prop: all ? {} : { createdAt: { $gte: Date.now() - RECENT_DAYS * 864e5 } } }).catch(() => null)
-        if (Array.isArray(resp?.record)) { setAccommodations(resp.record); setAllLoaded(all); setLoad((now) => ({ ...now, stays: 'ready' })); return }
+        // The whole history is asked for with a filter that every booking
+        // meets, never an empty one: App answers an unfiltered read from its
+        // own list, which holds the recent bookings only.
+        const prop = all ? { createdAt: { $exists: true } } : { createdAt: { $gte: Date.now() - RECENT_DAYS * 864e5 } }
+        const resp = await ask('getDocsDetails', { database: name, collection: 'Accommodations', prop }).catch(() => null)
+        if (Array.isArray(resp?.record)) {
+            if (all) setAllStays(resp.record); else setAccommodations(resp.record)
+            setLoad((now) => ({ ...now, stays: 'ready' }))
+            return
+        }
         // The copy kept on this device, when there is one.
         await getAccommodations(name, all ? 'all' : undefined)
-        setAllLoaded(false)
         setLoad((now) => ({ ...now, stays: 'failed' }))
     }
     const loadGuests = async () => {
@@ -175,7 +189,15 @@ const Accommodation = () => {
     // Approved requests are counted for whoever sent them and for admins, as the side menu does.
     const approvedMine = useMemo(() => stayApprovals.filter((appr) => appr.approved && (admin || companyRecord?.access === 'admin' || perms.includes('all') || appr.handlerId === me)), [stayApprovals, admin, companyRecord?.access, perms, me])
 
-    const bookings = useMemo(() => accommodations || [], [accommodations])
+    // App's list has the latest copy of recent bookings (live updates land
+    // there), so it wins over the full history for the bookings in both.
+    const bookings = useMemo(() => {
+        if (!wantAll || !allStays) return accommodations || []
+        const byKey = new Map(allStays.map((stay) => [String(stay.createdAt), stay]))
+        ;(accommodations || []).forEach((stay) => byKey.set(String(stay.createdAt), stay))
+        return [...byKey.values()]
+    }, [accommodations, allStays, wantAll])
+    const allLoaded = !!allStays
     const approvalOf = (stay) => approvalFor(stayApprovals, stay)
     const rowOf = (stay) => bookingRow(stay, { guests, who, approval: approvalOf(stay) })
 
@@ -215,19 +237,21 @@ const Accommodation = () => {
 
     // From a ledger entry: ?openGlSource=Accommodations:<id> opens that booking.
     useEffect(() => {
-        if (glDone.current || !askedGl.startsWith('Accommodations:')) return
+        if (glDone.current === true || !askedGl.startsWith('Accommodations:')) return
         const id = askedGl.split(':')[1]
         const stay = bookings.find((entry) => String(entry._id) === String(id))
         if (!stay) {
             // Older than what is loaded: load everything once and look again.
-            if (load.stays === 'ready' && !wantAll) { glDone.current = 'all'; loadStays(true) }
+            // Once everything is in and it is still missing, it was deleted.
+            if (glDone.current === 'all') { if (allLoaded) glDone.current = true; return }
+            if (load.stays === 'ready' && !allLoaded) { glDone.current = 'all'; setLinkedOld(true) }
             return
         }
         glDone.current = true
         setTab('bookings')
         setOpenKey(String(stay.createdAt))
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [askedGl, bookings, load.stays])
+    }, [askedGl, bookings, load.stays, allLoaded])
 
     // From the approvals banner or the side menu: the next payment waiting.
     useOpenApproval('accommodation', (approval) => {
@@ -239,7 +263,7 @@ const Accommodation = () => {
         setPaying(true)
     })
 
-    const closeBooking = () => { setOpenKey(null); setPaying(false); setProblem(''); doneGl() }
+    const closeBooking = () => { setOpenKey(null); setPaying(false); setProblem(''); setLinkedOld(false); doneGl() }
     const personLink = (login) => (login ? linkTo('employees', { person: login }, 'Accommodation') : undefined)
 
     // ---------- bookings ----------
