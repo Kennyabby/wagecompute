@@ -1,9 +1,8 @@
 import './Journals.css'
 import { useState, useContext, useEffect, useMemo, useRef } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import ContextProvider from '../../Resources/ContextProvider'
-import { MdSearch, MdAdd, MdEdit, MdDelete, MdFilterList, MdOutlineAccountBalance, MdOutlineReceiptLong, MdClose, MdRefresh, MdAnalytics, MdPictureAsPdf, MdDeleteSweep } from 'react-icons/md'
-import { FaFileExcel } from 'react-icons/fa'
+import { IoAdd, IoAnalyticsOutline, IoArrowUndoOutline, IoChevronDown, IoChevronForward, IoCloudUploadOutline, IoCreateOutline, IoDocumentTextOutline, IoDownloadOutline, IoFunnelOutline, IoLibraryOutline, IoLinkOutline, IoOpenOutline, IoRefresh, IoTrashOutline } from 'react-icons/io5'
 import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
 import { loadPdfImage } from '../../utils/pdfLogo'
@@ -14,7 +13,10 @@ import { letterheadFor } from '../../utils/exportAddress'
 import * as XLSX from 'xlsx'
 import { getAppCache, setAppCache } from '../../Resources/offlineDb'
 import { generateOperationId, checkPostingOperationStatus, usePostingOperationProgress } from '../../Resources/postingOperations'
-import { confirmAction } from '../../Resources/confirmAction'
+import { Button, Card, Dialog, Empty, Field, LoadFailed, Loading, Notice, Paged, Pager, SearchBox, SectionHead, SlideOver, Stat, TableRoom, Tabs, Tag } from '../Shared/ui/kit'
+import { useKept, useModuleLink, withPlace } from '../Shared/ui/place'
+import { SortHeading } from '../Shared/lists/sorting'
+import './JournalsPage.css'
 
 const round2 = (value) => Math.round((Number(value || 0) + Number.EPSILON) * 100) / 100
 
@@ -77,6 +79,7 @@ const Journals = () => {
         server, fetchServer, company, companyRecord, centralCompany,
         setAlertState, setAlert, setAlertTimeout,
         chartOfAccounts, getChartOfAccounts, storePath,
+        employees, profiles, enabledModules,
     } = useContext(ContextProvider)
 
     useEffect(() => {
@@ -87,14 +90,16 @@ const Journals = () => {
     const navigate = useNavigate()
     const [payrollGap, setPayrollGap] = useState(null)
 
-    const [activeTab, setActiveTab] = useState('COA') // 'COA', 'JOURNALS', or 'REPORTS'
+    // /reports opens this page too, so it starts on the reports there.
+    const location = useLocation()
+    const [activeTab, setActiveTab] = useKept('tab', location.pathname.startsWith('/reports') ? 'REPORTS' : 'COA') // 'COA', 'JOURNALS', or 'REPORTS'
     
     // COA State, coaData is the context chartOfAccounts (always fresh via SSE + cache)
     const coaData = useMemo(() => chartOfAccounts || [], [chartOfAccounts])
-    const [searchTerm, setSearchTerm]   = useState('')
-    const [filterCategory, setFilterCategory] = useState('All')
-    const [filterType, setFilterType]   = useState('All')
-    const [sortConfig, setSortConfig] = useState({ key: 'g/l code', direction: 'asc' })
+    const [searchTerm, setSearchTerm]   = useKept('coaSearch', '')
+    const [filterCategory, setFilterCategory] = useKept('coaCategory', 'All')
+    const [filterType, setFilterType]   = useKept('coaType', 'All')
+    const [sortConfig, setSortConfig] = useKept('coaSort', { key: 'g/l code', direction: 'asc' })
     const [collapsedHeaders, setCollapsedHeaders] = useState(new Set())
     
     // Date Filters
@@ -107,10 +112,10 @@ const Journals = () => {
         return `${year}-${month}-${day}`
     }
 
-    const [fromDate, setFromDate] = useState(formatDateInput(new Date(new Date().getFullYear(), new Date().getMonth(), 1)))
-    const [toDate, setToDate] = useState(formatDateInput(new Date()))
-    const [draftFromDate, setDraftFromDate] = useState(formatDateInput(new Date(new Date().getFullYear(), new Date().getMonth(), 1)))
-    const [draftToDate, setDraftToDate] = useState(formatDateInput(new Date()))
+    const [fromDate, setFromDate] = useKept('from', formatDateInput(new Date(new Date().getFullYear(), new Date().getMonth(), 1)))
+    const [toDate, setToDate] = useKept('to', formatDateInput(new Date()))
+    const [draftFromDate, setDraftFromDate] = useKept('draftFrom', formatDateInput(new Date(new Date().getFullYear(), new Date().getMonth(), 1)))
+    const [draftToDate, setDraftToDate] = useKept('draftTo', formatDateInput(new Date()))
 
     const setDatePreset = (preset) => {
         const now = new Date();
@@ -134,6 +139,7 @@ const Journals = () => {
         setDraftToDate(t);
         setFromDate(f);
         setToDate(t);
+        return { from: f, to: t };
     }
 
     const applyAccountingDateRange = () => {
@@ -184,13 +190,19 @@ const Journals = () => {
     const [showJournalModal, setShowJournalModal] = useState(false)
     const [showMappingsModal, setShowMappingsModal] = useState(false)
     const [imbalanceAnalysis, setImbalanceAnalysis] = useState(null)
-    const [reportType, setReportType] = useState('PL'); // 'PL' | 'TB' | 'BS'
+    const [reportType, setReportType] = useKept('report', 'PL'); // 'PL' | 'TB' | 'BS'
     const [accountingMappings, setAccountingMappings] = useState(null)
     const [isMappingsLoading, setIsMappingsLoading] = useState(false)
     const [isMappingsSaving, setIsMappingsSaving] = useState(false)
     const [isDrillDownLoading, setIsDrillDownLoading] = useState(false)
     const balanceRequestRef = useRef(0)
-    const journalsPageRef = useRef(null)
+    // Kept apart from the alert, so a failed load shows where the list would be.
+    const [coaFailed, setCoaFailed] = useState(false)
+    const [balancesFailed, setBalancesFailed] = useState('')
+    const [glFailed, setGlFailed] = useState('')
+    // A delete waits here while the ledger is asked whether the account was used.
+    const [deleteAsk, setDeleteAsk] = useState(null)
+    const [reverseAsk, setReverseAsk] = useState(null)
 
     // Closing balances UI/state
     const [lastClosing, setLastClosing] = useState(null)
@@ -204,7 +216,7 @@ const Journals = () => {
     const [showAuditModal, setShowAuditModal] = useState(false)
     const [isClosingLoading, setIsClosingLoading] = useState(false)
     const [isClosingAction, setIsClosingAction] = useState(false)
-    const [closingToolbarOpen, setClosingToolbarOpen] = useState(false)
+    const [closingToolbarOpen, setClosingToolbarOpen] = useKept('tools', false)
 
     const loadLastClosing = async () => {
         if (!company) return
@@ -330,19 +342,6 @@ const Journals = () => {
         const [year, month] = String(dateStr || formatDateInput(new Date())).split('-').map(Number)
         const last = new Date(year, month, 0)
         return formatDateInput(last)
-    }
-
-    const getModalOverlayStyle = () => {
-        const rect = journalsPageRef.current?.getBoundingClientRect?.()
-        if (!rect) return undefined
-
-        return {
-            position: 'fixed',
-            top: rect.top,
-            left: rect.left,
-            width: rect.width,
-            height: rect.height,
-        }
     }
 
 
@@ -579,7 +578,7 @@ const Journals = () => {
     // started right away if wanted.
     // Asked for first, since it lets go of a run without waiting for it.
     const confirmForceStopBacklog = () => setConfirmModal({
-        title: 'Force Stop',
+        title: 'Force stop',
         message: 'This releases the run at once so a fresh one can be started. Whatever record is being posted at this moment still finishes safely. Everything posted so far stays posted, and a new run skips what is already there.',
         onConfirm: handleForceStopBacklog,
     })
@@ -650,7 +649,7 @@ const Journals = () => {
     const handlePopulateGeneralLedgerBacklog = () => {
         if (!company) return;
         setConfirmModal({
-            title: 'Populate GL Backlog',
+            title: 'Populate GL backlog',
             message: "This posts real General Ledger entries for all historical Purchase, Inventory, Asset, and Business Partner records that don't have one yet. It can take a while for a tenant with a lot of history. Continue?",
             onConfirm: runGeneralLedgerBacklog,
         })
@@ -665,7 +664,7 @@ const Journals = () => {
     const handleMigrateOldDesktopData = () => {
         if (!company) return;
         setConfirmModal({
-            title: 'Migrate Old Desktop Data',
+            title: 'Migrate old desktop data',
             message: "This scans every historical Sale, Purchase, and Inventory record on this computer and posts whatever hasn't been recorded in the General Ledger yet, fixing dashboard totals (like Sales Amount) that were missing anything from before this app's accounting engine existed. Safe to run more than once; already-posted records are left untouched. It can take a while. Continue?",
             onConfirm: runGeneralLedgerBacklog,
         })
@@ -828,6 +827,7 @@ const Journals = () => {
             }
         }
         setIsBalancesLoading(false);
+        setBalancesFailed('');
         setBalances(resp.balances || {});
         setAccountingSnapshotMeta(resp.meta || null);
         setReportData(nextReports);
@@ -893,21 +893,21 @@ const Journals = () => {
         }
     };
 
-    const exportToPDF = async () => {
-        const isTrialBalance = reportType === 'TB'
-        const letterhead = await letterheadFor({}, {}, reportType === 'PL' ? 'Profit and Loss Statement' : reportType === 'BS' ? 'Balance Sheet' : 'Trial Balance');
+    const exportToPDF = async (kind = reportType) => {
+        const isTrialBalance = kind === 'TB'
+        const letterhead = await letterheadFor({}, {}, kind === 'PL' ? 'Profit and Loss Statement' : kind === 'BS' ? 'Balance Sheet' : 'Trial Balance');
         if (!letterhead) return;
         const doc = new jsPDF({ orientation: isTrialBalance ? 'landscape' : 'portrait', unit: 'mm', format: 'a4' });
         const compName = companyRecord?.name || 'Enterprise Compute';
-        const title = reportType === 'PL'
+        const title = kind === 'PL'
             ? 'Profit and Loss Statement'
-            : reportType === 'BS'
+            : kind === 'BS'
                 ? 'Balance Sheet'
                 : 'Trial Balance';
         const fmt = (value) => Number(value || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
         const y = drawHeading(doc, {
             company: { ...letterhead, name: compName }, logo: await loadPdfImage(centralCompany?.logoUrl),
-            title, lines: [reportType === 'BS' ? `As at ${toDate}` : `${fromDate} to ${toDate}`, printedOn()],
+            title, lines: [kind === 'BS' ? `As at ${toDate}` : `${fromDate} to ${toDate}`, printedOn()],
         });
         const finish = (name) => {
             numberPages(doc, `${compName}, ${title}`);
@@ -920,7 +920,7 @@ const Journals = () => {
             const rows = [];
             const section = (label, list = []) => { rows.push({ kind: 'section', cells: [label, '', ''] }); list.forEach((row) => rows.push({ cells: [row.code || '', row.name, fmt(row.amount)] })); };
             const sum = (label, amount, kind = 'sum') => rows.push({ kind, cells: ['', label, fmt(amount)] });
-            if (reportType === 'PL') {
+            if (kind === 'PL') {
                 const { revenue, costOfSales, expenses, totals } = reportData.profitLoss;
                 section('Revenue', revenue); sum('Total Revenue', totals.revenue);
                 section('Cost of sales', costOfSales); sum('Total Cost of Sales', totals.costOfSales);
@@ -952,7 +952,7 @@ const Journals = () => {
                     if (kind === 'result') { data.cell.styles.fillColor = GREEN; data.cell.styles.textColor = 255; data.cell.styles.fontSize = 9.5; }
                 },
             });
-            finish(reportType === 'PL' ? 'Profit and Loss' : 'Balance Sheet');
+            finish(kind === 'PL' ? 'Profit and Loss' : 'Balance Sheet');
             return;
         }
 
@@ -969,12 +969,12 @@ const Journals = () => {
         finish('Trial Balance');
     };
 
-    const exportToExcel = () => {
+    const exportToExcel = (kind = reportType) => {
         const compInfo = { name: companyRecord?.name || 'Enterprise', logoUrl: centralCompany?.logoUrl || null };
         const dRange = { startDate: fromDate, endDate: toDate };
         const skipAutoTotals = { skipAutoTotals: true };
 
-        if (reportType === 'PL') {
+        if (kind === 'PL') {
             const { revenue, costOfSales, expenses, totals } = reportData.profitLoss;
             const data = [
                 ...revenue.map((row) => ({ section: 'Revenue', code: row.code, name: row.name, amount: row.amount })),
@@ -994,7 +994,7 @@ const Journals = () => {
             ], compInfo, dRange, 'Profit and Loss Report', skipAutoTotals);
         }
 
-        if (reportType === 'BS') {
+        if (kind === 'BS') {
             const { assets, liabilities, equity, totals } = reportData.balanceSheet;
             const data = [
                 ...assets.map((row) => ({ section: 'Assets', code: row.code, name: row.name, amount: row.amount })),
@@ -1101,6 +1101,7 @@ const Journals = () => {
     // glFilters/fromDate/toDate, which is what actually triggers a fetch.
     const [draftGlFilters, setDraftGlFilters] = useState(emptyGlFilters)
     const [glDetailRow, setGlDetailRow] = useState(null)
+    const [glFiltersOpen, setGlFiltersOpen] = useKept('glFiltersOpen', false)
     const [glReversing, setGlReversing] = useState(false)
 
     // Load COA via context (also refreshes SSE cache)
@@ -1110,8 +1111,10 @@ const Journals = () => {
         setIsLoading(true);
         try {
             await getChartOfAccounts(company)
+            setCoaFailed(false)
         } catch (error) {
             console.error('Error loading COA:', error)
+            setCoaFailed(true)
         } finally {
             setIsLoading(false)
         }
@@ -1136,6 +1139,7 @@ const Journals = () => {
             // loadBalances(true)
             hydrateFullAccountingSnapshot(false, { includeRawLedger: false }).catch((error) => {
                 console.error('Error loading accounting snapshot:', error)
+                setBalancesFailed(error.message || 'Try again in a moment.')
             })
 
         }
@@ -1430,13 +1434,6 @@ const Journals = () => {
         return visibleRows;
     }, [coaData, searchTerm, filterCategory, filterType, balances, sortConfig, collapsedHeaders])
 
-    const handleRequestSort = (key) => {
-        setSortConfig(prev => ({
-            key,
-            direction: prev.key === key && prev.direction === 'asc' ? 'desc' : 'asc'
-        }));
-    };
-
     const leafAccountOptions = useMemo(() => {
         const seen = new Set()
         return flattenedAccounts
@@ -1638,8 +1635,19 @@ const Journals = () => {
         }
     }
 
-    const handleDeleteCOA = async (acc) => {
-        if (!await confirmAction(`Are you sure you want to delete ${acc.name}?`)) return;
+    const handleDeleteCOA = async (acc, confirmed = false) => {
+        if (!confirmed) {
+            setDeleteAsk({ acc, checking: true })
+            try {
+                const resp = await fetchServer("POST", { fromDate: '1900-01-01', toDate: '2999-12-31', accountCode: Number(acc['g/l code']), skip: 0, limit: 1 }, "accounting/general-ledger", server)
+                if (resp.err || !resp.ok) throw new Error(resp.mess || 'The server did not answer.')
+                setDeleteAsk({ acc, lines: Number(resp.totalCount || 0) })
+            } catch (error) {
+                setDeleteAsk({ acc, failed: error.message || 'Try again.' })
+            }
+            return;
+        }
+        setDeleteAsk(null)
         
         setIsSaving(true)
         try {
@@ -1809,489 +1817,6 @@ const Journals = () => {
         } finally {
             setIsSaving(false);
         }
-    }
-
-    const renderDrillDown = () => {
-        if (!drillDown) return null;
-        const rows = rawLedger[drillDown.glCode] || [];
-        const filtered = drillDown.side === 'net' ? rows : rows.filter(r => r._side === drillDown.side);
-        const fmtAmt = fmtGlAmt;
-        const sideLabel = drillDown.side === 'net' ? 'All' : drillDown.side === 'debit' ? 'Debit' : 'Credit';
-        const balanceHint = drillDown.balance
-            ? `Balance: debit ${fmtAmt(drillDown.balance.debit)} / credit ${fmtAmt(drillDown.balance.credit)} / net ${fmtAmt(drillDown.balance.net)}`
-            : '';
-        const drillDownFiltersSummary = {
-            Account: `${drillDown.glCode} - ${drillDown.accountName}`,
-            Side: sideLabel,
-        }
-        const compInfo = { name: companyRecord?.name || 'Enterprise', logoUrl: centralCompany?.logoUrl || null }
-        const dRange = { startDate: fromDate, endDate: toDate }
-
-        return (
-            <div className="journals-modal-overlay" style={getModalOverlayStyle()} onClick={() => setDrillDown(null)}>
-                <div className="journals-modal modal-large dd-modal" onClick={e => e.stopPropagation()}>
-                    <div className="journals-modal-header">
-                        <div>
-                            <h2>Ledger Drill-Down</h2>
-                            <p className="dd-subtitle">G/L {drillDown.glCode} &mdash; {drillDown.accountName} &mdash; <span className="dd-side-label">{sideLabel}</span></p>
-                        </div>
-                        <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                            <button className="j-btn-secondary" onClick={() => exportGlToExcel(filtered, compInfo, dRange, drillDownFiltersSummary, `Ledger_${drillDown.glCode}`)} disabled={filtered.length === 0} title="Export ledger to Excel"><FaFileExcel /></button>
-                            <button className="j-btn-secondary" onClick={() => exportGlToPDF(filtered, compInfo, dRange, drillDownFiltersSummary, `Ledger_${drillDown.glCode}`)} disabled={filtered.length === 0} title="Export ledger to PDF"><MdPictureAsPdf /></button>
-                            <button className="journals-modal-close" onClick={() => setDrillDown(null)}><MdClose /></button>
-                        </div>
-                    </div>
-                    <div className="journals-modal-body dd-body">
-                        {isDrillDownLoading ? (
-                            <div className="dd-empty">Loading ledger entries...</div>
-                        ) : filtered.length === 0 ? (
-                            <div className="dd-empty">
-                                <strong>No period ledger lines found for this account/filter.</strong>
-                                {balanceHint && <span>{balanceHint}</span>}
-                                {drillDown.openingBaseClosingDate && (
-                                    <span>This balance may include opening values from the stored closing on {drillDown.openingBaseClosingDate}.</span>
-                                )}
-                            </div>
-                        ) : renderGlRowsTable(filtered, { showTotals: true })}
-                    </div>
-                </div>
-
-                {/* closing-panel moved to header for consistent placement */}
-            </div>
-        );
-    }
-
-    const renderInitProgress = () => {
-        if (!initProgress) return null;
-        return (
-            <div className="journals-modal-overlay" style={getModalOverlayStyle()}>
-                <div className="journals-modal init-modal">
-                    <div className="journals-modal-header">
-                        <h2>Initializing Chart of Accounts</h2>
-                    </div>
-                    <div className="journals-modal-body">
-                        <div className="init-steps">
-                            {initProgress.steps.map((s, i) => (
-                                <div key={i} className={`init-step step-${s.status}`}>
-                                    <span className="init-step-icon">
-                                        {s.status === 'success' ? '✔' : s.status === 'error' ? '✘' : '⏳'}
-                                    </span>
-                                    <span className="init-step-label">{s.label}</span>
-                                </div>
-                            ))}
-                        </div>
-                        {!initProgress.done && (
-                            <div className="init-progress-bar">
-                                <div className="init-progress-fill" />
-                            </div>
-                        )}
-                        {initProgress.done && !initProgress.error && (
-                            <div className="init-done-msg success">
-                                <strong>Done!</strong> {initProgress.summary}
-                            </div>
-                        )}
-                        {initProgress.done && initProgress.error && (
-                            <div className="init-done-msg error">
-                                <strong>Error:</strong> {initProgress.error}
-                            </div>
-                        )}
-                    </div>
-                    {initProgress.done && (
-                        <div className="journals-modal-footer">
-                            <button className="j-btn-primary" onClick={() => setInitProgress(null)}>Close</button>
-                        </div>
-                    )}
-                </div>
-            </div>
-        );
-    }
-
-    const renderPendingModal = () => {
-        if (!showPendingModal) return null;
-        return (
-            <div className="journals-modal-overlay" style={getModalOverlayStyle()}>
-                <div className="journals-modal">
-                    <div className="journals-modal-header">
-                        <h3>Pending Closing Recomputes</h3>
-                        <button className="link-like" onClick={() => setShowPendingModal(false)}>Close</button>
-                    </div>
-                    <div className="journals-modal-body">
-                        {isClosingLoading ? <div>Loading...</div> : (
-                            <table className="pending-table">
-                                <thead><tr><th>Closing Date</th><th>Status</th><th>Actions</th></tr></thead>
-                                <tbody>
-                                    {pendingClosings.map(p => (
-                                        <tr key={p.closingDate}>
-                                            <td>{p.closingDate}</td>
-                                            <td>{p.status}</td>
-                                            <td>
-                                                <button className="btn" onClick={() => handleProcessPendingItem(p.closingDate)}>Recompute</button>
-                                                <button className="btn" onClick={() => handleViewAudit(p.closingDate)}>Audit</button>
-                                            </td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        )}
-                    </div>
-                </div>
-            </div>
-        )
-    }
-
-    const renderClosingsModal = () => {
-        if (!showClosingsModal) return null
-        const fmtClosing = (value) => Number(value || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-        const summarizeClosing = (closing) => {
-            const rows = Object.values(closing?.balances || {}).filter((row) => !row?.rollupDetail)
-            const debit = rows.reduce((sum, row) => sum + Number(row?.debit || 0), 0)
-            const credit = rows.reduce((sum, row) => sum + Number(row?.credit || 0), 0)
-            const rawLedgerAccounts = Object.keys(closing?.rawLedger || {}).length
-            return {
-                debit,
-                credit,
-                net: debit - credit,
-                accounts: rows.length,
-                rawLedgerAccounts,
-            }
-        }
-
-        return (
-            <div className="journals-modal-overlay" style={getModalOverlayStyle()} onClick={() => setShowClosingsModal(false)}>
-                <div className="journals-modal modal-large closing-list-modal" onClick={(event) => event.stopPropagation()}>
-                    <div className="journals-modal-header">
-                        <div>
-                            <h3>Monthly Closing Builds</h3>
-                            <p className="dd-subtitle">Review every saved month-end snapshot, lock completed months, and rebuild draft months when source records change.</p>
-                        </div>
-                        <button className="journals-modal-close" onClick={() => setShowClosingsModal(false)}><MdClose /></button>
-                    </div>
-                    <div className="journals-modal-body">
-                        {renderPayrollGap()}
-                        <div className="closing-list-actions">
-                            <button className="j-btn-secondary" onClick={loadMonthlyClosings} disabled={isClosingLoading}>Refresh List</button>
-                            <button className="j-btn-primary" onClick={() => handleBuildMissingMonthlyClosings(false)} disabled={isClosingAction}>Build Missing Months</button>
-                            <button className="j-btn-secondary" onClick={() => handleBuildMissingMonthlyClosings(true)} disabled={isClosingAction} title="Stores raw ledger traces inside each closing snapshot. Heavier, but useful for audit months.">Build Missing with Ledgers</button>
-                        </div>
-                        {isClosingLoading ? (
-                            <div className="closing-loading">Loading monthly closing builds...</div>
-                        ) : (
-                            <div className="analysis-table-wrapper">
-                                <table className="analysis-table closing-list-table">
-                                    <thead>
-                                        <tr>
-                                            <th>Month End</th>
-                                            <th>Status</th>
-                                            <th>Computed Range</th>
-                                            <th className="num-col">Debit</th>
-                                            <th className="num-col">Credit</th>
-                                            <th className="num-col">Net</th>
-                                            <th>Snapshot</th>
-                                            <th>Actions</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {monthlyClosings.length ? monthlyClosings.map((closing) => {
-                                            const summary = summarizeClosing(closing)
-                                            return (
-                                                <tr key={closing.closingDate}>
-                                                    <td>{closing.closingDate}</td>
-                                                    <td><span className={`closing-status-pill ${closing.status || 'draft'}`}>{closing.status || 'draft'}</span></td>
-                                                    <td>{closing.computedFrom || 'N/A'} to {closing.computedTo || 'N/A'}</td>
-                                                    <td className="num-col">{fmtClosing(summary.debit)}</td>
-                                                    <td className="num-col">{fmtClosing(summary.credit)}</td>
-                                                    <td className={`num-col ${Math.abs(summary.net) < 0.01 ? 'text-success' : 'text-danger'}`}>{fmtClosing(summary.net)}</td>
-                                                    <td>{summary.accounts} accounts, {summary.rawLedgerAccounts ? `${summary.rawLedgerAccounts} ledger groups` : 'no raw ledger'}</td>
-                                                    <td className="closing-row-actions">
-                                                        <button className="j-btn-secondary btn-sm" onClick={() => { setLastClosingDetails(closing); setShowClosingDetailsModal(true); }}>View</button>
-                                                        {closing.status !== 'confirmed' && closing.status !== 'locked' && (
-                                                            <button className="j-btn-secondary btn-sm" onClick={() => handleSetClosingStatus('confirmed', closing.closingDate)} disabled={isClosingAction}>Confirm</button>
-                                                        )}
-                                                        {closing.status !== 'locked' && (
-                                                            <button className="j-btn-danger btn-sm" onClick={() => handleSetClosingStatus('locked', closing.closingDate)} disabled={isClosingAction}>Lock</button>
-                                                        )}
-                                                        {closing.status !== 'locked' && (
-                                                            <button className="j-btn-secondary btn-sm" onClick={() => handleRecomputeClosing(closing.closingDate, false)} disabled={isClosingAction}>Rebuild</button>
-                                                        )}
-                                                        {closing.status !== 'locked' && (
-                                                            <button className="j-btn-secondary btn-sm" onClick={() => handleRecomputeClosing(closing.closingDate, true)} disabled={isClosingAction}>Rebuild + Ledgers</button>
-                                                        )}
-                                                        <button className="j-btn-secondary btn-sm" onClick={() => handleViewAudit(closing.closingDate)}>Audit</button>
-                                                    </td>
-                                                </tr>
-                                            )
-                                        }) : (
-                                            <tr>
-                                                <td colSpan="8" className="empty-row">No monthly closings have been built yet.</td>
-                                            </tr>
-                                        )}
-                                    </tbody>
-                                </table>
-                            </div>
-                        )}
-                    </div>
-                </div>
-            </div>
-        )
-    }
-
-    const renderClosingDetailsModal = () => {
-        if (!showClosingDetailsModal || !lastClosingDetails) return null;
-        const closingBalances = lastClosingDetails.balances || {}
-        const rows = Object.entries(closingBalances)
-            .map(([code, values]) => {
-                const account = flattenedAccounts.find((item) => String(item['g/l code']) === String(code))
-                return {
-                    code,
-                    name: account?.name || `Account ${code}`,
-                    debit: Number(values?.debit || 0),
-                    credit: Number(values?.credit || 0),
-                }
-            })
-            .sort((first, second) => Number(first.code) - Number(second.code))
-
-        return (
-            <div className="journals-modal-overlay" style={getModalOverlayStyle()} onClick={() => setShowClosingDetailsModal(false)}>
-                <div className="journals-modal modal-large" onClick={(event) => event.stopPropagation()}>
-                    <div className="journals-modal-header">
-                        <div>
-                            <h3>Closing Details</h3>
-                            <p className="dd-subtitle">Closing date: {lastClosingDetails.closingDate}</p>
-                        </div>
-                        <button className="journals-modal-close" onClick={() => setShowClosingDetailsModal(false)}><MdClose /></button>
-                    </div>
-                    <div className="journals-modal-body">
-                        <div className="coa-info-grid" style={{ marginBottom: '18px' }}>
-                            <div className="coa-info-card">
-                                <span className="coa-info-label">Status</span>
-                                <strong>{lastClosingDetails.status || 'draft'}</strong>
-                            </div>
-                            <div className="coa-info-card">
-                                <span className="coa-info-label">Computed From</span>
-                                <strong>{lastClosingDetails.computedFrom || 'N/A'}</strong>
-                            </div>
-                            <div className="coa-info-card">
-                                <span className="coa-info-label">Computed To</span>
-                                <strong>{lastClosingDetails.computedTo || 'N/A'}</strong>
-                            </div>
-                            <div className="coa-info-card">
-                                <span className="coa-info-label">Accounts Captured</span>
-                                <strong>{rows.length}</strong>
-                            </div>
-                        </div>
-
-                        <div className="coa-table-wrapper">
-                            <table className="coa-table">
-                                <thead>
-                                    <tr>
-                                        <th>G/L Code</th>
-                                        <th>Account</th>
-                                        <th className="num-col">Debit</th>
-                                        <th className="num-col">Credit</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {rows.length ? rows.map((row) => (
-                                        <tr key={`closing-${row.code}`}>
-                                            <td>{row.code}</td>
-                                            <td>{row.name}</td>
-                                            <td className="num-col">{row.debit.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
-                                            <td className="num-col">{row.credit.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
-                                        </tr>
-                                    )) : (
-                                        <tr>
-                                            <td colSpan="4" className="empty-row">No balances were stored for this closing.</td>
-                                        </tr>
-                                    )}
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        )
-    }
-
-    const renderAuditModal = () => {
-        if (!showAuditModal) return null;
-        return (
-            <div className="journals-modal-overlay" style={getModalOverlayStyle()}>
-                <div className="journals-modal">
-                    <div className="journals-modal-header">
-                        <h3>Closing Audit</h3>
-                        <button className="link-like" onClick={() => setShowAuditModal(false)}>Close</button>
-                    </div>
-                    <div className="journals-modal-body">
-                        {isClosingLoading ? <div>Loading...</div> : (
-                            <div>
-                                {auditEntries.map(a => (
-                                    <div key={a._id} className="audit-row">
-                                        <div><strong>{a.action}</strong> by {a.actor?.id} at {new Date(a.when).toLocaleString()}</div>
-                                        <div>{JSON.stringify(a.details)}</div>
-                                    </div>
-                                ))}
-                            </div>
-                        )}
-                    </div>
-                </div>
-            </div>
-        )
-    }
-
-    const renderMappingSelect = (value, onChange, label) => (
-        <div className="j-form-group" style={{ minWidth: '220px' }}>
-            <label>{label}</label>
-            <select value={value || ''} onChange={(e) => onChange(e.target.value)}>
-                <option value="">Select G/L account</option>
-                {leafAccountOptions.map((option) => (
-                    <option key={option.code} value={option.code}>{option.label}</option>
-                ))}
-            </select>
-        </div>
-    )
-
-    const renderMappingsModal = () => {
-        if (!showMappingsModal) return null
-
-        const modules = accountingMappings?.modules || {}
-        const simpleCardStyle = { border: '1px solid #dbe3f5', borderRadius: '16px', padding: '16px', marginBottom: '16px', background: '#f8fbff' }
-        const listTableStyle = { width: '100%', borderCollapse: 'collapse', marginTop: '12px' }
-
-        const renderListMapping = (title, rows = [], onChange, field = 'accountCode') => (
-            <div style={simpleCardStyle}>
-                <h3 style={{ margin: '0 0 12px 0' }}>{title}</h3>
-                <table style={listTableStyle}>
-                    <thead>
-                        <tr>
-                            <th style={{ textAlign: 'left', padding: '8px' }}>Section</th>
-                            <th style={{ textAlign: 'left', padding: '8px' }}>Linked G/L Account</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {rows.map((row, index) => (
-                            <tr key={`${title}-${row.key}-${index}`}>
-                                <td style={{ padding: '8px', borderTop: '1px solid #e5e7eb' }}>{row.label || row.key}</td>
-                                <td style={{ padding: '8px', borderTop: '1px solid #e5e7eb' }}>
-                                    <select
-                                        className='forminp'
-                                        value={row[field] || ''}
-                                        onChange={(e) => onChange(index, e.target.value)}
-                                    >
-                                        <option value="">Select G/L account</option>
-                                        {leafAccountOptions.map((option) => (
-                                            <option key={option.code} value={option.code}>{option.label}</option>
-                                        ))}
-                                    </select>
-                                </td>
-                            </tr>
-                        ))}
-                    </tbody>
-                </table>
-            </div>
-        )
-
-        return (
-            <div className="journals-modal-overlay" style={getModalOverlayStyle()} onClick={() => !isMappingsSaving && setShowMappingsModal(false)}>
-                <div className="journals-modal modal-large" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '1100px' }}>
-                    <div className="journals-modal-header">
-                        <div>
-                            <h2>Operation to G/L Links</h2>
-                            <p style={{ margin: '4px 0 0', color: '#64748b' }}>
-                                Configure the G/L accounts each operational section should affect. Existing mappings stay intact unless you change them.
-                            </p>
-                        </div>
-                        <button className="journals-modal-close" onClick={() => setShowMappingsModal(false)}><MdClose /></button>
-                    </div>
-                    <div className="journals-modal-body" style={{ maxHeight: '70vh', overflowY: 'auto' }}>
-                        <div style={simpleCardStyle}>
-                            <h3 style={{ margin: '0 0 12px 0' }}>Orders</h3>
-                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px' }}>
-                                {renderMappingSelect(modules.orders?.revenueAccount, (value) => updateMappingField('orders', 'revenueAccount', value), 'Revenue Account')}
-                                {renderMappingSelect(modules.orders?.receivableAccount, (value) => updateMappingField('orders', 'receivableAccount', value), 'Receivable Account')}
-                            </div>
-                        </div>
-
-                        <div style={simpleCardStyle}>
-                            <h3 style={{ margin: '0 0 12px 0' }}>Inventory and Costing</h3>
-                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px' }}>
-                                {renderMappingSelect(modules.inventory?.inventoryAccount, (value) => updateMappingField('inventory', 'inventoryAccount', value), 'Inventory Account')}
-                                {renderMappingSelect(modules.inventory?.payableAccount, (value) => updateMappingField('inventory', 'payableAccount', value), 'Inventory Payable')}
-                                {renderMappingSelect(modules.inventory?.costOfSalesAccount, (value) => updateMappingField('inventory', 'costOfSalesAccount', value), 'Cost of Sales')}
-                                {renderMappingSelect(modules.inventory?.adjustmentAccount, (value) => updateMappingField('inventory', 'adjustmentAccount', value), 'Adjustment Account')}
-                                {renderMappingSelect(modules.inventory?.shortageReceivableAccount, (value) => updateMappingField('inventory', 'shortageReceivableAccount', value), 'Shortage Receivable')}
-                            </div>
-                        </div>
-
-                        <div style={simpleCardStyle}>
-                            <h3 style={{ margin: '0 0 12px 0' }}>Purchases</h3>
-                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px' }}>
-                                {renderMappingSelect(modules.purchase?.directExpenseAccount, (value) => updateMappingField('purchase', 'directExpenseAccount', value), 'Default Purchase Account')}
-                                {renderMappingSelect(modules.purchase?.payableAccount, (value) => updateMappingField('purchase', 'payableAccount', value), 'Purchase Payable')}
-                            </div>
-                        </div>
-
-                        {renderListMapping('Purchase Categories', modules.purchase?.categoryMappings || [], (index, value) => updateMappingListField('purchase', 'categoryMappings', index, 'accountCode', value))}
-                        {renderListMapping('Expense Categories', modules.expenses?.categoryMappings || [], (index, value) => updateMappingListField('expenses', 'categoryMappings', index, 'accountCode', value))}
-
-                        <div style={simpleCardStyle}>
-                            <h3 style={{ margin: '0 0 12px 0' }}>Sales and Recovery</h3>
-                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px' }}>
-                                {renderMappingSelect(modules.sales?.productRevenueAccount, (value) => updateMappingField('sales', 'productRevenueAccount', value), 'Product Revenue')}
-                                {renderMappingSelect(modules.sales?.serviceRevenueAccount, (value) => updateMappingField('sales', 'serviceRevenueAccount', value), 'Service Revenue')}
-                                {renderMappingSelect(modules.sales?.employeeReceivableAccount, (value) => updateMappingField('sales', 'employeeReceivableAccount', value), 'Employee Receivable')}
-                                {renderMappingSelect(modules.sales?.salaryPayableAccount, (value) => updateMappingField('sales', 'salaryPayableAccount', value), 'Salary Payable')}
-                            </div>
-                        </div>
-
-                        {renderListMapping('Sales Points', modules.sales?.salesPointMappings || [], (index, value) => updateMappingListField('sales', 'salesPointMappings', index, 'revenueAccount', value), 'revenueAccount')}
-
-                        <div style={simpleCardStyle}>
-                            <h3 style={{ margin: '0 0 12px 0' }}>Accommodation</h3>
-                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px' }}>
-                                {renderMappingSelect(modules.accommodations?.revenueAccount, (value) => updateMappingField('accommodations', 'revenueAccount', value), 'Default Revenue')}
-                                {renderMappingSelect(modules.accommodations?.receivableAccount, (value) => updateMappingField('accommodations', 'receivableAccount', value), 'Receivable Account')}
-                            </div>
-                        </div>
-
-                        {renderListMapping('Accommodation Rooms', modules.accommodations?.roomMappings || [], (index, value) => updateMappingListField('accommodations', 'roomMappings', index, 'revenueAccount', value), 'revenueAccount')}
-
-                        <div style={simpleCardStyle}>
-                            <h3 style={{ margin: '0 0 12px 0' }}>Rentals</h3>
-                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px' }}>
-                                {renderMappingSelect(modules.rentals?.revenueAccount, (value) => updateMappingField('rentals', 'revenueAccount', value), 'Default Revenue')}
-                                {renderMappingSelect(modules.rentals?.receivableAccount, (value) => updateMappingField('rentals', 'receivableAccount', value), 'Receivable Account')}
-                            </div>
-                        </div>
-
-                        {renderListMapping('Rental Spaces', modules.rentals?.spaceMappings || [], (index, value) => updateMappingListField('rentals', 'spaceMappings', index, 'revenueAccount', value), 'revenueAccount')}
-
-                        <div style={simpleCardStyle}>
-                            <h3 style={{ margin: '0 0 12px 0' }}>Payroll</h3>
-                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px' }}>
-                                {renderMappingSelect(modules.payroll?.salaryExpenseAccount, (value) => updateMappingField('payroll', 'salaryExpenseAccount', value), 'Salary Expense')}
-                                {renderMappingSelect(modules.payroll?.salaryPayableAccount, (value) => updateMappingField('payroll', 'salaryPayableAccount', value), 'Salary Payable')}
-                                {renderMappingSelect(modules.payroll?.employeeReceivableAccount, (value) => updateMappingField('payroll', 'employeeReceivableAccount', value), 'Employee Receivable')}
-                                {renderMappingSelect(modules.payroll?.penaltyIncomeAccount, (value) => updateMappingField('payroll', 'penaltyIncomeAccount', value), 'Penalty Income')}
-                            </div>
-                        </div>
-
-                        {renderListMapping('Payment Methods', modules.paymentMethods || [], (index, value) => {
-                            setAccountingMappings((prev) => {
-                                const list = [...(prev?.modules?.paymentMethods || [])]
-                                list[index] = { ...list[index], accountCode: value }
-                                return { ...prev, modules: { ...(prev?.modules || {}), paymentMethods: list } }
-                            })
-                        })}
-                    </div>
-                    <div className="journals-modal-footer">
-                        <button className="j-btn-secondary" onClick={() => setShowMappingsModal(false)} disabled={isMappingsSaving}>Cancel</button>
-                        <button className="j-btn-primary" onClick={handleSaveAccountingMappings} disabled={isMappingsSaving}>
-                            {isMappingsSaving ? 'Saving...' : 'Save Links'}
-                        </button>
-                    </div>
-                </div>
-            </div>
-        )
     }
 
     // ---- Journal Logic ----
@@ -2548,794 +2073,6 @@ const Journals = () => {
         }
     }
 
-    const renderCOAModal = () => {
-        if (!showCOAModal) return null;
-        return (
-            <div className="journals-modal-overlay" style={getModalOverlayStyle()}>
-                <div className="journals-modal fade-in">
-                    <div className="journals-modal-header">
-                        <h2>{editAcc ? 'Edit Account' : 'Create New Account'}</h2>
-                        <button className="journals-modal-close" onClick={() => setShowCOAModal(false)}>×</button>
-                    </div>
-                    <div className="journals-modal-body">
-                        <div className="j-form-group">
-                            <label>Parent Section</label>
-                            <select 
-                                value={coaForm.parentSectionId} 
-                                onChange={handleParentSectionChange}
-                            >
-                                <option value="">Select Parent Section</option>
-                                {coaData.map(sec => (
-                                    <option key={sec._id} value={sec._id}>{sec['g/l code']} - {sec.name}</option>
-                                ))}
-                            </select>
-                        </div>
-                        <div className="j-form-row">
-                            <div className="j-form-group">
-                                <label>G/L Code</label>
-                                <input 
-                                    type="number" 
-                                    value={coaForm['g/l code']} 
-                                    onChange={(e) => setCoaForm({...coaForm, 'g/l code': e.target.value})}
-                                />
-                            </div>
-                            <div className="j-form-group flex-2">
-                                <label>Account Name</label>
-                                <input 
-                                    type="text" 
-                                    value={coaForm.name} 
-                                    onChange={(e) => setCoaForm({...coaForm, name: e.target.value})}
-                                    placeholder="e.g. Office Supplies"
-                                />
-                            </div>
-                        </div>
-                        <div className="j-form-row">
-                            <div className="j-form-group">
-                                <label>Category</label>
-                                <select 
-                                    value={coaForm.category} 
-                                    onChange={(e) => setCoaForm({...coaForm, category: e.target.value})}
-                                    disabled
-                                >
-                                    <option value="Asset">Asset</option>
-                                    <option value="Liability">Liability</option>
-                                    <option value="Equity">Equity</option>
-                                    <option value="Revenue">Revenue</option>
-                                    <option value="Expense">Expense</option>
-                                </select>
-                            </div>
-                            <div className="j-form-group">
-                                <label>Statement Type</label>
-                                <select 
-                                    value={coaForm.type} 
-                                    onChange={(e) => setCoaForm({...coaForm, type: e.target.value})}
-                                    disabled
-                                >
-                                    <option value="Balance Sheet">Balance Sheet</option>
-                                    <option value="Income Statement">Income Statement</option>
-                                </select>
-                            </div>
-                        </div>
-                    </div>
-                    <div className="journals-modal-footer">
-                        <button className="j-btn-secondary" onClick={() => setShowCOAModal(false)}>Cancel</button>
-                        <button className="j-btn-primary" onClick={handleSaveCOA} disabled={isSaving}>
-                            {isSaving ? 'Saving...' : 'Save Account'}
-                        </button>
-                    </div>
-                </div>
-            </div>
-        )
-    }
-
-    const renderJournalModal = () => {
-        if (!showJournalModal) return null;
-        const postingTotals = journalForm.postings.map(journalPostingTotals)
-        const anyImbalanced = postingTotals.some(t => t.totalDebit !== t.totalCredit)
-        const anyZero = postingTotals.some(t => t.totalDebit === 0)
-        const isBatch = journalForm.postings.length > 1
-
-        return (
-            <div className="journals-modal-overlay" style={getModalOverlayStyle()}>
-                <div className="journals-modal modal-large fade-in">
-                    <div className="journals-modal-header">
-                        <h2>Create Journal Entry{isBatch ? ' Batch' : ''}</h2>
-                        <button className="journals-modal-close" onClick={() => setShowJournalModal(false)}>×</button>
-                    </div>
-                    <div className="journals-modal-body">
-                        {isBatch && (
-                            <p className="dd-subtitle">{journalForm.postings.length} linked postings. Each balances independently, and reversing any one later reverses the whole batch together.</p>
-                        )}
-                        {journalForm.postings.map((posting, postingIdx) => {
-                            const { totalDebit: tDebit, totalCredit: tCredit } = postingTotals[postingIdx]
-                            return (
-                                <div className="j-posting-block" key={postingIdx}>
-                                    {isBatch && (
-                                        <div className="j-posting-block-header">
-                                            <strong>Posting {postingIdx + 1}</strong>
-                                            <button className="j-btn-icon" onClick={() => handleRemovePosting(postingIdx)} disabled={journalForm.postings.length <= 1} title="Remove this posting">
-                                                <MdDelete />
-                                            </button>
-                                        </div>
-                                    )}
-                                    <div className="j-form-row">
-                                        <div className="j-form-group">
-                                            <label>Date</label>
-                                            <input
-                                                type="date"
-                                                value={posting.postingDate}
-                                                onChange={(e) => handlePostingFieldChange(postingIdx, 'postingDate', e.target.value)}
-                                            />
-                                        </div>
-                                        <div className="j-form-group">
-                                            <label>Reference #</label>
-                                            <input
-                                                type="text"
-                                                value={posting.reference}
-                                                onChange={(e) => handlePostingFieldChange(postingIdx, 'reference', e.target.value)}
-                                                placeholder="Optional"
-                                            />
-                                        </div>
-                                    </div>
-                                    <div className="j-form-group">
-                                        <label>Description / Notes</label>
-                                        <input
-                                            type="text"
-                                            value={posting.notes}
-                                            onChange={(e) => handlePostingFieldChange(postingIdx, 'notes', e.target.value)}
-                                            placeholder="Purpose of entry"
-                                        />
-                                    </div>
-
-                                    <div className="j-lines-table">
-                                        <div className="j-lines-header">
-                                            <div className="jl-acc">Account</div>
-                                            <div className="jl-amt">Debit</div>
-                                            <div className="jl-amt">Credit</div>
-                                            <div className="jl-act"></div>
-                                        </div>
-                                        {posting.lines.map((line, lineIdx) => (
-                                            <div className="j-line-row" key={lineIdx}>
-                                                <div className="jl-acc">
-                                                    <select
-                                                        value={line.accountCode}
-                                                        onChange={(e) => handleJournalLineChange(postingIdx, lineIdx, 'accountCode', e.target.value)}
-                                                    >
-                                                        <option value="">Select Account</option>
-                                                        {flattenedAccounts.filter(a => a.headerType === 'leaf').map(a => (
-                                                            <option key={a['g/l code']} value={a['g/l code']}>
-                                                                {a['g/l code']} - {a.name}
-                                                            </option>
-                                                        ))}
-                                                    </select>
-                                                </div>
-                                                <div className="jl-amt">
-                                                    <input
-                                                        type="number"
-                                                        min="0"
-                                                        value={line.debit || ''}
-                                                        onChange={(e) => handleJournalLineChange(postingIdx, lineIdx, 'debit', e.target.value)}
-                                                        placeholder="0.00"
-                                                    />
-                                                </div>
-                                                <div className="jl-amt">
-                                                    <input
-                                                        type="number"
-                                                        min="0"
-                                                        value={line.credit || ''}
-                                                        onChange={(e) => handleJournalLineChange(postingIdx, lineIdx, 'credit', e.target.value)}
-                                                        placeholder="0.00"
-                                                    />
-                                                </div>
-                                                <div className="jl-act">
-                                                    <button className="j-btn-icon" onClick={() => handleRemoveJournalLine(postingIdx, lineIdx)} disabled={posting.lines.length <= 2}>
-                                                        <MdDelete />
-                                                    </button>
-                                                </div>
-                                            </div>
-                                        ))}
-                                        <button className="j-add-line-btn" onClick={() => handleAddJournalLine(postingIdx)}>+ Add Line</button>
-                                    </div>
-
-                                    <div className="j-lines-summary">
-                                        <div className={`j-summary-box ${tDebit !== tCredit ? 'error' : 'success'}`}>
-                                            <span>Total Debits: <strong>{tDebit.toFixed(2)}</strong></span>
-                                            <span>Total Credits: <strong>{tCredit.toFixed(2)}</strong></span>
-                                            {tDebit !== tCredit && <span className="j-diff">Difference: {Math.abs(tDebit - tCredit).toFixed(2)}</span>}
-                                        </div>
-                                    </div>
-                                </div>
-                            )
-                        })}
-
-                        <button className="j-btn-secondary j-add-posting-btn" onClick={handleAddPosting}>+ Add Another Posting</button>
-                    </div>
-                    <div className="journals-modal-footer">
-                        <button className="j-btn-secondary" onClick={() => setShowJournalModal(false)}>Cancel</button>
-                        <button
-                            className="j-btn-primary"
-                            onClick={handleSaveJournal}
-                            disabled={isSaving || anyImbalanced || anyZero}
-                        >
-                            {isSaving ? 'Posting...' : isBatch ? `Post ${journalForm.postings.length} Postings` : 'Post Journal Entry'}
-                        </button>
-                    </div>
-                </div>
-            </div>
-        )
-    }
-
-    const renderImbalanceAnalysis = () => {
-        if (!imbalanceAnalysis) return null;
-        const { difference, openingGap, periodGap, closingGap, unbalancedDocs, affectedAccounts = [], findings = [], totalD, totalC, categoryTotals = {} } = imbalanceAnalysis;
-        
-        return (
-            <div className="journals-modal-overlay" style={getModalOverlayStyle()} onClick={() => setImbalanceAnalysis(null)}>
-                <div className="journals-modal modal-large fade-in" onClick={e => e.stopPropagation()}>
-                    <div className="journals-modal-header">
-                        <div>
-                            <h2>Trial Balance Smart Analysis</h2>
-                            <p className={`dd-subtitle ${Math.abs(difference) < 0.01 ? 'text-success' : 'text-danger'}`}>
-                                Status: <strong>{Math.abs(difference) < 0.01 ? 'Balanced' : 'Imbalance Detected'}</strong>
-                            </p>
-                        </div>
-                        <button className="journals-modal-close" onClick={() => setImbalanceAnalysis(null)}><MdClose /></button>
-                    </div>
-                    <div className="journals-modal-body">
-                        <div className="analysis-dashboard">
-                            <div className="analysis-summary-grid">
-                                <div className="analysis-card">
-                                    <span className="card-label">Total Debits</span>
-                                    <h3 className="card-val">{totalD.toLocaleString(undefined, { minimumFractionDigits: 2 })}</h3>
-                                </div>
-                                <div className="analysis-card">
-                                    <span className="card-label">Total Credits</span>
-                                    <h3 className="card-val">{totalC.toLocaleString(undefined, { minimumFractionDigits: 2 })}</h3>
-                                </div>
-                                <div className={`analysis-card ${Math.abs(difference) < 0.01 ? 'balanced' : 'unbalanced'}`}>
-                                    <span className="card-label">Net Gap</span>
-                                    <h3 className="card-val">{difference.toLocaleString(undefined, { minimumFractionDigits: 2 })}</h3>
-                                </div>
-                            </div>
-
-                            <div className="categorical-explanation">
-                                <h3>Financial Component Breakdown</h3>
-                                <p>This breakdown explains how the net balance is composed across major account categories:</p>
-                                <div className="analysis-summary-grid">
-                                    <div className={`analysis-card ${Math.abs(openingGap || 0) < 0.01 ? 'balanced' : 'unbalanced'}`}>
-                                        <span className="card-label">Opening Gap</span>
-                                        <h3 className="card-val">{(openingGap || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}</h3>
-                                    </div>
-                                    <div className={`analysis-card ${Math.abs(periodGap || 0) < 0.01 ? 'balanced' : 'unbalanced'}`}>
-                                        <span className="card-label">Period Gap</span>
-                                        <h3 className="card-val">{(periodGap || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}</h3>
-                                    </div>
-                                    <div className={`analysis-card ${Math.abs(closingGap || 0) < 0.01 ? 'balanced' : 'unbalanced'}`}>
-                                        <span className="card-label">Closing Gap</span>
-                                        <h3 className="card-val">{(closingGap || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}</h3>
-                                    </div>
-                                </div>
-                                <div className="analysis-grid">
-                                    {Object.entries(categoryTotals).map(([cat, val]) => (
-                                        <div key={cat} className="analysis-stat-card">
-                                            <div className="stat-header">
-                                                <span className={`coa-badge badge-${cat.toLowerCase()}`}>{cat}</span>
-                                            </div>
-                                            <div className="stat-body">
-                                                <div className="stat-label">Net Position</div>
-                                                <div className={`stat-value ${val < 0 ? 'neg' : val > 0 ? 'pos' : ''}`}>
-                                                    ₦{val.toLocaleString(undefined, { minimumFractionDigits: 2 })}
-                                                </div>
-                                            </div>
-                                        </div>
-                                    ))}
-                                </div>
-                            </div>
-                        </div>
-
-                        <div className="unbalanced-section">
-                            {findings.length > 0 && (
-                                <div className="unbalanced-list" style={{ marginBottom: 18 }}>
-                                    <div className="unbalanced-header">
-                                        <h3>Diagnostic Findings</h3>
-                                    </div>
-                                    <div className="analysis-grid">
-                                        {findings.map((finding, index) => (
-                                            <div className="analysis-stat-card" key={`${finding.type}-${index}`}>
-                                                <div className="stat-header">
-                                                    <span className={`coa-badge ${finding.severity === 'high' ? 'badge-expense' : 'badge-asset'}`}>{finding.type}</span>
-                                                </div>
-                                                <div className="stat-body">
-                                                    <div className="stat-label">{finding.message}</div>
-                                                    <div className="analysis-note" style={{ marginTop: 8 }}>{finding.evidence}</div>
-                                                </div>
-                                            </div>
-                                        ))}
-                                    </div>
-                                </div>
-                            )}
-                            {affectedAccounts.length > 0 && (
-                                <div className="unbalanced-list" style={{ marginBottom: 18 }}>
-                                    <div className="unbalanced-header">
-                                        <h3>Largest Account Drivers</h3>
-                                    </div>
-                                    <p className="analysis-note">These accounts contribute the largest remaining opening, period, or closing net positions. If document groups below are balanced, the gap is likely from opening balances, rollup metadata, or a source posting missing its opposite ledger.</p>
-                                    <div className="analysis-table-wrapper">
-                                        <table className="analysis-table">
-                                            <thead>
-                                                <tr>
-                                                    <th>Account</th>
-                                                    <th>Category</th>
-                                                    <th className="num-col">Opening</th>
-                                                    <th className="num-col">Period</th>
-                                                    <th className="num-col">Closing</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody>
-                                                {affectedAccounts.map((account) => (
-                                                    <tr key={account.code}>
-                                                        <td>{account.code} - {account.name}</td>
-                                                        <td>{account.category}</td>
-                                                        <td className="num-col">{account.opening.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
-                                                        <td className="num-col">{account.period.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
-                                                        <td className="num-col">{account.closing.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
-                                                    </tr>
-                                                ))}
-                                            </tbody>
-                                        </table>
-                                    </div>
-                                </div>
-                            )}
-                            {unbalancedDocs.length > 0 ? (
-                                <div className="unbalanced-list">
-                                    <div className="unbalanced-header">
-                                        <h3>Suspected Imbalances ({unbalancedDocs.length})</h3>
-                                        <button className="j-btn-secondary btn-sm" onClick={exportToPDF}><MdPictureAsPdf /> Export Report</button>
-                                    </div>
-                                    <p className="analysis-note">The following transaction groups are mathematically unbalanced:</p>
-                                    <div className="analysis-table-wrapper">
-                                        <table className="analysis-table">
-                                            <thead>
-                                                <tr>
-                                                    <th>Reference/Source</th>
-                                                    <th>Date</th>
-                                                    <th className="num-col">Debits</th>
-                                                    <th className="num-col">Credits</th>
-                                                    <th className="num-col">Gap</th>
-                                                    <th>Likely Cause</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody>
-                                                {unbalancedDocs.map((doc, idx) => (
-                                                    <tr key={idx}>
-                                                        <td>
-                                                            <div className="doc-id-link">{doc.id}</div>
-                                                            <div className="doc-source-tag">{doc.rows[0]?.source}</div>
-                                                        </td>
-                                                        <td>{new Date(doc.rows[0]?.date).toLocaleDateString()}</td>
-                                                        <td className="num-col">{(doc.d || doc.debit || 0).toLocaleString()}</td>
-                                                        <td className="num-col">{(doc.c || doc.credit || 0).toLocaleString()}</td>
-                                                        <td className="num-col text-danger">{(doc.gap || ((doc.d || 0) - (doc.c || 0))).toLocaleString()}</td>
-                                                        <td>{doc.likelyCause || 'Check the missing opposite posting line or account mapping.'}</td>
-                                                    </tr>
-                                                ))}
-                                            </tbody>
-                                        </table>
-                                    </div>
-                                </div>
-                            ) : (
-                                <div className="analysis-success">
-                                    <div className="success-icon">✔</div>
-                                    <h3>All Transactions Balance</h3>
-                                    <p>Every document in the ledger has equal debits and credits. Any remaining Trial Balance gap likely comes from opening balances or untracked accounts.</p>
-                                    <button className="j-btn-primary" style={{marginTop: '20px'}} onClick={exportToPDF}>Download Trial Balance Report</button>
-                                </div>
-                            )}
-                        </div>
-                    </div>
-                </div>
-            </div>
-        );
-    }
-
-    const renderCOA = () => {
-        return (
-            <div className="coa-container fade-in">
-                <div className="coa-toolbar">
-                    <div className="coa-search-box">
-                        <MdSearch className="coa-search-icon" />
-                        <input 
-                            type="text" 
-                            placeholder="Search by Account Name or G/L Code..." 
-                            value={searchTerm}
-                            onChange={(e) => setSearchTerm(e.target.value)}
-                        />
-                    </div>
-                    
-                    <div className="coa-actions-group">
-                        <div className="coa-export-btns">
-                            <button className="j-btn-secondary" onClick={exportToExcel} title="Export to Excel">
-                                <FaFileExcel /> Excel
-                            </button>
-                            <button className="j-btn-secondary" onClick={exportToPDF} title="Export to PDF">
-                                <MdPictureAsPdf /> PDF
-                            </button>
-                            <button className="j-btn-secondary" onClick={analyzeImbalances} title="Analyze Trial Balance">
-                                <MdAnalytics /> Analyze
-                            </button>
-                        </div>
-                        <div className="coa-main-btns">
-                            <button className="coa-refresh-btn coa-clear-cache-btn" onClick={handleClearCache} title="Clear Local Cache (Force Refresh)">
-                                <MdDeleteSweep />
-                            </button>
-                            <button className={`coa-refresh-btn ${(isLoading || isBalancesLoading) ? 'is-syncing' : ''}`} onClick={() => { loadCOA(); hydrateFullAccountingSnapshot(true).catch((error) => { console.error('Error refreshing accounting snapshot:', error); }); }} title="Refresh Data">
-                                <MdRefresh />
-                            </button>
-                            <button className="coa-add-btn" onClick={loadAccountingMappings} disabled={isMappingsLoading}>
-                                <MdOutlineReceiptLong /> {isMappingsLoading ? 'Loading Links...' : 'Operation Links'}
-                            </button>
-                            <button className="coa-add-btn" onClick={() => handleOpenCOAModal()}>
-                                <MdAdd /> New Account
-                            </button>
-                            <button className="coa-add-btn init-btn" onClick={handleInitializeCOA}>
-                                <MdOutlineAccountBalance /> Initialize Default
-                            </button>
-                        </div>
-                    </div>
-                </div>
-
-
-                <div className="coa-filter-bar">
-                    <div className="coa-filter-group">
-                        <MdFilterList className="coa-filter-icon" />
-                        <select value={filterCategory} onChange={(e) => setFilterCategory(e.target.value)}>
-                            <option value="All">All Categories</option>
-                            <option value="Asset">Asset</option>
-                            <option value="Liability">Liability</option>
-                            <option value="Equity">Equity</option>
-                            <option value="Revenue">Revenue</option>
-                            <option value="Expense">Expense</option>
-                        </select>
-                    </div>
-                    <div className="coa-filter-group">
-                        <select value={filterType} onChange={(e) => setFilterType(e.target.value)}>
-                            <option value="All">All Types</option>
-                            <option value="Balance Sheet">Balance Sheet</option>
-                            <option value="Income Statement">Income Statement</option>
-                        </select>
-                    </div>
-                    <div className="coa-filter-group coa-date-range">
-                        <input
-                            type="date"
-                            value={draftFromDate}
-                            onChange={(e) => setDraftFromDate(e.target.value)}
-                            title="From Date"
-                        />
-                        <span>to</span>
-                        <input
-                            type="date"
-                            value={draftToDate}
-                            onChange={(e) => setDraftToDate(e.target.value)}
-                            title="To Date"
-                        />
-                        <div className="coa-date-presets">
-                            <button className="preset-btn" onClick={applyAccountingDateRange} disabled={!draftFromDate || !draftToDate || (draftFromDate === fromDate && draftToDate === toDate)}>Apply</button>
-                            <button className="preset-btn" onClick={() => setDatePreset('MTD')}>MTD</button>
-                            <button className="preset-btn" onClick={() => setDatePreset('YTD')}>YTD</button>
-                            <button className="preset-btn" onClick={() => setDatePreset('QTR')}>QTR</button>
-                            <button className="preset-btn" onClick={() => setDatePreset('30D')}>30D</button>
-                        </div>
-                    </div>
-                </div>
-
-                <div className="coa-table-wrapper">
-                    {isBalancesLoading && (balances && Object.keys(balances).length === 0) && (
-                        <div className="balances-loading-overlay">
-                            <div className="loading-spinner"></div>
-                            <span>Calculating Balances...</span>
-                        </div>
-                    )}
-                    {isLoading && (coaData.length === 0) ? (
-                        <div className="coa-loading">
-                            <div className="loading-spinner"></div>
-                            <p>Loading Chart of Accounts...</p>
-                        </div>
-                    ) : (() => {
-                        const leafAccounts = flattenedAccounts.filter(a => a.headerType === 'leaf' && !a.rollupDetail);
-                        const totalOpening = leafAccounts.reduce((s, a) => s + (a.openingBalance || 0), 0);
-                        const totalDebit  = leafAccounts.reduce((s, a) => s + a.debitBalance,  0);
-                        const totalCredit = leafAccounts.reduce((s, a) => s + a.creditBalance, 0);
-                        const totalPeriodNet = leafAccounts.reduce((s, a) => s + (a.periodNetBalance || 0), 0);
-                        const totalNet    = leafAccounts.reduce((s, a) => s + (a.netBalance || 0), 0);
-                        
-                        const fmt = (n) => {
-                            if (isBalancesLoading && (balances && Object.keys(balances).length === 0)) return '...';
-                            return n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-                        };
-
-                        
-                        const netColor = (n) => n < 0 ? '#dc2626' : n > 0 ? '#059669' : '#6b7280';
-
-                        return (
-                        <table className="coa-table">
-                            <thead>
-                                <tr>
-                                    <th onClick={() => handleRequestSort('g/l code')} className="sortable">
-                                        G/L Code {sortConfig.key === 'g/l code' && (sortConfig.direction === 'asc' ? '↑' : '↓')}
-                                    </th>
-                                    <th onClick={() => handleRequestSort('name')} className="sortable">
-                                        Account Name {sortConfig.key === 'name' && (sortConfig.direction === 'asc' ? '↑' : '↓')}
-                                    </th>
-                                    <th onClick={() => handleRequestSort('category')} className="sortable">
-                                        Category {sortConfig.key === 'category' && (sortConfig.direction === 'asc' ? '↑' : '↓')}
-                                    </th>
-                                    <th>Statement</th>
-                                    <th className="num-col">Opening Balance</th>
-                                    <th className="num-col">Debit</th>
-                                    <th className="num-col">Credit</th>
-                                    <th className="num-col">Period Net</th>
-                                    <th className="num-col">Closing Net</th>
-                                    <th>Section</th>
-                                    <th>Actions</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {flattenedAccounts.length > 0 ? flattenedAccounts.map((acc, idx) => (
-                                    <tr key={idx} className={`coa-row-${acc.headerType} ${acc.rollupDetail ? 'coa-row-rollup-detail' : ''} ${acc.rollupParent ? 'coa-row-rollup-parent' : ''} ${collapsedHeaders.has(acc['g/l code']) ? 'is-collapsed' : ''}`}>
-                                        <td className="coa-code-cell">{acc['g/l code']}</td>
-                                        <td className="coa-name-cell" style={{ paddingLeft: acc.rollupDetail ? '64px' : acc.headerType === 'sub-header' ? '20px' : acc.headerType === 'leaf' ? '40px' : '0px' }}>
-                                            {acc.headerType !== 'leaf' && (
-                                                <span className="expand-icon" onClick={() => toggleHeader(acc['g/l code'])}>
-                                                    {collapsedHeaders.has(acc['g/l code']) ? '▶' : '▼'}
-                                                </span>
-                                            )}
-                                            <span onClick={() => acc.headerType !== 'leaf' ? toggleHeader(acc['g/l code']) : null} style={{ cursor: acc.headerType !== 'leaf' ? 'pointer' : 'default' }}>
-                                                {acc.name}
-                                            </span>
-                                            {acc.rollupDetail && <span className="coa-rollup-chip">under {acc.rollupParentName || 'Bank'}</span>}
-                                            {acc.rollupParent && <span className="coa-rollup-chip parent">bank total</span>}
-                                        </td>
-                                        <td>
-                                            <span className={`coa-badge badge-${acc.category?.toLowerCase()}`}>
-                                                {acc.category}
-                                            </span>
-                                        </td>
-                                        <td>{acc.type}</td>
-                                        <td className="num-col" style={{ color: '#475569', fontWeight: 600 }}>
-                                            {fmt(acc.openingBalance || 0)}
-                                        </td>
-                                        <td className="num-col bal-clickable" style={{ color: '#1d4ed8', fontWeight: 500 }}
-                                            onClick={() => handleOpenDrillDown(acc, 'debit')} title="Click to see debit transactions">
-                                            {fmt(acc.debitBalance)}
-                                        </td>
-                                        <td className="num-col bal-clickable" style={{ color: '#7c3aed', fontWeight: 500 }}
-                                            onClick={() => handleOpenDrillDown(acc, 'credit')} title="Click to see credit transactions">
-                                            {fmt(acc.creditBalance)}
-                                        </td>
-                                        <td className="num-col bal-clickable" style={{ fontWeight: 700, color: netColor(acc.periodNetBalance) }}
-                                            onClick={() => handleOpenDrillDown(acc, 'net')} title="Click to see period transactions">
-                                            {fmt(acc.periodNetBalance || 0)}
-                                        </td>
-                                        <td className="num-col bal-clickable" style={{ fontWeight: 700, color: netColor(acc.netBalance) }}
-                                            onClick={() => handleOpenDrillDown(acc, 'net')} title="Click to see closing balance transactions">
-                                            {fmt(acc.netBalance)}
-                                        </td>
-                                        <td>{acc.rollupDetail ? (acc.rollupParentName || 'Bank') : acc.parentSection}</td>
-                                        <td className="coa-actions">
-                                            <button className="coa-action-btn edit" title="Edit" onClick={() => handleOpenCOAModal(acc)}><MdEdit /></button>
-                                            <button className="coa-action-btn delete" title="Delete" onClick={() => handleDeleteCOA(acc)}><MdDelete /></button>
-                                        </td>
-                                    </tr>
-                                )) : (
-                                    <tr>
-                                        <td colSpan="11" className="coa-empty-state">No accounts found matching your filters.</td>
-                                    </tr>
-                                )}
-                            </tbody>
-                            {flattenedAccounts.length > 0 && (
-                                <tfoot>
-                                    <tr className="coa-totals-row">
-                                        <td colSpan="4"><strong>Totals ({leafAccounts.length} posting accounts)</strong></td>
-                                        <td className="num-col" style={{ color: '#475569', fontWeight: 700 }}>{fmt(totalOpening)}</td>
-                                        <td className="num-col" style={{ color: '#1d4ed8', fontWeight: 700 }}>{fmt(totalDebit)}</td>
-                                        <td className="num-col" style={{ color: '#7c3aed', fontWeight: 700 }}>{fmt(totalCredit)}</td>
-                                        <td className="num-col" style={{ fontWeight: 700, color: netColor(totalPeriodNet) }}>{fmt(totalPeriodNet)}</td>
-                                        <td className="num-col coa-tb-net" style={{ fontWeight: 700, color: netColor(totalNet) }} onClick={analyzeImbalances} title="Click to analyze Trial Balance">
-                                            {fmt(totalNet)}
-                                            <MdAnalytics className="tb-icon" />
-                                        </td>
-                                        <td colSpan="2"></td>
-                                    </tr>
-                                </tfoot>
-                            )}
-                        </table>
-                        );
-                    })()}
-                </div>
-            </div>
-        )
-    }
-
-    const renderReports = () => {
-        const fmt = (value) => Number(value || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })
-        const { profitLoss, trialBalance, balanceSheet } = reportData
-        const openReportLedger = (row, side = 'net') => {
-            if (!row?.code) return
-            handleOpenDrillDown({ 'g/l code': row.code, name: row.name }, side)
-        }
-        const renderLedgerAmount = (row, value, side = 'net') => (
-            <button
-                type="button"
-                className="report-ledger-link"
-                onClick={() => openReportLedger(row, side)}
-                title={`View ledger entries for ${row?.name || 'this account'}`}
-            >
-                {fmt(value)}
-            </button>
-        )
-        
-        return (
-            <div className="reports-wrapper fade-in">
-                <div className="reports-nav">
-                    <button className={reportType === 'PL' ? 'active' : ''} onClick={() => setReportType('PL')}>Profit & Loss</button>
-                    <button className={reportType === 'TB' ? 'active' : ''} onClick={() => setReportType('TB')}>Trial Balance</button>
-                    <button className={reportType === 'BS' ? 'active' : ''} onClick={() => setReportType('BS')}>Balance Sheet</button>
-                </div>
-                
-                <div className="report-content-card">
-                    <div className="report-card-header">
-                        <div className="report-titles">
-                            <h2>{reportType === 'PL' ? 'Income Statement' : reportType === 'BS' ? 'Balance Sheet' : 'Trial Balance'}</h2>
-                            <p className="report-period">Period: {new Date(fromDate).toLocaleDateString()} to {new Date(toDate).toLocaleDateString()}</p>
-                        </div>
-                        <div className="report-btns">
-                            <button className="j-btn-secondary" onClick={exportToExcel}><FaFileExcel /> Excel</button>
-                            <button className="j-btn-primary" onClick={exportToPDF}><MdPictureAsPdf /> PDF Report</button>
-                        </div>
-                    </div>
-
-                    {reportType === 'PL' ? (
-                        <div className="pl-body">
-                            <div className="pl-sect">
-                                <div className="pl-sect-head">REVENUE</div>
-                                {profitLoss.revenue.map((row) => (
-                                    <div className="pl-line" key={row.code}>
-                                        <span>{row.name}</span>
-                                        <span className="num">{renderLedgerAmount(row, row.amount, 'credit')}</span>
-                                    </div>
-                                ))}
-                                <div className="pl-subtotal">
-                                    <span>Total Revenue</span>
-                                    <span className="num">{fmt(profitLoss.totals.revenue)}</span>
-                                </div>
-                            </div>
-
-                            <div className="pl-sect">
-                                <div className="pl-sect-head">COST OF SALES</div>
-                                {profitLoss.costOfSales.map((row) => (
-                                    <div className="pl-line" key={row.code}>
-                                        <span>{row.name}</span>
-                                        <span className="num">{renderLedgerAmount(row, row.amount, 'debit')}</span>
-                                    </div>
-                                ))}
-                                <div className="pl-subtotal">
-                                    <span>Total Cost of Sales</span>
-                                    <span className="num">{fmt(profitLoss.totals.costOfSales)}</span>
-                                </div>
-                            </div>
-
-                            <div className="pl-major-row gross">
-                                <span>GROSS PROFIT</span>
-                                <span className="num">{fmt(profitLoss.totals.grossProfit)}</span>
-                            </div>
-
-                            <div className="pl-sect">
-                                <div className="pl-sect-head">EXPENSES</div>
-                                {profitLoss.expenses.map((row) => (
-                                    <div className="pl-line" key={row.code}>
-                                        <span>{row.name}</span>
-                                        <span className="num">{renderLedgerAmount(row, row.amount, 'debit')}</span>
-                                    </div>
-                                ))}
-                                <div className="pl-subtotal">
-                                    <span>Total Operating Expenses</span>
-                                    <span className="num">{fmt(profitLoss.totals.expenses)}</span>
-                                </div>
-                            </div>
-
-                            <div className="pl-major-row net">
-                                <span>NET INCOME / (LOSS)</span>
-                                <span className="num">{fmt(profitLoss.totals.netIncome)}</span>
-                            </div>
-                        </div>
-                    ) : reportType === 'BS' ? (
-                        <div className="pl-body">
-                            <div className="pl-sect">
-                                <div className="pl-sect-head">ASSETS</div>
-                                {balanceSheet.assets.map((row) => (
-                                    <div className="pl-line" key={`asset-${row.code}`}>
-                                        <span>{row.name}</span>
-                                        <span className="num">{renderLedgerAmount(row, row.amount, 'debit')}</span>
-                                    </div>
-                                ))}
-                                <div className="pl-subtotal">
-                                    <span>Total Assets</span>
-                                    <span className="num">{fmt(balanceSheet.totals.assets)}</span>
-                                </div>
-                            </div>
-
-                            <div className="pl-sect">
-                                <div className="pl-sect-head">LIABILITIES</div>
-                                {balanceSheet.liabilities.map((row) => (
-                                    <div className="pl-line" key={`liability-${row.code}`}>
-                                        <span>{row.name}</span>
-                                        <span className="num">{renderLedgerAmount(row, row.amount, 'credit')}</span>
-                                    </div>
-                                ))}
-                            </div>
-
-                            <div className="pl-sect">
-                                <div className="pl-sect-head">EQUITY</div>
-                                {balanceSheet.equity.map((row) => (
-                                    <div className="pl-line" key={`equity-${row.code}`}>
-                                        <span>{row.name}</span>
-                                        <span className="num">{renderLedgerAmount(row, row.amount, 'credit')}</span>
-                                    </div>
-                                ))}
-                                <div className="pl-subtotal">
-                                    <span>Total Liabilities + Equity</span>
-                                    <span className="num">{fmt(balanceSheet.totals.liabilitiesAndEquity)}</span>
-                                </div>
-                            </div>
-                        </div>
-                    ) : (
-                        <div className="tb-body">
-                            <table className="report-grid">
-                                <thead>
-                                    <tr>
-                                        <th>Account Details</th>
-                                        <th className="num">Opening Balance</th>
-                                        <th className="num">Debit</th>
-                                        <th className="num">Credit</th>
-                                        <th className="num">Period Net</th>
-                                        <th className="num">Closing Net</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {trialBalance.rows.map((row) => {
-                                        return (
-                                            <tr key={row.code}>
-                                                <td>
-                                                    <span className="tb-code">{row.code}</span>
-                                                    <span className="tb-name">{row.name}</span>
-                                                </td>
-                                                <td className="num">{fmt(row.openingBalance || 0)}</td>
-                                                <td className="num">{renderLedgerAmount(row, row.debit, 'debit')}</td>
-                                                <td className="num">{renderLedgerAmount(row, row.credit, 'credit')}</td>
-                                                <td className="num">{renderLedgerAmount(row, row.periodNet || 0, 'net')}</td>
-                                                <td className="num">{renderLedgerAmount(row, row.net, 'net')}</td>
-                                            </tr>
-                                        )
-                                    })}
-                                </tbody>
-                                <tfoot>
-                                    <tr>
-                                        <td>TOTALS</td>
-                                        <td className="num">{fmt(trialBalance.totals.openingBalance || 0)}</td>
-                                        <td className="num">{fmt(trialBalance.totals.debit)}</td>
-                                        <td className="num">{fmt(trialBalance.totals.credit)}</td>
-                                        <td className="num">{fmt(trialBalance.totals.periodNet || 0)}</td>
-                                        <td className="num">{fmt(trialBalance.totals.net)}</td>
-                                    </tr>
-                                </tfoot>
-                            </table>
-                        </div>
-                    )}
-                </div>
-            </div>
-        )
-    }
-
     // Build Closing / Build with Ledger used to be here, removed, not just
     // hidden: confirmed by tracing the actual backend routes that
     // compute-closings-range (Build Monthly Closings / Build Monthly +
@@ -3356,51 +2093,51 @@ const Journals = () => {
     // panel never describes something that isn't actually on screen.
     const closingActionHelp = [
         {
-            label: 'Confirm Closing',
+            label: 'Confirm closing',
             title: 'Mark the closing as reviewed. Confirmed closings can still be corrected before they are locked.',
         },
         {
-            label: 'Lock Closing',
+            label: 'Lock closing',
             title: 'Lock the closing to prevent normal recompute. Admin override is required to change it.',
         },
         {
-            label: 'Rebuild Closing',
+            label: 'Rebuild closing',
             title: 'Rebuild the currently selected last closing from the latest source records.',
         },
         {
-            label: 'Build Monthly Closings',
+            label: 'Build monthly closings',
             title: 'Build missing month-end closing snapshots (from the earliest posting through the selected period) so opening balances load from saved closings instead of recalculating all history. Uses the real General Ledger, the same source every report and dashboard total reads from.',
         },
         {
-            label: 'Build Monthly + Ledgers',
-            title: 'Same as Build Monthly Closings, and also stores raw ledger traces in each closing snapshot for audit drill-down. Heavier to run, so use it when you need proof lines rather than for routine catch-up.',
+            label: 'Build monthly closings with ledgers',
+            title: 'Same as Build monthly closings, and also stores raw ledger traces in each closing snapshot for audit drill-down. Heavier to run, so use it when you need proof lines rather than for routine catch-up.',
         },
         {
-            label: 'Monthly Closing List',
+            label: 'Open monthly closings',
             title: 'View all monthly closing builds, summaries, audit state, and locking controls.',
         },
         {
-            label: 'Find Late Changes',
+            label: 'Find late changes',
             title: 'Detect backdated or changed transactions that may affect previous closings and add those closings to the recheck queue.',
         },
         {
-            label: 'Review Queue',
+            label: 'Open the recheck queue',
             title: 'Open the list of closing dates waiting to be reprocessed.',
         },
         {
-            label: 'Run Queue',
+            label: 'Run the recheck queue',
             title: 'Recompute queued closings that are not locked, then refresh accounting summaries.',
         },
         {
-            label: 'Admin Override Run',
+            label: 'Run the queue, locked months too',
             title: 'Admin-only queue processing for locked closings. Use carefully when a locked period must be corrected.',
         },
         {
-            label: 'Populate GL Backlog',
+            label: 'Populate GL backlog',
             title: "One-time (re-runnable) tool: posts real General Ledger entries for existing Sales/Orders, Purchase, Inventory, Asset, and Business Partner records that don't have one yet, including into already-locked historical periods. Safe to run more than once, already-posted records are skipped, never duplicated.",
         },
         {
-            label: 'Migrate Old Desktop Data',
+            label: 'Migrate old desktop data',
             desktopOnly: true,
             title: "Desktop build only, tenant super admin only. One-time (re-runnable) tool for an old local install upgraded from a pre-accounting version of this app: posts missing General Ledger entries for this computer's historical Sales, Purchase, and Inventory records from before this app's accounting engine existed, fixing dashboard totals (like Sales Amount) that silently omitted anything from before the upgrade.",
         },
@@ -3459,7 +2196,9 @@ const Journals = () => {
             setGlRows(Array.isArray(resp.rows) ? resp.rows : [])
             setGlTotalCount(resp.totalCount || 0)
             setGlPage(page)
+            setGlFailed('')
         } catch (error) {
+            setGlFailed(error.message || 'The general ledger could not be loaded.')
             setAlertState('error')
             setAlert(error.message || 'Failed to load general ledger')
             setAlertTimeout(4000)
@@ -3555,13 +2294,9 @@ const Journals = () => {
         navigate(`${route}?${params.toString()}`)
     }
 
-    const handleReverseGlRow = async (row) => {
+    const handleReverseGlRow = async (row, confirmed = false) => {
         if (!row.canReverse) return;
-        const confirmMsg = row.journalBatchId
-            ? 'This posting is part of a linked Journal batch. Reversing it will reverse every posting in that batch together. Continue?'
-            : 'Reverse this Journal entry? This posts a new offsetting entry; nothing is edited or deleted.'
-        // eslint-disable-next-line no-alert
-        if (!await confirmAction(confirmMsg)) return;
+        if (!confirmed) { setReverseAsk(row); return; }
         setGlReversing(true)
         try {
             const resp = await fetchServer("POST", { entryId: row._id }, "reverseGeneralLedgerEntry", server)
@@ -3586,167 +2321,6 @@ const Journals = () => {
     const fmtGlAmt = (n) => (n ? Number(n).toLocaleString(undefined, { minimumFractionDigits: 2 }) : '-')
     const fmtGlDate = (d) => (d ? new Date(Number(d) || d).toLocaleString() : '-')
 
-    const renderJournalImportErrors = () => {
-        if (!journalImportErrors) return null;
-        return (
-            <div className="journals-modal-overlay" style={getModalOverlayStyle()} onClick={() => setJournalImportErrors(null)}>
-                <div className="journals-modal modal-large" onClick={e => e.stopPropagation()}>
-                    <div className="journals-modal-header">
-                        <h2>Import rejected, nothing was posted</h2>
-                        <button className="journals-modal-close" onClick={() => setJournalImportErrors(null)}><MdClose /></button>
-                    </div>
-                    <div className="journals-modal-body">
-                        <p className="dd-subtitle">Fix every issue below in the spreadsheet and re-import. No postings are created while any error remains.</p>
-                        <ul className="gl-import-error-list">
-                            {journalImportErrors.map((err, idx) => <li key={idx}>{err}</li>)}
-                        </ul>
-                    </div>
-                    <div className="journals-modal-footer">
-                        <button className="j-btn-primary" onClick={() => setJournalImportErrors(null)}>Close</button>
-                    </div>
-                </div>
-            </div>
-        )
-    }
-
-    const renderGlDetailPanel = () => {
-        if (!glDetailRow) return null;
-        const row = glDetailRow
-        const fields = [
-            ['Posting Date', row.postingDate],
-            ['Created At', fmtGlDate(row.createdAt)],
-            ['Document No', row.documentNo],
-            ['Reference', row.reference],
-            ['Description', row.desc],
-            ['Source Module', row.source],
-            ['Source Id', row.sourceId],
-            ['Document Type', row.documentType],
-            ['Entry Type', row.entryType],
-            ['Handler Id', row.handlerId],
-            ['Account Code', row.accountCode],
-            ['Account Name', row.accountName],
-            ['Account Type', row.accountType],
-            ['Balancing Account Code', row.balAccountCode],
-            ['Balancing Account Type', row.balAccountType],
-            ['Debit', fmtGlAmt(row.debit)],
-            ['Credit', fmtGlAmt(row.credit)],
-            ['Journal Batch Id', row.journalBatchId],
-            ['Reversed At', row.reversedAt ? fmtGlDate(row.reversedAt) : 'Not reversed'],
-            ['Reverses Entry Id', row.reversesEntryId],
-        ]
-        return (
-            <div className="journals-modal-overlay" style={getModalOverlayStyle()} onClick={() => setGlDetailRow(null)}>
-                <div className="journals-modal gl-detail-modal" onClick={e => e.stopPropagation()}>
-                    <div className="journals-modal-header">
-                        <h2>General Ledger Entry Detail</h2>
-                        <button className="journals-modal-close" onClick={() => setGlDetailRow(null)}><MdClose /></button>
-                    </div>
-                    <div className="journals-modal-body">
-                        <div className="gl-detail-grid">
-                            {fields.map(([label, value]) => (
-                                <div className="gl-detail-field" key={label}>
-                                    <span className="gl-detail-label">{label}</span>
-                                    <span className="gl-detail-value">{value === null || value === undefined || value === '' ? '-' : String(value)}</span>
-                                </div>
-                            ))}
-                        </div>
-                    </div>
-                    <div className="journals-modal-footer">
-                        {row.source !== 'Journal' && GL_SOURCE_ROUTE_MAP[row.source] && (
-                            <button className="j-btn-secondary" onClick={() => handleGoToSource(row)}>Go to source</button>
-                        )}
-                        {row.canReverse && (
-                            <button className="j-btn-primary gl-reverse-btn" onClick={() => handleReverseGlRow(row)} disabled={glReversing}>
-                                {glReversing ? 'Reversing...' : 'Reverse Entry'}
-                            </button>
-                        )}
-                    </div>
-                </div>
-            </div>
-        )
-    }
-
-    // Shared by the Journals-tab GL table and the COA drill-down modal.
-    // Same columns, same actions, so the two views can never drift apart
-    // again the way the drill-down's old narrower table had.
-    const renderGlRowsTable = (rows, { emptyTitle = 'No General Ledger entries found', emptyBody = 'No entries match the current filters.', showTotals = false } = {}) => {
-        if (!rows.length) {
-            return (
-                <div className="journal-empty-state">
-                    <div className="journal-empty-icon"><MdOutlineReceiptLong /></div>
-                    <h3>{emptyTitle}</h3>
-                    <p>{emptyBody}</p>
-                </div>
-            )
-        }
-        return (
-            <table className="dd-table gl-table">
-                <thead>
-                    <tr>
-                        <th>Posting Date</th>
-                        <th>Document No</th>
-                        <th>Reference</th>
-                        <th>Description</th>
-                        <th>Source</th>
-                        <th>Document Type</th>
-                        <th>Entry Type</th>
-                        <th>Handler Id</th>
-                        <th>Account Code</th>
-                        <th>Account Name</th>
-                        <th>Account Type</th>
-                        <th className="num-col">Debit</th>
-                        <th className="num-col">Credit</th>
-                        <th>Bal Account Code</th>
-                        <th>Bal Account Type</th>
-                        <th>Reversed</th>
-                        <th>Actions</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {rows.map((row, idx) => (
-                        <tr key={row.rowId || `${row._id}-${idx}`} className={row.reversedAt ? 'gl-row-reversed' : ''}>
-                            <td>{row.postingDate}</td>
-                            <td>{row.documentNo || '-'}</td>
-                            <td>{row.reference || '-'}</td>
-                            <td className="dd-desc">{row.desc}</td>
-                            <td><span className={`dd-source-badge src-${(row.source || '').toLowerCase()}`}>{row.source}</span></td>
-                            <td>{row.documentType || ''}</td>
-                            <td>{row.entryType || ''}</td>
-                            <td>{row.handlerId || ''}</td>
-                            <td>{row.accountCode}</td>
-                            <td>{row.accountName}</td>
-                            <td>{row.accountType}</td>
-                            <td className="num-col dd-debit">{fmtGlAmt(row.debit)}</td>
-                            <td className="num-col dd-credit">{fmtGlAmt(row.credit)}</td>
-                            <td>{row.balAccountCode}</td>
-                            <td>{row.balAccountType}</td>
-                            <td>{row.reversedAt ? 'Yes' : 'No'}</td>
-                            <td className="gl-actions">
-                                <button className="j-btn-icon" title="View details" onClick={() => setGlDetailRow(row)}>Details</button>
-                                {GL_SOURCE_ROUTE_MAP[row.source] && (
-                                    <button className="j-btn-icon" title="Go to source" onClick={() => handleGoToSource(row)}>Go to source</button>
-                                )}
-                                {row.canReverse && (
-                                    <button className="j-btn-icon gl-reverse-btn" title="Reverse this entry" onClick={() => handleReverseGlRow(row)}>Reverse</button>
-                                )}
-                            </td>
-                        </tr>
-                    ))}
-                </tbody>
-                {showTotals && (
-                    <tfoot>
-                        <tr className="dd-totals">
-                            <td colSpan="11"><strong>Totals ({rows.length} lines)</strong></td>
-                            <td className="num-col" style={{ color: '#1d4ed8', fontWeight: 700 }}>{fmtGlAmt(rows.reduce((s, r) => s + (r.debit || 0), 0))}</td>
-                            <td className="num-col" style={{ color: '#7c3aed', fontWeight: 700 }}>{fmtGlAmt(rows.reduce((s, r) => s + (r.credit || 0), 0))}</td>
-                            <td colSpan="4"></td>
-                        </tr>
-                    </tfoot>
-                )}
-            </table>
-        )
-    }
-
     const handleExportGl = async (format) => {
         setGlExporting(true)
         try {
@@ -3768,418 +2342,1249 @@ const Journals = () => {
         }
     }
 
-    const renderJournalPostings = () => {
+    // ---- Who may do what. The server checks each of these again on its own
+    // (modulePermissions.js ROUTE_RULES, assertChartOfAccountsWriteAllowed,
+    // isAdmin in accounting.js); hiding a button only spares a refusal. ----
+    const perms = companyRecord?.permissions || []
+    const isAdmin = companyRecord?.status === 'admin'
+    const mayPost = isAdmin || perms.includes('all') || perms.includes('journals')
+    const linkTo = useModuleLink()
+    const maySee = (page) => (isAdmin || perms.includes('all') || perms.includes(page)) && (enabledModules || []).includes(page)
+
+    const money = (value) => Number(value || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+    const who = (id) => {
+        if (!id) return ''
+        const key = String(id)
+        const person = (employees || []).find((employee) => String(employee.i_d) === key)
+        if (person) return `${`${person.firstName || ''} ${person.lastName || ''}`.trim() || key} (${key})`
+        const profile = (profiles || []).find((item) => item.emailid === key)
+        return profile?.name ? `${profile.name} (${key})` : key
+    }
+    const plural = (n, one, many) => `${Number(n || 0).toLocaleString()} ${Number(n) === 1 ? one : many}`
+
+    // Figures for the whole chart, whatever the search or folded sections.
+    // The table foot keeps the old rule of adding up the accounts on show.
+    const allTotals = useMemo(() => Object.values(balances || {}).reduce((sum, bal) => {
+        if (!bal || bal.rollupDetail || bal.rolledUpTo) return sum
+        return {
+            debit: sum.debit + Number(bal.periodDebit ?? bal.debit ?? 0),
+            credit: sum.credit + Number(bal.periodCredit ?? bal.credit ?? 0),
+            net: sum.net + Number(bal.net || 0),
+        }
+    }, { debit: 0, credit: 0, net: 0 }), [balances])
+    const postingAccountCount = useMemo(() => coaData.reduce((count, section) => count + (section.accounts || []).filter((acc) => acc['g/l code'] && (acc['header-type'] || 'leaf') === 'leaf').length, 0), [coaData])
+    const shownLeaves = flattenedAccounts.filter((a) => a.headerType === 'leaf' && !a.rollupDetail)
+    const shownTotals = shownLeaves.reduce((sum, a) => ({
+        opening: sum.opening + (a.openingBalance || 0),
+        debit: sum.debit + (a.debitBalance || 0),
+        credit: sum.credit + (a.creditBalance || 0),
+        period: sum.period + (a.periodNetBalance || 0),
+        net: sum.net + (a.netBalance || 0),
+    }), { opening: 0, debit: 0, credit: 0, period: 0, net: 0 })
+    const balancesWaiting = isBalancesLoading && Object.keys(balances || {}).length === 0
+    const balanced = Math.abs(allTotals.net) < 0.01
+    const figure = (value) => (balancesWaiting ? '...' : money(value))
+
+    const sourceModule = { '/pos': 'POS', '/accommodations': 'Accommodation', '/sales': 'Sales', '/expenses': 'Expenses', '/assets': 'Assets', '/business-partners': 'Customers and Vendors', '/inventory': 'Inventory', '/delivery': 'Delivery' }
+    const sourceRoute = (row) => {
+        const route = GL_SOURCE_ROUTE_MAP[row?.source]
+        return route && maySee(route.slice(1)) ? route : ''
+    }
+
+    // ---- Dates, shared by every tab ----
+    const applyDates = () => (activeTab === 'JOURNALS' ? applyGlFilters() : applyAccountingDateRange())
+    const pickPreset = (preset) => {
+        const { from, to } = setDatePreset(preset)
+        if (activeTab === 'JOURNALS') loadGeneralLedger(0, glFilters, from, to)
+    }
+    const datesChanged = draftFromDate !== fromDate || draftToDate !== toDate
+    const dateFields = (
+        <>
+            <Field label='From'>
+                <input type='date' value={draftFromDate} max={draftToDate || undefined} onChange={(e) => setDraftFromDate(e.target.value)} />
+            </Field>
+            <Field label='To'>
+                <input type='date' value={draftToDate} min={draftFromDate || undefined} onChange={(e) => setDraftToDate(e.target.value)} />
+            </Field>
+            <Field label='Quick dates'>
+                <select value='' onChange={(e) => { if (e.target.value) pickPreset(e.target.value) }}>
+                    <option value=''>Choose a period</option>
+                    <option value='MTD'>This month so far</option>
+                    <option value='QTR'>This quarter so far</option>
+                    <option value='YTD'>This year so far</option>
+                    <option value='30D'>Last 30 days</option>
+                </select>
+            </Field>
+            <Button variant={datesChanged ? 'primary' : 'secondary'} onClick={applyDates} disabled={!draftFromDate || !draftToDate || (activeTab !== 'JOURNALS' && !datesChanged)}>Show these dates</Button>
+        </>
+    )
+
+    // ---- General Ledger lines, used by the Journals tab and every drill-down ----
+    const GL_COLUMNS = [
+        { key: 'postingDate', label: 'Posting date', date: true },
+        { key: 'documentNo', label: 'Document no' },
+        { key: 'reference', label: 'Reference' },
+        { key: 'desc', label: 'Description' },
+        { key: 'source', label: 'Source' },
+        { key: 'documentType', label: 'Document type' },
+        { key: 'entryType', label: 'Entry type' },
+        { key: 'handlerId', label: 'Handled by' },
+        { key: 'accountCode', label: 'Account code' },
+        { key: 'accountName', label: 'Account name' },
+        { key: 'accountType', label: 'Account type' },
+        { key: 'debit', label: 'Debit', number: true },
+        { key: 'credit', label: 'Credit', number: true },
+        { key: 'balAccountCode', label: 'Balancing account code' },
+        { key: 'balAccountType', label: 'Balancing account type' },
+        { key: 'reversedAt', label: 'Reversed' },
+    ]
+    const glCell = (column, row) => {
+        if (column.key === 'source') return <Tag tone={row.source ? '' : 'info'}>{row.source || 'Journal'}</Tag>
+        if (column.key === 'handlerId') return who(row.handlerId) || '-'
+        if (column.number) return fmtGlAmt(row[column.key])
+        if (column.key === 'reversedAt') return row.reversedAt ? <Tag tone='warn'>Reversed</Tag> : 'No'
+        const value = row[column.key]
+        return value === null || value === undefined || value === '' ? '-' : String(value)
+    }
+    const glTable = (rows, { totals = false } = {}) => (
+        <table className='ux-table jx-gl'>
+            <thead>
+                <tr>
+                    {GL_COLUMNS.map((column) => <th key={column.key} className={column.number ? 'is-number' : undefined}>{column.label}</th>)}
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {rows.map((row, idx) => {
+                    const route = sourceRoute(row)
+                    return (
+                        <tr key={row.rowId || `${row._id}-${idx}`} className={`is-link${row.reversedAt ? ' is-reversed' : ''}`} onClick={() => setGlDetailRow(row)}>
+                            {GL_COLUMNS.map((column, cIndex) => (
+                                <td key={column.key} data-label={column.label} className={column.number ? 'is-number' : column.key === 'desc' ? 'jx-desc' : undefined}>
+                                    {cIndex === 0 ? <button type='button' className='ux-row-button'>{glCell(column, row)}</button> : glCell(column, row)}
+                                </td>
+                            ))}
+                            <td data-label='Actions' onClick={(e) => e.stopPropagation()}>
+                                <div className='jx-row-actions'>
+                                    <Button small onClick={() => setGlDetailRow(row)}>Open entry</Button>
+                                    {route ? <Button small onClick={() => handleGoToSource(row)}><IoOpenOutline /> Open in {sourceModule[route]}</Button> : null}
+                                    {row.canReverse && mayPost ? <Button small variant='danger' onClick={() => handleReverseGlRow(row)}><IoArrowUndoOutline /> Reverse entry</Button> : null}
+                                </div>
+                            </td>
+                        </tr>
+                    )
+                })}
+            </tbody>
+            {totals && rows.length ? (
+                <tfoot>
+                    <tr>
+                        <td colSpan={11}><strong>{`Totals, ${plural(rows.length, 'line', 'lines')}`}</strong></td>
+                        <td className='is-number'><strong>{fmtGlAmt(rows.reduce((s, r) => s + (r.debit || 0), 0))}</strong></td>
+                        <td className='is-number'><strong>{fmtGlAmt(rows.reduce((s, r) => s + (r.credit || 0), 0))}</strong></td>
+                        <td colSpan={4} />
+                    </tr>
+                </tfoot>
+            ) : null}
+        </table>
+    )
+
+    // ---- Panels and questions ----
+    const drillPanel = () => {
+        if (!drillDown) return null
+        const rows = rawLedger[drillDown.glCode] || []
+        const filtered = drillDown.side === 'net' ? rows : rows.filter((r) => r._side === drillDown.side)
+        const sideLabel = drillDown.side === 'net' ? 'Debits and credits' : drillDown.side === 'debit' ? 'Debits only' : 'Credits only'
+        const summary = { Account: `${drillDown.glCode} ${drillDown.accountName}`, Side: sideLabel }
+        const compInfo = { name: companyRecord?.name || 'Enterprise', logoUrl: centralCompany?.logoUrl || null }
+        const dRange = { startDate: fromDate, endDate: toDate }
+        const balanceHint = drillDown.balance
+            ? `Balance: debit ${fmtGlAmt(drillDown.balance.debit)}, credit ${fmtGlAmt(drillDown.balance.credit)}, net ${fmtGlAmt(drillDown.balance.net)}.`
+            : ''
+        return (
+            <SlideOver wide title={`Ledger lines for ${drillDown.glCode} ${drillDown.accountName}`} subtitle={`${sideLabel}, ${fromDate} to ${toDate}`} onClose={() => setDrillDown(null)}>
+                <div className='jx-buttons'>
+                    <Button onClick={() => exportGlToExcel(filtered, compInfo, dRange, summary, `Ledger_${drillDown.glCode}`)} disabled={!filtered.length}><IoDownloadOutline /> Download Excel</Button>
+                    <Button onClick={() => exportGlToPDF(filtered, compInfo, dRange, summary, `Ledger_${drillDown.glCode}`)} disabled={!filtered.length}><IoDocumentTextOutline /> Download PDF</Button>
+                </div>
+                {isDrillDownLoading ? <Loading label='Loading the ledger lines' /> : filtered.length ? (
+                    <Card flush>
+                        <Paged rows={filtered} label='ledger lines' size={50} sizes={[200]} resetKey={`${drillDown.glCode}|${drillDown.side}`}>{(page) => glTable(page, { totals: false })}</Paged>
+                        <p className='jx-sum-line'>{`${plural(filtered.length, 'line', 'lines')}: debit ${fmtGlAmt(filtered.reduce((s, r) => s + (r.debit || 0), 0))}, credit ${fmtGlAmt(filtered.reduce((s, r) => s + (r.credit || 0), 0))}.`}</p>
+                    </Card>
+                ) : (
+                    <Empty title='No ledger lines for this account in these dates'>
+                        {balanceHint || null}
+                        {drillDown.openingBaseClosingDate ? ` This balance may include opening values from the closing saved on ${drillDown.openingBaseClosingDate}.` : ' A figure here can come from the opening balance carried in from before the From date. Set an earlier From date to see those lines.'}
+                    </Empty>
+                )}
+            </SlideOver>
+        )
+    }
+
+    const glDetailPanel = () => {
+        if (!glDetailRow) return null
+        const row = glDetailRow
+        const route = sourceRoute(row)
+        const fields = [
+            ['Posting date', row.postingDate],
+            ['Created', fmtGlDate(row.createdAt)],
+            ['Document no', row.documentNo],
+            ['Reference', row.reference],
+            ['Description', row.desc],
+            ['Source module', row.source || 'Journal'],
+            ['Source record', row.sourceId],
+            ['Document type', row.documentType],
+            ['Entry type', row.entryType],
+            ['Handled by', who(row.handlerId)],
+            ['Account code', row.accountCode],
+            ['Account name', row.accountName],
+            ['Account type', row.accountType],
+            ['Balancing account code', row.balAccountCode],
+            ['Balancing account type', row.balAccountType],
+            ['Debit', fmtGlAmt(row.debit)],
+            ['Credit', fmtGlAmt(row.credit)],
+            ['Journal batch', row.journalBatchId],
+            ['Reversed', row.reversedAt ? fmtGlDate(row.reversedAt) : 'Not reversed'],
+            ['Reverses entry', row.reversesEntryId],
+        ]
+        return (
+            <SlideOver
+                title={`Ledger entry ${row.documentNo || row.reference || ''}`.trim()}
+                subtitle={[row.postingDate, row.accountCode ? `account ${row.accountCode}` : ''].filter(Boolean).join(', ')}
+                onClose={() => setGlDetailRow(null)}
+                footer={(
+                    <>
+                        {route && row.source !== 'Journal' ? <Button onClick={() => handleGoToSource(row)}><IoOpenOutline /> Open in {sourceModule[route]}</Button> : null}
+                        {row.canReverse && mayPost ? <Button variant='danger' onClick={() => handleReverseGlRow(row)} disabled={glReversing}><IoArrowUndoOutline /> {glReversing ? 'Reversing...' : 'Reverse entry'}</Button> : null}
+                    </>
+                )}
+            >
+                {row.reversedAt ? <Notice tone='warn' title='This entry was reversed'>{`An offsetting entry was posted on ${fmtGlDate(row.reversedAt)}. Nothing was edited or deleted.`}</Notice> : null}
+                {!GL_SOURCE_ROUTE_MAP[row.source] && row.source && row.source !== 'Journal' ? <p className='ux-note'>This module has no page that opens one record, so everything known about the entry is shown here.</p> : null}
+                <dl className='jx-detail'>
+                    {fields.map(([label, value]) => (
+                        <div key={label}><dt>{label}</dt><dd>{value === null || value === undefined || value === '' ? '-' : String(value)}</dd></div>
+                    ))}
+                </dl>
+            </SlideOver>
+        )
+    }
+
+    const reverseDialog = reverseAsk ? (
+        <Dialog
+            title='Reverse this entry?'
+            onClose={() => setReverseAsk(null)}
+            footer={<><Button onClick={() => setReverseAsk(null)}>Keep it</Button><Button variant='danger' disabled={glReversing} onClick={() => { const row = reverseAsk; setReverseAsk(null); handleReverseGlRow(row, true) }}>{reverseAsk.journalBatchId ? 'Reverse the whole batch' : 'Reverse entry'}</Button></>}
+        >
+            <p>{reverseAsk.journalBatchId
+                ? 'This posting is part of a linked journal batch. Reversing it reverses every posting in that batch together.'
+                : 'This posts a new offsetting entry. Nothing is edited or deleted.'}</p>
+        </Dialog>
+    ) : null
+
+    const accountPanel = showCOAModal ? (
+        <SlideOver
+            title={editAcc ? `Edit account ${editAcc['g/l code']}` : 'New account'}
+            subtitle='Category and statement follow the section the account sits in.'
+            onClose={() => setShowCOAModal(false)}
+            footer={<><Button onClick={() => setShowCOAModal(false)}>Cancel</Button><Button variant='primary' onClick={handleSaveCOA} disabled={isSaving}>{isSaving ? 'Saving...' : 'Save account'}</Button></>}
+        >
+            <div className='jx-fields'>
+                <Field label='Section' wide>
+                    <select value={coaForm.parentSectionId} onChange={handleParentSectionChange}>
+                        <option value=''>Choose the section</option>
+                        {coaData.map((sec) => <option key={sec._id} value={sec._id}>{sec['g/l code']} {sec.name}</option>)}
+                    </select>
+                </Field>
+                <Field label='G/L code' hint='Picking a section suggests the next free code.'>
+                    <input type='number' value={coaForm['g/l code']} onChange={(e) => setCoaForm({ ...coaForm, 'g/l code': e.target.value })} />
+                </Field>
+                <Field label='Account name'>
+                    <input type='text' value={coaForm.name} onChange={(e) => setCoaForm({ ...coaForm, name: e.target.value })} placeholder='For example, Office supplies' />
+                </Field>
+                <Field label='Category'>
+                    <select value={coaForm.category} disabled onChange={(e) => setCoaForm({ ...coaForm, category: e.target.value })}>
+                        {['Asset', 'Liability', 'Equity', 'Revenue', 'Expense'].map((c) => <option key={c} value={c}>{c}</option>)}
+                    </select>
+                </Field>
+                <Field label='Statement'>
+                    <select value={coaForm.type} disabled onChange={(e) => setCoaForm({ ...coaForm, type: e.target.value })}>
+                        <option value='Balance Sheet'>Balance Sheet</option>
+                        <option value='Income Statement'>Income Statement</option>
+                    </select>
+                </Field>
+            </div>
+        </SlideOver>
+    ) : null
+
+    const deleteDialog = deleteAsk ? (() => {
+        const { acc, checking, lines, failed } = deleteAsk
+        const name = `${acc.name} (${acc['g/l code']})`
+        if (checking) return <Dialog title={`Delete ${name}?`} onClose={() => setDeleteAsk(null)}><Loading label='Checking the ledger for lines on this account' rows={1} /></Dialog>
+        if (failed) {
+            return (
+                <Dialog title='The ledger could not be checked' onClose={() => setDeleteAsk(null)} footer={<><Button onClick={() => setDeleteAsk(null)}>Close</Button><Button variant='primary' onClick={() => handleDeleteCOA(acc)}>Check again</Button></>}>
+                    <p>{`Nothing was deleted. ${failed}`}</p>
+                </Dialog>
+            )
+        }
+        if (lines > 0) {
+            return (
+                <Dialog title={`${name} has ledger lines`} onClose={() => setDeleteAsk(null)} footer={<><Button onClick={() => setDeleteAsk(null)}>Close</Button><Button variant='primary' onClick={() => { setDeleteAsk(null); handleOpenCOAModal(acc) }}><IoCreateOutline /> Edit the account instead</Button></>}>
+                    <p>{`${plural(lines, 'ledger line uses', 'ledger lines use')} this account, so it stays for the audit trail. Rename it, or move its balance to another account with a journal entry.`}</p>
+                </Dialog>
+            )
+        }
+        return (
+            <Dialog title={`Delete ${name}?`} onClose={() => setDeleteAsk(null)} footer={<><Button onClick={() => setDeleteAsk(null)}>Keep it</Button><Button variant='danger' disabled={isSaving} onClick={() => handleDeleteCOA(acc, true)}><IoTrashOutline /> Delete account</Button></>}>
+                <p>No ledger line uses this account. Check it is not chosen in Account links before deleting it, or postings that use that link will be refused.</p>
+            </Dialog>
+        )
+    })() : null
+
+    const mappingSelect = (value, onChange, label) => (
+        <Field label={label} key={label}>
+            <select value={value || ''} disabled={!isAdmin} onChange={(e) => onChange(e.target.value)}>
+                <option value=''>Choose a G/L account</option>
+                {leafAccountOptions.map((option) => <option key={option.code} value={option.code}>{option.label}</option>)}
+            </select>
+        </Field>
+    )
+    const mappingList = (title, rows = [], onChange, field = 'accountCode') => (
+        <Card title={title} key={title} flush>
+            {rows.length ? (
+                <TableRoom>
+                    <table className='ux-table'>
+                        <thead><tr><th>Item</th><th>G/L account</th></tr></thead>
+                        <tbody>
+                            {rows.map((row, index) => (
+                                <tr key={`${title}-${row.key}-${index}`}>
+                                    <td data-label='Item'>{row.label || row.key}</td>
+                                    <td data-label='G/L account'>
+                                        <select className='ux-input' aria-label={`G/L account for ${row.label || row.key}`} value={row[field] || ''} disabled={!isAdmin} onChange={(e) => onChange(index, e.target.value)}>
+                                            <option value=''>Choose a G/L account</option>
+                                            {leafAccountOptions.map((option) => <option key={option.code} value={option.code}>{option.label}</option>)}
+                                        </select>
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </TableRoom>
+            ) : <p className='ux-note jx-pad'>Nothing set up here yet. Items appear once they exist in Settings.</p>}
+        </Card>
+    )
+    const linksPanel = () => {
+        if (!showMappingsModal) return null
+        const modules = accountingMappings?.modules || {}
+        const group = (title, items) => (
+            <Card title={title} key={title}>
+                <div className='jx-fields'>{items.map(([moduleName, field, label]) => mappingSelect(modules[moduleName]?.[field], (value) => updateMappingField(moduleName, field, value), label))}</div>
+            </Card>
+        )
+        return (
+            <SlideOver
+                wide
+                title='Account links'
+                subtitle='The G/L accounts each part of the business posts to. Links you leave alone stay as they are.'
+                onClose={() => { if (!isMappingsSaving) setShowMappingsModal(false) }}
+                footer={isAdmin
+                    ? <><Button onClick={() => setShowMappingsModal(false)} disabled={isMappingsSaving}>Cancel</Button><Button variant='primary' onClick={handleSaveAccountingMappings} disabled={isMappingsSaving}>{isMappingsSaving ? 'Saving...' : 'Save links'}</Button></>
+                    : <Button onClick={() => setShowMappingsModal(false)}>Close</Button>}
+            >
+                {!isAdmin ? <Notice title='Only an admin can change these links'>You can see which account each item posts to.</Notice> : null}
+                <div className='jx-stack'>
+                    {group('Orders', [['orders', 'revenueAccount', 'Revenue account'], ['orders', 'receivableAccount', 'Receivable account']])}
+                    {group('Inventory and costing', [['inventory', 'inventoryAccount', 'Inventory account'], ['inventory', 'payableAccount', 'Inventory payable'], ['inventory', 'costOfSalesAccount', 'Cost of sales'], ['inventory', 'adjustmentAccount', 'Adjustment account'], ['inventory', 'shortageReceivableAccount', 'Shortage receivable']])}
+                    {group('Purchases', [['purchase', 'directExpenseAccount', 'Default purchase account'], ['purchase', 'payableAccount', 'Purchase payable']])}
+                    {mappingList('Purchase categories', modules.purchase?.categoryMappings || [], (index, value) => updateMappingListField('purchase', 'categoryMappings', index, 'accountCode', value))}
+                    {mappingList('Expense categories', modules.expenses?.categoryMappings || [], (index, value) => updateMappingListField('expenses', 'categoryMappings', index, 'accountCode', value))}
+                    {group('Sales and recovery', [['sales', 'productRevenueAccount', 'Product revenue'], ['sales', 'serviceRevenueAccount', 'Service revenue'], ['sales', 'employeeReceivableAccount', 'Employee receivable'], ['sales', 'salaryPayableAccount', 'Salary payable']])}
+                    {mappingList('Sales points', modules.sales?.salesPointMappings || [], (index, value) => updateMappingListField('sales', 'salesPointMappings', index, 'revenueAccount', value), 'revenueAccount')}
+                    {group('Accommodation', [['accommodations', 'revenueAccount', 'Default revenue'], ['accommodations', 'receivableAccount', 'Receivable account']])}
+                    {mappingList('Accommodation rooms', modules.accommodations?.roomMappings || [], (index, value) => updateMappingListField('accommodations', 'roomMappings', index, 'revenueAccount', value), 'revenueAccount')}
+                    {group('Rentals', [['rentals', 'revenueAccount', 'Default revenue'], ['rentals', 'receivableAccount', 'Receivable account']])}
+                    {mappingList('Rental spaces', modules.rentals?.spaceMappings || [], (index, value) => updateMappingListField('rentals', 'spaceMappings', index, 'revenueAccount', value), 'revenueAccount')}
+                    {group('Payroll', [['payroll', 'salaryExpenseAccount', 'Salary expense'], ['payroll', 'salaryPayableAccount', 'Salary payable'], ['payroll', 'employeeReceivableAccount', 'Employee receivable'], ['payroll', 'penaltyIncomeAccount', 'Penalty income']])}
+                    {mappingList('Payment methods', modules.paymentMethods || [], (index, value) => {
+                        setAccountingMappings((prev) => {
+                            const list = [...(prev?.modules?.paymentMethods || [])]
+                            list[index] = { ...list[index], accountCode: value }
+                            return { ...prev, modules: { ...(prev?.modules || {}), paymentMethods: list } }
+                        })
+                    })}
+                </div>
+            </SlideOver>
+        )
+    }
+
+    const journalPanel = () => {
+        if (!showJournalModal) return null
+        const postingTotals = journalForm.postings.map(journalPostingTotals)
+        const anyImbalanced = postingTotals.some((t) => t.totalDebit !== t.totalCredit)
+        const anyZero = postingTotals.some((t) => t.totalDebit === 0)
+        const isBatch = journalForm.postings.length > 1
+        const leaves = flattenedAccounts.filter((a) => a.headerType === 'leaf')
+        return (
+            <SlideOver
+                wide
+                title={isBatch ? `New journal batch, ${journalForm.postings.length} postings` : 'New journal entry'}
+                subtitle={isBatch ? 'Each posting balances on its own. Reversing any one later reverses the whole batch together.' : 'Debits must equal credits before it can be posted.'}
+                onClose={() => setShowJournalModal(false)}
+                footer={(
+                    <>
+                        <Button onClick={() => setShowJournalModal(false)}>Close and keep what I typed</Button>
+                        <Button onClick={handleAddPosting}><IoAdd /> Add another posting</Button>
+                        <Button variant='primary' onClick={handleSaveJournal} disabled={isSaving || anyImbalanced || anyZero}>
+                            {isSaving ? 'Posting...' : isBatch ? `Post ${journalForm.postings.length} postings` : 'Post journal entry'}
+                        </Button>
+                    </>
+                )}
+            >
+                {journalForm.postings.map((posting, postingIdx) => {
+                    const { totalDebit: tDebit, totalCredit: tCredit } = postingTotals[postingIdx]
+                    const off = tDebit !== tCredit
+                    return (
+                        <section className='jx-posting' key={postingIdx}>
+                            {isBatch ? (
+                                <div className='jx-posting-head'>
+                                    <strong>{`Posting ${postingIdx + 1}`}</strong>
+                                    <Button small variant='quiet' onClick={() => handleRemovePosting(postingIdx)} disabled={journalForm.postings.length <= 1}><IoTrashOutline /> Remove this posting</Button>
+                                </div>
+                            ) : null}
+                            <div className='jx-fields'>
+                                <Field label='Posting date'>
+                                    <input type='date' value={posting.postingDate} onChange={(e) => handlePostingFieldChange(postingIdx, 'postingDate', e.target.value)} />
+                                </Field>
+                                <Field label='Reference' hint='Optional'>
+                                    <input type='text' value={posting.reference} onChange={(e) => handlePostingFieldChange(postingIdx, 'reference', e.target.value)} />
+                                </Field>
+                                <Field label='Description' wide>
+                                    <input type='text' value={posting.notes} onChange={(e) => handlePostingFieldChange(postingIdx, 'notes', e.target.value)} placeholder='What the entry is for' />
+                                </Field>
+                            </div>
+                            <TableRoom>
+                                <table className='ux-table jx-lines'>
+                                    <thead><tr><th>Account</th><th className='is-number'>Debit</th><th className='is-number'>Credit</th><th aria-label='Remove a line' /></tr></thead>
+                                    <tbody>
+                                        {posting.lines.map((line, lineIdx) => (
+                                            <tr key={lineIdx}>
+                                                <td data-label='Account'>
+                                                    <select className='ux-input' aria-label={`Account on line ${lineIdx + 1}`} value={line.accountCode} onChange={(e) => handleJournalLineChange(postingIdx, lineIdx, 'accountCode', e.target.value)}>
+                                                        <option value=''>Choose an account</option>
+                                                        {leaves.map((a) => <option key={a['g/l code']} value={a['g/l code']}>{a['g/l code']} {a.name}</option>)}
+                                                    </select>
+                                                </td>
+                                                <td data-label='Debit' className='is-number'>
+                                                    <input className='ux-input' aria-label={`Debit on line ${lineIdx + 1}`} type='number' min='0' value={line.debit || ''} placeholder='0.00' onChange={(e) => handleJournalLineChange(postingIdx, lineIdx, 'debit', e.target.value)} />
+                                                </td>
+                                                <td data-label='Credit' className='is-number'>
+                                                    <input className='ux-input' aria-label={`Credit on line ${lineIdx + 1}`} type='number' min='0' value={line.credit || ''} placeholder='0.00' onChange={(e) => handleJournalLineChange(postingIdx, lineIdx, 'credit', e.target.value)} />
+                                                </td>
+                                                <td data-label='Remove'>
+                                                    <Button small variant='quiet' iconOnly aria-label={`Remove line ${lineIdx + 1}`} title={posting.lines.length <= 2 ? 'An entry needs at least two lines' : 'Remove this line'} onClick={() => handleRemoveJournalLine(postingIdx, lineIdx)} disabled={posting.lines.length <= 2}><IoTrashOutline /></Button>
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </TableRoom>
+                            <div className='jx-posting-foot'>
+                                <Button small onClick={() => handleAddJournalLine(postingIdx)}><IoAdd /> Add a line</Button>
+                                <span className={`jx-balance${off ? ' is-off' : tDebit ? ' is-even' : ''}`} role='status'>
+                                    {`Debits ${tDebit.toFixed(2)}, credits ${tCredit.toFixed(2)}`}
+                                    {off ? `. Difference ${Math.abs(tDebit - tCredit).toFixed(2)}` : tDebit ? '. Balanced' : '. Enter the amounts'}
+                                </span>
+                            </div>
+                        </section>
+                    )
+                })}
+            </SlideOver>
+        )
+    }
+
+    const importErrorsDialog = journalImportErrors ? (
+        <Dialog wide title='Import refused, nothing was posted' onClose={() => setJournalImportErrors(null)} footer={<><Button onClick={handleExportJournalTemplate}><IoDownloadOutline /> Download a fresh template</Button><Button variant='primary' onClick={() => setJournalImportErrors(null)}>Close</Button></>}>
+            <p>Fix every issue below in the spreadsheet and import it again. No posting is made while any error remains.</p>
+            <ul className='jx-errors'>{journalImportErrors.map((err, idx) => <li key={idx}>{err}</li>)}</ul>
+        </Dialog>
+    ) : null
+
+    const analysisPanel = () => {
+        if (!imbalanceAnalysis) return null
+        const { difference, openingGap, periodGap, closingGap, unbalancedDocs = [], affectedAccounts = [], findings = [], totalD, totalC, categoryTotals = {} } = imbalanceAnalysis
+        const even = (n) => Math.abs(n || 0) < 0.01
+        return (
+            <SlideOver wide title='Trial balance check' subtitle={`${fromDate} to ${toDate}. ${even(difference) ? 'Debits and credits balance.' : 'Debits and credits do not balance.'}`} onClose={() => setImbalanceAnalysis(null)}>
+                <div className='ux-stats jx-stats'>
+                    <Stat label='Total debits' value={money(totalD)} />
+                    <Stat label='Total credits' value={money(totalC)} />
+                    <Stat label='Difference' value={money(difference)} tone={even(difference) ? 'good' : 'bad'} />
+                </div>
+                <Card title='Where the difference sits' description='Opening is what was carried in, period is what moved in these dates, closing is the two together.'>
+                    <div className='ux-stats jx-stats'>
+                        <Stat label='Opening gap' value={money(openingGap)} tone={even(openingGap) ? '' : 'bad'} />
+                        <Stat label='Period gap' value={money(periodGap)} tone={even(periodGap) ? '' : 'bad'} />
+                        <Stat label='Closing gap' value={money(closingGap)} tone={even(closingGap) ? '' : 'bad'} />
+                    </div>
+                    {Object.keys(categoryTotals).length ? (
+                        <div className='ux-stats jx-stats'>
+                            {Object.entries(categoryTotals).map(([cat, val]) => <Stat key={cat} label={`${cat}, net`} value={money(val)} />)}
+                        </div>
+                    ) : null}
+                </Card>
+                {findings.length ? (
+                    <Card title='What the check found'>
+                        <ul className='jx-findings'>
+                            {findings.map((finding, index) => (
+                                <li key={`${finding.type}-${index}`}>
+                                    <Tag tone={finding.severity === 'high' ? 'bad' : 'warn'}>{finding.type}</Tag>
+                                    <p>{finding.message}</p>
+                                    {finding.evidence ? <p className='ux-note'>{finding.evidence}</p> : null}
+                                </li>
+                            ))}
+                        </ul>
+                    </Card>
+                ) : null}
+                {affectedAccounts.length ? (
+                    <Card flush title='Accounts with the largest balances' description='If every document below balances, the gap is likely in an opening balance, a bank roll-up, or a posting missing its other side. Open an account to see its lines.'>
+                        <TableRoom>
+                            <table className='ux-table'>
+                                <thead><tr><th>Account</th><th>Category</th><th className='is-number'>Opening</th><th className='is-number'>Period</th><th className='is-number'>Closing</th></tr></thead>
+                                <tbody>
+                                    {affectedAccounts.map((account) => (
+                                        <tr key={account.code} className='is-link' onClick={() => handleOpenDrillDown({ 'g/l code': account.code, name: account.name }, 'net')}>
+                                            <td data-label='Account'><button type='button' className='ux-row-button'>{`${account.code} ${account.name || ''}`}</button></td>
+                                            <td data-label='Category'>{account.category}</td>
+                                            <td data-label='Opening' className='is-number'>{money(account.opening)}</td>
+                                            <td data-label='Period' className='is-number'>{money(account.period)}</td>
+                                            <td data-label='Closing' className='is-number'>{money(account.closing)}</td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </TableRoom>
+                    </Card>
+                ) : null}
+                {unbalancedDocs.length ? (
+                    <Card flush title={`Documents that do not balance (${unbalancedDocs.length})`} actions={<Button small onClick={() => exportToPDF('TB')}><IoDocumentTextOutline /> Download trial balance PDF</Button>}>
+                        <Paged rows={unbalancedDocs} label='documents' size={20}>{(page) => (
+                            <table className='ux-table'>
+                                <thead><tr><th>Document</th><th>Date</th><th className='is-number'>Debits</th><th className='is-number'>Credits</th><th className='is-number'>Gap</th><th>Likely cause</th></tr></thead>
+                                <tbody>
+                                    {page.map((doc, idx) => (
+                                        <tr key={`${doc.id}-${idx}`}>
+                                            <td data-label='Document'><strong>{doc.id}</strong><br /><span className='ux-note'>{doc.rows?.[0]?.source || ''}</span></td>
+                                            <td data-label='Date'>{doc.rows?.[0]?.date ? new Date(doc.rows[0].date).toLocaleDateString() : '-'}</td>
+                                            <td data-label='Debits' className='is-number'>{money(doc.d || doc.debit)}</td>
+                                            <td data-label='Credits' className='is-number'>{money(doc.c || doc.credit)}</td>
+                                            <td data-label='Gap' className='is-number jx-bad'>{money(doc.gap || ((doc.d || 0) - (doc.c || 0)))}</td>
+                                            <td data-label='Likely cause'>{doc.likelyCause || 'Look for a missing opposite line, or an account link that is not set.'}</td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        )}</Paged>
+                    </Card>
+                ) : (
+                    <Notice tone='good' title='Every document balances' action={<Button onClick={() => exportToPDF('TB')}><IoDocumentTextOutline /> Download trial balance PDF</Button>}>
+                        Each document in the ledger has equal debits and credits. A gap left in the trial balance most likely comes from an opening balance or an account outside the chart.
+                    </Notice>
+                )}
+            </SlideOver>
+        )
+    }
+
+    // ---- Month-end closings ----
+    const statusTag = (status) => <Tag tone={status === 'locked' ? 'bad' : status === 'confirmed' ? 'good' : 'warn'}>{status || 'draft'}</Tag>
+    const payrollNotice = payrollGap ? (
+        <Notice
+            tone='warn'
+            title='Payroll is not in the accounts yet'
+            action={(
+                <div className='jx-buttons'>
+                    {payrollGap.period && linkTo('payroll', { month: payrollGap.period }, 'Journals') ? <Button variant='primary' small onClick={linkTo('payroll', { month: payrollGap.period }, 'Journals')}>Open that month in Payroll</Button> : null}
+                    <Button small onClick={() => setPayrollGap(null)}>Dismiss</Button>
+                </div>
+            )}
+        >
+            {payrollGap.text}
+        </Notice>
+    ) : null
+
+    const closingsPanel = () => {
+        if (!showClosingsModal) return null
+        const summarize = (closing) => {
+            const rows = Object.values(closing?.balances || {}).filter((row) => !row?.rollupDetail)
+            const debit = rows.reduce((sum, row) => sum + Number(row?.debit || 0), 0)
+            const credit = rows.reduce((sum, row) => sum + Number(row?.credit || 0), 0)
+            return { debit, credit, net: debit - credit, accounts: rows.length, ledgers: Object.keys(closing?.rawLedger || {}).length }
+        }
+        return (
+            <SlideOver wide title='Monthly closings' subtitle='Each saved month-end snapshot. Confirm and lock finished months, rebuild draft months when records change.' onClose={() => setShowClosingsModal(false)}>
+                {payrollNotice}
+                <div className='jx-buttons'>
+                    <Button onClick={loadMonthlyClosings} disabled={isClosingLoading}><IoRefresh /> Load again</Button>
+                    {mayPost ? <Button variant='primary' onClick={() => handleBuildMissingMonthlyClosings(false)} disabled={isClosingAction}>Build missing months</Button> : null}
+                    {mayPost ? <Button onClick={() => handleBuildMissingMonthlyClosings(true)} disabled={isClosingAction} title='Also stores the ledger lines inside each closing. Heavier, useful for months under audit.'>Build missing months with ledgers</Button> : null}
+                </div>
+                {isClosingLoading ? <Loading label='Loading the monthly closings' /> : monthlyClosings.length ? (
+                    <Card flush>
+                        <Paged rows={monthlyClosings} label='monthly closings' size={12} keepAs='closings'>{(page) => (
+                            <table className='ux-table'>
+                                <thead><tr><th>Month end</th><th>Status</th><th>Worked out from</th><th className='is-number'>Debit</th><th className='is-number'>Credit</th><th className='is-number'>Net</th><th>Saved</th><th>Actions</th></tr></thead>
+                                <tbody>
+                                    {page.map((closing) => {
+                                        const s = summarize(closing)
+                                        const locked = closing.status === 'locked'
+                                        return (
+                                            <tr key={closing.closingDate}>
+                                                <td data-label='Month end'>{closing.closingDate}</td>
+                                                <td data-label='Status'>{statusTag(closing.status)}</td>
+                                                <td data-label='Worked out from'>{`${closing.computedFrom || 'not recorded'} to ${closing.computedTo || 'not recorded'}`}</td>
+                                                <td data-label='Debit' className='is-number'>{money(s.debit)}</td>
+                                                <td data-label='Credit' className='is-number'>{money(s.credit)}</td>
+                                                <td data-label='Net' className={`is-number ${Math.abs(s.net) < 0.01 ? 'jx-good' : 'jx-bad'}`}>{money(s.net)}</td>
+                                                <td data-label='Saved'>{`${plural(s.accounts, 'account', 'accounts')}, ${s.ledgers ? plural(s.ledgers, 'ledger group', 'ledger groups') : 'no ledger lines'}`}</td>
+                                                <td data-label='Actions'>
+                                                    <div className='jx-row-actions'>
+                                                        <Button small onClick={() => { setLastClosingDetails(closing); setShowClosingDetailsModal(true) }}>Open balances</Button>
+                                                        {mayPost && closing.status !== 'confirmed' && !locked ? <Button small onClick={() => handleSetClosingStatus('confirmed', closing.closingDate)} disabled={isClosingAction}>Confirm</Button> : null}
+                                                        {mayPost && !locked ? <Button small variant='danger' onClick={() => handleSetClosingStatus('locked', closing.closingDate)} disabled={isClosingAction}>Lock</Button> : null}
+                                                        {mayPost && !locked ? <Button small onClick={() => handleRecomputeClosing(closing.closingDate, false)} disabled={isClosingAction}>Rebuild</Button> : null}
+                                                        {mayPost && !locked ? <Button small onClick={() => handleRecomputeClosing(closing.closingDate, true)} disabled={isClosingAction}>Rebuild with ledgers</Button> : null}
+                                                        <Button small variant='quiet' onClick={() => handleViewAudit(closing.closingDate)}>Audit trail</Button>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        )
+                                    })}
+                                </tbody>
+                            </table>
+                        )}</Paged>
+                    </Card>
+                ) : (
+                    <Empty title='No monthly closings built yet'>
+                        {mayPost ? <Button small variant='primary' onClick={() => handleBuildMissingMonthlyClosings(false)} disabled={isClosingAction}>Build missing months</Button> : 'Someone with Journals access can build them.'}
+                    </Empty>
+                )}
+            </SlideOver>
+        )
+    }
+
+    const closingDetailsDialog = () => {
+        if (!showClosingDetailsModal || !lastClosingDetails) return null
+        const rows = Object.entries(lastClosingDetails.balances || {})
+            .map(([code, values]) => ({
+                code,
+                name: flattenedAccounts.find((item) => String(item['g/l code']) === String(code))?.name || `Account ${code}`,
+                debit: Number(values?.debit || 0),
+                credit: Number(values?.credit || 0),
+            }))
+            .sort((first, second) => Number(first.code) - Number(second.code))
+        return (
+            <Dialog wide title={`Closing of ${lastClosingDetails.closingDate}`} onClose={() => setShowClosingDetailsModal(false)} footer={<Button onClick={() => setShowClosingDetailsModal(false)}>Close</Button>}>
+                <div className='ux-stats jx-stats'>
+                    <Stat label='Status' value={lastClosingDetails.status || 'draft'} />
+                    <Stat label='Worked out from' value={lastClosingDetails.computedFrom || 'not recorded'} />
+                    <Stat label='Worked out to' value={lastClosingDetails.computedTo || 'not recorded'} />
+                    <Stat label='Accounts saved' value={String(rows.length)} />
+                </div>
+                {rows.length ? (
+                    <Paged rows={rows} label='accounts' size={20}>{(page) => (
+                        <table className='ux-table'>
+                            <thead><tr><th>G/L code</th><th>Account</th><th className='is-number'>Debit</th><th className='is-number'>Credit</th></tr></thead>
+                            <tbody>
+                                {page.map((row) => (
+                                    <tr key={`closing-${row.code}`}>
+                                        <td data-label='G/L code'>{row.code}</td>
+                                        <td data-label='Account'>{row.name}</td>
+                                        <td data-label='Debit' className='is-number'>{money(row.debit)}</td>
+                                        <td data-label='Credit' className='is-number'>{money(row.credit)}</td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    )}</Paged>
+                ) : <Empty title='No balances were saved for this closing' />}
+            </Dialog>
+        )
+    }
+
+    const queueDialog = showPendingModal ? (
+        <Dialog wide title='Recheck queue' onClose={() => setShowPendingModal(false)} footer={<><Button onClick={() => setShowPendingModal(false)}>Close</Button>{mayPost && pendingClosings.length ? <Button variant='primary' onClick={() => handleTriggerPendingRecomputes(false)} disabled={isClosingAction}>Run the recheck queue</Button> : null}</>}>
+            <p className='ux-note'>Closings that late or backdated records may have changed, waiting to be rebuilt.</p>
+            {isClosingLoading ? <Loading label='Loading the queue' rows={2} /> : pendingClosings.length ? (
+                <Paged rows={pendingClosings} label='queued closings' size={20}>{(page) => (
+                    <table className='ux-table'>
+                        <thead><tr><th>Closing date</th><th>Status</th><th>Actions</th></tr></thead>
+                        <tbody>
+                            {page.map((p) => (
+                                <tr key={p.closingDate}>
+                                    <td data-label='Closing date'>{p.closingDate}</td>
+                                    <td data-label='Status'>{statusTag(p.status)}</td>
+                                    <td data-label='Actions'>
+                                        <div className='jx-row-actions'>
+                                            {mayPost ? <Button small onClick={() => handleProcessPendingItem(p.closingDate)} disabled={isClosingAction}>Rebuild now</Button> : null}
+                                            <Button small variant='quiet' onClick={() => handleViewAudit(p.closingDate)}>Audit trail</Button>
+                                        </div>
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                )}</Paged>
+            ) : <Empty title='Nothing is waiting'>No closing needs rebuilding.</Empty>}
+        </Dialog>
+    ) : null
+
+    const auditDialog = showAuditModal ? (
+        <Dialog wide title='Closing audit trail' onClose={() => setShowAuditModal(false)} footer={<Button onClick={() => setShowAuditModal(false)}>Close</Button>}>
+            {isClosingLoading ? <Loading label='Loading the audit trail' rows={2} /> : auditEntries.length ? (
+                <ul className='jx-audit'>
+                    {auditEntries.map((a, idx) => (
+                        <li key={a._id || idx}>
+                            <strong>{a.action}</strong>
+                            <span>{`${who(a.actor?.id) || 'System'}, ${a.when ? new Date(a.when).toLocaleString() : 'time not recorded'}`}</span>
+                            {a.details ? <code>{JSON.stringify(a.details)}</code> : null}
+                        </li>
+                    ))}
+                </ul>
+            ) : <Empty title='Nothing recorded for this closing yet' />}
+        </Dialog>
+    ) : null
+
+    const initDialog = initProgress ? (
+        <Dialog title='Setting up the default chart of accounts' onClose={initProgress.done ? () => setInitProgress(null) : undefined} footer={initProgress.done ? <Button variant='primary' onClick={() => setInitProgress(null)}>Close</Button> : null}>
+            <ol className='jx-steps'>
+                {initProgress.steps.map((s, i) => (
+                    <li key={i} className={`is-${s.status}`}>
+                        <span aria-hidden='true'>{s.status === 'success' ? '\u2713' : s.status === 'error' ? '\u2717' : '\u2026'}</span>
+                        {String(s.label).replace(/^\u2714\s*/, '')}
+                    </li>
+                ))}
+            </ol>
+            {!initProgress.done ? <div className='jx-progress is-moving'><i /></div> : null}
+            {initProgress.done && !initProgress.error ? <Notice tone='good' title='Done'>{initProgress.summary}</Notice> : null}
+            {initProgress.done && initProgress.error ? <Notice tone='bad' title='It did not finish'>{initProgress.error}</Notice> : null}
+        </Dialog>
+    ) : null
+
+    const confirmDialog = confirmModal ? (
+        <Dialog
+            title={confirmModal.title || 'Are you sure?'}
+            onClose={() => setConfirmModal(null)}
+            footer={<><Button onClick={() => setConfirmModal(null)}>Cancel</Button><Button variant='danger' onClick={() => { const { onConfirm } = confirmModal; setConfirmModal(null); onConfirm?.() }}>Continue</Button></>}
+        >
+            <p>{confirmModal.message}</p>
+        </Dialog>
+    ) : null
+
+    // Which month-end tools this person may run, so the help lists only those.
+    const toolAllowed = {
+        'Confirm closing': mayPost, 'Lock closing': mayPost, 'Rebuild closing': mayPost,
+        'Build monthly closings': mayPost, 'Build monthly closings with ledgers': mayPost,
+        'Open monthly closings': true, 'Find late changes': mayPost, 'Open the recheck queue': true,
+        'Run the recheck queue': mayPost, 'Run the queue, locked months too': isAdmin,
+        'Populate GL backlog': isAdmin, 'Migrate old desktop data': Boolean(window.electronAPI?.isElectron && companyRecord?.access === 'admin'),
+    }
+    const backlog = glBacklogOperationId ? (() => {
+        const total = glBacklogDisplay?.total || 0
+        const completed = glBacklogDisplay?.completed || 0
+        const percent = total > 0 ? Math.min(100, Math.round((completed / total) * 100)) : 0
+        const isDone = glBacklogDisplay?.status && glBacklogDisplay.status !== 'in-progress'
+        // The phase is the collection name; spaced out for reading only.
+        const phaseLabel = glBacklogDisplay?.currentPhase ? String(glBacklogDisplay.currentPhase).replace(/([a-z])([A-Z])/g, '$1 $2') : null
+        return (
+            <div className='jx-backlog' role='status'>
+                <p>
+                    {glBacklogDisplay
+                        ? `${isDone ? 'Finished' : 'Running'}${phaseLabel && !isDone ? `, working on ${phaseLabel}` : ''}: ${completed} of ${total || '?'} processed (${percent}%). ${glBacklogDisplay.posted || 0} posted, ${glBacklogDisplay.alreadyPresent || 0} already there, ${glBacklogDisplay.skipped || 0} skipped${glBacklogDisplay.errors?.length ? `, ${glBacklogDisplay.errors.length} errors` : ''}.`
+                        : 'Connecting to the run...'}
+                </p>
+                <div className='jx-progress'><i style={{ width: `${percent}%` }} className={isDone ? 'is-done' : ''} /></div>
+                {!isDone ? (
+                    <div className='jx-buttons'>
+                        <Button small onClick={handleCancelBacklog} disabled={glBacklogDisplay?.cancelRequested === true} title='Stops once the record being posted now is finished, never halfway through one.'>{glBacklogDisplay?.cancelRequested ? 'Stopping...' : 'Stop after this record'}</Button>
+                        <Button small variant='danger' onClick={confirmForceStopBacklog} title='Frees the controls now. The record being posted still finishes safely in the background.'>Force stop</Button>
+                    </div>
+                ) : null}
+            </div>
+        )
+    })() : null
+
+    const closingTools = (
+        <Card
+            className='jx-closing'
+            title='Month-end closing and ledger tools'
+            description={isClosingLoading ? 'Checking the last monthly closing...' : `Last closing: ${lastClosing ? `${lastClosing.closingDate}, ${lastClosing.status || 'draft'}` : 'none built yet'}.`}
+            actions={<Button small aria-expanded={closingToolbarOpen} onClick={() => setClosingToolbarOpen((v) => !v)}>{closingToolbarOpen ? <IoChevronDown /> : <IoChevronForward />} {closingToolbarOpen ? 'Hide the tools' : 'Show the tools'}</Button>}
+        >
+            {closingToolbarOpen || backlog || payrollGap ? (
+                <>
+                    {payrollNotice}
+                    {closingToolbarOpen ? (
+                        <>
+                            {accountingSnapshotMeta?.openingStatus && accountingSnapshotMeta.openingStatus !== 'ready' ? (
+                                <Notice tone='warn' title='Opening balances need monthly closings' action={mayPost ? <Button small variant='primary' onClick={() => handleBuildMissingMonthlyClosings(false)} disabled={isClosingAction}>Build monthly closings</Button> : null}>
+                                    {accountingSnapshotMeta.openingMessage || 'Build the missing months so opening balances load from saved closings.'}
+                                </Notice>
+                            ) : accountingSnapshotMeta?.openingStatus === 'ready' ? (
+                                <p className='ux-note'>{`Opening balances come from the closing of ${accountingSnapshotMeta.openingSource?.closingDate || accountingSnapshotMeta.fromClosing || 'a saved month'}.`}</p>
+                            ) : null}
+                            <div className='jx-tools'>
+                                {lastClosing ? <Button onClick={handleViewClosing} disabled={isClosingLoading}>Open the last closing</Button> : null}
+                                {mayPost && lastClosing && lastClosing.status !== 'confirmed' ? <Button onClick={() => handleSetClosingStatus('confirmed')} disabled={isClosingAction} title={getActionHelp('Confirm closing')}>Confirm closing</Button> : null}
+                                {mayPost && lastClosing && lastClosing.status !== 'locked' ? <Button variant='danger' onClick={() => handleSetClosingStatus('locked')} disabled={isClosingAction} title={getActionHelp('Lock closing')}>Lock closing</Button> : null}
+                                {mayPost && lastClosing ? <Button onClick={() => handleRecomputeClosing()} disabled={isClosingAction} title={getActionHelp('Rebuild closing')}>Rebuild closing</Button> : null}
+                                {mayPost ? <Button variant='primary' onClick={() => handleBuildMissingMonthlyClosings(false)} disabled={isClosingAction} title={getActionHelp('Build monthly closings')}>Build monthly closings</Button> : null}
+                                {mayPost ? <Button onClick={() => handleBuildMissingMonthlyClosings(true)} disabled={isClosingAction} title={getActionHelp('Build monthly closings with ledgers')}>Build monthly closings with ledgers</Button> : null}
+                                <Button onClick={handleOpenClosingsModal} disabled={isClosingAction} title={getActionHelp('Open monthly closings')}>Open monthly closings</Button>
+                                {mayPost ? <Button onClick={() => handleDetectAffectedClosings()} disabled={isClosingAction} title={getActionHelp('Find late changes')}>Find late changes</Button> : null}
+                                <Button onClick={handleOpenPendingModal} disabled={isClosingAction} title={getActionHelp('Open the recheck queue')}>Open the recheck queue</Button>
+                                {mayPost ? <Button onClick={() => handleTriggerPendingRecomputes(false)} disabled={isClosingAction} title={getActionHelp('Run the recheck queue')}>Run the recheck queue</Button> : null}
+                                {isAdmin ? <Button variant='danger' onClick={() => handleTriggerPendingRecomputes(true)} disabled={isClosingAction} title={getActionHelp('Run the queue, locked months too')}>Run the queue, locked months too</Button> : null}
+                                {isAdmin ? <Button variant='danger' onClick={handlePopulateGeneralLedgerBacklog} disabled={isClosingAction || !!glBacklogOperationId} title={getActionHelp('Populate GL backlog')}>{glBacklogOperationId ? 'Backlog running...' : 'Populate GL backlog'}</Button> : null}
+                                {/* Desktop build only, for the workspace's own super admin. An
+                                    online workspace never went through that version gap. */}
+                                {toolAllowed['Migrate old desktop data'] ? <Button variant='danger' onClick={handleMigrateOldDesktopData} disabled={isClosingAction || !!glBacklogOperationId} title={getActionHelp('Migrate old desktop data')}>{glBacklogOperationId ? 'Migration running...' : 'Migrate old desktop data'}</Button> : null}
+                            </div>
+                        </>
+                    ) : null}
+                    {backlog}
+                    {closingToolbarOpen ? (
+                        <details className='jx-help'>
+                            <summary>What each tool does</summary>
+                            <dl>
+                                {closingActionHelp.filter((item) => toolAllowed[item.label]).map((item) => (
+                                    <div key={item.label}><dt>{item.label}</dt><dd>{item.title}</dd></div>
+                                ))}
+                            </dl>
+                        </details>
+                    ) : null}
+                </>
+            ) : null}
+        </Card>
+    )
+
+    // ---- The Chart of Accounts tab ----
+    const coaSort = { key: sortConfig.key, down: sortConfig.direction === 'desc' }
+    const setCoaSort = (next) => setSortConfig({ key: next.key, direction: next.down ? 'desc' : 'asc' })
+    const sectionCodes = coaData.map((root) => root['g/l code'])
+    const coaNarrowed = searchTerm || filterCategory !== 'All' || filterType !== 'All'
+    const coaTab = () => {
+        if (!coaData.length) {
+            if (coaFailed) return <Card><LoadFailed onRetry={loadCOA}>The chart of accounts could not be loaded.</LoadFailed></Card>
+            if (isLoading || !company) return <Card><Loading label='Loading the chart of accounts' rows={6} /></Card>
+            return (
+                <Card>
+                    <Empty title='No chart of accounts yet'>
+                        {isAdmin ? <Button small variant='primary' onClick={handleInitializeCOA} disabled={isSaving}><IoLibraryOutline /> Set up the default accounts</Button> : 'Ask an admin to set up the chart of accounts.'}
+                    </Empty>
+                </Card>
+            )
+        }
+        return (
+            <>
+                <div className='ux-toolbar'>
+                    <SearchBox label='Search by account name or G/L code' value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
+                    <Field label='Category'>
+                        <select value={filterCategory} onChange={(e) => setFilterCategory(e.target.value)}>
+                            <option value='All'>All categories</option>
+                            {['Asset', 'Liability', 'Equity', 'Revenue', 'Expense'].map((c) => <option key={c} value={c}>{c}</option>)}
+                        </select>
+                    </Field>
+                    <Field label='Statement'>
+                        <select value={filterType} onChange={(e) => setFilterType(e.target.value)}>
+                            <option value='All'>Both statements</option>
+                            <option value='Balance Sheet'>Balance Sheet</option>
+                            <option value='Income Statement'>Income Statement</option>
+                        </select>
+                    </Field>
+                    {dateFields}
+                    <Button variant='quiet' onClick={() => setCollapsedHeaders(collapsedHeaders.size ? new Set() : new Set(sectionCodes))}>{collapsedHeaders.size ? 'Open every section' : 'Fold every section'}</Button>
+                    {coaNarrowed ? <Button variant='quiet' onClick={() => { setSearchTerm(''); setFilterCategory('All'); setFilterType('All') }}>Clear</Button> : null}
+                    <span className='ux-count' role='status'>{plural(flattenedAccounts.length, 'row', 'rows')}</span>
+                </div>
+                {balancesFailed ? (
+                    <Notice tone='bad' title='The balances could not be loaded' action={<Button small onClick={() => { setBalancesFailed(''); hydrateFullAccountingSnapshot(true).catch((error) => setBalancesFailed(error.message || 'Try again.')) }}>Try again</Button>}>{balancesFailed}</Notice>
+                ) : null}
+                <Card flush>
+                    {flattenedAccounts.length ? (
+                        <Paged rows={flattenedAccounts} label='accounts' size={50} sizes={[200]} keepAs='coa' resetKey={`${searchTerm}|${filterCategory}|${filterType}|${sortConfig.key}${sortConfig.direction}`}>{(page) => (
+                            <table className='ux-table jx-coa'>
+                                <thead>
+                                    <tr>
+                                        <SortHeading column={{ key: 'g/l code', label: 'G/L code' }} sort={coaSort} onSort={setCoaSort} />
+                                        <SortHeading column={{ key: 'name', label: 'Account' }} sort={coaSort} onSort={setCoaSort} />
+                                        <SortHeading column={{ key: 'category', label: 'Category' }} sort={coaSort} onSort={setCoaSort} />
+                                        <th>Statement</th>
+                                        <th className='is-number'>Opening balance</th>
+                                        <th className='is-number'>Debit</th>
+                                        <th className='is-number'>Credit</th>
+                                        <th className='is-number'>Period net</th>
+                                        <th className='is-number'>Closing net</th>
+                                        <th>Section</th>
+                                        {isAdmin ? <th>Actions</th> : null}
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {page.map((acc, idx) => {
+                                        const range = acc.headerType !== 'leaf'
+                                        const folded = collapsedHeaders.has(acc['g/l code'])
+                                        const amount = (value, side, title) => (
+                                            <button type='button' className={`jx-amount${value < 0 ? ' is-neg' : ''}`} title={title} onClick={() => handleOpenDrillDown(acc, side)}>{figure(value)}</button>
+                                        )
+                                        return (
+                                            <tr key={`${acc['g/l code']}-${idx}`} className={`jx-${acc.headerType}${acc.rollupDetail ? ' jx-rollup' : ''}`}>
+                                                <td data-label='G/L code' className='jx-code'>{acc['g/l code']}</td>
+                                                <td data-label='Account' className='jx-name'><div className='jx-name-in'>
+                                                    {range ? (
+                                                        <button type='button' className='jx-fold' aria-expanded={!folded} onClick={() => toggleHeader(acc['g/l code'])}>
+                                                            {folded ? <IoChevronForward aria-hidden='true' /> : <IoChevronDown aria-hidden='true' />} {acc.name}
+                                                        </button>
+                                                    ) : <span>{acc.name}</span>}
+                                                    {acc.rollupDetail ? <Tag>{`under ${acc.rollupParentName || 'Bank'}`}</Tag> : null}
+                                                    {acc.rollupParent ? <Tag tone='info'>bank total</Tag> : null}
+                                                </div></td>
+                                                <td data-label='Category'>{acc.category}</td>
+                                                <td data-label='Statement'>{acc.type}</td>
+                                                <td data-label='Opening balance' className='is-number'>{figure(acc.openingBalance || 0)}</td>
+                                                <td data-label='Debit' className='is-number'>{amount(acc.debitBalance, 'debit', 'Show the debit lines')}</td>
+                                                <td data-label='Credit' className='is-number'>{amount(acc.creditBalance, 'credit', 'Show the credit lines')}</td>
+                                                <td data-label='Period net' className='is-number'>{amount(acc.periodNetBalance || 0, 'net', 'Show the lines in these dates')}</td>
+                                                <td data-label='Closing net' className='is-number'>{amount(acc.netBalance, 'net', 'Show the lines behind the closing balance')}</td>
+                                                <td data-label='Section'>{acc.rollupDetail ? (acc.rollupParentName || 'Bank') : acc.parentSection}</td>
+                                                {isAdmin ? (
+                                                    <td data-label='Actions'>
+                                                        {acc.headerType === 'header' ? null : (
+                                                            <div className='jx-row-actions'>
+                                                                <Button small onClick={() => handleOpenCOAModal(acc)}><IoCreateOutline /> Edit</Button>
+                                                                <Button small variant='quiet' onClick={() => handleDeleteCOA(acc)}><IoTrashOutline /> Delete</Button>
+                                                            </div>
+                                                        )}
+                                                    </td>
+                                                ) : null}
+                                            </tr>
+                                        )
+                                    })}
+                                </tbody>
+                                <tfoot>
+                                    <tr>
+                                        <td colSpan={4}><strong>{`Totals of the ${plural(shownLeaves.length, 'posting account', 'posting accounts')} shown`}</strong></td>
+                                        <td className='is-number'><strong>{figure(shownTotals.opening)}</strong></td>
+                                        <td className='is-number'><strong>{figure(shownTotals.debit)}</strong></td>
+                                        <td className='is-number'><strong>{figure(shownTotals.credit)}</strong></td>
+                                        <td className='is-number'><strong>{figure(shownTotals.period)}</strong></td>
+                                        <td className='is-number'>
+                                            <button type='button' className='jx-amount' onClick={analyzeImbalances} title='Check where the trial balance does not balance'><strong>{figure(shownTotals.net)}</strong> <IoAnalyticsOutline aria-hidden='true' /></button>
+                                        </td>
+                                        <td colSpan={isAdmin ? 2 : 1} />
+                                    </tr>
+                                </tfoot>
+                            </table>
+                        )}</Paged>
+                    ) : (
+                        <Empty title='No account matches'>
+                            <Button small onClick={() => { setSearchTerm(''); setFilterCategory('All'); setFilterType('All'); setCollapsedHeaders(new Set()) }}>Clear the search and filters</Button>
+                        </Empty>
+                    )}
+                </Card>
+            </>
+        )
+    }
+
+    // ---- The General Ledger and journals tab ----
+    const glNarrowed = Object.values(draftGlFilters).some(Boolean)
+    const clearGlFilters = () => {
+        setDraftGlFilters(emptyGlFilters)
+        setGlFilters(emptyGlFilters)
+        loadGeneralLedger(0, emptyGlFilters, draftFromDate, draftToDate)
+    }
+    const glTab = () => {
         const totalPages = Math.max(1, Math.ceil(glTotalCount / glPageSize))
-        const handleJumpToPage = () => {
+        const jump = () => {
             const target = Math.min(Math.max(1, Number(glJumpToPage) || 1), totalPages)
             loadGeneralLedger(target - 1)
             setGlJumpToPage('')
         }
+        const textFilters = [['documentType', 'Document type'], ['entryType', 'Entry type'], ['handlerId', 'Handled by (login or ID)'], ['reference', 'Reference'], ['notes', 'Description'], ['documentNo', 'Document no']]
         return (
-            <div className="journal-postings-container fade-in">
-                <div className="gl-toolbar">
-                    <div className="gl-create-actions">
-                        <button className="coa-add-btn" onClick={() => setShowJournalModal(true)}>
-                            <MdAdd /> Create Journal Entry
-                        </button>
-                        <button className="j-btn-secondary" onClick={handleExportJournalTemplate} title="Download a blank Excel template to fill in and import back">
-                            <FaFileExcel /> Export Template
-                        </button>
-                        <button
-                            className="j-btn-secondary"
-                            onClick={() => journalImportFileRef.current?.click()}
-                            disabled={journalImporting}
-                            title="Import a filled-in journal template, validated strictly before anything is posted"
-                        >
-                            {journalImporting ? 'Importing...' : 'Import from Excel'}
-                        </button>
-                        <input
-                            ref={journalImportFileRef}
-                            type="file"
-                            accept=".xlsx,.xls"
-                            style={{ display: 'none' }}
-                            onChange={handleImportJournalFile}
-                        />
-                    </div>
-                    <div className="gl-export-actions">
-                        <button className="j-btn-secondary" onClick={() => handleExportGl('excel')} disabled={glExporting} title="Export every entry matching the current filters to Excel">
-                            <FaFileExcel /> {glExporting ? 'Exporting...' : 'Export Excel'}
-                        </button>
-                        <button className="j-btn-secondary" onClick={() => handleExportGl('pdf')} disabled={glExporting} title="Export every entry matching the current filters to PDF">
-                            <MdPictureAsPdf /> {glExporting ? 'Exporting...' : 'Export PDF'}
-                        </button>
-                        <button className="j-btn-secondary" onClick={() => applyGlFilters()} disabled={glLoading} title="Refresh"><MdRefresh /></button>
-                    </div>
+            <>
+                <div className='ux-toolbar'>
+                    {dateFields}
+                    <Button aria-expanded={glFiltersOpen} onClick={() => setGlFiltersOpen(!glFiltersOpen)}><IoFunnelOutline /> Filters{glNarrowed ? ' (on)' : ''}</Button>
+                    {glNarrowed ? <Button variant='quiet' onClick={clearGlFilters}>Clear filters</Button> : null}
+                    <Button onClick={() => applyGlFilters()} disabled={glLoading}><IoRefresh /> Load again</Button>
+                    <span className='ux-count' role='status'>{glLoading ? 'Loading...' : displayedGlRows.length !== glRows.length ? `${displayedGlRows.length} of ${glRows.length} on this page match` : plural(glTotalCount, 'ledger line', 'ledger lines')}</span>
                 </div>
-
-                <div className="gl-filter-panel">
-                    <div className="gl-filter-panel-title"><MdFilterList /> Filters</div>
-                    <div className="gl-filter-grid">
-                        <div className="gl-filter-field">
-                            <label>From Date</label>
-                            <input type="date" value={draftFromDate} onChange={(e) => setDraftFromDate(e.target.value)} />
-                        </div>
-                        <div className="gl-filter-field">
-                            <label>To Date</label>
-                            <input type="date" value={draftToDate} onChange={(e) => setDraftToDate(e.target.value)} />
-                        </div>
-                        <div className="gl-filter-field">
-                            <label>Source</label>
-                            <select
-                                value={draftGlFilters.sourceCollection}
-                                onChange={(e) => setDraftGlFilters(prev => ({ ...prev, sourceCollection: e.target.value }))}
-                            >
-                                <option value="">All sources</option>
-                                <option value="__journal__">Journal (manual) only</option>
-                                <option value="Orders">Orders</option>
-                                <option value="Accommodations">Accommodations</option>
-                                <option value="Rentals">Rentals</option>
-                                <option value="Expenses">Expenses</option>
-                                <option value="Sales">Sales (debt/recovery)</option>
-                                <option value="InventoryTransactions">Inventory (Purchases/Production/Transfers/Reconciliation)</option>
-                                <option value="FixedAssets">Fixed Assets</option>
-                                <option value="AssetDepreciations">Asset Depreciations</option>
-                                <option value="AssetDisposals">Asset Disposals</option>
-                                <option value="SalesInvoices">Sales Invoices</option>
-                                <option value="CustomerPayments">Customer Payments</option>
-                                <option value="VendorBills">Vendor Bills</option>
-                                <option value="VendorPayments">Vendor Payments</option>
-                                <option value="POSSessions">POS Session Shortages</option>
-                                <option value="Employees">Employee Debt Recovery</option>
+                {glFiltersOpen ? (
+                    <div className='ux-filters jx-filters'>
+                        <Field label='Source'>
+                            <select value={draftGlFilters.sourceCollection} onChange={(e) => setDraftGlFilters((prev) => ({ ...prev, sourceCollection: e.target.value }))}>
+                                <option value=''>All sources</option>
+                                <option value='__journal__'>Journal entries made by hand</option>
+                                <option value='Orders'>Orders</option>
+                                <option value='Accommodations'>Accommodations</option>
+                                <option value='Rentals'>Rentals</option>
+                                <option value='Expenses'>Expenses</option>
+                                <option value='Sales'>Sales (debt and recovery)</option>
+                                <option value='InventoryTransactions'>Inventory (purchases, production, transfers, reconciliation)</option>
+                                <option value='FixedAssets'>Fixed assets</option>
+                                <option value='AssetDepreciations'>Asset depreciation</option>
+                                <option value='AssetDisposals'>Asset disposals</option>
+                                <option value='SalesInvoices'>Sales invoices</option>
+                                <option value='CustomerPayments'>Customer payments</option>
+                                <option value='VendorBills'>Vendor bills</option>
+                                <option value='VendorPayments'>Vendor payments</option>
+                                <option value='POSSessions'>POS session shortages</option>
+                                <option value='Employees'>Employee debt recovery</option>
                             </select>
-                        </div>
-                        <div className="gl-filter-field">
-                            <label>Account</label>
-                            <select
-                                value={draftGlFilters.accountCode}
-                                onChange={(e) => setDraftGlFilters(prev => ({ ...prev, accountCode: e.target.value }))}
-                            >
-                                <option value="">All accounts</option>
-                                {flattenedAccounts.filter(a => a.headerType === 'leaf').map(a => (
-                                    <option key={a['g/l code']} value={a['g/l code']}>{a['g/l code']} - {a.name}</option>
-                                ))}
+                        </Field>
+                        <Field label='Account'>
+                            <select value={draftGlFilters.accountCode} onChange={(e) => setDraftGlFilters((prev) => ({ ...prev, accountCode: e.target.value }))}>
+                                <option value=''>All accounts</option>
+                                {flattenedAccounts.filter((a) => a.headerType === 'leaf').map((a) => <option key={a['g/l code']} value={a['g/l code']}>{a['g/l code']} {a.name}</option>)}
                             </select>
-                        </div>
-                        <div className="gl-filter-field">
-                            <label>Reversed status</label>
-                            <select
-                                value={draftGlFilters.reversed}
-                                onChange={(e) => setDraftGlFilters(prev => ({ ...prev, reversed: e.target.value }))}
-                            >
-                                <option value="">All</option>
-                                <option value="reversed">Reversed only</option>
-                                <option value="not-reversed">Not reversed only</option>
+                        </Field>
+                        <Field label='Reversed'>
+                            <select value={draftGlFilters.reversed} onChange={(e) => setDraftGlFilters((prev) => ({ ...prev, reversed: e.target.value }))}>
+                                <option value=''>Either</option>
+                                <option value='reversed'>Reversed only</option>
+                                <option value='not-reversed'>Not reversed only</option>
                             </select>
-                        </div>
-                        {[
-                            ['documentType', 'Document Type'],
-                            ['entryType', 'Entry Type'],
-                            ['handlerId', 'Handler Id'],
-                            ['reference', 'Reference'],
-                            ['notes', 'Description'],
-                            ['documentNo', 'Document No'],
-                        ].map(([field, label]) => (
-                            <div className="gl-filter-field" key={field}>
-                                <label>{label}</label>
-                                <input
-                                    type="text"
-                                    placeholder={`Search ${label.toLowerCase()}...`}
-                                    value={draftGlFilters[field]}
-                                    onChange={(e) => setDraftGlFilters(prev => ({ ...prev, [field]: e.target.value }))}
-                                />
-                            </div>
+                        </Field>
+                        {textFilters.map(([field, label]) => (
+                            <Field label={label} key={field}>
+                                <input type='text' value={draftGlFilters[field]} onChange={(e) => setDraftGlFilters((prev) => ({ ...prev, [field]: e.target.value }))} />
+                            </Field>
                         ))}
-                        <div className="gl-filter-field gl-filter-clear">
-                            <button className="j-btn-secondary" onClick={() => {
-                                setDraftGlFilters(emptyGlFilters)
-                                setGlFilters(emptyGlFilters)
-                                loadGeneralLedger(0, emptyGlFilters, draftFromDate, draftToDate)
-                            }}>Clear filters</button>
-                            <button className="j-btn-primary" onClick={() => applyGlFilters()} disabled={glLoading} title="Fetch matching entries from the server">Apply</button>
+                        <div className='jx-filter-buttons'>
+                            <Button variant='primary' onClick={() => applyGlFilters()} disabled={glLoading}>Apply filters</Button>
+                            <Button onClick={clearGlFilters}>Clear filters</Button>
                         </div>
+                        <p className='ux-note jx-wide'>Changes narrow the lines on this page at once. Apply filters fetches every matching line from the server.</p>
                     </div>
-                </div>
-
-                <div className="gl-table-wrap">
-                    {glLoading ? (
-                        <div className="dd-empty">Loading General Ledger entries...</div>
-                    ) : renderGlRowsTable(displayedGlRows, { emptyBody: 'No entries match the current date range/filters. Try widening the date range above, or create a Journal entry.' })}
-                </div>
-
-                <div className="gl-pagination">
-                    <button className="j-btn-secondary" disabled={glPage <= 0 || glLoading} onClick={() => loadGeneralLedger(glPage - 1)}>Previous</button>
-                    <span>Page {glPage + 1} of {totalPages} ({glTotalCount} lines)</span>
-                    <button className="j-btn-secondary" disabled={glPage + 1 >= totalPages || glLoading} onClick={() => loadGeneralLedger(glPage + 1)}>Next</button>
-                    <label className="gl-pagesize-label">
-                        Per page:
-                        <select value={glPageSize} onChange={(e) => { setGlPageSize(Number(e.target.value)); setGlPage(0); }}>
-                            <option value={25}>25</option>
-                            <option value={50}>50</option>
-                            <option value={100}>100</option>
-                            <option value={200}>200</option>
-                        </select>
-                    </label>
-                    <label className="gl-jump-label">
-                        Go to page:
-                        <input
-                            type="number"
-                            min={1}
-                            max={totalPages}
-                            value={glJumpToPage}
-                            onChange={(e) => setGlJumpToPage(e.target.value)}
-                            onKeyDown={(e) => { if (e.key === 'Enter') handleJumpToPage(); }}
-                        />
-                        <button className="j-btn-secondary" onClick={handleJumpToPage} disabled={glLoading}>Go</button>
-                    </label>
-                </div>
-            </div>
+                ) : null}
+                <Card flush>
+                    {glFailed && !glRows.length ? <LoadFailed onRetry={() => loadGeneralLedger(glPage)}>{glFailed}</LoadFailed>
+                        : glLoading && !glRows.length ? <Loading label='Loading the general ledger' rows={6} />
+                            : displayedGlRows.length ? (
+                                <>
+                                    <TableRoom>{glTable(displayedGlRows)}</TableRoom>
+                                    <div className='jx-pager'>
+                                        <Pager
+                                            label='ledger lines'
+                                            page={glPage + 1}
+                                            pages={totalPages}
+                                            from={glTotalCount ? glPage * glPageSize + 1 : 0}
+                                            to={glPage * glPageSize + glRows.length}
+                                            total={glTotalCount}
+                                            size={glPageSize}
+                                            sizes={[25, 50, 100, 200]}
+                                            busy={glLoading}
+                                            onPage={(n) => loadGeneralLedger(n - 1)}
+                                            onSize={(n) => { setGlPageSize(n); setGlPage(0) }}
+                                        />
+                                        {totalPages > 1 ? (
+                                            <form className='jx-jump' onSubmit={(e) => { e.preventDefault(); jump() }}>
+                                                <Field label='Go to page'>
+                                                    <input type='number' min={1} max={totalPages} value={glJumpToPage} onChange={(e) => setGlJumpToPage(e.target.value)} />
+                                                </Field>
+                                                <Button type='submit' small disabled={glLoading}>Go</Button>
+                                            </form>
+                                        ) : null}
+                                    </div>
+                                </>
+                            ) : (
+                                <Empty title={glRows.length ? 'No line on this page matches the filters' : 'No ledger lines in these dates'}>
+                                    {glNarrowed ? <Button small onClick={clearGlFilters}>Clear filters</Button> : null}
+                                    {!glNarrowed ? 'Set an earlier From date to see older lines. ' : null}
+                                    {!glNarrowed && mayPost ? <Button small variant='primary' onClick={() => setShowJournalModal(true)}><IoAdd /> New journal entry</Button> : null}
+                                </Empty>
+                            )}
+                </Card>
+            </>
         )
     }
 
-    const renderPayrollGap = () => (payrollGap ? (
-        <div className="closing-payroll-gap" role="alert">
-            <p>{payrollGap.text}</p>
-            <div>
-                {payrollGap.period && (companyRecord?.status === 'admin' || companyRecord?.permissions?.includes('all') || companyRecord?.permissions?.includes('payroll'))
-                    ? <button className="j-btn-primary btn-sm" onClick={() => navigate(`/payroll?month=${payrollGap.period}`, { state: { from: 'Journals' } })}>Open that month in Payroll</button> : null}
-                <button className="j-btn-secondary btn-sm" onClick={() => setPayrollGap(null)}>Dismiss</button>
-            </div>
-        </div>
-    ) : null)
-
-    const renderClosingPanel = () => {
+    // ---- The Reports tab ----
+    const reportLoading = isBalancesLoading && reportRangeKey !== `${fromDate}|${toDate}`
+    const reportTitle = reportType === 'PL' ? 'Profit and loss' : reportType === 'BS' ? 'Balance sheet' : 'Trial balance'
+    const ledgerAmount = (row, value, side = 'net') => (
+        <button type='button' className='jx-amount' onClick={() => row?.code && handleOpenDrillDown({ 'g/l code': row.code, name: row.name }, side)} title={`Show the ledger lines for ${row?.name || 'this account'}`}>{money(value)}</button>
+    )
+    const statementSection = (title, rows, side, total) => (
+        <tbody key={title}>
+            <tr className='jx-section-row'><th colSpan={3} scope='colgroup'>{title}</th></tr>
+            {rows.length ? rows.map((row) => (
+                <tr key={`${title}-${row.code}`}>
+                    <td data-label='G/L code' className='jx-code'>{row.code}</td>
+                    <td data-label='Account'>{row.name}</td>
+                    <td data-label='Amount' className='is-number'>{ledgerAmount(row, row.amount, side)}</td>
+                </tr>
+            )) : <tr><td colSpan={3} className='ux-note'>Nothing posted here in these dates.</td></tr>}
+            {total ? <tr className='jx-subtotal'><td /><td>{total[0]}</td><td className='is-number'>{money(total[1])}</td></tr> : null}
+        </tbody>
+    )
+    const resultRow = (label, value) => (
+        <tbody key={label}><tr className={`jx-result${value < 0 ? ' is-neg' : ''}`}><td /><td>{label}</td><td className='is-number'>{money(value)}</td></tr></tbody>
+    )
+    const reportsTab = () => {
+        const { profitLoss, trialBalance, balanceSheet } = reportData
         return (
-            <div className="header-closing-panel">
-                {renderPayrollGap()}
-                <div className={`closing-toolbar ${closingToolbarOpen ? '' : 'collapsed'}`}>
-                    <button
-                        className="closing-toggle"
-                        onClick={() => setClosingToolbarOpen(v => !v)}
-                        title={closingToolbarOpen ? 'Collapse' : 'Expand'}
-                        style={{ display: 'flex', alignItems: 'center', gap: '8px' }}
-                    >
-                        <span>{closingToolbarOpen ? '▾' : '▸'}</span>
-                        <span className="closing-toolbar-title">Monthly Closing &amp; General Ledger Tools</span>
-                    </button>
-
-                    {isClosingLoading ? (
-                        <div className="closing-loading">Checking last monthly closing...</div>
-                    ) : (
-                        <>
-                            <div className="closing-meta" style={{ display: closingToolbarOpen ? 'block' : 'none' }}>
-                                <div className="closing-line">Last: {lastClosing ? lastClosing.closingDate : 'None'} {lastClosing && <button className="link-like" onClick={handleViewClosing}>View</button>}</div>
-                                <div className="closing-line">Status: {lastClosing ? (lastClosing.status || 'draft') : 'n/a'}</div>
-                                {accountingSnapshotMeta?.openingStatus && (
-                                    <div className={`closing-line opening-status ${accountingSnapshotMeta.openingStatus === 'ready' ? 'ready' : 'warning'}`}>
-                                        Opening: {accountingSnapshotMeta.openingStatus === 'ready'
-                                            ? `From ${accountingSnapshotMeta.openingSource?.closingDate || accountingSnapshotMeta.fromClosing || 'saved closing'}`
-                                            : (accountingSnapshotMeta.openingMessage || 'Opening balances need monthly closings.')}
-                                    </div>
-                                )}
-                            </div>
-
-                            <div className="closing-actions" style={{ display: closingToolbarOpen ? 'flex' : 'none' }}>
-                                {lastClosing && lastClosing.status !== 'confirmed' && (
-                                    <button className="j-btn-secondary" onClick={() => handleSetClosingStatus('confirmed')} disabled={isClosingAction} title={getActionHelp('Confirm Closing')}>Confirm Closing</button>
-                                )}
-                                {lastClosing && lastClosing.status !== 'locked' && (
-                                    <button className="j-btn-danger" onClick={() => handleSetClosingStatus('locked')} disabled={isClosingAction} title={getActionHelp('Lock Closing')}>Lock Closing</button>
-                                )}
-                                {lastClosing && (
-                                    <button className="j-btn-secondary" onClick={() => handleRecomputeClosing()} disabled={isClosingAction} title={getActionHelp('Rebuild Closing')}>Rebuild Closing</button>
-                                )}
-                                <button className="j-btn-primary" onClick={() => handleBuildMissingMonthlyClosings(false)} disabled={isClosingAction} title={getActionHelp('Build Monthly Closings')}>Build Monthly Closings</button>
-                                <button className="j-btn-secondary" onClick={() => handleBuildMissingMonthlyClosings(true)} disabled={isClosingAction} title={getActionHelp('Build Monthly + Ledgers')}>Build Monthly + Ledgers</button>
-                                <button className="j-btn-secondary" onClick={handleOpenClosingsModal} disabled={isClosingAction} title={getActionHelp('Monthly Closing List')}>Monthly Closing List</button>
-                                <button className="j-btn-secondary" onClick={() => handleDetectAffectedClosings()} disabled={isClosingAction} title={getActionHelp('Find Late Changes')}>Find Late Changes</button>
-                                <button className="j-btn-secondary" onClick={handleOpenPendingModal} disabled={isClosingAction} title={getActionHelp('Review Queue')}>Review Queue</button>
-                                <button className="j-btn-secondary" onClick={() => handleTriggerPendingRecomputes(false)} disabled={isClosingAction} title={getActionHelp('Run Queue')}>Run Queue</button>
-                                {companyRecord?.status === 'admin' && (
-                                    <button className="j-btn-danger" onClick={() => handleTriggerPendingRecomputes(true)} disabled={isClosingAction} title={getActionHelp('Admin Override Run')}>Admin Override Run</button>
-                                )}
-                                {companyRecord?.status === 'admin' && (
-                                    <button className="j-btn-danger" onClick={handlePopulateGeneralLedgerBacklog} disabled={isClosingAction || !!glBacklogOperationId} title={getActionHelp('Populate GL Backlog')}>
-                                        {glBacklogOperationId ? 'Backlog Running…' : 'Populate GL Backlog'}
-                                    </button>
-                                )}
-                                {/* Desktop build only, and only the tenant's own super admin, see
-                                    this action's own entry in closingActionHelp for why. Not shown
-                                    on the web build at all: an online tenant's data has never gone
-                                    through that kind of version gap. */}
-                                {window.electronAPI?.isElectron && companyRecord?.access === 'admin' && (
-                                    <button className="j-btn-danger" onClick={handleMigrateOldDesktopData} disabled={isClosingAction || !!glBacklogOperationId} title={getActionHelp('Migrate Old Desktop Data')}>
-                                        {glBacklogOperationId ? 'Migration Running…' : 'Migrate Old Desktop Data'}
-                                    </button>
-                                )}
-                            </div>
-                            {glBacklogOperationId && (() => {
-                                // Genuinely real-time, updatePostingOperation (server) broadcasts
-                                // over SSE after every single source document it processes, and
-                                // usePostingOperationProgress re-renders this from that same feed;
-                                // there's no polling involved. Rendered as an actual percentage bar
-                                // now instead of only the text line, so progress reads at a glance
-                                // during a run that can process tens of thousands of records.
-                                // glBacklogDisplay (SSE data, falling back to the one-off reattach
-                                // fetch) instead of glBacklogOperation alone, see its own comment:
-                                // otherwise a page reload mid-run shows "connecting…" until the next
-                                // document happens to finish, even though the real progress was
-                                // already known from the reattach check.
-                                const total = glBacklogDisplay?.total || 0;
-                                const completed = glBacklogDisplay?.completed || 0;
-                                const percent = total > 0 ? Math.min(100, Math.round((completed / total) * 100)) : 0;
-                                const isDone = glBacklogDisplay?.status && glBacklogDisplay.status !== 'in-progress';
-                                // "InventoryTransactions" -> "Inventory Transactions", the phase
-                                // name is the raw collection name server-side (see
-                                // setPostingOperationPhase's callers); spacing it out here is purely
-                                // cosmetic and never needs to match anything the server checks.
-                                const phaseLabel = glBacklogDisplay?.currentPhase
-                                    ? String(glBacklogDisplay.currentPhase).replace(/([a-z])([A-Z])/g, '$1 $2')
-                                    : null;
-                                return (
-                                    <div className="closing-meta" style={{ display: 'block' }}>
-                                        <div className="closing-line">
-                                            {glBacklogDisplay
-                                                ? `${isDone ? 'Finished' : 'Running'}${phaseLabel && !isDone ? `, working on: ${phaseLabel}` : ''}: ${completed} / ${total || '?'} processed (${percent}%), ${glBacklogDisplay.posted || 0} posted, ${glBacklogDisplay.alreadyPresent || 0} already present, ${glBacklogDisplay.skipped || 0} skipped${glBacklogDisplay.errors?.length ? `, ${glBacklogDisplay.errors.length} errors` : ''}`
-                                                : 'connecting…'}
-                                            {!isDone && (
-                                                <button
-                                                    className="j-btn-secondary btn-sm"
-                                                    style={{ marginLeft: 12 }}
-                                                    onClick={handleCancelBacklog}
-                                                    disabled={glBacklogDisplay?.cancelRequested === true}
-                                                    title="Stops after whatever record is currently being posted finishes, never mid-record."
-                                                >
-                                                    {glBacklogDisplay?.cancelRequested ? 'Stopping…' : 'Stop'}
-                                                </button>
-                                            )}
-                                            {!isDone && (
-                                                <button
-                                                    className="j-btn-danger btn-sm"
-                                                    style={{ marginLeft: 8 }}
-                                                    onClick={confirmForceStopBacklog}
-                                                    title="Frees up the controls right away instead of waiting. Whatever record is currently mid-post still finishes safely in the background, it just won't keep you waiting for it. Safe to start a new run immediately after."
-                                                >
-                                                    Force Stop
-                                                </button>
-                                            )}
-                                        </div>
-                                        <div style={{ background: '#e5e7eb', borderRadius: 6, height: 10, marginTop: 6, overflow: 'hidden', maxWidth: 480 }}>
-                                            <div style={{
-                                                width: `${percent}%`,
-                                                height: '100%',
-                                                background: isDone ? '#16a34a' : '#2563eb',
-                                                transition: 'width 0.3s ease',
-                                            }} />
-                                        </div>
-                                    </div>
-                                );
-                            })()}
-                            <details className="accounting-actions-help" style={{ display: closingToolbarOpen ? 'block' : 'none' }}>
-                                <summary>What do these actions do?</summary>
-                                <div className="accounting-actions-help-grid">
-                                    {closingActionHelp
-                                        .filter((item) => !item.desktopOnly || window.electronAPI?.isElectron)
-                                        .map((item) => (
-                                            <div className="accounting-actions-help-card" key={item.label}>
-                                                <strong>{item.label}</strong>
-                                                <span>{item.title}</span>
-                                            </div>
-                                        ))}
-                                </div>
-                            </details>
-                        </>
-                    )}
-                </div>
-            </div>
+            <>
+                <div className='ux-toolbar'>{dateFields}</div>
+                <Tabs label='Report' items={[{ key: 'PL', label: 'Profit and loss' }, { key: 'TB', label: 'Trial balance' }, { key: 'BS', label: 'Balance sheet' }]} value={reportType} onChange={setReportType} />
+                <Card
+                    flush
+                    title={reportTitle}
+                    description={reportType === 'BS' ? `As at ${toDate}` : `${fromDate} to ${toDate}`}
+                    actions={<><Button onClick={() => exportToExcel()}><IoDownloadOutline /> Download Excel</Button><Button variant='primary' onClick={() => exportToPDF()}><IoDocumentTextOutline /> Download PDF</Button></>}
+                >
+                    {balancesFailed && !reportRangeKey ? <LoadFailed onRetry={() => { setBalancesFailed(''); hydrateFullAccountingSnapshot(true).catch((error) => setBalancesFailed(error.message || 'Try again.')) }}>{balancesFailed}</LoadFailed>
+                        : reportLoading ? <Loading label={`Working out the ${reportTitle.toLowerCase()}`} rows={6} />
+                            : reportType === 'TB' ? (
+                                trialBalance.rows.length ? (
+                                    <Paged rows={trialBalance.rows} label='accounts' size={50} sizes={[200]} keepAs='tb' resetKey={`${fromDate}|${toDate}`}>{(page) => (
+                                        <table className='ux-table'>
+                                            <thead><tr><th>G/L code</th><th>Account</th><th className='is-number'>Opening balance</th><th className='is-number'>Debit</th><th className='is-number'>Credit</th><th className='is-number'>Period net</th><th className='is-number'>Closing net</th></tr></thead>
+                                            <tbody>
+                                                {page.map((row) => (
+                                                    <tr key={row.code}>
+                                                        <td data-label='G/L code' className='jx-code'>{row.code}</td>
+                                                        <td data-label='Account'>{row.name}</td>
+                                                        <td data-label='Opening balance' className='is-number'>{money(row.openingBalance)}</td>
+                                                        <td data-label='Debit' className='is-number'>{ledgerAmount(row, row.debit, 'debit')}</td>
+                                                        <td data-label='Credit' className='is-number'>{ledgerAmount(row, row.credit, 'credit')}</td>
+                                                        <td data-label='Period net' className='is-number'>{ledgerAmount(row, row.periodNet || 0, 'net')}</td>
+                                                        <td data-label='Closing net' className='is-number'>{ledgerAmount(row, row.net, 'net')}</td>
+                                                    </tr>
+                                                ))}
+                                            </tbody>
+                                            <tfoot>
+                                                <tr>
+                                                    <td colSpan={2}><strong>Totals</strong></td>
+                                                    <td className='is-number'><strong>{money(trialBalance.totals.openingBalance)}</strong></td>
+                                                    <td className='is-number'><strong>{money(trialBalance.totals.debit)}</strong></td>
+                                                    <td className='is-number'><strong>{money(trialBalance.totals.credit)}</strong></td>
+                                                    <td className='is-number'><strong>{money(trialBalance.totals.periodNet)}</strong></td>
+                                                    <td className='is-number'><strong>{money(trialBalance.totals.net)}</strong></td>
+                                                </tr>
+                                            </tfoot>
+                                        </table>
+                                    )}</Paged>
+                                ) : <Empty title='Nothing posted in these dates'>Set an earlier From date, or post through the modules or a journal entry.</Empty>
+                            ) : (
+                                <TableRoom>
+                                    <table className='ux-table jx-statement'>
+                                        <thead><tr><th>G/L code</th><th>Account</th><th className='is-number'>Amount</th></tr></thead>
+                                        {reportType === 'PL' ? [
+                                            statementSection('Revenue', profitLoss.revenue, 'credit', ['Total revenue', profitLoss.totals.revenue]),
+                                            statementSection('Cost of sales', profitLoss.costOfSales, 'debit', ['Total cost of sales', profitLoss.totals.costOfSales]),
+                                            resultRow('Gross profit', profitLoss.totals.grossProfit),
+                                            statementSection('Expenses', profitLoss.expenses, 'debit', ['Total operating expenses', profitLoss.totals.expenses]),
+                                            resultRow('Net income (loss)', profitLoss.totals.netIncome),
+                                        ] : [
+                                            statementSection('Assets', balanceSheet.assets, 'debit', ['Total assets', balanceSheet.totals.assets]),
+                                            statementSection('Liabilities', balanceSheet.liabilities, 'credit', ['Total liabilities', balanceSheet.totals.liabilities]),
+                                            statementSection('Equity', balanceSheet.equity, 'credit', ['Total equity', balanceSheet.totals.equity]),
+                                            resultRow('Total liabilities and equity', balanceSheet.totals.liabilitiesAndEquity),
+                                        ]}
+                                    </table>
+                                </TableRoom>
+                            )}
+                </Card>
+            </>
         )
     }
+
+    // ---- Figures at the top, per tab ----
+    const { profitLoss: pl, balanceSheet: bs, trialBalance: tb } = reportData
+    const stats = activeTab === 'COA' ? (
+        <div className='ux-stats'>
+            <Stat label='Debits in these dates' value={money(allTotals.debit)} loading={balancesWaiting} />
+            <Stat label='Credits in these dates' value={money(allTotals.credit)} loading={balancesWaiting} />
+            <Stat label='Trial balance' value={balanced ? 'Balanced' : money(allTotals.net)} tone={balanced ? 'good' : 'bad'} loading={balancesWaiting} note={balanced ? 'Closing debits equal credits' : 'Closing debits and credits differ'} onOpen={analyzeImbalances} openLabel='Check the trial balance' />
+            <Stat label='Posting accounts' value={postingAccountCount.toLocaleString()} note={plural(coaData.length, 'section', 'sections')} />
+        </div>
+    ) : activeTab === 'REPORTS' ? (
+        reportType === 'PL' ? (
+            <div className='ux-stats'>
+                <Stat label='Revenue' value={money(pl.totals.revenue)} loading={reportLoading} />
+                <Stat label='Gross profit' value={money(pl.totals.grossProfit)} loading={reportLoading} tone={pl.totals.grossProfit < 0 ? 'bad' : ''} />
+                <Stat label='Operating expenses' value={money(pl.totals.expenses)} loading={reportLoading} />
+                <Stat label='Net income' value={money(pl.totals.netIncome)} loading={reportLoading} tone={pl.totals.netIncome < 0 ? 'bad' : 'good'} />
+            </div>
+        ) : reportType === 'BS' ? (
+            <div className='ux-stats'>
+                <Stat label='Assets' value={money(bs.totals.assets)} loading={reportLoading} />
+                <Stat label='Liabilities' value={money(bs.totals.liabilities)} loading={reportLoading} />
+                <Stat label='Equity' value={money(bs.totals.equity)} loading={reportLoading} />
+                <Stat label='Liabilities and equity' value={money(bs.totals.liabilitiesAndEquity)} loading={reportLoading} tone={Math.abs((bs.totals.assets || 0) - (bs.totals.liabilitiesAndEquity || 0)) < 0.01 ? 'good' : 'bad'} note={Math.abs((bs.totals.assets || 0) - (bs.totals.liabilitiesAndEquity || 0)) < 0.01 ? 'Equal to assets' : `Differs from assets by ${money((bs.totals.assets || 0) - (bs.totals.liabilitiesAndEquity || 0))}`} />
+            </div>
+        ) : (
+            <div className='ux-stats'>
+                <Stat label='Debits' value={money(tb.totals.debit)} loading={reportLoading} />
+                <Stat label='Credits' value={money(tb.totals.credit)} loading={reportLoading} />
+                <Stat label='Closing net' value={money(tb.totals.net)} loading={reportLoading} tone={Math.abs(tb.totals.net || 0) < 0.01 ? 'good' : 'bad'} onOpen={analyzeImbalances} openLabel='Check the trial balance' />
+                <Stat label='Accounts' value={String(tb.rows.length)} loading={reportLoading} />
+            </div>
+        )
+    ) : null
+
+    const headActions = activeTab === 'COA' ? (
+        <>
+            <Button onClick={() => { loadCOA(); hydrateFullAccountingSnapshot(true).catch((error) => setBalancesFailed(error.message || 'Try again.')) }} disabled={isLoading || isBalancesLoading} title='Load the accounts and balances from the server again'><IoRefresh /> {isLoading || isBalancesLoading ? 'Loading...' : 'Load again'}</Button>
+            <Button variant='quiet' onClick={handleClearCache} title='Forget the copy saved on this device and load everything fresh'>Clear saved copy</Button>
+            <Button onClick={() => exportToExcel('TB')}><IoDownloadOutline /> Trial balance to Excel</Button>
+            <Button onClick={() => exportToPDF('TB')}><IoDocumentTextOutline /> Trial balance PDF</Button>
+            <Button onClick={loadAccountingMappings} disabled={isMappingsLoading}><IoLinkOutline /> {isMappingsLoading ? 'Opening...' : 'Account links'}</Button>
+            {isAdmin ? <Button onClick={handleInitializeCOA} disabled={isSaving} title='Adds any default section or account that is missing. Accounts you already have stay as they are.'><IoLibraryOutline /> Add missing default accounts</Button> : null}
+            {isAdmin ? <Button variant='primary' onClick={() => handleOpenCOAModal()}><IoAdd /> New account</Button> : null}
+        </>
+    ) : activeTab === 'JOURNALS' ? (
+        <>
+            <Button onClick={() => handleExportGl('excel')} disabled={glExporting} title='Every line matching the dates and filters'><IoDownloadOutline /> {glExporting ? 'Exporting...' : 'Ledger to Excel'}</Button>
+            <Button onClick={() => handleExportGl('pdf')} disabled={glExporting} title='Every line matching the dates and filters'><IoDocumentTextOutline /> {glExporting ? 'Exporting...' : 'Ledger PDF'}</Button>
+            <Button onClick={handleExportJournalTemplate} title='A spreadsheet to fill in and import, with the list of valid accounts'><IoDownloadOutline /> Download journal template</Button>
+            {mayPost ? <Button onClick={() => journalImportFileRef.current?.click()} disabled={journalImporting} title='Every row is checked before anything is posted'><IoCloudUploadOutline /> {journalImporting ? 'Importing...' : 'Import journal entries'}</Button> : null}
+            {mayPost ? <Button variant='primary' onClick={() => setShowJournalModal(true)}><IoAdd /> {journalForm.postings.some((p) => p.lines.some((l) => l.accountCode || Number(l.debit) || Number(l.credit))) ? 'Go back to the journal entry' : 'New journal entry'}</Button> : null}
+        </>
+    ) : null
 
     return (
-        <div className='journals-page' ref={journalsPageRef}>
-            <div className='journals-header'>
-                <div className="journals-header-top">
-                    <div className="journals-header-content">
-                        <h1 className='journals-title'>Financial Accounting</h1>
-                        <p className='journals-subtitle'>Manage your Chart of Accounts and post manual Journal Entries</p>
-                    </div>
-                    
-                    {(isLoading || isBalancesLoading) && (coaData.length > 0) && (
-                        <div className="background-sync-badge">
-                            <div className="sync-spinner-small"></div>
-                            <span>Syncing balances...</span>
-                        </div>
-                    )}
-                </div>
-                
-                <div className="journals-tabs">
-                    <button 
-                        className={`journal-tab ${activeTab === 'COA' ? 'active' : ''}`}
-                        onClick={() => setActiveTab('COA')}
-                    >
-                        <MdOutlineAccountBalance /> Chart of Accounts
-                    </button>
-                    <button 
-                        className={`journal-tab ${activeTab === 'JOURNALS' ? 'active' : ''}`}
-                        onClick={() => setActiveTab('JOURNALS')}
-                    >
-                        <MdOutlineReceiptLong /> Journal Postings
-                    </button>
-                    <button 
-                        className={`journal-tab ${activeTab === 'REPORTS' ? 'active' : ''}`}
-                        onClick={() => setActiveTab('REPORTS')}
-                    >
-                        <MdAnalytics /> Reports
-                    </button>
-                </div>
-                {renderClosingPanel && renderClosingPanel()}
-            </div>
+        <main className='ux journalsx'>
+            <SectionHead
+                title='Journals and chart of accounts'
+                description={activeTab === 'JOURNALS'
+                    ? `Every line posted to the general ledger, ${fromDate} to ${toDate}.`
+                    : `Balances from ${fromDate} to ${toDate}.${(isLoading || isBalancesLoading) && coaData.length ? ' Updating the balances...' : ''}`}
+                actions={headActions}
+            />
+            {stats}
+            {closingTools}
+            <Tabs label='Accounting sections' items={[{ key: 'COA', label: 'Chart of accounts' }, { key: 'JOURNALS', label: 'General ledger and journals' }, { key: 'REPORTS', label: 'Reports' }]} value={activeTab} onChange={setActiveTab} />
+            {activeTab === 'COA' ? coaTab() : activeTab === 'JOURNALS' ? glTab() : reportsTab()}
 
-            <div className='journals-content'>
-                {activeTab === 'COA' ? renderCOA() : 
-                 activeTab === 'JOURNALS' ? renderJournalPostings() :
-                 renderReports()}
-            </div>
-            
-            {renderCOAModal()}
-            {renderMappingsModal()}
-            {renderJournalModal()}
-            {renderJournalImportErrors()}
-            {renderDrillDown()}
-            {renderGlDetailPanel()}
-            {renderImbalanceAnalysis()}
-            {renderClosingsModal()}
-            {renderClosingDetailsModal()}
-            {renderPendingModal && renderPendingModal()}
-            {renderAuditModal && renderAuditModal()}
-            {renderInitProgress()}
-            {confirmModal && (
-                <div className="journals-modal-overlay" style={getModalOverlayStyle()} onClick={() => setConfirmModal(null)}>
-                    <div className="journals-modal" onClick={e => e.stopPropagation()}>
-                        <div className="journals-modal-header">
-                            <h2>{confirmModal.title || 'Confirm'}</h2>
-                            <button className="journals-modal-close" onClick={() => setConfirmModal(null)}><MdClose /></button>
-                        </div>
-                        <div className="journals-modal-body">
-                            <p>{confirmModal.message}</p>
-                            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '16px' }}>
-                                <button className="j-btn-secondary" onClick={() => setConfirmModal(null)}>Cancel</button>
-                                <button
-                                    className="j-btn-danger"
-                                    onClick={() => {
-                                        const { onConfirm } = confirmModal
-                                        setConfirmModal(null)
-                                        onConfirm?.()
-                                    }}
-                                >
-                                    Continue
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            )}
-        </div>
+            <input ref={journalImportFileRef} type='file' accept='.xlsx,.xls' hidden onChange={handleImportJournalFile} />
+            {accountPanel}
+            {deleteDialog}
+            {linksPanel()}
+            {journalPanel()}
+            {importErrorsDialog}
+            {drillPanel()}
+            {glDetailPanel()}
+            {reverseDialog}
+            {analysisPanel()}
+            {closingsPanel()}
+            {closingDetailsDialog()}
+            {queueDialog}
+            {auditDialog}
+            {initDialog}
+            {confirmDialog}
+        </main>
     )
 }
 
-export default Journals
+export default withPlace(Journals)

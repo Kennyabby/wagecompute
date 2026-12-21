@@ -1,0 +1,108 @@
+/* The Journals and chart of accounts page. The rest comes from Shared/ui/kit.css
+   and Shared/lists/lists.css. Journals.css stays imported for the few shared
+   class names other pages may still lean on. */
+
+.ux.journalsx { min-height: 100%; padding: 20px 24px 88px; background: var(--brand-bg-soft); }
+.ux.journalsx > .ux-stats { margin-bottom: 16px; }
+.ux.journalsx .ux-toolbar .ux-field { min-width: 150px; }
+.ux.journalsx table.ux-table td.is-number,
+.ux.journalsx table.ux-table th.is-number,
+.ux .jx-stack table.ux-table td.is-number { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ux.journalsx table.ux-table tfoot td { background: var(--gray-50, #f7f9f8); border-top: 2px solid var(--ux-line-strong); }
+
+/* Month-end tools */
+.ux .jx-closing { margin-bottom: 16px; }
+.ux .jx-closing .ux-card-body { display: flex; flex-direction: column; gap: 12px; }
+.ux .jx-tools { display: flex; flex-wrap: wrap; gap: 8px; }
+.ux .jx-help summary { cursor: pointer; color: var(--brand-secondary); font-weight: 500; }
+.ux .jx-help dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; margin: 10px 0 0; }
+.ux .jx-help dl > div { padding: 10px 12px; border: 1px solid var(--ux-line); border-radius: var(--ux-radius); background: #fff; }
+.ux .jx-help dt { font-weight: 600; color: var(--ux-ink); }
+.ux .jx-help dd { margin: 4px 0 0; font-size: var(--ux-label); color: var(--ux-muted); }
+.ux .jx-backlog p { margin: 0 0 8px; }
+.ux .jx-progress { height: 10px; max-width: 520px; margin-bottom: 8px; overflow: hidden; border-radius: 6px; background: var(--gray-200, #e2e8e4); }
+.ux .jx-progress > i { display: block; height: 100%; background: var(--brand-secondary); transition: width 0.3s ease; }
+.ux .jx-progress > i.is-done { background: var(--color-success, #1e7e4a); }
+.ux .jx-progress.is-moving > i { width: 40%; animation: jx-slide 1.2s ease-in-out infinite; }
+@keyframes jx-slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(250%); } }
+@media (prefers-reduced-motion: reduce) { .ux .jx-progress.is-moving > i { animation: none; width: 100%; opacity: 0.5; } }
+
+/* Shared bits */
+.ux .jx-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 12px; }
+.ux .jx-row-actions { display: flex; flex-wrap: nowrap; gap: 6px; }
+.ux .jx-stack { display: flex; flex-direction: column; gap: 14px; }
+.ux .jx-stats { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); margin: 0 0 14px; }
+.ux .jx-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px 16px; }
+.ux .jx-fields .ux-field.is-wide { grid-column: 1 / -1; }
+.ux .jx-pad { padding: 12px 16px; margin: 0; }
+.ux .jx-good { color: var(--color-success, #1e7e4a); }
+.ux .jx-bad { color: #a93226; }
+.ux .jx-sum-line { margin: 0; padding: 10px 16px; border-top: 1px solid var(--ux-line); font-size: var(--ux-label); color: var(--ux-muted); }
+
+/* A figure that opens its ledger lines */
+.ux .jx-amount { display: inline-flex; align-items: center; gap: 4px; margin: 0; padding: 0; border: 0; background: none; font: inherit; font-variant-numeric: tabular-nums; color: var(--brand-secondary); cursor: pointer; }
+.ux .jx-amount:hover { text-decoration: underline; }
+.ux .jx-amount.is-neg { color: #a93226; }
+
+/* Chart of accounts */
+.ux .jx-coa .jx-code { font-variant-numeric: tabular-nums; color: var(--ux-muted); white-space: nowrap; }
+/* Table cells ignore min-width, so the names and labels are kept on one line and the table scrolls sideways instead. */
+@media (min-width: 641px) { .ux table.ux-table.jx-coa td { white-space: nowrap; } }
+.ux .jx-coa .jx-name-in { display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; }
+.ux .jx-coa tr.jx-header td { background: var(--gray-50, #f2f6f3); font-weight: 600; }
+.ux .jx-coa tr.jx-header .jx-name { padding-left: 0; }
+.ux .jx-coa tr.jx-sub-header .jx-name { padding-left: 16px; font-weight: 600; }
+.ux .jx-coa tr.jx-leaf .jx-name { padding-left: 32px; }
+.ux .jx-coa tr.jx-rollup .jx-name { padding-left: 52px; }
+.ux .jx-fold { display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none; font: inherit; font-weight: inherit; color: var(--ux-ink); cursor: pointer; }
+.ux .jx-fold:hover { color: var(--brand-secondary); }
+
+/* General ledger */
+.ux .jx-gl tr.is-reversed td { color: var(--ux-muted); }
+.ux .jx-gl .jx-desc { min-width: 220px; }
+.ux .jx-pager { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; padding: 0 12px 12px; }
+.ux .jx-pager .ux-pager { flex: 1 1 auto; }
+.ux .jx-jump { display: flex; align-items: flex-end; gap: 6px; }
+.ux .jx-jump .ux-field { width: 110px; }
+.ux .jx-filters .jx-filter-buttons { display: flex; align-items: flex-end; gap: 8px; }
+.ux .jx-filters .jx-wide { grid-column: 1 / -1; margin: 0; }
+.ux .jx-detail { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px 18px; margin: 12px 0 0; }
+.ux .jx-detail dt { font-size: var(--ux-label); color: var(--ux-muted); }
+.ux .jx-detail dd { margin: 2px 0 0; color: var(--ux-ink); overflow-wrap: anywhere; }
+
+/* Journal entry */
+.ux .jx-posting { margin-bottom: 16px; padding: 14px; border: 1px solid var(--ux-line); border-radius: var(--ux-radius-card); background: #fff; }
+.ux .jx-posting .jx-fields { margin-bottom: 12px; }
+.ux .jx-posting-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.ux .jx-posting-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; }
+.ux .jx-lines select.ux-input { min-width: 240px; }
+.ux .jx-lines input.ux-input { width: 130px; text-align: right; }
+.ux .jx-balance { padding: 6px 10px; border-radius: var(--ux-radius); background: var(--gray-100, #eef2ef); font-size: var(--ux-label); font-variant-numeric: tabular-nums; }
+.ux .jx-balance.is-off { background: var(--color-error-bg, #fbeae6); color: #a93226; }
+.ux .jx-balance.is-even { background: var(--color-success-bg, #e6f4ec); color: var(--color-success, #1e7e4a); }
+.ux .jx-errors { margin: 8px 0 0; padding-left: 20px; max-height: 50vh; overflow-y: auto; }
+.ux .jx-errors li { margin-bottom: 6px; }
+
+/* Statements */
+.ux .jx-statement tr.jx-section-row th { padding-top: 16px; background: none; text-align: left; font-size: var(--ux-label); letter-spacing: 0.04em; text-transform: uppercase; color: var(--brand-primary); }
+.ux .jx-statement .jx-code { color: var(--ux-muted); white-space: nowrap; }
+.ux .jx-statement th:first-child, .ux .jx-statement td:first-child { width: 120px; }
+.ux .jx-statement th:last-child, .ux .jx-statement td:last-child { width: 180px; }
+.ux .jx-statement tr.jx-subtotal td { border-top: 1px solid var(--ux-line-strong); font-weight: 600; }
+.ux .jx-statement tr.jx-result td { background: var(--brand-secondary); color: #fff; font-weight: 600; }
+.ux .jx-statement tr.jx-result.is-neg td { background: #a93226; }
+
+/* Lists inside dialogs */
+.ux .jx-findings, .ux .jx-audit, .ux .jx-steps { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.ux .jx-findings li p { margin: 6px 0 0; }
+.ux .jx-audit li { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border: 1px solid var(--ux-line); border-radius: var(--ux-radius); }
+.ux .jx-audit code { font-size: 12px; color: var(--ux-muted); overflow-wrap: anywhere; white-space: pre-wrap; }
+.ux .jx-steps li { display: flex; gap: 10px; }
+.ux .jx-steps li > span { width: 18px; text-align: center; }
+.ux .jx-steps li.is-success > span { color: var(--color-success, #1e7e4a); }
+.ux .jx-steps li.is-error { color: #a93226; }
+
+@media (max-width: 720px) {
+    .ux.journalsx { padding: 14px 12px 88px; }
+    .ux .jx-row-actions { flex-wrap: wrap; }
+}
