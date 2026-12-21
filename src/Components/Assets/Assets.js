@@ -15,6 +15,7 @@ import AssetRequests, { decidableBy, rankOfKind } from './AssetRequests'
 import ApprovalCallout from '../Shared/ui/ApprovalCallout'
 import useWho from '../Inventory/useWho'
 import { useMe } from '../Inventory/approvalBits'
+import { twoDp } from '../../Resources/twoDp'
 import {
     COLUMNS, DEPRECIATION_COLUMNS, DISPOSAL_COLUMNS, FIRST_SORT, NO_FILTERS, STATUS, assetRow, countOf, depreciationRow, disposalRow,
     inOrder, inUse, matches, methodLabel, money, monthlyOf, nameOf, round2, today,
@@ -527,7 +528,7 @@ const DepreciateDialog = ({ asset, final, minDate, busy, problem, onClose, onSav
         <Dialog title={`Post depreciation for ${asset.name}`} onClose={onClose} onSubmit={() => { if (!wrong && !busy) onSave({ postingDate: date, amount: amount === '' ? '' : value, notes }) }} footer={<><Button onClick={onClose}>Cancel</Button><Button variant='primary' type='submit' disabled={busy || !!wrong}>{busy ? 'Sending...' : final ? (value > 0 ? `Approve and post ${money(value)}` : 'Approve and post') : (value > 0 ? `Send ${money(value)} for approval` : 'Send for approval')}</Button></>}>
             {problem ? <div className='ux-message'><Notice tone='warn' title='Not posted'>{problem}</Notice></div> : null}
             <Field label='Month it is for' hint={dateHint(minDate, asset.postingDate)}><input type='date' value={date} min={floor} max={today()} onChange={(event) => setDate(event.target.value)} /></Field>
-            <Field label='Amount' hint={worked > 0 ? `Leave blank to post ${money(worked)}, worked out by ${methodLabel(asset.depreciationMethod).toLowerCase()}.` : `${methodLabel(asset.depreciationMethod)}: enter the amount. ${money(left)} is left.`}><input type='number' min='0' step='any' inputMode='decimal' value={amount} placeholder={worked > 0 ? String(worked) : ''} onChange={(event) => setAmount(event.target.value)} /></Field>
+            <Field label='Amount' hint={worked > 0 ? `Leave blank to post ${money(worked)}, worked out by ${methodLabel(asset.depreciationMethod).toLowerCase()}.` : `${methodLabel(asset.depreciationMethod)}: enter the amount. ${money(left)} is left.`}><input type='number' min='0' step='any' inputMode='decimal' value={twoDp(amount)} placeholder={worked > 0 ? String(worked) : ''} onChange={(event) => setAmount(event.target.value)} /></Field>
             <Field label='Notes'><input value={notes} maxLength={500} onChange={(event) => setNotes(event.target.value)} /></Field>
             {wrong && (amount !== '' || !(worked > 0)) ? <p className='ast-error' role='alert'>{wrong}</p> : null}
         </Dialog>
@@ -561,7 +562,7 @@ const DisposeDialog = ({ asset, final, methods, minDate, busy, problem, onClose,
             {problem ? <div className='ux-message'><Notice tone='warn' title='Not posted'>{problem}</Notice></div> : null}
             <p>{final ? 'You are the final approver, so it posts now. ' : 'It is sent for approval first. Once approved, '}it leaves the books: its cost and the depreciation so far are taken off, and any gain or loss is posted. It cannot be undone from here.</p>
             <Field label='Date' hint={dateHint(minDate, floor)}><input type='date' value={form.postingDate} min={floor} max={today()} onChange={set('postingDate')} /></Field>
-            <Field label='Sold for' hint='Leave blank if it was thrown away or given away.'><input type='number' min='0' step='any' inputMode='decimal' value={form.saleProceeds} onChange={set('saleProceeds')} /></Field>
+            <Field label='Sold for' hint='Leave blank if it was thrown away or given away.'><input type='number' min='0' step='any' inputMode='decimal' value={twoDp(form.saleProceeds)} onChange={set('saleProceeds')} /></Field>
             <Field label='Money went into'>
                 <select value={form.paymentMethod} onChange={set('paymentMethod')} disabled={!(proceeds > 0)}>
                     <option value=''>{proceeds > 0 ? 'Choose a payment method' : 'Nothing received'}</option>
@@ -590,7 +591,7 @@ const PayDialog = ({ asset, methods, minDate, busy, problem, onClose, onSave }) 
         <Dialog title={`Pay ${asset.supplier} for ${asset.name}`} onClose={onClose} onSubmit={() => { if (!wrong && !busy) onSave({ ...form, amount }) }} footer={<><Button onClick={onClose}>Cancel</Button><Button variant='primary' type='submit' disabled={busy || !!wrong}>{busy ? 'Paying...' : `Pay ${money(amount)}`}</Button></>}>
             {problem ? <div className='ux-message'><Notice tone='warn' title='Not paid'>{problem}</Notice></div> : null}
             <p>{money(owed)} is still owed on {nameOf(asset.name, asset.assetNo)}. The payment shows on {asset.supplier}'s account under Customers and Vendors.</p>
-            <Field label='Amount'><input type='number' min='0' step='any' inputMode='decimal' value={form.amount} onChange={set('amount')} /></Field>
+            <Field label='Amount'><input type='number' min='0' step='any' inputMode='decimal' value={twoDp(form.amount)} onChange={set('amount')} /></Field>
             {amount > owed + 0.005 ? <Notice tone='warn' title={`More than the ${money(owed)} owed`} action={<Button small onClick={() => setForm((was) => ({ ...was, amount: String(owed) }))}>{`Use ${money(owed)}`}</Button>}>A payment cannot be more than what is owed on the asset.</Notice> : null}
             <Field label='Paid from'>
                 <select value={form.method} onChange={set('method')}>

@@ -3,6 +3,7 @@ import { IoArrowBack } from 'react-icons/io5'
 import { Button, Field, Notice, Picture, SlideOver } from '../Shared/ui/kit'
 import { findUsedReceipt, usedReceiptDetails } from '../../Resources/receiptMatch'
 import { money, owedOf, paymentsOf, payPointLabel, roomLabel, round2, today } from './stayFields'
+import { twoDp } from '../../Resources/twoDp'
 
 // Two pay points the page has never offered for a new payment, only shown
 // on payments already made with them.
@@ -154,7 +155,7 @@ const PaymentForm = ({
                     <input name='paymentDate' type='date' value={values.paymentDate} max={today()} min={mayBackdate ? undefined : minDay} disabled={locked || !mayBackdate} onChange={set} />
                 </Field>
                 <Field label='Amount' hint={owed > 0 && !locked ? `Up to ${money(owed)}, with any cash part below.` : ''}>
-                    <input name='paymentAmount' type='number' min='0' step='0.01' inputMode='decimal' value={values.paymentAmount} disabled={locked} onChange={set} />
+                    <input name='paymentAmount' type='number' min='0' step='0.01' inputMode='decimal' value={twoDp(values.paymentAmount)} disabled={locked} onChange={set} />
                 </Field>
                 <Field label='Paid into'>
                     <select name='payPoint' value={values.payPoint} disabled={locked || group.length > 0} onChange={set}>
@@ -167,7 +168,7 @@ const PaymentForm = ({
                 </Field>
                 {values.payPoint && !cash ? (
                     <Field label='Also paid in cash (optional)' hint='The cash part of a split payment. It is approved and posted with the rest.'>
-                        <input name='splitCashAmount' type='number' min='0' step='0.01' inputMode='decimal' value={values.splitCashAmount} disabled={locked} onChange={set} />
+                        <input name='splitCashAmount' type='number' min='0' step='0.01' inputMode='decimal' value={twoDp(values.splitCashAmount)} disabled={locked} onChange={set} />
                     </Field>
                 ) : null}
             </div>
@@ -213,7 +214,7 @@ const PaymentForm = ({
                             </select>
                         </Field>
                         <Field label='Amount for it'>
-                            <input type='number' min='0' step='0.01' value={pick.amount} disabled={!pick.createdAt} onChange={(event) => setPick({ ...pick, amount: event.target.value })} />
+                            <input type='number' min='0' step='0.01' value={twoDp(pick.amount)} disabled={!pick.createdAt} onChange={(event) => setPick({ ...pick, amount: event.target.value })} />
                         </Field>
                     </div>
                     <Button small disabled={!pick.createdAt || !(Number(pick.amount) > 0)} onClick={addOther}>Add this booking</Button>

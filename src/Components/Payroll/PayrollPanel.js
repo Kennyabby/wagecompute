@@ -5,6 +5,7 @@ import Avatar from '../Shared/lists/Avatar'
 import { showDate } from '../Employees/employeeFields'
 import PayrollFixes from './PayrollFixes'
 import { exact, fieldsOf, figure, money, monthText, numberOf, totalsOf } from './payrollFields'
+import { twoDp } from '../../Resources/twoDp'
 
 const newKey = () => Array.from(window.crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('')
 const NOTHING_PENDING = { useSalary: false, refreshDebts: false, stock: 0 }
@@ -101,7 +102,7 @@ const PayrollPanel = ({ ask, line, side, onSide, locked, maySetPay, photoOf, ope
     }
     const input = (key, label, hint, least) => (
         <Field label={label} hint={hint}>
-            <input type='number' inputMode='decimal' step='any' min={least} name={key} placeholder='0' value={fields[key]} onChange={onField} onWheel={(event) => event.target.blur()} />
+            <input type='number' inputMode='decimal' step='any' min={least} name={key} placeholder='0' value={twoDp(fields[key])} onChange={onField} onWheel={(event) => event.target.blur()} />
         </Field>
     )
     const sum = (label, value, strong) => <div className={strong ? 'is-total' : undefined}><dt>{label}</dt><dd>{money(value)}</dd></div>

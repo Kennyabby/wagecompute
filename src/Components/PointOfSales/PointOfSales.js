@@ -34,6 +34,7 @@ import { isUnfinishedOrder } from '../../Resources/openSessionSales';
 import { BlindCountFields, BlindReview, CountHistory, countsLocked, lastCounts, takeCount, withLatestCount } from './SessionCount';
 import { sellsNow, soldFrom } from '../../Resources/locations'
 import { confirmAction } from '../../Resources/confirmAction'
+import { twoDp } from '../../Resources/twoDp';
 
 // Which locations set in Settings, POS Reconciliation, still have no closing
 // stock saved for a session's business day. Asked of the server when the
@@ -4043,7 +4044,7 @@ const PointOfSales = () => {
                                     <label>Opening Cash</label>
                                     <input
                                         type="number"
-                                        value={openingCash}
+                                        value={twoDp(openingCash)}
                                         onChange={(e) => setOpeningCash(parseFloat(e.target.value) || 0)}
                                         disabled={loading}
                                         placeholder="Enter starting cash amount"
@@ -4140,7 +4141,7 @@ const PointOfSales = () => {
                                                         <input
                                                             type="number"
                                                             name={payPoint}
-                                                            value={countedSales[payPoint]}
+                                                            value={twoDp(countedSales[payPoint])}
                                                             placeholder={'Counted'}
                                                             onChange={(e) => handleCountedSalesEntry(e)}
                                                             disabled={loading}
@@ -4180,7 +4181,7 @@ const PointOfSales = () => {
                                         <span>→</span>
                                         <input
                                             type="number"
-                                            value={countedSales['cash']}
+                                            value={twoDp(countedSales['cash'])}
                                             name='cash'
                                             placeholder={'Counted Cash'}
                                             onChange={(e) => handleCountedSalesEntry(e)}
@@ -4217,11 +4218,11 @@ const PointOfSales = () => {
                                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
                                     <div className="entry-row" style={{ padding: '12px', borderLeft: '4px solid var(--pos-warning)' }}>
                                         <label style={{ fontSize: '0.7rem' }}>Pending Sales</label>
-                                        <div style={{ fontWeight: 'bold' }}>{totalPendingSales}</div>
+                                        <div style={{ fontWeight: 'bold' }}>{Number(twoDp(totalPendingSales) || 0).toLocaleString()}</div>
                                     </div>
                                     <div className="entry-row" style={{ padding: '12px', borderLeft: '4px solid var(--pos-danger)' }}>
                                         <label style={{ fontSize: '0.7rem' }}>Cancelled Sales</label>
-                                        <div style={{ fontWeight: 'bold' }}>{totalCancelledSales}</div>
+                                        <div style={{ fontWeight: 'bold' }}>{Number(twoDp(totalCancelledSales) || 0).toLocaleString()}</div>
                                     </div>
                                 </div>
                                 {Number(totalPendingSales) > 0 && (
@@ -4378,7 +4379,7 @@ const PointOfSales = () => {
                     {currentOrder.items.map(item => (
                         <div key={item.id} className="selected-item">
                             <span>{item.name}</span>
-                            <span>{item.quantity}</span>
+                            <span>{twoDp(item.quantity)}</span>
                             <span>₦{wrh === 'vip' ? ((item.vipPrice || item.salesPrice) * item.quantity) : (item.salesPrice * item.quantity)}</span>
                             {['new', 'edit'].includes(currentOrder.status) && <button
                                 className="remove-btn"
@@ -4723,7 +4724,7 @@ const PointOfSales = () => {
                     <label>Capacity</label>
                     <input
                         type="number"
-                        value={newTableData.capacity}
+                        value={twoDp(newTableData.capacity)}
                         onChange={(e) => setNewTableData({ ...newTableData, capacity: e.target.value })}
                     />
                 </div>
@@ -5206,7 +5207,7 @@ const PaymentModal = ({
                     <input
                         type="number"
                         name='amount'
-                        value={paymentDetails[method].amount}
+                        value={twoDp(paymentDetails[method].amount)}
                         onChange={(e) => handleAmountChange(e)}
                         placeholder="Enter amount"
                     />

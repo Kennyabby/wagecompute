@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { twoDp } from '../../../Resources/twoDp'
 import './SessionNotice.css'
 
 // A message about opening or closing a session that stays long enough to act
@@ -24,7 +25,7 @@ const NoticeLines = ({ lines }) => (
             <li key={`${line.key}-${index}`}>
                 <div className="session-line-head">
                     <strong>{line.main}{line.sub && <small>{line.sub}</small>}</strong>
-                    {line.amount && <strong>{line.amount}</strong>}
+                    {line.amount && <strong>{typeof line.amount === 'number' ? twoDp(line.amount).toLocaleString() : line.amount}</strong>}
                 </div>
                 {line.need && <span className="session-line-need">{line.need}</span>}
                 {line.detail && <p>{line.detail}</p>}

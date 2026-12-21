@@ -32,6 +32,9 @@ describe('sales lists', () => {
         expect(productsRefOf({ record: [{ unAccountedSales: 500 }] })).toBe(null)
         expect(productsRefOf({ record: [{ isDebtSales: true }], productsRef: 'REF1' })).toBe('REF1')
         expect(productsRefOf({ record: [{ isDebtSales: true }] })).toBe(null)
+        // A Session Manager day has its products even with money no order explains.
+        expect(productsRefOf({ autoPosted: true, record: [{ unAccountedSales: 22500, isSession: true }] })).toBe('auto-generated')
+        expect(productsRefOf({ autoPosted: true, productsRef: 'REF2', record: [{ unAccountedSales: 22500 }] })).toBe('REF2')
     })
 
     it('shows a sales request with its sender and totals', () => {

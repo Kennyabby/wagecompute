@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Button, Dialog, Field, Notice, Picture } from '../Shared/ui/kit'
 import { PROOF_TYPES, money, nameOf, proofAllowed, round2, today } from './partnerFields'
+import { twoDp } from '../../Resources/twoDp'
 
 /**
  * Money received from a customer or paid to a vendor, against one open
@@ -91,7 +92,7 @@ const PaymentForm = ({ kind, partners, partnerId: firstPartner = '', against: fi
                     </select>
                 </Field>
                 <Field label='Amount' hint={doc ? `${money(doc.owed)} is still owed on ${doc.id}.` : undefined}>
-                    <input type='number' min='0' step='any' inputMode='decimal' value={amount} disabled={busy} onChange={(event) => setAmount(event.target.value)} />
+                    <input type='number' min='0' step='any' inputMode='decimal' value={twoDp(amount)} disabled={busy} onChange={(event) => setAmount(event.target.value)} />
                 </Field>
                 <Field label={vendor ? 'Paid from' : 'Paid into'}>
                     <select value={payPoint} disabled={busy} onChange={(event) => setPayPoint(event.target.value)}>

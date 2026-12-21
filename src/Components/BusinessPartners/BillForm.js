@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Button, Field, Notice, SlideOver, TableRoom } from '../Shared/ui/kit'
 import { blankLine, inUse, lineAmount, linesTotal, money, nameOf, today, usedLines } from './partnerFields'
+import { twoDp } from '../../Resources/twoDp'
 
 const addDays = (day, days) => new Date(new Date(`${day}T00:00:00Z`).getTime() + days * 86400000).toISOString().slice(0, 10)
 
@@ -118,10 +119,10 @@ const BillForm = ({ vendors, vendorId: firstVendor = '', madeId = '', accounts, 
                                 <tr key={index} className={wrong ? 'is-warn' : undefined}>
                                     <td className='ux-id'>{index + 1}</td>
                                     <td><input className='ux-input bpx-desc' aria-label={`What it is for, line ${index + 1}`} disabled={busy} value={line.description} maxLength={200} onChange={(event) => setLine(index, { description: event.target.value })} /></td>
-                                    <td><input disabled={busy} className='ux-input bpx-num' type='number' min='0' step='any' inputMode='decimal' aria-label={`Quantity, line ${index + 1}`} value={line.quantity} onChange={(event) => setLine(index, { quantity: event.target.value })} /></td>
-                                    <td><input disabled={busy} className='ux-input bpx-num' type='number' min='0' step='any' inputMode='decimal' aria-label={`Unit price, line ${index + 1}`} value={line.unitPrice} onChange={(event) => setLine(index, { unitPrice: event.target.value })} /></td>
-                                    <td><input disabled={busy} className='ux-input bpx-num' type='number' min='0' step='any' inputMode='decimal' aria-label={`Discount, line ${index + 1}`} value={line.discount} onChange={(event) => setLine(index, { discount: event.target.value })} /></td>
-                                    <td><input disabled={busy} className='ux-input bpx-num' type='number' min='0' step='any' inputMode='decimal' aria-label={`Tax, line ${index + 1}`} value={line.tax} onChange={(event) => setLine(index, { tax: event.target.value })} /></td>
+                                    <td><input disabled={busy} className='ux-input bpx-num' type='number' min='0' step='any' inputMode='decimal' aria-label={`Quantity, line ${index + 1}`} value={twoDp(line.quantity)} onChange={(event) => setLine(index, { quantity: event.target.value })} /></td>
+                                    <td><input disabled={busy} className='ux-input bpx-num' type='number' min='0' step='any' inputMode='decimal' aria-label={`Unit price, line ${index + 1}`} value={twoDp(line.unitPrice)} onChange={(event) => setLine(index, { unitPrice: event.target.value })} /></td>
+                                    <td><input disabled={busy} className='ux-input bpx-num' type='number' min='0' step='any' inputMode='decimal' aria-label={`Discount, line ${index + 1}`} value={twoDp(line.discount)} onChange={(event) => setLine(index, { discount: event.target.value })} /></td>
+                                    <td><input disabled={busy} className='ux-input bpx-num' type='number' min='0' step='any' inputMode='decimal' aria-label={`Tax, line ${index + 1}`} value={twoDp(line.tax)} onChange={(event) => setLine(index, { tax: event.target.value })} /></td>
                                     <td>
                                         <select disabled={busy} className='bpx-account' aria-label={`Expense account, line ${index + 1}`} value={line.account} onChange={(event) => setLine(index, { account: event.target.value })}>
                                             <option value=''>From Accounting Links</option>

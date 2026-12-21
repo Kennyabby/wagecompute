@@ -1,6 +1,7 @@
 import { IoAdd, IoClose } from 'react-icons/io5'
 import { Button, TableRoom } from '../Shared/ui/kit'
 import { nameOf, qty } from './inventoryFields'
+import { twoDp } from '../../Resources/twoDp'
 
 export const emptyLine = () => ({ productId: '', quantity: '', location: '' })
 
@@ -49,7 +50,7 @@ const Lines = ({ lines, products, onChange, places, placeLabel = 'Place', stockA
                                     {stockAt ? <td className='is-number'>{have === null || have === undefined ? '-' : qty(have)}</td> : null}
                                     <td className='is-number'>
                                         <span className='inv-qty'>
-                                            <input className='inv-num' type='number' min='0' step='any' inputMode='decimal' aria-label={`${quantityLabel} on line ${index + 1}`} value={line.quantity} onChange={(event) => set(index, 'quantity', event.target.value)} />
+                                            <input className='inv-num' type='number' min='0' step='any' inputMode='decimal' aria-label={`${quantityLabel} on line ${index + 1}`} value={twoDp(line.quantity)} onChange={(event) => set(index, 'quantity', event.target.value)} />
                                             {unitOf && line.productId ? <small>{unitOf(line.productId)}</small> : null}
                                         </span>
                                     </td>

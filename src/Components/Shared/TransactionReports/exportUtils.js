@@ -5,6 +5,7 @@ import { loadPdfImage } from '../../../utils/pdfLogo';
 import { drawFigures, drawHeading, drawSection, numberPages, printedOn, tableLook } from '../../../utils/pdfStyle';
 import { letterheadFor } from '../../../utils/exportAddress';
 import { HIDDEN_AMOUNT } from '../../../Resources/openSessionSales';
+import { twoDpRows } from '../../../Resources/twoDp';
 
 // Helper function to format currency
 const formatCurrency = (amount) => {
@@ -52,7 +53,7 @@ export const exportToExcel = async (data, filename, where = {}, company = {}) =>
                 'Shortage': money(session.shortage, session.salesHidden)
             }));
             
-            const wsSessions = XLSX.utils.json_to_sheet(sessionsData);
+            const wsSessions = XLSX.utils.json_to_sheet(twoDpRows(sessionsData));
             XLSX.utils.book_append_sheet(wb, wsSessions, 'Sessions');
         }
 
@@ -72,7 +73,7 @@ export const exportToExcel = async (data, filename, where = {}, company = {}) =>
                 'Notes': order.notes || ''
             }));
             
-            const wsOrders = XLSX.utils.json_to_sheet(ordersData);
+            const wsOrders = XLSX.utils.json_to_sheet(twoDpRows(ordersData));
             XLSX.utils.book_append_sheet(wb, wsOrders, 'Orders');
         }
 
@@ -91,7 +92,7 @@ export const exportToExcel = async (data, filename, where = {}, company = {}) =>
                 'Handler': trans.handlerId || 'N/A'
             }));
             
-            const wsInventory = XLSX.utils.json_to_sheet(inventoryData);
+            const wsInventory = XLSX.utils.json_to_sheet(twoDpRows(inventoryData));
             XLSX.utils.book_append_sheet(wb, wsInventory, 'Inventory');
         }
 
@@ -115,7 +116,7 @@ export const exportToExcel = async (data, filename, where = {}, company = {}) =>
             });
             
             if (orderItemsData.length > 0) {
-                const wsOrderItems = XLSX.utils.json_to_sheet(orderItemsData);
+                const wsOrderItems = XLSX.utils.json_to_sheet(twoDpRows(orderItemsData));
                 XLSX.utils.book_append_sheet(wb, wsOrderItems, 'Order Items');
             }
         }

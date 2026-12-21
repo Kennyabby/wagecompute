@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Button, Field, Notice, SlideOver } from '../Shared/ui/kit'
 import { accountsIn } from '../BusinessPartners/partnerFields'
 import { METHODS } from './assetFields'
+import { twoDp } from '../../Resources/twoDp'
 
 const ACCOUNTS = [
     { key: 'fixedAssetAccount', label: 'Asset account', sections: ['Assets'], note: 'Where the cost sits while the asset is in use.' },
@@ -62,9 +63,9 @@ const GroupForm = ({ start = null, chartOfAccounts, busy, problem, onSave, onClo
                         {METHODS.map((method) => <option key={method.key} value={method.key}>{method.label}</option>)}
                     </select>
                 </Field>
-                <Field label='Useful life, in months'><input type='number' min='1' max='1200' step='1' value={fields.usefulLifeMonths} onChange={set('usefulLifeMonths')} /></Field>
-                <Field label='Yearly rate, percent' hint='Used by reducing balance.'><input type='number' min='0' max='100' step='any' value={fields.annualDepreciationRate} onChange={set('annualDepreciationRate')} /></Field>
-                <Field label='Residual value, percent of cost'><input type='number' min='0' max='99' step='any' value={fields.residualRate} onChange={set('residualRate')} /></Field>
+                <Field label='Useful life, in months'><input type='number' min='1' max='1200' step='1' value={twoDp(fields.usefulLifeMonths)} onChange={set('usefulLifeMonths')} /></Field>
+                <Field label='Yearly rate, percent' hint='Used by reducing balance.'><input type='number' min='0' max='100' step='any' value={twoDp(fields.annualDepreciationRate)} onChange={set('annualDepreciationRate')} /></Field>
+                <Field label='Residual value, percent of cost'><input type='number' min='0' max='99' step='any' value={twoDp(fields.residualRate)} onChange={set('residualRate')} /></Field>
                 <Field label='Description' wide><textarea rows={2} value={fields.description} maxLength={500} onChange={set('description')} /></Field>
             </div>
             <h3 className='ast-heading'>Accounts</h3>

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Button, Field, Notice, SlideOver, Stat } from '../Shared/ui/kit'
 import { METHODS, money, monthlyOf, round2, today } from './assetFields'
+import { twoDp } from '../../Resources/twoDp'
 
 const FIRST = {
     name: '', groupId: '', serialNo: '', location: '', custodian: '', vendorId: '', description: '',
@@ -133,8 +134,8 @@ const AssetForm = ({ start = null, groups, vendors, employees, places, methods, 
             <div className='ast-fields'>
                 <Field label='Date bought'><input type='date' value={fields.purchaseDate} max={today()} onChange={set('purchaseDate')} /></Field>
                 <Field label='Date booked' hint='The day it goes into the books. Depreciation starts the month after.'><input type='date' value={fields.postingDate} min={minDate || fields.purchaseDate || undefined} max={today()} onChange={set('postingDate')} /></Field>
-                <Field label='Cost'><input type='number' min='0' step='any' inputMode='decimal' value={fields.acquisitionCost} onChange={set('acquisitionCost')} /></Field>
-                <Field label='Paid when bought' hint='The rest is owed to the vendor and is paid later from the asset.'><input type='number' min='0' step='any' inputMode='decimal' value={fields.paidAmount} onChange={set('paidAmount')} /></Field>
+                <Field label='Cost'><input type='number' min='0' step='any' inputMode='decimal' value={twoDp(fields.acquisitionCost)} onChange={set('acquisitionCost')} /></Field>
+                <Field label='Paid when bought' hint='The rest is owed to the vendor and is paid later from the asset.'><input type='number' min='0' step='any' inputMode='decimal' value={twoDp(fields.paidAmount)} onChange={set('paidAmount')} /></Field>
                 <Field label='Paid from'>
                     <select value={fields.paymentMethod} onChange={set('paymentMethod')} disabled={!(paid > 0)}>
                         <option value=''>{paid > 0 ? 'Choose a payment method' : 'Nothing paid yet'}</option>
@@ -152,9 +153,9 @@ const AssetForm = ({ start = null, groups, vendors, employees, places, methods, 
                         {METHODS.map((method) => <option key={method.key} value={method.key}>{method.label}</option>)}
                     </select>
                 </Field>
-                {fields.depreciationMethod === 'straight-line' ? <Field label='Useful life, in months'><input type='number' min='1' max='1200' step='1' value={fields.usefulLifeMonths} onChange={set('usefulLifeMonths')} /></Field> : null}
-                {fields.depreciationMethod === 'reducing-balance' ? <Field label='Yearly rate, percent'><input type='number' min='0' max='100' step='any' value={fields.annualDepreciationRate} onChange={set('annualDepreciationRate')} /></Field> : null}
-                <Field label='Residual value' hint='What it should still be worth at the end. Depreciation stops there.'><input type='number' min='0' step='any' inputMode='decimal' value={fields.residualValue} placeholder='0' onChange={set('residualValue')} /></Field>
+                {fields.depreciationMethod === 'straight-line' ? <Field label='Useful life, in months'><input type='number' min='1' max='1200' step='1' value={twoDp(fields.usefulLifeMonths)} onChange={set('usefulLifeMonths')} /></Field> : null}
+                {fields.depreciationMethod === 'reducing-balance' ? <Field label='Yearly rate, percent'><input type='number' min='0' max='100' step='any' value={twoDp(fields.annualDepreciationRate)} onChange={set('annualDepreciationRate')} /></Field> : null}
+                <Field label='Residual value' hint='What it should still be worth at the end. Depreciation stops there.'><input type='number' min='0' step='any' inputMode='decimal' value={twoDp(fields.residualValue)} placeholder='0' onChange={set('residualValue')} /></Field>
             </div>
             {cost > 0 ? (
                 <div className='ux-stats is-headline ast-totals'>

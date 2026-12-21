@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Button, Field, Notice, Picture, SlideOver, TableRoom } from '../Shared/ui/kit'
 import { POLICY_HELP, money, nameOf, pictureOf, totalOf } from './inventoryFields'
+import { twoDp } from '../../Resources/twoDp'
 
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp']
 const IMAGE_MAX = 2 * 1024 * 1024
@@ -79,15 +80,15 @@ const ProductForm = ({ start, snap, vendors, busy, problem, onSave, onAddVendor,
 
             <h3 className='ux-section inv-gap'>Prices</h3>
             <div className='inv-fields'>
-                <Field label='Sales price'><input type='number' min='0' step='any' inputMode='decimal' value={form.salesPrice} onChange={set('salesPrice')} /></Field>
-                <Field label='VIP price' hint='Leave blank if there is none.'><input type='number' min='0' step='any' inputMode='decimal' value={form.vipPrice} onChange={set('vipPrice')} /></Field>
-                <Field label='Short rest price' hint='For accommodation, if used.'><input type='number' min='0' step='any' inputMode='decimal' value={form.shortRestPrice} onChange={set('shortRestPrice')} /></Field>
+                <Field label='Sales price'><input type='number' min='0' step='any' inputMode='decimal' value={twoDp(form.salesPrice)} onChange={set('salesPrice')} /></Field>
+                <Field label='VIP price' hint='Leave blank if there is none.'><input type='number' min='0' step='any' inputMode='decimal' value={twoDp(form.vipPrice)} onChange={set('vipPrice')} /></Field>
+                <Field label='Short rest price' hint='For accommodation, if used.'><input type='number' min='0' step='any' inputMode='decimal' value={twoDp(form.shortRestPrice)} onChange={set('shortRestPrice')} /></Field>
                 <Field label='Cost price' hint={stocked ? 'Worked out from purchase receipts. Open the product and press its cost to see how.' : 'The cost of opening stock. Purchases replace it.'}>
-                    {stocked ? <input value={money(start.costPrice)} disabled readOnly /> : <input type='number' min='0' step='any' inputMode='decimal' value={form.costPrice} onChange={set('costPrice')} />}
+                    {stocked ? <input value={money(start.costPrice)} disabled readOnly /> : <input type='number' min='0' step='any' inputMode='decimal' value={twoDp(form.costPrice)} onChange={set('costPrice')} />}
                 </Field>
-                <Field label='Mark-up %' hint='Used to suggest a sales price after a purchase.'><input type='number' min='0' step='any' value={form.markUp} onChange={set('markUp')} /></Field>
-                <Field label='VAT on sales %'><input type='number' min='0' step='any' value={form.salesVat} onChange={set('salesVat')} /></Field>
-                <Field label='VAT on purchases %'><input type='number' min='0' step='any' value={form.purchaseVat} onChange={set('purchaseVat')} /></Field>
+                <Field label='Mark-up %' hint='Used to suggest a sales price after a purchase.'><input type='number' min='0' step='any' value={twoDp(form.markUp)} onChange={set('markUp')} /></Field>
+                <Field label='VAT on sales %'><input type='number' min='0' step='any' value={twoDp(form.salesVat)} onChange={set('salesVat')} /></Field>
+                <Field label='VAT on purchases %'><input type='number' min='0' step='any' value={twoDp(form.purchaseVat)} onChange={set('purchaseVat')} /></Field>
             </div>
 
             {goods ? (
@@ -101,8 +102,8 @@ const ProductForm = ({ start, snap, vendors, busy, problem, onSave, onAddVendor,
                                 <option value='fefo' disabled={!tracking && form.stockPolicy !== 'fefo'}>First expiring, first out{tracking ? '' : ' (turn on expiry tracking)'}</option>
                             </select>
                         </Field>
-                        <Field label='Restock at' hint='Any place without its own level below. 10 if blank.'><input type='number' min='0' step='any' value={form.restockLevel} onChange={set('restockLevel')} /></Field>
-                        <Field label='Order this many' hint='Suggested on a purchase request. Blank works it out.'><input type='number' min='0' step='any' value={form.reorderQty} onChange={set('reorderQty')} /></Field>
+                        <Field label='Restock at' hint='Any place without its own level below. 10 if blank.'><input type='number' min='0' step='any' value={twoDp(form.restockLevel)} onChange={set('restockLevel')} /></Field>
+                        <Field label='Order this many' hint='Suggested on a purchase request. Blank works it out.'><input type='number' min='0' step='any' value={twoDp(form.reorderQty)} onChange={set('reorderQty')} /></Field>
                         <Field label='Received into'><select value={form.buyTo} onChange={set('buyTo')}><option value=''>Choose on the purchase</option>{places.filter((p) => p.buys || p.name === form.buyTo).map((p) => <option key={p.name} value={p.name}>{p.name}</option>)}</select></Field>
                         <Field label='Preferred vendor' hint={onAddVendor ? <button type='button' className='ux-row-button' onClick={() => onAddVendor(form)}>Add a vendor</button> : undefined}>
                             <select value={form.preferredVendorId} onChange={set('preferredVendorId')}><option value=''>None</option>{vendors.map((v) => <option key={v._id} value={String(v._id)}>{nameOf(v.name, v.vendorNo)}</option>)}</select>
@@ -131,7 +132,7 @@ const ProductForm = ({ start, snap, vendors, busy, problem, onSave, onAddVendor,
                         <Field label='Usually' ><select value={form.productionSetup.defaultOrderType} onChange={setMaking('defaultOrderType')}><option value='production'>Produced</option><option value='assembly'>Assembled</option><option value='disassembly'>Taken apart</option></select></Field>
                         <Field label='Made at'><select value={form.productionSetup.defaultOutputWarehouse} onChange={setMaking('defaultOutputWarehouse')}><option value=''>Choose on the order</option>{places.map((p) => <option key={p.name} value={p.name}>{p.name}</option>)}</select></Field>
                         <Field label='Components from'><select value={form.productionSetup.sourceLocation} onChange={setMaking('sourceLocation')}><option value=''>Same place</option>{places.map((p) => <option key={p.name} value={p.name}>{p.name}</option>)}</select></Field>
-                        <Field label='Batch size'><input type='number' min='0' step='any' value={form.productionSetup.batchSize} onChange={setMaking('batchSize')} /></Field>
+                        <Field label='Batch size'><input type='number' min='0' step='any' value={twoDp(form.productionSetup.batchSize)} onChange={setMaking('batchSize')} /></Field>
                         <Field label='Production notes' wide><input value={form.productionNotes} maxLength={1000} onChange={set('productionNotes')} /></Field>
                     </div>
                 </>

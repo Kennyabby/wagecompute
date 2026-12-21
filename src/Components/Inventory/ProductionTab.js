@@ -5,6 +5,7 @@ import useWho from './useWho'
 import { ApprovalFacts, ApprovalNotices, DecideDialog, StatusTag, canDecide, isFinalRank, useMe } from './approvalBits'
 import Lines, { emptyLine, filledLines, linesProblem } from './Lines'
 import { ORDER_TYPES, countOf, matches, money, nameOf, qty, round4, showDate, showWhen, today } from './inventoryFields'
+import { twoDp } from '../../Resources/twoDp'
 
 const DAMAGE_REASONS = ['Damaged', 'Expired', 'Theft or missing', 'Breakage', 'Quality rejection', 'Other']
 
@@ -28,7 +29,7 @@ export const BomForm = ({ product, bom, snap, busy, problem, onSave, onRemove, o
         >
             {problem ? <div className='ux-message'><Notice tone='warn' title='Not saved'>{problem}</Notice></div> : null}
             <div className='inv-fields'>
-                <Field label='One batch makes' hint={product.salesUom || ''}><input type='number' min='0' step='any' value={yields} onChange={(event) => setYields(event.target.value)} /></Field>
+                <Field label='One batch makes' hint={product.salesUom || ''}><input type='number' min='0' step='any' value={twoDp(yields)} onChange={(event) => setYields(event.target.value)} /></Field>
                 <Field label='Notes' wide><input value={notes} maxLength={1000} onChange={(event) => setNotes(event.target.value)} placeholder='Method, timing, anything the maker should know' /></Field>
             </div>
             <h3 className='ux-section inv-gap'>Components</h3>
@@ -78,7 +79,7 @@ const OrderForm = ({ start, snap, minDate, busy, problem, onSave, onClose }) => 
             <div className='inv-fields'>
                 <Field label='Kind'><select value={form.orderType} onChange={set('orderType')}>{Object.entries(ORDER_TYPES).map(([key, t]) => <option key={key} value={key}>{t.label}</option>)}</select></Field>
                 <Field label={type.made}><select value={form.productId} onChange={pickProduct}><option value=''>Choose a product</option>{goods.map((p) => <option key={p.i_d} value={p.i_d}>{nameOf(p.name, p.i_d)}{boms.some((b) => b.productId === p.i_d) ? '' : ' (no bill of materials)'}</option>)}</select></Field>
-                <Field label='How many' hint={byId.get(form.productId)?.salesUom || ''}><input type='number' min='0' step='any' value={form.quantity} onChange={set('quantity')} /></Field>
+                <Field label='How many' hint={byId.get(form.productId)?.salesUom || ''}><input type='number' min='0' step='any' value={twoDp(form.quantity)} onChange={set('quantity')} /></Field>
                 <Field label={type.from}><select value={form.sourceLocation} onChange={set('sourceLocation')}><option value=''>Same as below</option>{places.map((p) => <option key={p} value={p}>{p}</option>)}</select></Field>
                 <Field label={type.to}><select value={form.outputLocation} onChange={set('outputLocation')}><option value=''>Choose a place</option>{places.map((p) => <option key={p} value={p}>{p}</option>)}</select></Field>
                 <Field label='Date' hint={minDate ? 'Without backlog access only today can be used.' : 'Up to today.'}><input type='date' value={form.postingDate} min={minDate || undefined} max={today()} onChange={set('postingDate')} /></Field>

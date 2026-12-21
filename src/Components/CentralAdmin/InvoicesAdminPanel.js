@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import InvoiceViewer from '../Shared/Billing/InvoiceViewer'
+import { twoDp } from '../../Resources/twoDp'
 
 // Bank transfer invoices in the Central Admin: the details every invoice
 // carries (business, bank account, VAT), and each tenant's invoices with the
@@ -250,11 +251,11 @@ const InvoicesAdminPanel = ({ requestAdmin, setNotice, tenants = [], database = 
               </label>
               <label>
                 <span>VAT rate (%)</span>
-                <input type='number' min='0' max='50' step='0.01' value={settings.vatRatePercent} onChange={(e) => setSettings({ ...settings, vatRatePercent: e.target.value })} />
+                <input type='number' min='0' max='50' step='0.01' value={twoDp(settings.vatRatePercent)} onChange={(e) => setSettings({ ...settings, vatRatePercent: e.target.value })} />
               </label>
               <label>
                 <span>Days an invoice stays valid</span>
-                <input type='number' min='0' max='90' value={settings.dueDays} onChange={(e) => setSettings({ ...settings, dueDays: e.target.value })} />
+                <input type='number' min='0' max='90' value={twoDp(settings.dueDays)} onChange={(e) => setSettings({ ...settings, dueDays: e.target.value })} />
               </label>
               <label className='full'>
                 <span>Note at the foot of each invoice (optional)</span>

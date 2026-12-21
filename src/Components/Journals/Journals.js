@@ -16,6 +16,7 @@ import { generateOperationId, checkPostingOperationStatus, usePostingOperationPr
 import { Button, Card, Dialog, Empty, Field, LoadFailed, Loading, Notice, Paged, Pager, SearchBox, SectionHead, SlideOver, Stat, TableRoom, Tabs, Tag } from '../Shared/ui/kit'
 import { useKept, useModuleLink, withPlace } from '../Shared/ui/place'
 import { SortHeading } from '../Shared/lists/sorting'
+import { twoDp } from '../../Resources/twoDp'
 import './JournalsPage.css'
 
 const round2 = (value) => Math.round((Number(value || 0) + Number.EPSILON) * 100) / 100
@@ -2597,7 +2598,7 @@ const Journals = () => {
                     </select>
                 </Field>
                 <Field label='G/L code' hint='Picking a section suggests the next free code.'>
-                    <input type='number' value={coaForm['g/l code']} onChange={(e) => setCoaForm({ ...coaForm, 'g/l code': e.target.value })} />
+                    <input type='number' value={twoDp(coaForm['g/l code'])} onChange={(e) => setCoaForm({ ...coaForm, 'g/l code': e.target.value })} />
                 </Field>
                 <Field label='Account name'>
                     <input type='text' value={coaForm.name} onChange={(e) => setCoaForm({ ...coaForm, name: e.target.value })} placeholder='For example, Office supplies' />
@@ -3389,7 +3390,7 @@ const Journals = () => {
                                         {totalPages > 1 ? (
                                             <form className='jx-jump' onSubmit={(e) => { e.preventDefault(); jump() }}>
                                                 <Field label='Go to page'>
-                                                    <input type='number' min={1} max={totalPages} value={glJumpToPage} onChange={(e) => setGlJumpToPage(e.target.value)} />
+                                                    <input type='number' min={1} max={totalPages} value={twoDp(glJumpToPage)} onChange={(e) => setGlJumpToPage(e.target.value)} />
                                                 </Field>
                                                 <Button type='submit' small disabled={glLoading}>Go</Button>
                                             </form>

@@ -17,6 +17,7 @@ import {
 } from './ds/DS'
 import { heroImg } from './ds/landingImages'
 import { ROI_INPUTS, ROI_ASSUMPTIONS, ROI_DISCLAIMER, ROI_METHOD } from './content/compare'
+import { twoDp } from '../../Resources/twoDp'
 import './ds/roi.css'
 
 const naira = (value) =>
@@ -160,7 +161,7 @@ const RoiCalculatorPage = () => {
                   <span>Outage days a year</span>
                   <input
                     type="number" min="0" max="120" step="1"
-                    value={assumptions.outageDaysPerYear}
+                    value={twoDp(assumptions.outageDaysPerYear)}
                     onChange={(e) => setAssumptions((a) => ({ ...a, outageDaysPerYear: Number(e.target.value) }))}
                   />
                   <span className="ds-field-hint">Days trading would otherwise stop</span>

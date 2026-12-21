@@ -5,6 +5,7 @@
 // as much as a list of differences.
 
 import { formatValue } from './bcFormat'
+import { twoDpRows } from '../../Resources/twoDp'
 
 const loadSpreadsheets = () => import('xlsx')
 const loadPdf = () => Promise.all([import('jspdf'), import('jspdf-autotable'), import('../../utils/pdfStyle')])
@@ -218,7 +219,7 @@ export const downloadReconExcel = async (result, meta = {}) => {
     const XLSX = await loadSpreadsheets()
     const workbook = XLSX.utils.book_new()
     reconSheets(result, meta).forEach((sheet) => {
-        const made = XLSX.utils.aoa_to_sheet(sheet.rows)
+        const made = XLSX.utils.aoa_to_sheet(twoDpRows(sheet.rows))
         made['!cols'] = (sheet.widths || (sheet.rows[0] || []).map((label) => Math.min(Math.max(String(label).length + 4, 12), 40))).map((width) => ({ wch: width }))
         XLSX.utils.book_append_sheet(workbook, made, sheet.name)
     })

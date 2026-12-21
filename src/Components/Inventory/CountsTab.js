@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { Button, Card, Check, Dialog, Empty, Field, Notice, Paged, SearchBox, Tag } from '../Shared/ui/kit'
 import { downloadList, readListFile } from '../Shared/lists/listSheets'
 import { countOf, matches, money, nameOf, qty, round2, round4, showDate, today } from './inventoryFields'
+import { twoDp } from '../../Resources/twoDp'
 
 const REASONS = ['Stock count', 'Found stock', 'Correction', 'Expired', 'Other']
 
@@ -117,7 +118,7 @@ const CountsTab = ({ snap, may, minDate, kept, act, busy, problem, setProblem, o
                                             <td>{nameOf(r.product.name, r.key)}</td>
                                             <td>{r.product.salesUom || '-'}</td>
                                             <td className='is-number'>{r.system < 0 ? <Tag tone='bad'>{qty(r.system)}</Tag> : qty(r.system)}</td>
-                                            <td className='is-number'><input className='inv-num' type='number' step='any' inputMode='decimal' min={mode === 'count' ? '0' : undefined} aria-label={`${mode === 'count' ? 'Counted' : 'Change'} for ${r.product.name}`} value={r.raw} placeholder={mode === 'count' ? String(Math.max(r.system, 0)) : '0'} onChange={(event) => setFigures((was) => ({ ...was, [r.key]: event.target.value }))} /></td>
+                                            <td className='is-number'><input className='inv-num' type='number' step='any' inputMode='decimal' min={mode === 'count' ? '0' : undefined} aria-label={`${mode === 'count' ? 'Counted' : 'Change'} for ${r.product.name}`} value={twoDp(r.raw)} placeholder={mode === 'count' ? String(Math.max(r.system, 0)) : '0'} onChange={(event) => setFigures((was) => ({ ...was, [r.key]: event.target.value }))} /></td>
                                             <td className='is-number'>{r.entered ? (Math.abs(r.diff) < 0.0001 ? 'Matches' : <Tag tone={r.diff < 0 ? 'warn' : 'good'}>{r.diff > 0 ? '+' : ''}{qty(r.diff)}</Tag>) : '-'}</td>
                                             <td className='is-number'>{r.entered && r.diff ? money(r.value) : '-'}</td>
                                         </tr>

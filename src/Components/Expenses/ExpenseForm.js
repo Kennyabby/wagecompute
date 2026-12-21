@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Button, Field, Notice, SlideOver, Stat } from '../Shared/ui/kit'
 import { blankLeg, blankLine, lineAmount, linesTotal, money, round2, today } from './expenseFields'
+import { twoDp } from '../../Resources/twoDp'
 
 const FIRST = { expensesDepartment: '', vendorId: '', expensesHandler: '', expenseCategory: '' }
 
@@ -154,8 +155,8 @@ const ExpenseForm = ({
                         {lines.map((line, index) => (
                             <tr key={index}>
                                 <td data-label='Description'><input className='ux-input' aria-label={`Description, line ${index + 1}`} value={line.description} maxLength={200} onChange={(event) => setLine(index, 'description', event.target.value)} /></td>
-                                <td data-label='Quantity' className='is-number'><input className='ux-input exp-num' type='number' min='0' step='any' inputMode='decimal' aria-label={`Quantity, line ${index + 1}`} value={line.quantity} onChange={(event) => setLine(index, 'quantity', event.target.value)} /></td>
-                                <td data-label='Unit price' className='is-number'><input className='ux-input exp-num' type='number' min='0' step='any' inputMode='decimal' aria-label={`Unit price, line ${index + 1}`} value={line.unitPrice} onChange={(event) => setLine(index, 'unitPrice', event.target.value)} /></td>
+                                <td data-label='Quantity' className='is-number'><input className='ux-input exp-num' type='number' min='0' step='any' inputMode='decimal' aria-label={`Quantity, line ${index + 1}`} value={twoDp(line.quantity)} onChange={(event) => setLine(index, 'quantity', event.target.value)} /></td>
+                                <td data-label='Unit price' className='is-number'><input className='ux-input exp-num' type='number' min='0' step='any' inputMode='decimal' aria-label={`Unit price, line ${index + 1}`} value={twoDp(line.unitPrice)} onChange={(event) => setLine(index, 'unitPrice', event.target.value)} /></td>
                                 <td data-label='Amount' className='is-number'>{money(lineAmount(line))}</td>
                                 <td>{lines.length > 1 ? <Button variant='quiet' small aria-label={`Remove line ${index + 1}`} onClick={() => setLines((was) => was.filter((_, at) => at !== index))}>Remove</Button> : null}</td>
                             </tr>
@@ -183,7 +184,7 @@ const ExpenseForm = ({
                         </select>
                     </Field>
                     <Field label={legs.length > 1 ? `Amount ${index + 1}` : 'Amount'}>
-                        <input type='number' min='0' step='any' inputMode='decimal' value={leg.amount} onChange={(event) => setLeg(index, 'amount', event.target.value)} />
+                        <input type='number' min='0' step='any' inputMode='decimal' value={twoDp(leg.amount)} onChange={(event) => setLeg(index, 'amount', event.target.value)} />
                     </Field>
                     {legs.length > 1 ? <Button variant='quiet' small aria-label={`Remove payment ${index + 1}`} onClick={() => setLegs((was) => was.filter((_, at) => at !== index))}>Remove</Button> : null}
                 </div>

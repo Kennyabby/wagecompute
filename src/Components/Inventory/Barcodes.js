@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import JsBarcode from 'jsbarcode'
 import { Button, Check, Dialog, Field, Notice } from '../Shared/ui/kit'
 import { countOf, money } from './inventoryFields'
+import { twoDp } from '../../Resources/twoDp'
 
 // Label sizes in millimetres, as sold on sheets and thermal rolls.
 const SIZES = {
@@ -118,7 +119,7 @@ const Barcodes = ({ products, scope, onClose }) => {
                     </Field>
                     <Field label='Label size'><select value={size} onChange={(event) => setSize(event.target.value)}>{Object.entries(SIZES).map(([key, s]) => <option key={key} value={key}>{s.label}</option>)}</select></Field>
                     <Field label='Printing on'><select value={sheet} onChange={(event) => setSheet(event.target.value)}>{Object.entries(SHEETS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></Field>
-                    <Field label='Copies of each'><input type='number' min='1' max='100' value={copies} onChange={(event) => setCopies(event.target.value)} /></Field>
+                    <Field label='Copies of each'><input type='number' min='1' max='100' value={twoDp(copies)} onChange={(event) => setCopies(event.target.value)} /></Field>
                 </div>
                 <div className='inv-checks'>
                     <Check label='Show the sales price' checked={showPrice} onChange={(event) => setShowPrice(event.target.checked)} />

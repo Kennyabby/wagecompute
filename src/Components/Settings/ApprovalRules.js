@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { IoAdd, IoChevronForward, IoCreateOutline, IoTrash } from 'react-icons/io5'
 import { Button, Check, Dialog, Empty, Field, Notice, SectionHead, SlideOver, Switch, Tag } from '../Shared/ui/kit'
 import { APPROVAL_SECTIONS, MODULE_NAMES, SECTION_NAMES, hasWorkflow, sectionsHeld, sectionsOf } from '../../Resources/approvalWorkflow'
+import { twoDp } from '../../Resources/twoDp'
 
 // Modules whose approved postings the server can post on its own once the
 // final approver approves (wageserver/UserModule/Approvals/autoPost.js), and
@@ -388,7 +389,7 @@ const ApprovalRules = ({ config, canEdit, profiles = [], employees = [], focus =
                                     </select>
                                 </Field>
                                 <Field label='Rank' hint={`1 approves first. Rank ${Math.max(1, Number(draft.finalLevel) || 1)} is the final rank, whose approval posts a request.`}>
-                                    <input type='number' min='1' value={adding.rank} onChange={(event) => setAdding((prev) => ({ ...prev, rank: event.target.value }))} />
+                                    <input type='number' min='1' value={twoDp(adding.rank)} onChange={(event) => setAdding((prev) => ({ ...prev, rank: event.target.value }))} />
                                 </Field>
                                 {adding.who ? (
                                     <Field label='Sections'>

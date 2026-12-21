@@ -1,3 +1,5 @@
+// First, so every figure the app formats is held to 2 decimal places.
+import './Resources/twoDecimals';
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import './index.css';

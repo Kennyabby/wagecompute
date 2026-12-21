@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { formatDateTime } from './bcFormat'
 import { TableRoom } from '../Shared/ui/kit'
+import { twoDp } from '../../Resources/twoDp'
 
 const GROUP_LABEL = { ledger: 'Ledgers', master: 'Master data', document: 'Open documents', postedDocument: 'Posted documents' }
 const GROUP_ORDER = ['ledger', 'master', 'document', 'postedDocument']
@@ -327,11 +328,11 @@ const BCConnection = ({ api, connection, datasets, secretsConfigured, syncRunnin
                             </label>
                             <label className='bc-field'>
                                 <span className='bc-field-label'>Sync every (minutes)</span>
-                                <input type='number' min={15} className='ux-input' value={form.syncIntervalMinutes} disabled={!form.autoSync} onChange={(event) => set({ syncIntervalMinutes: event.target.value })} />
+                                <input type='number' min={15} className='ux-input' value={twoDp(form.syncIntervalMinutes)} disabled={!form.autoSync} onChange={(event) => set({ syncIntervalMinutes: event.target.value })} />
                             </label>
                             <label className='bc-field'>
                                 <span className='bc-field-label'>Full check for changes every (hours)</span>
-                                <input type='number' min={0} className='ux-input' value={form.verifyIntervalHours} disabled={!form.autoSync} onChange={(event) => set({ verifyIntervalHours: event.target.value })} />
+                                <input type='number' min={0} className='ux-input' value={twoDp(form.verifyIntervalHours)} disabled={!form.autoSync} onChange={(event) => set({ verifyIntervalHours: event.target.value })} />
                             </label>
                             <label className='ux-check bc-field-toggle'>
                                 <input type='checkbox' checked={form.autoSync} onChange={(event) => set({ autoSync: event.target.checked })} />

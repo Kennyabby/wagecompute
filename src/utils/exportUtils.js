@@ -4,6 +4,7 @@ import * as XLSX from 'xlsx';
 import { loadPdfImage } from './pdfLogo';
 import { drawHeading, numberPages, printable, printedOn, tableLook } from './pdfStyle';
 import { letterheadFor, whereFromFilters } from './exportAddress';
+import { twoDpRows } from '../Resources/twoDp';
 
 // Column widths in millimetres, at a given font size, for a table that must
 // never let one column's text run into the next.
@@ -141,6 +142,7 @@ export const generatePDF = async (data, columns, companyInfo, dateRange, reportT
                     if (!Number.isFinite(number)) return String(value);
                     return number.toLocaleString('en-US', { minimumFractionDigits: decimals[colIndex], maximumFractionDigits: decimals[colIndex] });
                 }
+                if (typeof value === 'number') return Number.isFinite(value) ? value.toLocaleString('en-US', { maximumFractionDigits: 2 }) : '';
                 return value !== undefined && value !== null ? String(value) : '';
             })
         );
@@ -233,6 +235,7 @@ export const generateExcel = async (data, columns, companyInfo, dateRange, repor
                         if (col.numeric) {
                             return value !== undefined && value !== null ? parseFloat(value) : 0;
                         }
+                        if (typeof value === 'number') return value;
                         return value !== undefined && value !== null ? String(value) : '';
                     });
                     wsData.push(row);
@@ -258,6 +261,7 @@ export const generateExcel = async (data, columns, companyInfo, dateRange, repor
                     if (col.numeric) {
                         return value !== undefined && value !== null ? parseFloat(value) : 0;
                     }
+                    if (typeof value === 'number') return value;
                     return value !== undefined && value !== null ? String(value) : '';
                 });
                 wsData.push(row);
@@ -295,7 +299,7 @@ export const generateExcel = async (data, columns, companyInfo, dateRange, repor
         wsData.push([`Generated on: ${new Date().toLocaleString()}`]);
         
         // Create worksheet
-        const ws = XLSX.utils.aoa_to_sheet(wsData);
+        const ws = XLSX.utils.aoa_to_sheet(twoDpRows(wsData));
         
         // Calculate header row index (after company info, title, date range, and filters)
         const headerRowIndex = wsData.findIndex(row => row.length > 0 && row[0] && headers.includes(row[0]));

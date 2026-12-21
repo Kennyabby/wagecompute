@@ -7,6 +7,7 @@ import { MultiSelect } from './BCFilterBar'
 import { defaultRange, formatKpi, formatValue } from './bcFormat'
 import BCPreparing, { BCUpdating, usePreparingRetry } from './BCPreparing'
 import { Button, LoadFailed, Loading, SlideOver } from '../Shared/ui/kit'
+import { twoDp } from '../../Resources/twoDp'
 
 const letter = (index) => String.fromCharCode(65 + index)
 
@@ -816,7 +817,7 @@ const BCBuilder = ({ api, saved = null, onSaved, onClose, notify }) => {
                                     </select>
                                     <label className='bc-builder-inline'>
                                         <span className='bc-muted'>Show up to</span>
-                                        <input className='ux-input' type='number' min={1} max={5000} value={spec.limit} onChange={(event) => change({ limit: Number(event.target.value) || 500 })} aria-label='Rows to show' />
+                                        <input className='ux-input' type='number' min={1} max={5000} value={twoDp(spec.limit)} onChange={(event) => change({ limit: Number(event.target.value) || 500 })} aria-label='Rows to show' />
                                         <span className='bc-muted'>rows</span>
                                     </label>
                                 </div>

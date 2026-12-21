@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Button, Check, Empty, Field, Notice, Paged, SearchBox, SlideOver, Stat } from '../Shared/ui/kit'
 import { blankLines, countOf, figure, filledLines, halfLines, inUnit, keyOf, money, round2, salesValueOf, stockNow, sumOf, today, withQuantity } from './purchaseFields'
+import { twoDp } from '../../Resources/twoDp'
 
 const FIRST = { purchaseDepartment: '', vendorId: '', purchaseHandler: '', itemCategory: '', location: '' }
 
@@ -216,10 +217,10 @@ const PurchaseForm = ({
                                                 <td data-label='Product'>{line.name}</td>
                                                 <td data-label='ID' className='ux-id'>{line.productId}</td>
                                                 {seesStock ? <td data-label='In stock' className='is-number'>{stockOf(line.productId) === undefined ? '-' : inUnit(stockOf(line.productId), line.purchaseUom, uoms)}</td> : null}
-                                                <td data-label='Quantity'><input className='ux-input pur-qty' type='number' min='0' step='any' inputMode='decimal' aria-label={`Quantity of ${line.name}`} value={line.quantity} disabled={busy} onChange={(event) => change(line.productId, 'quantity', event.target.value)} /></td>
+                                                <td data-label='Quantity'><input className='ux-input pur-qty' type='number' min='0' step='any' inputMode='decimal' aria-label={`Quantity of ${line.name}`} value={twoDp(line.quantity)} disabled={busy} onChange={(event) => change(line.productId, 'quantity', event.target.value)} /></td>
                                                 <td data-label='Unit'>{unitName(line.purchaseUom)}</td>
                                                 <td data-label='Base units' className='is-number'>{figure(line.baseQuantity)}</td>
-                                                <td data-label='Amount'><input className='ux-input pur-amount' type='number' min='0' step='any' inputMode='decimal' aria-label={`Amount for ${line.name}`} value={line.totalCost} disabled={busy || !Number(line.quantity)} onChange={(event) => change(line.productId, 'totalCost', event.target.value)} /></td>
+                                                <td data-label='Amount'><input className='ux-input pur-amount' type='number' min='0' step='any' inputMode='decimal' aria-label={`Amount for ${line.name}`} value={twoDp(line.totalCost)} disabled={busy || !Number(line.quantity)} onChange={(event) => change(line.productId, 'totalCost', event.target.value)} /></td>
                                                 {receiving && tracksExpiry ? <><td data-label='Expires'><input className='ux-input pur-date' type='date' min={date} aria-label={`Expiry of ${line.name}`} value={line.expiryDate || ''} disabled={busy || !Number(line.quantity)} onChange={(event) => change(line.productId, 'expiryDate', event.target.value)} /></td><td data-label='Batch'><input className='ux-input pur-batch' maxLength={60} aria-label={`Batch of ${line.name}`} value={line.batchNo || ''} disabled={busy || !Number(line.quantity)} onChange={(event) => change(line.productId, 'batchNo', event.target.value)} /></td></> : null}
                                                 {admin ? <td data-label='Sales value' className='is-number'>{money((Number(product?.salesPrice) || 0) * (Number(line.baseQuantity) || 0))}</td> : null}
                                             </tr>

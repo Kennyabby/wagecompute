@@ -1,3 +1,4 @@
+import { twoDp } from '../../../Resources/twoDp'
 // A list in and out of Excel: the template, reading a filled one, and the
 // export. Files are opened here in the browser and only their rows go to the
 // server, which checks every value again (wageserver
@@ -297,7 +298,7 @@ export const makeExport = (XLSX, { columns, rows }, words) => {
         const number = column.type === 'number' && Number.isFinite(Number(value))
         // Always a text cell, so a value starting with = stays words.
         sheet[XLSX.utils.encode_cell({ r: index + 1, c })] = number
-            ? { t: 'n', v: Number(value), z: '#,##0.##' }
+            ? { t: 'n', v: twoDp(Number(value)), z: '#,##0.##' }
             : { t: 's', v: (column.type === 'date' ? dayFirst(value) : String(value)).slice(0, 2000), z: '@' }
     }))
     sheet['!ref'] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: rows.length, c: columns.length - 1 } })

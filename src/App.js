@@ -65,6 +65,7 @@ import { canSeeBacklog, isInCurrentDay, backlogActive } from './Resources/viewWi
 import { useConnectionStatus } from './Resources/useConnectionStatus';
 import { soldFrom } from './Resources/locations';
 import { hasWorkflow, waitsForMe } from './Resources/approvalWorkflow';
+import { twoDpRows } from './Resources/twoDp';
 import {
   getAppCache,
   setAppCache,
@@ -2012,7 +2013,7 @@ function App() {
   }
 
   const exportFile = useCallback((data, fileName) => {
-    const ws = utils.json_to_sheet(data);
+    const ws = utils.json_to_sheet(twoDpRows(data));
     const wb = utils.book_new();
     utils.book_append_sheet(wb, ws, "Data");
     writeFileXLSX(wb, `${fileName}.xlsx`);

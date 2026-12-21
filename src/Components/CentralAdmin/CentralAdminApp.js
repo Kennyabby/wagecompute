@@ -10,6 +10,7 @@ import { AuthenticationPanel, BlockedIpsPanel } from './SecurityPanels'
 import QRCode from 'qrcode'
 import { passwordProblem } from '../../Resources/passwordRule'
 import { ConfirmHost, confirmAction } from '../../Resources/confirmAction'
+import { twoDp } from '../../Resources/twoDp'
 
 // Same single source of truth as the tenant app (App.js), REACT_APP_API_URL.
 // Previously fell back to the hardcoded "https://api.epxcentral.com", a
@@ -1278,7 +1279,7 @@ const CentralAdminApp = () => {
             <input
               type='number'
               min='0'
-              value={epsilonSeatPriceDraft}
+              value={twoDp(epsilonSeatPriceDraft)}
               onChange={(e) => setEpsilonSeatPriceDraft(e.target.value)}
             />
           </label>
@@ -1287,7 +1288,7 @@ const CentralAdminApp = () => {
             <input
               type='number'
               min='0'
-              value={globalSettingsForm.epsilonTokenPriceNaira}
+              value={twoDp(globalSettingsForm.epsilonTokenPriceNaira)}
               onChange={(e) => setGlobalSettingsForm({ ...globalSettingsForm, epsilonTokenPriceNaira: Number(e.target.value) })}
             />
           </label>
@@ -2200,11 +2201,11 @@ const CentralAdminApp = () => {
                   </label>
                   <label>
                     <span>Months</span>
-                    <input type='number' min='1' name='months' value={manualForm.months} onChange={handleManualField} />
+                    <input type='number' min='1' name='months' value={twoDp(manualForm.months)} onChange={handleManualField} />
                   </label>
                   <label>
                     <span>Amount (NGN)</span>
-                    <input type='number' min='0' name='amountNaira' value={manualForm.amountNaira} onChange={handleManualField} />
+                    <input type='number' min='0' name='amountNaira' value={twoDp(manualForm.amountNaira)} onChange={handleManualField} />
                   </label>
                   <label>
                     <span>Paid date</span>
@@ -2251,7 +2252,7 @@ const CentralAdminApp = () => {
                     </label>
                     <label>
                       <span>Trial days</span>
-                      <input type='number' min='1' name='trialDays' value={trialForm.trialDays} onChange={handleTrialField} />
+                      <input type='number' min='1' name='trialDays' value={twoDp(trialForm.trialDays)} onChange={handleTrialField} />
                     </label>
                     <label>
                       <span>Trial start date</span>
@@ -2879,7 +2880,7 @@ const CentralAdminApp = () => {
                       <input
                         type='number'
                         min='0'
-                        value={planForm.amountNaira}
+                        value={twoDp(planForm.amountNaira)}
                         onChange={(e) => setPlanForm({ ...planForm, amountNaira: Number(e.target.value) })}
                         required
                       />
@@ -2932,7 +2933,7 @@ const CentralAdminApp = () => {
                     <input
                       type='number'
                       min='1'
-                      value={globalSettingsForm.defaultFreeTrialDays}
+                      value={twoDp(globalSettingsForm.defaultFreeTrialDays)}
                       onChange={(e) => setGlobalSettingsForm({ ...globalSettingsForm, defaultFreeTrialDays: Number(e.target.value) })}
                       required
                     />
@@ -2942,7 +2943,7 @@ const CentralAdminApp = () => {
                     <input
                       type='number'
                       min='1'
-                      value={globalSettingsForm.desktopOfflineIntervalDays}
+                      value={twoDp(globalSettingsForm.desktopOfflineIntervalDays)}
                       onChange={(e) => setGlobalSettingsForm({ ...globalSettingsForm, desktopOfflineIntervalDays: Number(e.target.value) })}
                       required
                     />
@@ -2975,7 +2976,7 @@ const CentralAdminApp = () => {
                     <input
                       type='number'
                       min='0'
-                      value={globalSettingsForm.epsilonRateLimitTokens}
+                      value={twoDp(globalSettingsForm.epsilonRateLimitTokens)}
                       onChange={(e) => setGlobalSettingsForm({ ...globalSettingsForm, epsilonRateLimitTokens: Number(e.target.value) })}
                     />
                   </label>
@@ -2984,7 +2985,7 @@ const CentralAdminApp = () => {
                     <input
                       type='number'
                       min='1'
-                      value={globalSettingsForm.epsilonRateLimitWindowHours}
+                      value={twoDp(globalSettingsForm.epsilonRateLimitWindowHours)}
                       onChange={(e) => setGlobalSettingsForm({ ...globalSettingsForm, epsilonRateLimitWindowHours: Number(e.target.value) })}
                     />
                   </label>
@@ -3459,7 +3460,7 @@ const CentralAdminApp = () => {
                     </label>
                     <label>
                       <span>Seats</span>
-                      <input type='number' min='0' name='seats' value={epsilonSubForm.seats} onChange={handleEpsilonSubField} />
+                      <input type='number' min='0' name='seats' value={twoDp(epsilonSubForm.seats)} onChange={handleEpsilonSubField} />
                     </label>
                   </div>
                   <button className='ca-primary-btn' type='submit' disabled={isCreatingEpsilonSub}>
@@ -3487,7 +3488,7 @@ const CentralAdminApp = () => {
                       <input
                         type='number'
                         min='0'
-                        value={globalSettingsForm.epsilonUsdToNgn}
+                        value={twoDp(globalSettingsForm.epsilonUsdToNgn)}
                         onChange={(e) => setGlobalSettingsForm({ ...globalSettingsForm, epsilonUsdToNgn: Number(e.target.value) })}
                       />
                     </label>
@@ -3522,7 +3523,7 @@ const CentralAdminApp = () => {
                               type='number'
                               min='0'
                               step='0.01'
-                              value={rates[field]}
+                              value={twoDp(rates[field])}
                               onChange={(e) => setGlobalSettingsForm({
                                 ...globalSettingsForm,
                                 epsilonModelRatesUsd: {

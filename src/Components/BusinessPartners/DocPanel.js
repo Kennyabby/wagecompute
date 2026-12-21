@@ -3,6 +3,7 @@ import { IoArrowBack } from 'react-icons/io5'
 import { Button, Dialog, Field, Notice, Picture, SlideOver, Stat, Tag } from '../Shared/ui/kit'
 import { showDate } from '../Employees/employeeFields'
 import { DOCS, hasProducts, money, nameOf, today } from './partnerFields'
+import { twoDp } from '../../Resources/twoDp'
 
 const SALES = ['quote', 'order', 'invoice', 'shipment']
 
@@ -109,7 +110,7 @@ const DocPanel = ({
                                             <tr key={index}>
                                                 <td data-label='Description'>{line.description || line.productName}{line.productId ? <span className='ux-note bpx-sub'>{nameOf(line.productName, line.productId)}</span> : null}</td>
                                                 <td data-label='Sold from'>{line.location || '-'}</td>
-                                                <td data-label='Qty' className='is-number'>{line.quantity}</td>
+                                                <td data-label='Qty' className='is-number'>{twoDp(line.quantity)}</td>
                                                 <td data-label='Unit price' className='is-number'>{money(line.unitPrice)}</td>
                                                 <td data-label='Discount' className='is-number'>{money(line.discount)}</td>
                                                 <td data-label='Tax' className='is-number'>{money(line.tax)}</td>

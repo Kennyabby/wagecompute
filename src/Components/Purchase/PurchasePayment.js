@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Button, Dialog, Field, Notice } from '../Shared/ui/kit'
 import { money, round2, today } from './purchaseFields'
+import { twoDp } from '../../Resources/twoDp'
 
 /**
  * Pays a vendor for one purchase, split across payment methods if need be.
@@ -37,7 +38,7 @@ const PurchasePayment = ({ record, owed, methods, minDate = '', busy, problem, o
             {rows.map((row, index) => (
                 <div className='pur-pay-row' key={index}>
                     <Field label={rows.length > 1 ? `Amount ${index + 1}` : 'Amount'}>
-                        <input type='number' min='0' step='any' inputMode='decimal' value={row.amount} disabled={busy} onChange={(event) => setRow(index, 'amount', event.target.value)} />
+                        <input type='number' min='0' step='any' inputMode='decimal' value={twoDp(row.amount)} disabled={busy} onChange={(event) => setRow(index, 'amount', event.target.value)} />
                     </Field>
                     <Field label='Paid from'>
                         <select value={row.payPoint} disabled={busy} onChange={(event) => setRow(index, 'payPoint', event.target.value)}>

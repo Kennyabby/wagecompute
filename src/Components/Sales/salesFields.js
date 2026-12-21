@@ -7,6 +7,10 @@ export { countOf, keyOf, money }
 
 export const today = () => new Date().toISOString().slice(0, 10)
 const num = (value) => Number(value || 0)
+/** Money to the cent, so split payments do not leave 2916.6666666666665 behind. */
+export const round2 = (value) => Math.round(((Number(value) || 0) + Number.EPSILON) * 100) / 100
+/** A stored figure shown to the cent. Text being typed is a string and is left alone. */
+export const cents = (value) => (typeof value === 'number' && Number.isFinite(value) ? round2(value) : value)
 
 /** "Ada Obi (EMP12)", or the bare ID when the person is not on the list. */
 export const personLabel = (employees, id) => {
@@ -57,6 +61,10 @@ export const saleFigures = (sale, reconShortage) => {
  * product list, so it counts as done ('auto-generated'), as it always has.
  */
 export const productsRefOf = (sale) => {
+    // POS orders already took their own items out of stock, so a day the
+    // Session Manager posted counts as having its products. Someone can still
+    // add the products behind money no order explains.
+    if (sale.autoPosted && !sale.productsRef) return 'auto-generated'
     const { unAccounted, debtRows } = saleFigures(sale)
     if (Math.round(unAccounted) < 200 && debtRows === 0) return 'auto-generated'
     return sale.productsRef || null

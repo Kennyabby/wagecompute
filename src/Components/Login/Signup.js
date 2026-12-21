@@ -10,6 +10,7 @@ import AuthNotify from '../../Resources/Notify/AuthNotify';
 import MODULE_ICONS from '../../Resources/moduleIcons';
 import { toggleModuleSelection, neededByNote } from '../../Resources/moduleSelection';
 import { passwordProblem } from '../../Resources/passwordRule'
+import { twoDp } from '../../Resources/twoDp';
 
 const Signup = () => {
   const { server, fetchServer, storePath } = useContext(ContextProvider)
@@ -561,7 +562,7 @@ const Signup = () => {
                           min="1"
                           max="500"
                           style={{ padding: '0 20px' }}
-                          value={epsilonSeatsRequested}
+                          value={twoDp(epsilonSeatsRequested)}
                           onChange={(e) => setEpsilonSeatsRequested(Math.max(1, Math.floor(Number(e.target.value) || 1)))}
                         />
                         <span style={{ marginLeft: '8px', fontSize: '13px', color: '#667' }}>seat(s)</span>

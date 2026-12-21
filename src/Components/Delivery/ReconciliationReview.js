@@ -4,6 +4,7 @@ import { useState, useEffect, useContext, useRef } from 'react';
 import ContextProvider from '../../Resources/ContextProvider';
 import { exportReconciliationExcel, exportReconciliationPDF } from '../../utils/reconciliationExport';
 import { uploadFile, UPLOAD_ACCEPT } from '../../Resources/ClientServerAPIConn/API/fileCrudApi';
+import { twoDp } from '../../Resources/twoDp';
 
 const round2 = (value) => Math.round((Number(value || 0) + Number.EPSILON) * 100) / 100;
 
@@ -287,11 +288,11 @@ const ReconciliationReview = ({
                                         {loc.locked && <span className='reconcile-locked-tag'>Locked ({loc.lockedReason})</span>}
                                     </div>
                                     <div className='reconcile-review-location-summary'>
-                                        <span>Purchased: <b>{locTotals.purchasedQty}</b></span>
-                                        <span>Transfers: <b>{round2(locTotals.transferInQty + locTotals.transferOutQty)}</b> (In {locTotals.transferInQty} / Out {locTotals.transferOutQty})</span>
-                                        <span>Sold: <b>{locTotals.soldQty}</b></span>
-                                        <span>Damaged: <b>{locTotals.damagedQty}</b></span>
-                                        <span>Adjusted: <b>{locTotals.adjustmentQty}</b></span>
+                                        <span>Purchased: <b>{round2(locTotals.purchasedQty)}</b></span>
+                                        <span>Transfers: <b>{round2(locTotals.transferInQty + locTotals.transferOutQty)}</b> (In {round2(locTotals.transferInQty)} / Out {round2(locTotals.transferOutQty)})</span>
+                                        <span>Sold: <b>{round2(locTotals.soldQty)}</b></span>
+                                        <span>Damaged: <b>{round2(locTotals.damagedQty)}</b></span>
+                                        <span>Adjusted: <b>{round2(locTotals.adjustmentQty)}</b></span>
                                     </div>
 
                                     {isExpanded && (
@@ -366,49 +367,49 @@ const ReconciliationReview = ({
                                                     <tbody>
                                                         <tr key='totals-top' className='reconcile-totals-row'>
                                                             <td><b>TOTAL</b></td>
-                                                            <td><b>{locTotals.openingQty}</b></td>
-                                                            <td><b>{locTotals.purchasedQty}</b></td>
-                                                            <td><b>{locTotals.soldQty}</b></td>
-                                                            <td><b>{locTotals.transferInQty}</b></td>
-                                                            <td><b>{locTotals.transferOutQty}</b></td>
-                                                            <td><b>{locTotals.damagedQty}</b></td>
-                                                            <td><b>{locTotals.adjustmentQty}</b></td>
-                                                            <td><b>{locTotals.productionQty}</b></td>
-                                                            <td><b>{locTotals.systemClosingQty}</b></td>
-                                                            <td><b>{locTotals.countedQuantity}</b></td>
-                                                            <td><b>{locTotals.qtyDifference}</b></td>
+                                                            <td><b>{round2(locTotals.openingQty)}</b></td>
+                                                            <td><b>{round2(locTotals.purchasedQty)}</b></td>
+                                                            <td><b>{round2(locTotals.soldQty)}</b></td>
+                                                            <td><b>{round2(locTotals.transferInQty)}</b></td>
+                                                            <td><b>{round2(locTotals.transferOutQty)}</b></td>
+                                                            <td><b>{round2(locTotals.damagedQty)}</b></td>
+                                                            <td><b>{round2(locTotals.adjustmentQty)}</b></td>
+                                                            <td><b>{round2(locTotals.productionQty)}</b></td>
+                                                            <td><b>{round2(locTotals.systemClosingQty)}</b></td>
+                                                            <td><b>{round2(locTotals.countedQuantity)}</b></td>
+                                                            <td><b>{round2(locTotals.qtyDifference)}</b></td>
                                                             <td><b>{locTotals.salesDifference.toLocaleString()}</b></td>
                                                         </tr>
                                                         {(loc.lines || []).map((line) => (
                                                             <tr key={line.productId} className={line.qtyDifference > 0 ? 'diff-positive' : line.qtyDifference < 0 ? 'diff-negative' : ''}>
                                                                 <td>{line.name}</td>
-                                                                <td>{line.openingQty}</td>
-                                                                <td>{line.purchasedQty}</td>
-                                                                <td>{Math.abs(line.soldQty || 0)}</td>
-                                                                <td>{line.transferInQty}</td>
-                                                                <td>{Math.abs(line.transferOutQty || 0)}</td>
-                                                                <td>{Math.abs(line.damagedQty || 0)}</td>
-                                                                <td>{line.adjustmentQty ?? round2((line.positiveAdjustmentQty || 0) + (line.negativeAdjustmentQty || 0))}</td>
-                                                                <td>{line.productionQty ?? 0}</td>
-                                                                <td>{line.systemClosingQty}</td>
-                                                                <td>{line.countedQuantity ?? '-'}</td>
-                                                                <td>{line.qtyDifference}</td>
+                                                                <td>{round2(line.openingQty)}</td>
+                                                                <td>{round2(line.purchasedQty)}</td>
+                                                                <td>{round2(Math.abs(line.soldQty || 0))}</td>
+                                                                <td>{round2(line.transferInQty)}</td>
+                                                                <td>{round2(Math.abs(line.transferOutQty || 0))}</td>
+                                                                <td>{round2(Math.abs(line.damagedQty || 0))}</td>
+                                                                <td>{round2(line.adjustmentQty ?? ((line.positiveAdjustmentQty || 0) + (line.negativeAdjustmentQty || 0)))}</td>
+                                                                <td>{round2(line.productionQty ?? 0)}</td>
+                                                                <td>{round2(line.systemClosingQty)}</td>
+                                                                <td>{line.countedQuantity == null ? '-' : round2(line.countedQuantity)}</td>
+                                                                <td>{round2(line.qtyDifference)}</td>
                                                                 <td>{round2(line.salesDifference).toLocaleString()}</td>
                                                             </tr>
                                                         ))}
                                                         <tr key='totals-bottom' className='reconcile-totals-row'>
                                                             <td><b>TOTAL</b></td>
-                                                            <td><b>{locTotals.openingQty}</b></td>
-                                                            <td><b>{locTotals.purchasedQty}</b></td>
-                                                            <td><b>{locTotals.soldQty}</b></td>
-                                                            <td><b>{locTotals.transferInQty}</b></td>
-                                                            <td><b>{locTotals.transferOutQty}</b></td>
-                                                            <td><b>{locTotals.damagedQty}</b></td>
-                                                            <td><b>{locTotals.adjustmentQty}</b></td>
-                                                            <td><b>{locTotals.productionQty}</b></td>
-                                                            <td><b>{locTotals.systemClosingQty}</b></td>
-                                                            <td><b>{locTotals.countedQuantity}</b></td>
-                                                            <td><b>{locTotals.qtyDifference}</b></td>
+                                                            <td><b>{round2(locTotals.openingQty)}</b></td>
+                                                            <td><b>{round2(locTotals.purchasedQty)}</b></td>
+                                                            <td><b>{round2(locTotals.soldQty)}</b></td>
+                                                            <td><b>{round2(locTotals.transferInQty)}</b></td>
+                                                            <td><b>{round2(locTotals.transferOutQty)}</b></td>
+                                                            <td><b>{round2(locTotals.damagedQty)}</b></td>
+                                                            <td><b>{round2(locTotals.adjustmentQty)}</b></td>
+                                                            <td><b>{round2(locTotals.productionQty)}</b></td>
+                                                            <td><b>{round2(locTotals.systemClosingQty)}</b></td>
+                                                            <td><b>{round2(locTotals.countedQuantity)}</b></td>
+                                                            <td><b>{round2(locTotals.qtyDifference)}</b></td>
                                                             <td><b>{locTotals.salesDifference.toLocaleString()}</b></td>
                                                         </tr>
                                                     </tbody>
@@ -461,7 +462,7 @@ const ReconciliationReview = ({
                                 <input
                                     type='number'
                                     min={0}
-                                    value={alloc.amount}
+                                    value={twoDp(alloc.amount)}
                                     onChange={(e) => {
                                         const value = Number(e.target.value || 0)
                                         setShortageDraft((prev) => {
@@ -496,7 +497,7 @@ const ReconciliationReview = ({
                             <input
                                 type='number'
                                 min={0}
-                                value={recoveryDraft.amount}
+                                value={twoDp(recoveryDraft.amount)}
                                 onChange={(e) => setRecoveryDraft((prev) => ({ ...prev, amount: e.target.value }))}
                             />
                         </div>

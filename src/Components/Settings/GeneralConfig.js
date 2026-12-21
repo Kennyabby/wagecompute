@@ -3,6 +3,7 @@ import { IoAdd, IoChevronForward } from 'react-icons/io5'
 import { Button, Card, Check, Dialog, Empty, Field, Paged, SearchBox, SectionHead, SlideOver, Switch, Tabs, Tag } from '../Shared/ui/kit'
 import { AccountOptions } from './AccountingLinks'
 import { buysNow, sellsNow, soldFrom } from '../../Resources/locations'
+import { twoDp } from '../../Resources/twoDp'
 
 // What each list shows, and the one field that identifies a record in it.
 // Saving finds the record by that field, so it is fixed once created: a new
@@ -278,7 +279,7 @@ const BacklogAccess = ({ backlogHours, backlogDraft, setBacklogDraft, canConfigu
         footer={<Button variant='primary' onClick={onSaveBacklog} disabled={!canConfigure}>Save Configuration</Button>}
     >
         <Field label='Backlog access lasts (hours)' hint={`Currently ${backlogHours} hours. Changing this applies to grants given from now on, and to anyone who already has backlog access without a length of their own.`}>
-            <input className='settings-short' type='number' min='1' max='720' value={backlogDraft} disabled={!canConfigure} onChange={(event) => setBacklogDraft(event.target.value)} />
+            <input className='settings-short' type='number' min='1' max='720' value={twoDp(backlogDraft)} disabled={!canConfigure} onChange={(event) => setBacklogDraft(event.target.value)} />
         </Field>
     </Card>
 )

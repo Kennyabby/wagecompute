@@ -9,6 +9,7 @@ import { formatValue, todayString } from './bcFormat'
 import BCPreparing, { BCUpdating, usePreparingRetry } from './BCPreparing'
 import { ROLES, TEMPLATE_EXAMPLE, TEMPLATE_HEADERS, TEMPLATE_NOTES, findHeaderRow, guessMapping, sampleRows, toLines, validateStatement } from './bcStatement'
 import { TableRoom } from '../Shared/ui/kit'
+import { twoDp } from '../../Resources/twoDp'
 
 // The spreadsheet library is large and only needed here, so it is fetched
 // when someone actually opens a file or asks for the template.
@@ -185,7 +186,7 @@ const BCBankStatement = ({ api, lookups }) => {
                     </label>
                     <label className='bc-field bc-field-narrow'>
                         <span className='bc-field-label'>Match within (days)</span>
-                        <input className='ux-input' type='number' min={0} max={31} value={tolerance} onChange={(event) => { setTolerance(Math.min(Math.max(Number(event.target.value) || 0, 0), 31)); setResult(null) }} title='A line and an entry with the same amount are matched when their dates are this close' />
+                        <input className='ux-input' type='number' min={0} max={31} value={twoDp(tolerance)} onChange={(event) => { setTolerance(Math.min(Math.max(Number(event.target.value) || 0, 0), 31)); setResult(null) }} title='A line and an entry with the same amount are matched when their dates are this close' />
                     </label>
                 </div>
                 <p className='bc-muted'>

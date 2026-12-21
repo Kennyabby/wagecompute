@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { IoAdd, IoClose } from 'react-icons/io5'
 import { Button, Card, Check, Field, Notice, Switch, TableRoom } from '../Shared/ui/kit'
 import { QrImage } from './ProductPanel'
+import { twoDp } from '../../Resources/twoDp'
 
 const UnitsEditor = ({ snap, may, act, busy }) => {
     const [units, setUnits] = useState(() => (snap.units || []).map((u) => ({ ...u, multiple: String(u.multiple ?? 1) })))
@@ -27,7 +28,7 @@ const UnitsEditor = ({ snap, may, act, busy }) => {
                             <td><input className='inv-name' value={u.name || ''} maxLength={60} disabled={!may.products} aria-label='Name' onChange={(event) => set(i, 'name', event.target.value)} /></td>
                             <td><select value={u.type} disabled={!may.products} aria-label='Kind' onChange={(event) => set(i, 'type', event.target.value)}><option value='base'>Base</option><option value='conversion'>Conversion</option></select></td>
                             <td>{u.type === 'conversion' ? <select value={u.base || ''} disabled={!may.products} aria-label='Base unit' onChange={(event) => set(i, 'base', event.target.value)}><option value=''>Choose</option>{bases.filter((b) => b.code !== u.code).map((b) => <option key={b.code} value={b.code}>{b.name || b.code}</option>)}</select> : <span className='ux-muted'>Itself</span>}</td>
-                            <td className='is-number'>{u.type === 'conversion' ? <input className='inv-num' type='number' min='0' step='any' value={u.multiple} disabled={!may.products} aria-label='How many' onChange={(event) => set(i, 'multiple', event.target.value)} /> : '1'}</td>
+                            <td className='is-number'>{u.type === 'conversion' ? <input className='inv-num' type='number' min='0' step='any' value={twoDp(u.multiple)} disabled={!may.products} aria-label='How many' onChange={(event) => set(i, 'multiple', event.target.value)} /> : '1'}</td>
                             <td>{used.has(u.code) ? 'By products' : '-'}</td>
                             <td>{may.products && !used.has(u.code) ? <Button iconOnly small variant='quiet' aria-label={`Remove ${u.code || 'unit'}`} onClick={() => setUnits((was) => was.filter((_, j) => j !== i))}><IoClose /></Button> : null}</td>
                         </tr>
@@ -63,7 +64,7 @@ export const ControlCard = ({ snap, ask, act, busy }) => {
             <div className='inv-switches'>
                 <Switch label='Track expiry dates' hint='Purchase receiving asks for an expiry date and batch number on each line.' checked={form.expiryTracking} onChange={flip('expiryTracking')} />
                 <Switch label='Allow first expiring, first out' hint='Products can then be set to send out the stock that expires first.' checked={form.fefo} disabled={!form.expiryTracking} onChange={flip('fefo')} />
-                <Field label='Warn this many days before expiry'><input type='number' min='1' max='365' value={form.expiryWarnDays} disabled={!form.expiryTracking} onChange={(event) => setForm((was) => ({ ...was, expiryWarnDays: event.target.value }))} /></Field>
+                <Field label='Warn this many days before expiry'><input type='number' min='1' max='365' value={twoDp(form.expiryWarnDays)} disabled={!form.expiryTracking} onChange={(event) => setForm((was) => ({ ...was, expiryWarnDays: event.target.value }))} /></Field>
                 <Switch label='Email a daily stock alert' hint='Once a day: what is low, out, or expiring. Sent only when there is something to say.' checked={form.alertEmails} onChange={flip('alertEmails')} />
             </div>
             {form.alertEmails ? (

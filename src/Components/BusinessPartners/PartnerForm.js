@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Button, Field, Notice, SlideOver, Switch } from '../Shared/ui/kit'
 import { PARTNERS, nameOf } from './partnerFields'
+import { twoDp } from '../../Resources/twoDp'
 
 const FIRST = { name: '', type: '', contactPerson: '', email: '', phone: '', taxId: '', paymentTermsDays: '30', address: '', notes: '' }
 
@@ -81,7 +82,7 @@ const PartnerForm = ({ kind, partner = null, asked = '', busy, problem, twin, on
                     <input value={fields.taxId} maxLength={40} onChange={set('taxId')} />
                 </Field>
                 <Field label='Payment terms, in days' hint={badTerms ? 'A whole number from 0 to 365.' : `Due dates on ${kind === 'vendor' ? 'bills' : 'quotes, orders and invoices'} are set this many days after the document date.`}>
-                    <input type='number' min='0' max='365' step='1' inputMode='numeric' value={fields.paymentTermsDays} onChange={set('paymentTermsDays')} />
+                    <input type='number' min='0' max='365' step='1' inputMode='numeric' value={twoDp(fields.paymentTermsDays)} onChange={set('paymentTermsDays')} />
                 </Field>
                 <Field label='Address' wide>
                     <textarea rows={2} value={fields.address} maxLength={400} onChange={set('address')} />

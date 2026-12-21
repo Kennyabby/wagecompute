@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Button, Field, Notice, SlideOver, TableRoom } from '../Shared/ui/kit'
 import { DOCS, blankLine, formLine, inUse, lineAmount, linesTotal, money, nameOf, today, usedLines } from './partnerFields'
+import { twoDp } from '../../Resources/twoDp'
 
 const KINDS = ['quote', 'order', 'invoice']
 const WHAT = {
@@ -170,10 +171,10 @@ const SalesDocForm = ({
                                         </select>
                                     ) : <span className='ux-muted'>No stock</span>}</td>
                                     <td><input className='ux-input bpx-desc' aria-label={`Description, line ${index + 1}`} disabled={locked} value={line.description} maxLength={200} onChange={(event) => setLine(index, { description: event.target.value })} /></td>
-                                    <td><input disabled={locked} className='ux-input bpx-num' type='number' min='0' step='any' inputMode='decimal' aria-label={`Quantity, line ${index + 1}`} value={line.quantity} onChange={(event) => setLine(index, { quantity: event.target.value })} /></td>
-                                    <td><input disabled={locked} className='ux-input bpx-num' type='number' min='0' step='any' inputMode='decimal' aria-label={`Unit price, line ${index + 1}`} value={line.unitPrice} onChange={(event) => setLine(index, { unitPrice: event.target.value })} /></td>
-                                    <td><input disabled={locked} className='ux-input bpx-num' type='number' min='0' step='any' inputMode='decimal' aria-label={`Discount, line ${index + 1}`} value={line.discount} onChange={(event) => setLine(index, { discount: event.target.value })} /></td>
-                                    <td><input disabled={locked} className='ux-input bpx-num' type='number' min='0' step='any' inputMode='decimal' aria-label={`Tax, line ${index + 1}`} value={line.tax} onChange={(event) => setLine(index, { tax: event.target.value })} /></td>
+                                    <td><input disabled={locked} className='ux-input bpx-num' type='number' min='0' step='any' inputMode='decimal' aria-label={`Quantity, line ${index + 1}`} value={twoDp(line.quantity)} onChange={(event) => setLine(index, { quantity: event.target.value })} /></td>
+                                    <td><input disabled={locked} className='ux-input bpx-num' type='number' min='0' step='any' inputMode='decimal' aria-label={`Unit price, line ${index + 1}`} value={twoDp(line.unitPrice)} onChange={(event) => setLine(index, { unitPrice: event.target.value })} /></td>
+                                    <td><input disabled={locked} className='ux-input bpx-num' type='number' min='0' step='any' inputMode='decimal' aria-label={`Discount, line ${index + 1}`} value={twoDp(line.discount)} onChange={(event) => setLine(index, { discount: event.target.value })} /></td>
+                                    <td><input disabled={locked} className='ux-input bpx-num' type='number' min='0' step='any' inputMode='decimal' aria-label={`Tax, line ${index + 1}`} value={twoDp(line.tax)} onChange={(event) => setLine(index, { tax: event.target.value })} /></td>
                                     <td>
                                         <select disabled={locked} className='bpx-account' aria-label={`Income account, line ${index + 1}`} value={line.account} onChange={(event) => setLine(index, { account: event.target.value })}>
                                             <option value=''>From Accounting Links</option>

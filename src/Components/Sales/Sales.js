@@ -26,9 +26,10 @@ import { useKept, withPlace } from '../Shared/ui/place'
 import { SortHeading, SortSelect } from '../Shared/lists/sorting'
 import SheetExport from '../Shared/lists/SheetExport'
 import SalesDocuments, { SalesPartnerReports } from './SalesDocuments'
+import { twoDp } from '../../Resources/twoDp';
 import {
     FIRST_SORT, RECOVERY_COLUMNS, RENT_COLUMNS, SALE_COLUMNS, STATES,
-    countOf, inDates, inOrder, keyOf, matches, money, personLabel, productsRefOf, recoveryFlags, recoveryRow, rentRow, requestState, saleFigures, saleRow, today,
+    countOf, inDates, inOrder, keyOf, matches, money, personLabel, cents, productsRefOf, recoveryFlags, round2, recoveryRow, rentRow, requestState, saleFigures, saleRow, today,
 } from './salesFields'
 import './SalesPage.css'
 
@@ -595,10 +596,10 @@ const Sales = () => {
                     const salesUnits1 = { ...salesUnits }
                     salesUnits1['accomodation'] = { ...allPayPoints }
                     saleRecord.employeeId = employeeId
-                    saleRecord.totalSales = totalAccommodationAmount
-                    saleRecord.cashSales = totalCashSales
-                    saleRecord.bankSales = totalBankSales
-                    saleRecord.debt = Number(totalAccommodationAmount) - Number(totalPaymentAmount)
+                    saleRecord.totalSales = round2(totalAccommodationAmount)
+                    saleRecord.cashSales = round2(totalCashSales)
+                    saleRecord.bankSales = round2(totalBankSales)
+                    saleRecord.debt = round2(Number(totalAccommodationAmount) - Number(totalPaymentAmount))
                     saleRecord.shortage = ''
                     saleRecord.debtRecovered = ''
                     saleRecord.salesPoint = 'accomodation'
@@ -670,10 +671,10 @@ const Sales = () => {
                     const salesUnits1 = { ...salesUnits }
                     salesUnits1['accomodation'] = { ...allPayPoints }
                     saleRecord.employeeId = employeeId
-                    saleRecord.totalSales = totalAccommodationAmount
-                    saleRecord.cashSales = totalCashSales
-                    saleRecord.bankSales = totalBankSales
-                    saleRecord.debt = Number(totalAccommodationAmount) - Number(totalPaymentAmount)
+                    saleRecord.totalSales = round2(totalAccommodationAmount)
+                    saleRecord.cashSales = round2(totalCashSales)
+                    saleRecord.bankSales = round2(totalBankSales)
+                    saleRecord.debt = round2(Number(totalAccommodationAmount) - Number(totalPaymentAmount))
                     saleRecord.shortage = ''
                     saleRecord.debtRecovered = ''
                     saleRecord.salesPoint = 'accomodation'
@@ -876,9 +877,16 @@ const Sales = () => {
             })
             // console.log(multSessions)
             setActiveSessions(activeSessions)
-            // A session's inventory shortage is its own, once, however many
-            // rows (employees and sales points) its orders are spread over.
+            // A session's inventory shortage, debt and unaccounted money are its
+            // own, counted once however many rows (employees and sales points)
+            // its orders are spread over. Debt and unaccounted money go on the
+            // session's own sales point, and the people who ran sessions go
+            // first so they land on the till that owes them, not on someone who
+            // only delivered orders.
             const shortageCounted = new Set()
+            const debtCounted = new Set()
+            const sessionOwners = new Set(allSessions.map((session) => session.employee_id))
+            sessionEmployees = [...sessionEmployees.filter((id) => sessionOwners.has(id)), ...sessionEmployees.filter((id) => !sessionOwners.has(id))]
             sessionEmployees.forEach((employeeId) => {
                 if (employeeId !== null) {
                     let totalWrhTransactions = {}
@@ -1028,16 +1036,22 @@ const Sales = () => {
                                     totalWrhTransactions[wh].totalSales += (tbankSales + tcashSales)
                                     if (index === wrhSessionOrders.length - 1) {
                                         const { debtDue, unAccountedSales, inventoryShortageDue } = session
-                                        // A session closed outside the POS end-of-session screen may not carry
-                                        // these, and NaN here saved the line's debt as null.
-                                        totalWrhTransactions[wh].debt += Number(debtDue || 0)
-                                        totalWrhTransactions[wh].unAccountedSales += Number(unAccountedSales || 0)
                                         if (!shortageCounted.has(session.start)) {
                                             shortageCounted.add(session.start)
                                             totalWrhTransactions[wh].inventoryShortageDue += Number(inventoryShortageDue || 0)
                                         }
-
-                                        totalWrhTransactions[wh].totalSales += Number(unAccountedSales || 0)
+                                        // The till the session was run from owns its debt and any
+                                        // money no order explains, so they go on that sales point.
+                                        const home = wrhPoints.includes(session.wrh) ? session.wrh : null
+                                        const sessionKey = session.i_d ?? session.start
+                                        if ((home === null || home === wh) && !debtCounted.has(sessionKey)) {
+                                            debtCounted.add(sessionKey)
+                                            // A session closed outside the POS end-of-session screen may not carry
+                                            // these, and NaN here saved the line's debt as null.
+                                            totalWrhTransactions[wh].debt += Number(debtDue || 0)
+                                            totalWrhTransactions[wh].unAccountedSales += Number(unAccountedSales || 0)
+                                            totalWrhTransactions[wh].totalSales += Number(unAccountedSales || 0)
+                                        }
                                     }
                                 }
 
@@ -1049,14 +1063,14 @@ const Sales = () => {
                         const sessionUnaccountedAmount = Number(totalWrhTransactions[wh].unAccountedSales || 0)
                         if (wrhSessionOrders.length && (totalWrhTransactions[wh].totalSales || sessionDebtAmount || sessionUnaccountedAmount)) {
                             const salesUnits1 = { ...salesUnits }
-                            salesUnits1[wh] = { ...(totalWrhTransactions[wh].allPayPoints) }
+                            salesUnits1[wh] = Object.fromEntries(Object.entries(totalWrhTransactions[wh].allPayPoints || {}).map(([point, amount]) => [point, typeof amount === 'number' ? round2(amount) : amount]))
                             saleRecord.employeeId = employeeId
-                            saleRecord.totalSales = totalWrhTransactions[wh].totalSales
-                            saleRecord.cashSales = totalWrhTransactions[wh].cashSales
-                            saleRecord.bankSales = totalWrhTransactions[wh].bankSales
-                            saleRecord.debt = totalWrhTransactions[wh].debt
-                            saleRecord.unAccountedSales = totalWrhTransactions[wh].unAccountedSales
-                            saleRecord.inventoryShortageDue = totalWrhTransactions[wh].inventoryShortageDue
+                            saleRecord.totalSales = round2(totalWrhTransactions[wh].totalSales)
+                            saleRecord.cashSales = round2(totalWrhTransactions[wh].cashSales)
+                            saleRecord.bankSales = round2(totalWrhTransactions[wh].bankSales)
+                            saleRecord.debt = round2(totalWrhTransactions[wh].debt)
+                            saleRecord.unAccountedSales = round2(totalWrhTransactions[wh].unAccountedSales)
+                            saleRecord.inventoryShortageDue = round2(totalWrhTransactions[wh].inventoryShortageDue)
                             saleRecord.shortage = ''
                             saleRecord.debtRecovered = ''
                             saleRecord.salesPoint = wh
@@ -1069,6 +1083,20 @@ const Sales = () => {
                         }
                     })
                 }
+            })
+            // A session with no line at its own sales point still owes what it
+            // owes, so it goes on the first line that lists the session.
+            allSessions.forEach((session) => {
+                const sessionKey = session.i_d ?? session.start
+                const debtDue = Number(session.debtDue || 0)
+                const unAccountedSales = Number(session.unAccountedSales || 0)
+                if (debtCounted.has(sessionKey) || (!debtDue && !unAccountedSales)) return
+                const row = sessionSalesRecord.find((record) => (record.salesSessions || []).includes(session.i_d))
+                if (!row) return
+                debtCounted.add(sessionKey)
+                row.debt = round2(Number(row.debt || 0) + debtDue)
+                row.unAccountedSales = round2(Number(row.unAccountedSales || 0) + unAccountedSales)
+                row.totalSales = round2(Number(row.totalSales || 0) + unAccountedSales)
             })
         } else {
             setActiveSessions([])
@@ -1280,9 +1308,16 @@ const Sales = () => {
 
             // console.log('session employees with sales for posting date:', postingDate, sessionEmployees)
             
-            // A session's inventory shortage is its own, once, however many
-            // rows (employees and sales points) its orders are spread over.
+            // A session's inventory shortage, debt and unaccounted money are its
+            // own, counted once however many rows (employees and sales points)
+            // its orders are spread over. Debt and unaccounted money go on the
+            // session's own sales point, and the people who ran sessions go
+            // first so they land on the till that owes them, not on someone who
+            // only delivered orders.
             const shortageCounted = new Set()
+            const debtCounted = new Set()
+            const sessionOwners = new Set(allSessions.map((session) => session.employee_id))
+            sessionEmployees = [...sessionEmployees.filter((id) => sessionOwners.has(id)), ...sessionEmployees.filter((id) => !sessionOwners.has(id))]
             sessionEmployees.forEach((employeeId) => {
                 if (employeeId !== null) {
                     let totalWrhTransactions = {}
@@ -1424,16 +1459,22 @@ const Sales = () => {
                                     totalWrhTransactions[wh].totalSales += (tbankSales + tcashSales)
                                     if (index === wrhSessionOrders.length - 1) {
                                         const { debtDue, unAccountedSales, inventoryShortageDue } = session
-                                        // A session closed outside the POS end-of-session screen may not carry
-                                        // these, and NaN here saved the line's debt as null.
-                                        totalWrhTransactions[wh].debt += Number(debtDue || 0)
-                                        totalWrhTransactions[wh].unAccountedSales += Number(unAccountedSales || 0)
                                         if (!shortageCounted.has(session.start)) {
                                             shortageCounted.add(session.start)
                                             totalWrhTransactions[wh].inventoryShortageDue += Number(inventoryShortageDue || 0)
                                         }
-
-                                        totalWrhTransactions[wh].totalSales += Number(unAccountedSales || 0)
+                                        // The till the session was run from owns its debt and any
+                                        // money no order explains, so they go on that sales point.
+                                        const home = wrhPoints.includes(session.wrh) ? session.wrh : null
+                                        const sessionKey = session.i_d ?? session.start
+                                        if ((home === null || home === wh) && !debtCounted.has(sessionKey)) {
+                                            debtCounted.add(sessionKey)
+                                            // A session closed outside the POS end-of-session screen may not carry
+                                            // these, and NaN here saved the line's debt as null.
+                                            totalWrhTransactions[wh].debt += Number(debtDue || 0)
+                                            totalWrhTransactions[wh].unAccountedSales += Number(unAccountedSales || 0)
+                                            totalWrhTransactions[wh].totalSales += Number(unAccountedSales || 0)
+                                        }
                                     }
                                 }
 
@@ -1445,14 +1486,14 @@ const Sales = () => {
                         const sessionUnaccountedAmount = Number(totalWrhTransactions[wh].unAccountedSales || 0)
                         if (wrhSessionOrders.length && (totalWrhTransactions[wh].totalSales || sessionDebtAmount || sessionUnaccountedAmount)) {
                             const salesUnits1 = { ...salesUnits }
-                            salesUnits1[wh] = { ...(totalWrhTransactions[wh].allPayPoints) }
+                            salesUnits1[wh] = Object.fromEntries(Object.entries(totalWrhTransactions[wh].allPayPoints || {}).map(([point, amount]) => [point, typeof amount === 'number' ? round2(amount) : amount]))
                             saleRecord.employeeId = employeeId
-                            saleRecord.totalSales = totalWrhTransactions[wh].totalSales
-                            saleRecord.cashSales = totalWrhTransactions[wh].cashSales
-                            saleRecord.bankSales = totalWrhTransactions[wh].bankSales
-                            saleRecord.debt = totalWrhTransactions[wh].debt
-                            saleRecord.unAccountedSales = totalWrhTransactions[wh].unAccountedSales
-                            saleRecord.inventoryShortageDue = totalWrhTransactions[wh].inventoryShortageDue
+                            saleRecord.totalSales = round2(totalWrhTransactions[wh].totalSales)
+                            saleRecord.cashSales = round2(totalWrhTransactions[wh].cashSales)
+                            saleRecord.bankSales = round2(totalWrhTransactions[wh].bankSales)
+                            saleRecord.debt = round2(totalWrhTransactions[wh].debt)
+                            saleRecord.unAccountedSales = round2(totalWrhTransactions[wh].unAccountedSales)
+                            saleRecord.inventoryShortageDue = round2(totalWrhTransactions[wh].inventoryShortageDue)
                             saleRecord.shortage = ''
                             saleRecord.debtRecovered = ''
                             saleRecord.salesPoint = wh
@@ -1465,6 +1506,20 @@ const Sales = () => {
                         }
                     })
                 }
+            })
+            // A session with no line at its own sales point still owes what it
+            // owes, so it goes on the first line that lists the session.
+            allSessions.forEach((session) => {
+                const sessionKey = session.i_d ?? session.start
+                const debtDue = Number(session.debtDue || 0)
+                const unAccountedSales = Number(session.unAccountedSales || 0)
+                if (debtCounted.has(sessionKey) || (!debtDue && !unAccountedSales)) return
+                const row = sessionSalesRecord.find((record) => (record.salesSessions || []).includes(session.i_d))
+                if (!row) return
+                debtCounted.add(sessionKey)
+                row.debt = round2(Number(row.debt || 0) + debtDue)
+                row.unAccountedSales = round2(Number(row.unAccountedSales || 0) + unAccountedSales)
+                row.totalSales = round2(Number(row.totalSales || 0) + unAccountedSales)
             })
         } else {
             // setActiveSessions([])
@@ -1602,7 +1657,6 @@ const Sales = () => {
         let totalInventoryShortageDue = 0
         const deliverySessions = []
         const salesSessions = []
-        let productRequiredCount = 0
 
         records.forEach((field) => {
             totalCashSales += Number(field.cashSales)
@@ -1611,9 +1665,6 @@ const Sales = () => {
             totalShortage += Number(field.shortage)
             totalBankSales += Number(field.bankSales)
             totalInventoryShortageDue += Number(field.inventoryShortageDue || 0)
-            if ((field.debt || field.shortage) && !field.unAccountedSales) {
-                productRequiredCount += 1
-            }
             if (field.isSession) {
                 field.deliverySessions?.forEach((deliverySession) => {
                     if (!deliverySessions.includes(deliverySession)) {
@@ -1631,16 +1682,18 @@ const Sales = () => {
         return {
             postingDate: targetDate,
             createdAt: new Date().getTime(),
-            totalCashSales,
-            totalBankSales,
-            totalDebt,
-            totalSalesDebt,
-            totalShortage,
-            totalInventoryShortageDue,
+            totalCashSales: round2(totalCashSales),
+            totalBankSales: round2(totalBankSales),
+            totalDebt: round2(totalDebt),
+            totalSalesDebt: round2(totalSalesDebt),
+            totalShortage: round2(totalShortage),
+            totalInventoryShortageDue: round2(totalInventoryShortageDue),
             deliverySessions,
             salesSessions,
             approvedBy: companyRecord?.emailid,
-            productsRef: productRequiredCount === 0 ? 'auto-generated' : undefined,
+            // Every line here comes from POS sessions or stays, whose items the POS
+            // already took out of stock, so the day starts with its products.
+            productsRef: 'auto-generated',
             autoPosted: true,
             automationMeta: {
                 source: 'session-manager-auto-sales',
@@ -2595,11 +2648,11 @@ const Sales = () => {
             const newSale = {
                 postingDate: postingDate,
                 createdAt: new Date().getTime(),
-                totalCashSales,
-                totalBankSales,
-                totalDebt,
-                totalSalesDebt,
-                totalShortage,
+                totalCashSales: round2(totalCashSales),
+                totalBankSales: round2(totalBankSales),
+                totalDebt: round2(totalDebt),
+                totalSalesDebt: round2(totalSalesDebt),
+                totalShortage: round2(totalShortage),
                 deliverySessions,
                 salesSessions,
                 approvedBy: curApproval?.approvedBy || companyRecord?.emailid,
@@ -3836,7 +3889,7 @@ const Sales = () => {
                     </div>
                 </div>
                 <div className='sx-fields'>
-                    <Field label='All sales'><input name='allSales' type='number' value={field.cashSales + field.bankSales} disabled readOnly /></Field>
+                    <Field label='All sales'><input name='allSales' type='number' value={round2(Number(field.cashSales || 0) + Number(field.bankSales || 0))} disabled readOnly /></Field>
                     <Field label='Sales point'>
                         <select name='salesPoint' value={field.salesPoint} disabled={isView || !!field.salesPoint || !typed} onChange={(e) => handleFieldChange({ index, e })}>
                             <option value=''>Choose the sales point</option>
@@ -3844,13 +3897,13 @@ const Sales = () => {
                         </select>
                     </Field>
                     <Field label='Debt' hint={!field.salesPoint && typed && !isView ? 'Choose the sales point first.' : undefined}>
-                        <input name='debt' type='number' value={field.debt} disabled={locked || !field.salesPoint} onChange={(e) => handleFieldChange({ index, e })} />
+                        <input name='debt' type='number' value={cents(field.debt)} disabled={locked || !field.salesPoint} onChange={(e) => handleFieldChange({ index, e })} />
                     </Field>
-                    <Field label='Shortage'><input name='shortage' type='number' value={field.shortage} disabled={locked} onChange={(e) => handleFieldChange({ index, e })} /></Field>
+                    <Field label='Shortage'><input name='shortage' type='number' value={cents(field.shortage)} disabled={locked} onChange={(e) => handleFieldChange({ index, e })} /></Field>
                     {![0, undefined, null].includes(field.unAccountedSales) ? (
-                        <Field label='Not accounted for'><input name='unAccountedSales' type='number' value={field.unAccountedSales} disabled={locked} onChange={(e) => handleFieldChange({ index, e })} /></Field>
+                        <Field label='Not accounted for'><input name='unAccountedSales' type='number' value={cents(field.unAccountedSales)} disabled={locked} onChange={(e) => handleFieldChange({ index, e })} /></Field>
                     ) : null}
-                    <Field label='Debt recovered'><input name='debtRecovered' type='number' value={field.debtRecovered} disabled readOnly /></Field>
+                    <Field label='Debt recovered'><input name='debtRecovered' type='number' value={cents(field.debtRecovered)} disabled readOnly /></Field>
                 </div>
                 {field.recoverdList !== undefined ? (
                     <div className='sx-history'>
@@ -3933,6 +3986,8 @@ const Sales = () => {
                     {curSale ? (hasProducts
                         ? <Button onClick={() => { setIsProductView(true); setProductAdd(true) }}>See the products sold</Button>
                         : <Button variant={productRequest?.approved ? 'primary' : 'secondary'} onClick={() => { setProductAdd(true); setIsProductView(false) }}>{productRequest ? (productRequest.approved ? 'Post the approved products' : 'Open the products request') : 'Add the products sold'}</Button>) : null}
+                    {curSale && curSale.autoPosted && productsRefOf(curSale) === 'auto-generated'
+                        ? <Button variant={productRequest?.approved ? 'primary' : 'secondary'} onClick={() => { setProductAdd(true); setIsProductView(false) }}>{productRequest ? (productRequest.approved ? 'Post the approved products' : 'Open the products request') : 'Add the products sold'}</Button> : null}
                     {curSale && productRequest ? <Tag tone={STATES[requestState(productRequest)].tone}>{`Products: ${STATES[requestState(productRequest)].label.toLowerCase()}`}</Tag> : null}
                     {curSale && productRequest?.approvers?.length ? <Tag tone='good'>Debt products checked</Tag> : null}
                     {curApproval?.approvers?.length ? <Tag tone='good'>Sales checked</Tag> : null}
@@ -3956,7 +4011,7 @@ const Sales = () => {
                                 </select>
                             </Field>
                             <Field label='Total sales, kitchen left out'>
-                                <input name='totalSales' type='number' value={addTotalSales} onChange={(e) => setAddTotalSales(e.target.value)} />
+                                <input name='totalSales' type='number' value={twoDp(addTotalSales)} onChange={(e) => setAddTotalSales(e.target.value)} />
                             </Field>
                             <div className='sx-inline'><Check label='For sales debt' name='isDebtSales' checked={isDebtSales} onChange={(e) => setIsDebtSales(e.target.checked)} /></div>
                         </div>
@@ -4099,7 +4154,7 @@ const Sales = () => {
                                 </div>
                                 <div className='sx-fields'>
                                     {receiptNo}
-                                    <Field label='Amount'><input name='recoveryAmount' type='number' value={field.recoveryAmount} disabled={isView} onChange={(e) => handleRecoveryFieldChange({ index, e })} /></Field>
+                                    <Field label='Amount'><input name='recoveryAmount' type='number' value={cents(field.recoveryAmount)} disabled={isView} onChange={(e) => handleRecoveryFieldChange({ index, e })} /></Field>
                                     <Field label='Recovery point'><select name='recoveryPoint' value={field.recoveryPoint} disabled={isView} onChange={(e) => handleRecoveryFieldChange({ index, e })}>{pointChoices}</select></Field>
                                     {transferTo}
                                 </div>
@@ -4143,7 +4198,7 @@ const Sales = () => {
                                 </Field>
                                 {receiptNo}
                                 <Field label='Amount' hint={!field.recoverySales ? 'Choose the debt first.' : undefined}>
-                                    <input name='recoveryAmount' type='number' value={field.recoveryAmount} disabled={!field.recoverySales || isView} onChange={(e) => handleRecoveryFieldChange({ index, e })} />
+                                    <input name='recoveryAmount' type='number' value={cents(field.recoveryAmount)} disabled={!field.recoverySales || isView} onChange={(e) => handleRecoveryFieldChange({ index, e })} />
                                 </Field>
                                 <Field label='Reason'>
                                     <select name='recoveryReason' value={field.recoveryReason} disabled={!field.recoverySales || !canEditReceipt} onChange={(e) => handleRecoveryFieldChange({ index, e })}>
@@ -4215,11 +4270,11 @@ const Sales = () => {
                             {months.map((month) => <option key={month} value={month}>{month}</option>)}
                         </select>
                     </Field>
-                    <Field label='Shop rent'><input name='rentalAmount' type='number' value={rentalFields.rentalAmount} disabled={isView} onChange={handleRentalFieldChange} /></Field>
-                    <Field label='Previous debt' hint={"Last month's balance for this space."}><input name='rentalDebt' type='number' value={rentalFields.rentalDebt} disabled readOnly /></Field>
-                    <Field label='Expected payment'><input name='expectedPayment' type='number' value={rentalFields.expectedPayment} disabled readOnly /></Field>
-                    <Field label='Payment amount'><input name='paymentAmount' type='number' value={rentalFields.paymentAmount} disabled={isView} onChange={handleRentalFieldChange} /></Field>
-                    <Field label='Balance remaining'><input name='balanceRemaining' type='number' value={rentalFields.balanceRemaining} disabled readOnly /></Field>
+                    <Field label='Shop rent'><input name='rentalAmount' type='number' value={twoDp(rentalFields.rentalAmount)} disabled={isView} onChange={handleRentalFieldChange} /></Field>
+                    <Field label='Previous debt' hint={"Last month's balance for this space."}><input name='rentalDebt' type='number' value={twoDp(rentalFields.rentalDebt)} disabled readOnly /></Field>
+                    <Field label='Expected payment'><input name='expectedPayment' type='number' value={twoDp(rentalFields.expectedPayment)} disabled readOnly /></Field>
+                    <Field label='Payment amount'><input name='paymentAmount' type='number' value={twoDp(rentalFields.paymentAmount)} disabled={isView} onChange={handleRentalFieldChange} /></Field>
+                    <Field label='Balance remaining'><input name='balanceRemaining' type='number' value={twoDp(rentalFields.balanceRemaining)} disabled readOnly /></Field>
                     <Field label='Payment point'>
                         <select name='payPoint' value={rentalFields.payPoint} disabled={isView} onChange={handleRentalFieldChange}>
                             <option value=''>Choose the payment point</option>
@@ -4596,15 +4651,15 @@ const SalesEntry = ({ salesUnits, salesUnit, payPointAccounts, field, index, han
                     {Object.keys(salesUnits[salesUnit]).map((payPoint) => (field?.isSplit ? (
                         <div className='sx-split' key={payPoint}>
                             <Field label={`(${salesUnit}) ${payPointAccounts[payPoint]}`}>
-                                <input name={salesUnit} category={payPoint} type='number' value={field[salesUnit]?.[payPoint] ?? ''} disabled={locked} onChange={(e) => handleFieldChange({ index, e })} />
+                                <input name={salesUnit} category={payPoint} type='number' value={cents(field[salesUnit]?.[payPoint]) ?? ''} disabled={locked} onChange={(e) => handleFieldChange({ index, e })} />
                             </Field>
                             <Field label={`(Kitchen) ${payPointAccounts[payPoint]}`}>
-                                <input name={`Kitchen-${salesUnit}`} category={payPoint} type='number' value={field[`Kitchen-${salesUnit}`]?.[payPoint] || ''} disabled={locked} onChange={(e) => handleFieldChange({ index, e })} />
+                                <input name={`Kitchen-${salesUnit}`} category={payPoint} type='number' value={cents(field[`Kitchen-${salesUnit}`]?.[payPoint]) || ''} disabled={locked} onChange={(e) => handleFieldChange({ index, e })} />
                             </Field>
                         </div>
                     ) : (
                         <Field key={payPoint} label={payPointAccounts[payPoint]}>
-                            <input name={salesUnit} category={payPoint} type='number' value={field[salesUnit]?.[payPoint] ?? ''} disabled={locked} onChange={(e) => handleFieldChange({ index, e })} />
+                            <input name={salesUnit} category={payPoint} type='number' value={cents(field[salesUnit]?.[payPoint]) ?? ''} disabled={locked} onChange={(e) => handleFieldChange({ index, e })} />
                         </Field>
                     )))}
                 </div>

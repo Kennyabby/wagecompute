@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Button, Dialog } from '../Shared/ui/kit'
 import { figure, money, monthText, worries } from './payrollFields'
+import { twoDp } from '../../Resources/twoDp'
 
 /**
  * What is wrong with a person's pay, each with the way to put it right.
@@ -40,7 +41,7 @@ const PayrollFixes = ({ line, candidates, disabled, changed, maySetPay, openPers
         bank: ['They are left without an account on the bank payment list.', toRecord('Add bank details')],
         days: [`${figure(line.days)} days worked, and ${figure(line.expected)} expected. Change it if the clock has a day twice.`, (
             <>
-                <input className='ux-input' type='number' min={0} max={line.monthDays} step={0.5} aria-label='Correct number of days' value={days} disabled={off} onChange={(event) => setDays(event.target.value)} />
+                <input className='ux-input' type='number' min={0} max={line.monthDays} step={0.5} aria-label='Correct number of days' value={twoDp(days)} disabled={off} onChange={(event) => setDays(event.target.value)} />
                 <Button small variant='primary' disabled={off || changed || days === ''} onClick={() => fix('payroll/days', { days })}>Change the days</Button>
                 <Button small disabled={off || changed} onClick={() => fix('payroll/days', { asTheyAre: true })}>{figure(line.days)} is right</Button>
             </>

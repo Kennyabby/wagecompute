@@ -31,6 +31,7 @@ import ReconciliationReview from './ReconciliationReview';
 import './Reconciliation.css';
 import { confirmAction } from '../../Resources/confirmAction'
 import { sellsNow, soldFrom } from '../../Resources/locations'
+import { twoDp } from '../../Resources/twoDp';
 
 const Delivery = () => {
     // =========================================
@@ -1988,7 +1989,7 @@ const Delivery = () => {
                                     <input
                                         style={{ cursor: 'not-allowed' }}
                                         type="number"
-                                        value={salesShortages}
+                                        value={twoDp(salesShortages)}
                                         disabled={true}
                                         readOnly
                                     />
@@ -2263,7 +2264,7 @@ const Delivery = () => {
                     <label>Capacity</label>
                     <input
                         type="number"
-                        value={newTableData.capacity}
+                        value={twoDp(newTableData.capacity)}
                         onChange={(e) => setNewTableData({ ...newTableData, capacity: e.target.value })}
                     />
                 </div>
@@ -3099,7 +3100,7 @@ const AddProduct = ({
                                             type='number'
                                             name='countedQuantity'
                                             placeholder={entry.name}
-                                            value={entry.countedQuantity}
+                                            value={twoDp(entry.countedQuantity)}
                                             onChange={(e) => { handleSalesUdpate(e, entry.index) }}
                                             disabled={entryLocked}
                                         />

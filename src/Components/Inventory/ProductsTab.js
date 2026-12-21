@@ -6,6 +6,7 @@ import { downloadTemplate, inspectListFile, readListFile } from '../Shared/lists
 import Barcodes from './Barcodes'
 import { QrImage } from './ProductPanel'
 import { PRODUCT_COLUMNS, countOf, inOrder, matches, money, pictureOf, qty } from './inventoryFields'
+import { twoDp } from '../../Resources/twoDp'
 
 export const IMPORT_SPEC = {
     maxRows: 2000,
@@ -145,7 +146,7 @@ const ImportDialog = ({ ask, onDone, onClose }) => {
                     <div className='inv-fields'>
                         <Field label='Worksheet'><select value={source.sheetName} onChange={changeSheet} disabled={busy}>{source.sheetNames.map((name) => <option key={name} value={name}>{name}</option>)}</select></Field>
                         <Field label='Column headings on row'><select value={source.headerRow} onChange={changeHeaderRow} disabled={busy}>{source.headerRows.map((entry) => <option key={entry.row} value={entry.row}>Row {entry.row}</option>)}</select></Field>
-                        <Field label='First product row'><input type='number' min={source.headerRow + 1} max={source.lastRow} value={source.startRow} onChange={changeStartRow} disabled={busy} /></Field>
+                        <Field label='First product row'><input type='number' min={source.headerRow + 1} max={source.lastRow} value={twoDp(source.startRow)} onChange={changeStartRow} disabled={busy} /></Field>
                     </div>
                     <p className='ux-note'>Choose the first row to import and match each product field to a column in the selected worksheet.</p>
                     <div className='inv-fields'>

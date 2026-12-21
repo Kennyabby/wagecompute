@@ -15,6 +15,7 @@ import renderMarkdownLite from './markdownLite'
 import streamEpsilonMessage from './streamEpsilon'
 import { generatePDF, generateExcel } from '../../utils/exportUtils'
 import { getSpeechSupport, speak, stopSpeaking } from '../../Resources/speechVoice'
+import { twoDp } from '../../Resources/twoDp'
 
 const STYLE_OPTIONS = [
     { value: 'quick', label: 'Quick' },
@@ -1278,7 +1279,7 @@ const Epsilon = () => {
                                                     max="52"
                                                     step="1"
                                                     className="epsilon-po-weeks-input"
-                                                    value={weeks}
+                                                    value={twoDp(weeks)}
                                                     disabled={locked}
                                                     onChange={(e) => changeWeeks(e.target.value)}
                                                     aria-label="Weeks of stock"
@@ -1314,7 +1315,7 @@ const Epsilon = () => {
                                                                     min="0"
                                                                     step="1"
                                                                     className={`epsilon-po-cost-input epsilon-po-qty-input${state.valid ? '' : ' epsilon-po-input-invalid'}`}
-                                                                    value={state.qty}
+                                                                    value={twoDp(state.qty)}
                                                                     disabled={locked}
                                                                     aria-label={`Quantity of ${line.productName}`}
                                                                     onChange={(e) => setLine(line, { qty: e.target.value, manual: true })}

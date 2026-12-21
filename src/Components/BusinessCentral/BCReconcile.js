@@ -10,6 +10,7 @@ import { useBCAccess } from './bcAccess'
 import { applySavedMapping, checkMapping, looksLikeTemplate, toSavedPart, toTemplateSheet } from './bcReconMap'
 import { confirmAction } from '../../Resources/confirmAction'
 import { Button, Empty, LoadFailed, Loading, Paged, SlideOver, TableRoom } from '../Shared/ui/kit'
+import { twoDpRows } from '../../Resources/twoDp'
 
 // Reconciling a report against the person's own records. The server makes
 // the template for the report's period and does the comparing; this page
@@ -205,7 +206,7 @@ const runOutcome = (summary) => {
 const downloadSheets = async (sheets, fileName) => {
     const XLSX = await loadSpreadsheets()
     const workbook = XLSX.utils.book_new()
-    Object.entries(sheets).forEach(([name, rows]) => XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(Array.isArray(rows) ? rows : []), String(name).slice(0, 31)))
+    Object.entries(sheets).forEach(([name, rows]) => XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(twoDpRows(Array.isArray(rows) ? rows : [])), String(name).slice(0, 31)))
     XLSX.writeFile(workbook, fileName)
 }
 
@@ -322,7 +323,7 @@ const BCReconcile = ({ api, definition, report, companyInfo }) => {
             const XLSX = await loadSpreadsheets()
             const workbook = XLSX.utils.book_new()
             template.sheets.forEach((sheet) => {
-                const made = XLSX.utils.aoa_to_sheet(sheet.rows)
+                const made = XLSX.utils.aoa_to_sheet(twoDpRows(sheet.rows))
                 made['!cols'] = (sheet.widths || []).map((width) => ({ wch: width }))
                 XLSX.utils.book_append_sheet(workbook, made, sheet.name)
             })

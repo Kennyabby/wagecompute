@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useBCAccess } from './bcAccess'
 import { confirmAction } from '../../Resources/confirmAction'
 import { Button, SlideOver, TableRoom } from '../Shared/ui/kit'
+import { twoDp } from '../../Resources/twoDp'
 
 /**
  * The editor for a report that comes with the module. What the report works
@@ -281,9 +282,9 @@ const BCCustomise = ({ api, definition, report, values, onSaved, onClose, notify
                         <>
                             <p className='bc-muted'>This report reconciles as {builtIn.title.toLowerCase()}. Its filters, conditions and reader filters always apply. Leave a box empty to keep the module's own setting.</p>
                             <div className='bc-recon-edit-row'>
-                                <label className='bc-field'><span className='bc-field-label'>Ignore differences up to</span><input className='ux-input' type='number' min={0} step='any' placeholder='0.005' value={recon.tolerance} onChange={(event) => setRecon({ ...recon, tolerance: event.target.value })} /></label>
-                                <label className='bc-field'><span className='bc-field-label'>Look this many days either side of the period</span><input className='ux-input' type='number' min={0} max={366} placeholder='31' value={recon.windowDays} onChange={(event) => setRecon({ ...recon, windowDays: event.target.value })} /></label>
-                                <label className='bc-field'><span className='bc-field-label'>Pair transactions up to this many days apart</span><input className='ux-input' type='number' min={0} max={60} placeholder='7' value={recon.matchDays} onChange={(event) => setRecon({ ...recon, matchDays: event.target.value })} /></label>
+                                <label className='bc-field'><span className='bc-field-label'>Ignore differences up to</span><input className='ux-input' type='number' min={0} step='any' placeholder='0.005' value={twoDp(recon.tolerance)} onChange={(event) => setRecon({ ...recon, tolerance: event.target.value })} /></label>
+                                <label className='bc-field'><span className='bc-field-label'>Look this many days either side of the period</span><input className='ux-input' type='number' min={0} max={366} placeholder='31' value={twoDp(recon.windowDays)} onChange={(event) => setRecon({ ...recon, windowDays: event.target.value })} /></label>
+                                <label className='bc-field'><span className='bc-field-label'>Pair transactions up to this many days apart</span><input className='ux-input' type='number' min={0} max={60} placeholder='7' value={twoDp(recon.matchDays)} onChange={(event) => setRecon({ ...recon, matchDays: event.target.value })} /></label>
                             </div>
                             {ADJUSTING.includes(builtIn.kind) && (
                                 <label className='bc-einv-switch'>

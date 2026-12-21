@@ -3,6 +3,7 @@ import ContextProvider from '../../Resources/ContextProvider'
 import { Bone, Button, Card, Field, LoadFailed, Tag } from '../Shared/ui/kit'
 import { getAppCache, setAppCache } from '../../Resources/offlineDb'
 import { VOICE_ACCENTS, getSpeechSupport, speak, stopSpeaking } from '../../Resources/speechVoice'
+import { twoDp } from '../../Resources/twoDp'
 
 const EPSILON_BILLING_CACHE_KEY = 'epsilonBillingSeatInfo'
 // Silent background refresh only, never clears what's already on screen,
@@ -15,7 +16,7 @@ const currencyFormatter = new Intl.NumberFormat('en-NG', {
   maximumFractionDigits: 2,
 })
 const formatMoney = (value) => currencyFormatter.format(Number(value || 0))
-const numberFormatter = new Intl.NumberFormat('en-US')
+const numberFormatter = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 })
 const formatNumber = (value) => numberFormatter.format(Number(value || 0))
 
 const TONE_OPTIONS = [
@@ -286,7 +287,7 @@ const EpsilonBillingCard = () => {
       >
         <div className='settings-inline-fields'>
           <Field label='Seats to purchase'>
-            <input type='number' min='1' max='500' value={seatsToBuy} onChange={(e) => setSeatsToBuy(Math.max(1, Math.floor(Number(e.target.value) || 1)))} />
+            <input type='number' min='1' max='500' value={twoDp(seatsToBuy)} onChange={(e) => setSeatsToBuy(Math.max(1, Math.floor(Number(e.target.value) || 1)))} />
           </Field>
           <Field label='Months to prepay'>
             <select value={months} onChange={(e) => setMonths(Math.max(1, Math.floor(Number(e.target.value) || 1)))}>
