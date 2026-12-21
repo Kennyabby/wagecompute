@@ -216,7 +216,7 @@ const StockTab = ({ ask, snap, may = {}, backlog, today, kept, company, onOpenPr
                                     <tbody>{page.map((r) => (
                                         <tr key={`${r.productId}-${byPlace ? r.location : 'all'}`}>
                                             {columns.map((c) => {
-                                                if (c.key === 'name') return <td key={c.key}><button type='button' className='ux-row-button' data-row-open onClick={() => onOpenProduct(r.productId)}>{r.name}</button><small className='inv-sub'>{r.productId}{r.missing ? ', no longer in Products' : ''}</small></td>
+                                                if (c.key === 'name') return <td key={c.key}><button type='button' className='ux-row-button' data-row-open onClick={() => onOpenProduct(r.productId, byPlace ? r.location : '')}>{r.name}</button><small className='inv-sub'>{r.productId}{r.missing ? ', no longer in Products' : ''}</small></td>
                                                 if (c.key === 'systemClosingQty') return <td key={c.key} className='is-number'><strong>{r.systemClosingQty < 0 ? <Tag tone='bad'>{qty(r.systemClosingQty)}</Tag> : r.restockLevel !== null && r.restockLevel !== undefined && r.systemClosingQty <= r.restockLevel ? <Tag tone='warn'>{qty(r.systemClosingQty)}</Tag> : qty(r.systemClosingQty)}</strong></td>
                                                 return <td key={c.key} className={c.kind ? 'is-number' : undefined}>{show(c, valueOf(c, r))}</td>
                                             })}

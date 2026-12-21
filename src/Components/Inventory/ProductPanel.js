@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import QRCode from 'qrcode'
 import { Button, Empty, LoadFailed, Loading, Notice, Picture, SlideOver, TableRoom, Tag } from '../Shared/ui/kit'
-import { POLICY_HELP, countOf, money, nameOf, pictureOf, qty, round2, showDate, today, totalOf } from './inventoryFields'
+import PurchaseMoves from '../Purchase/PurchaseMoves'
+import { moveColumns, moveHeading, POLICY_HELP, countOf, money, nameOf, pictureOf, qty, round2, showDate, today, totalOf } from './inventoryFields'
 
 const ageOf = (day) => {
     if (!day) return ''
@@ -70,8 +71,12 @@ const MonthTotals = ({ product, ask }) => {
     )
 }
 
-const ProductPanel = ({ product, snap, ask, may, vendors, purchaseLink, vendorLink, from, onBack, onEdit, onDelete, onBom, onRestock, onCost, onClose }) => {
+const ProductPanel = ({ product, snap, ask, may, vendors, purchaseLink, vendorLink, from, place = '', onAllPlaces, onSales, onBack, onEdit, onDelete, onBom, onRestock, onCost, onClose }) => {
     const [history, setHistory] = useState(null)
+    // The receipt whose stock changes are open, as PurchaseMoves shows them on a purchase.
+    const [moving, setMoving] = useState(null)
+    // Receipts whose reason they cannot be reversed is open under the row.
+    const [why, setWhy] = useState({})
     const [failed, setFailed] = useState('')
     const turn = useRef(0)
     const load = async () => {
@@ -86,6 +91,21 @@ const ProductPanel = ({ product, snap, ask, may, vendors, purchaseLink, vendorLi
     useEffect(() => { setHistory(null); load() }, [product.i_d]) // eslint-disable-line react-hooks/exhaustive-deps
 
     const goods = (product.type || 'goods') === 'goods'
+    // Opened from one place on the Stock report: its rows only, until Show every place.
+    const atPlace = (location) => !place || (location || '') === place
+    const places = history ? history.places.filter((p) => atPlace(p.location)) : []
+    const receipts = history ? history.receipts.filter((r) => atPlace(r.location)) : []
+    // /purchase/lineMoves is for workspace admins, as on the purchase itself.
+    const opensMoves = !!may.admin
+    // One column per kind of movement, only for kinds that happened.
+    const placeKinds = moveColumns(places.flatMap((p) => p.kinds.map((k) => k.label)))
+    const receiptKinds = moveColumns(receipts.flatMap((r) => r.changes.map((c) => c.label)))
+    const signed = (value) => `${value > 0 ? '+' : ''}${qty(value)}`
+    const loadMoves = async (receipt) => {
+        const resp = await ask('purchase/lineMoves', { purchaseCreatedAt: receipt.purchaseCreatedAt, productId: product.i_d })
+        if (resp?.err || !resp?.ok) throw new Error(resp?.mess || 'The stock changes could not be loaded. Check the connection and try again.')
+        return resp
+    }
     const onHand = totalOf(product.onHand)
     const category = (snap.categories || []).find((c) => c.code === product.category)?.name || product.category || 'None'
     const vendor = vendors.find((v) => String(v._id) === String(product.preferredVendorId))
@@ -135,17 +155,18 @@ const ProductPanel = ({ product, snap, ask, may, vendors, purchaseLink, vendorLi
 
             {!goods ? <p className='ux-note'>Services carry no stock, so there are no places, batches or receipts to show.</p> : failed && !history ? <LoadFailed onRetry={load}>{failed}</LoadFailed> : !history ? <Loading label='Loading its history' rows={4} /> : (
                 <>
+                    {place ? <div className='ux-message'><Notice title={`Showing ${place} only`} action={onAllPlaces ? <Button small onClick={onAllPlaces}>Show every place</Button> : null}>Opened from that place on the Stock report. Places, batches and receipts elsewhere are hidden.</Notice></div> : null}
                     <h3 className='ux-section inv-gap'>By place</h3>
-                    {history.places.length ? (
+                    {places.length ? (
                         <TableRoom>
                             <table className='ux-table'>
-                                <thead><tr><th>Place</th><th className='is-number'>On hand</th><th className='is-number'>Restock at</th><th>Movements</th></tr></thead>
-                                <tbody>{history.places.map((p) => (
+                                <thead><tr><th>Place</th><th className='is-number'>On hand now</th><th className='is-number'>Restock when at or below</th>{placeKinds.map((label) => <th key={label} className='is-number' title={label}>{moveHeading(label)}</th>)}</tr></thead>
+                                <tbody>{places.map((p) => (
                                     <tr key={p.location}>
                                         <td>{p.location || 'No place'}</td>
                                         <td className='is-number'>{p.onHand < 0 ? <Tag tone='bad'>{qty(p.onHand)}</Tag> : p.onHand <= p.restockLevel ? <Tag tone='warn'>{qty(p.onHand)}</Tag> : qty(p.onHand)}</td>
                                         <td className='is-number'>{qty(p.restockLevel)}</td>
-                                        <td className='inv-kinds'>{p.kinds.map((k) => <span key={k.label}>{k.label} {k.qty > 0 ? '+' : ''}{qty(k.qty)}</span>)}</td>
+                                        {placeKinds.map((label) => { const k = p.kinds.find((one) => one.label === label); return <td key={label} className='is-number'>{k ? signed(k.qty) : '-'}</td> })}
                                     </tr>
                                 ))}</tbody>
                             </table>
@@ -153,11 +174,11 @@ const ProductPanel = ({ product, snap, ask, may, vendors, purchaseLink, vendorLi
                     ) : <Empty>No stock has moved for it yet.</Empty>}
 
                     <h3 className='ux-section inv-gap'>Batches on hand, {policy.toLowerCase()}</h3>
-                    {history.places.some((p) => p.batches.length) ? (
+                    {places.some((p) => p.batches.length) ? (
                         <TableRoom>
                             <table className='ux-table'>
                                 <thead><tr><th>Place</th><th>Came in</th><th>From</th><th className='is-number'>Left</th><th className='is-number'>Of</th><th className='is-number'>Each</th><th>Age</th><th>Expires</th></tr></thead>
-                                <tbody>{history.places.flatMap((p) => p.batches.map((b, i) => (
+                                <tbody>{places.flatMap((p) => p.batches.map((b, i) => (
                                     <tr key={`${p.location}-${b.lineId || i}`}>
                                         <td>{p.location}</td>
                                         <td><span className='ux-date'>{showDate(b.day)}</span></td>
@@ -174,31 +195,37 @@ const ProductPanel = ({ product, snap, ask, may, vendors, purchaseLink, vendorLi
                     ) : <Empty>Nothing is on hand.</Empty>}
 
                     <h3 className='ux-section inv-gap'>Purchase receipts</h3>
-                    {history.receipts.length ? (
+                    {receipts.length ? (
                         <TableRoom>
                             <table className='ux-table'>
-                                <thead><tr><th>Purchase</th><th>Vendor</th><th>Received</th><th>Place</th><th className='is-number'>Quantity</th><th className='is-number'>Cost</th><th>Since then</th><th>Can it be reversed</th></tr></thead>
-                                <tbody>{history.receipts.map((r, i) => (
+                                <thead><tr><th>Purchase</th><th>Vendor</th><th>Received</th><th>Place</th><th className='is-number'>Quantity received</th><th className='is-number'>Cost</th><th className='is-number'>Sold to customers since</th>{receiptKinds.map((label) => <th key={label} className='is-number' title={label}>{moveHeading(label)} since</th>)}<th className='is-number'>Left of this receipt</th><th>Can it be reversed</th></tr></thead>
+                                <tbody>{receipts.flatMap((r, i) => [
                                     <tr key={`${r.purchaseNo}-${i}`}>
-                                        <td>{r.purchaseNo && purchaseLink(r.purchaseNo) ? <button type='button' className='ux-row-button' onClick={purchaseLink(r.purchaseNo)}>{r.purchaseNo}</button> : r.purchaseNo || '-'}</td>
+                                        <td className='inv-nowrap'>{r.purchaseNo && purchaseLink(r.purchaseNo) ? <button type='button' className='ux-row-button' onClick={purchaseLink(r.purchaseNo)}>{r.purchaseNo}</button> : r.purchaseNo || '-'}</td>
                                         <td>{r.vendorId && vendorLink(r.vendorId) ? <button type='button' className='ux-row-button' onClick={vendorLink(r.vendorId)}>{nameOf(r.vendor, r.vendorNo)}</button> : nameOf(r.vendor, r.vendorNo) || '-'}</td>
                                         <td><span className='ux-date'>{showDate(r.day)}</span>{r.expiry ? <small className='inv-sub'>Expires {showDate(r.expiry)}</small> : null}</td>
                                         <td>{r.location}</td>
                                         <td className='is-number'>{qty(r.quantity)}</td>
                                         <td className='is-number'>{money(r.cost)}<small className='inv-sub'>{money(r.quantity ? round2(r.cost / r.quantity) : 0)} each</small></td>
-                                        <td className='inv-kinds'>
-                                            {r.sold ? <span>Sold {qty(r.sold)}</span> : null}
-                                            {r.changes.map((c) => <span key={c.kind} title={c.how}>{c.label} {qty(c.qty)}</span>)}
-                                            {r.balance !== null ? <span>Left {qty(r.balance)}</span> : null}
-                                        </td>
-                                        <td>{r.reversible ? <Tag tone='good'>Yes</Tag> : r.reversal ? <span className='inv-why'>{r.reversal}</span> : <Tag>No</Tag>}</td>
-                                    </tr>
-                                ))}</tbody>
+                                        <td className='is-number'>{r.sold ? (onSales ? <button type='button' className='ux-row-button' title='Open these sales in Movements' onClick={() => onSales(r.location, r.day)}>{qty(r.sold)}</button> : qty(r.sold)) : '-'}</td>
+                                        {receiptKinds.map((label) => {
+                                            const c = r.changes.find((one) => one.label === label)
+                                            if (!c) return <td key={label} className='is-number'>-</td>
+                                            return <td key={label} className='is-number'>{opensMoves && r.purchaseCreatedAt
+                                                ? <button type='button' className='ux-row-button' title={`${c.how} Press to see each one, its ledger entries and how it is settled.`} onClick={() => setMoving(r)}>{signed(c.qty)}</button>
+                                                : <span title={c.how}>{signed(c.qty)}</span>}</td>
+                                        })}
+                                        <td className='is-number'>{r.balance !== null ? qty(r.balance) : '-'}</td>
+                                        <td>{r.reversible ? <Tag tone='good'>Yes</Tag> : r.reversal ? <span className='inv-nowrap'><Tag>No</Tag> <button type='button' className='ux-row-button' aria-expanded={!!why[i]} onClick={() => setWhy((was) => ({ ...was, [i]: !was[i] }))}>{why[i] ? 'Hide why' : 'Why not'}</button></span> : <Tag>No</Tag>}</td>
+                                    </tr>,
+                                    why[i] && r.reversal ? <tr key={`${r.purchaseNo}-${i}-why`} className='inv-why-row'><td colSpan={9 + receiptKinds.length}><p className='inv-why-text'><strong>Why it cannot be reversed:</strong> {r.reversal}</p></td></tr> : null,
+                                ])}</tbody>
                             </table>
                         </TableRoom>
                     ) : <Empty>No purchase has been received for it yet.</Empty>}
                 </>
             )}
+            {moving ? <PurchaseMoves line={{ productId: product.i_d, name: product.name, purchaseUom: moving.purchaseUom || product.purchaseUom, next: moving.next, otherKinds: moving.changes }} uoms={snap.units || []} receivedOn={moving.day} loadMoves={() => loadMoves(moving)} onClose={() => setMoving(null)} /> : null}
             {menu && goods ? (
                 <>
                     <h3 className='ux-section inv-gap'>Menu QR codes</h3>

@@ -48,6 +48,10 @@ const Purchase = () => {
     } = useContext(ContextProvider)
 
     const [records, setRecords] = useState(null)
+    // A purchase named by a link from another module (a product's receipts,
+    // the ledger) may be older than what these dates load. It is read on its
+    // own and kept here, so it opens whatever dates the list is showing.
+    const [linked, setLinked] = useState([])
     const [failed, setFailed] = useState('')
     const [vendors, setVendors] = useState([])
     const [paid, setPaid] = useState({ totals: {}, methods: {}, last: {} })
@@ -240,7 +244,8 @@ const Purchase = () => {
     // A method with no module list is offered everywhere, as Settings has always treated it.
     const methods = (paymentMethods || []).filter((method) => !Array.isArray(method.modules) || method.modules.includes('purchase'))
 
-    const allRows = useMemo(() => (records || []).map((record) => purchaseRow(record, { paidTotals: paid.totals, paidLast: paid.last, employees, categories })), [records, paid, employees, categories])
+    const withLinked = useMemo(() => (records ? [...records, ...linked.filter((one) => !records.some((record) => record.createdAt === one.createdAt))] : null), [records, linked])
+    const allRows = useMemo(() => (withLinked || []).map((record) => purchaseRow(record, { paidTotals: paid.totals, paidLast: paid.last, employees, categories })), [withLinked, paid, employees, categories])
     const inRange = (date) => (!window_.start || date >= window_.start) && (!window_.end || date <= window_.end)
     const dated = useMemo(() => allRows.filter((row) => inRange(row[dateBy])), [allRows, dateBy, window_.start, window_.end]) // eslint-disable-line react-hooks/exhaustive-deps
     const words = keyOf(query).split(/\s+/).filter(Boolean)
@@ -273,7 +278,17 @@ const Purchase = () => {
         if (!asked || !records) return
         const found = allRows.find((row) => row.id === asked || String(row.createdAt) === String(asked))
         setTab('purchases')
-        setOpenKey(found ? found.key : `p:${asked}`)
+        if (found) { setOpenKey(found.key); return undefined }
+        let gone = false
+        const name = company || window.localStorage.getItem('sessn-cmp')
+        const at = Number(asked)
+        ask('getDocsDetails', { database: name, collection: 'Purchase', prop: Number.isFinite(at) && at > 0 ? { createdAt: at } : { documentNo: String(asked) } }).then((resp) => {
+            if (gone) return
+            const record = Array.isArray(resp?.record) ? resp.record[0] : null
+            if (record) setLinked((was) => [...was.filter((one) => one.createdAt !== record.createdAt), record])
+            setOpenKey(`p:${record ? record.createdAt : asked}`)
+        })
+        return () => { gone = true }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [asked, !!records])
     // After posting a request the new purchase is opened once it has loaded.

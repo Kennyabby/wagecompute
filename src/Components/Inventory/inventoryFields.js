@@ -3,6 +3,39 @@
 
 export const round2 = (value) => Math.round(((Number(value) || 0) + Number.EPSILON) * 100) / 100
 export const round4 = (value) => Math.round(((Number(value) || 0) + Number.EPSILON) * 10000) / 10000
+// The server keeps restock levels under encoded place names (stockRules
+// placeKey), since a stored key cannot hold a dot. This reads them back.
+export const placeOfKey = (key) => String(key).replace(/%2E/g, '.').replace(/^%24/, '$').replace(/%25/g, '%')
+// Column headings for each kind of stock movement, keyed by the label the
+// server gives it (stockRules movementLabel, purchaseStock KINDS). Listed in
+// the order the columns appear: what comes in, then what goes out.
+export const MOVE_HEADINGS = [
+    ['Opening balance', 'Opening stock'],
+    ['Bought', 'Received from vendors'],
+    ['Transfer in', 'Transferred in from other places'],
+    ['Made in production', 'Made in production'],
+    ['Adjustment up', 'Added by adjustment'],
+    ['Stock count surplus', 'Found extra in a stock count'],
+    ['Sale returned', 'Returned by customers'],
+    ['Sold', 'Sold to customers'],
+    ['Transfer out', 'Transferred out to other places'],
+    ['Used in production', 'Used to make other products'],
+    ['Production variance', 'Production difference'],
+    ['Adjustment down', 'Removed by adjustment'],
+    ['Stock count shortage', 'Missing in a stock count'],
+    ['Shortage charged to staff', 'Missing, charged to staff'],
+    ['Damage or loss', 'Written off as damaged or lost'],
+    ['Purchase reversed', 'Purchase receipts reversed'],
+    ['Purchase receipt reversed', 'Purchase receipts reversed'],
+    ['Received, then reversed', 'Received, then reversed'],
+    ['Other change', 'Other change'],
+]
+const HEADING_OF = new Map(MOVE_HEADINGS)
+const ORDER_OF = new Map(MOVE_HEADINGS.map(([label], at) => [label, at]))
+export const moveHeading = (label) => HEADING_OF.get(label) || label
+/** The movement labels found in a set of rows, in column order. */
+export const moveColumns = (labels) => [...new Set(labels)].sort((a, b) => (ORDER_OF.get(a) ?? 99) - (ORDER_OF.get(b) ?? 99) || String(a).localeCompare(String(b)))
+export const levelsByPlace = (levels) => Object.fromEntries(Object.entries(levels && typeof levels === 'object' ? levels : {}).map(([key, level]) => [placeOfKey(key), level]))
 export const money = (value) => `₦${round2(value).toLocaleString('en-NG', { maximumFractionDigits: 2 })}`
 export const shortMoney = (value) => {
     const n = Number(value) || 0

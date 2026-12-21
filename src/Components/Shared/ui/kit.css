@@ -282,6 +282,8 @@
    the keyboard and screen readers have something to land on. */
 .ux .ux-row-button { display: block; width: 100%; margin: 0; padding: 0; border: 0; background: none; text-align: left; font-weight: 500; color: var(--ux-ink); cursor: pointer; overflow-wrap: anywhere; }
 .ux .ux-row-button:hover { color: var(--brand-secondary); text-decoration: underline; }
+/* A figure that opens something sits under a right-aligned heading like the plain figures beside it. */
+.ux .ux-table .is-number .ux-row-button { text-align: right; font-variant-numeric: tabular-nums; }
 .ux .ux-empty { padding: 28px 20px; text-align: center; color: var(--ux-muted); }
 .ux .ux-empty .ux-btn { margin-top: 10px; }
 .ux .ux-loading { display: grid; gap: 12px; padding: 18px 20px 20px; }

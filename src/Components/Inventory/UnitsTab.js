@@ -51,7 +51,8 @@ export const ControlCard = ({ snap, ask, act, busy }) => {
         ask('getDocsDetails', { collection: 'Profile', prop: { verified: true } }).then((resp) => {
             const list = Array.isArray(resp?.record) ? resp.record : []
             // Only people who can see Inventory may get stock alerts; the server checks again.
-            setPeople(list.filter((p) => p.status === 'admin' || (p.permissions || []).some((x) => x === 'inventory' || x === 'all')))
+            // Same rule as stockRules canSeeStock on the server.
+            setPeople(list.filter((p) => p.enableLogin !== false && (p.status === 'admin' || p.access === 'admin' || (p.permissions || []).some((x) => x === 'inventory' || x === 'all'))))
         })
     }, []) // eslint-disable-line react-hooks/exhaustive-deps
     const flip = (name) => (event) => setForm((was) => ({ ...was, [name]: event.target.checked, ...(name === 'expiryTracking' && !event.target.checked ? { fefo: false } : {}) }))

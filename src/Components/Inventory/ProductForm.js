@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Button, Field, Notice, Picture, SlideOver, TableRoom } from '../Shared/ui/kit'
-import { POLICY_HELP, money, nameOf, pictureOf, totalOf } from './inventoryFields'
+import { POLICY_HELP, levelsByPlace, money, nameOf, pictureOf, totalOf } from './inventoryFields'
 import { twoDp } from '../../Resources/twoDp'
 
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp']
@@ -21,7 +21,7 @@ const ProductForm = ({ start, snap, vendors, busy, problem, onSave, onAddVendor,
         if (!start) return blank(places)
         const was = blank(places)
         Object.keys(was).forEach((key) => { if (start[key] !== undefined && start[key] !== null) was[key] = typeof was[key] === 'string' ? asText(start[key]) : start[key] })
-        was.restockLevels = { ...(start.restockLevels || {}) }
+        was.restockLevels = levelsByPlace(start.restockLevels)
         was.productionSetup = { ...was.productionSetup, ...(start.productionSetup || {}) }
         return was
     })

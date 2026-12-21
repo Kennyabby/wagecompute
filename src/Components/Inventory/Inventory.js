@@ -61,6 +61,8 @@ const Inventory = () => {
     const [filtersOpen, setFiltersOpen] = useKept('filtersOpen', false)
     const [sort, setSort] = useKept('sort', FIRST.products)
     const [openId, setOpenId] = useKept('open', null)
+    // Set when a product is opened from one place on the Stock report.
+    const [openPlace, setOpenPlace] = useKept('openPlace', '')
     const [draft, setDraft] = useKept('draft', null)
     const [tQuery, setTQuery] = useKept('tQuery', '')
     const [tFilter, setTFilter] = useKept('tFilter', '')
@@ -359,8 +361,8 @@ const Inventory = () => {
     const body = () => {
         if (failed && !snap) return <LoadFailed onRetry={load}>{failed}</LoadFailed>
         if (!snap) return <Loading label='Loading inventory' rows={6} />
-        if (tab === 'products') return <ProductsTab rows={rows} snap={snap} may={may} kept={keptState} ask={ask} reload={load} onOpen={(id) => { setProblem(''); setOpenId(id) }} onNew={() => { setProblem(''); setEditing({ start: null }) }} onCost={setCostOf} onExport={() => setMoving(true)} onPriceList={priceList} onSettings={() => setTab('units')} />
-        if (tab === 'stock') return <StockTab ask={ask} snap={snap} may={may} backlog={backlog} today={today()} kept={keptState} company={companyInfo} onOpenProduct={(id) => { setTab('products'); setOpenId(id) }} onTransfer={(start) => { setTransferDraft(start); setTrView('orders'); setTab('transfers') }} />
+        if (tab === 'products') return <ProductsTab rows={rows} snap={snap} may={may} kept={keptState} ask={ask} reload={load} onOpen={(id) => { setProblem(''); setOpenPlace(''); setOpenId(id) }} onNew={() => { setProblem(''); setEditing({ start: null }) }} onCost={setCostOf} onExport={() => setMoving(true)} onPriceList={priceList} onSettings={() => setTab('units')} />
+        if (tab === 'stock') return <StockTab ask={ask} snap={snap} may={may} backlog={backlog} today={today()} kept={keptState} company={companyInfo} onOpenProduct={(id, location) => { setTab('products'); setOpenPlace(location || ''); setOpenId(id) }} onTransfer={(start) => { setTransferDraft(start); setTrView('orders'); setTab('transfers') }} />
         if (tab === 'movements') return <MovementsTab ask={ask} snap={snap} backlog={backlog} today={today()} kept={keptState} may={may} act={act} busy={saving} problem={problem} setProblem={setProblem} onOpenProduct={(id) => { setTab('products'); setOpenId(id) }} onOpenReference={openReference} />
         if (tab === 'counts') {
             const switcher = <ViewSwitch label='Adjustments' items={[['past', 'Past adjustments'], ['new', 'New adjustment'], ['requests', awaiting.adjustments ? `Requests (${awaiting.adjustments} for you)` : 'Requests']]} value={adjView} onChange={setAdjView} />
@@ -404,12 +406,19 @@ const Inventory = () => {
             {open && !editing && !bomFor && snap ? (
                 <ProductPanel
                     product={open} snap={snap} ask={ask} may={may} vendors={vendors} purchaseLink={purchaseLink} vendorLink={vendorLink} from={from} onBack={back}
+                    place={openPlace} onAllPlaces={() => setOpenPlace('')}
+                    onSales={(location, day) => {
+                        // The sales behind a receipt's Sold figure: this product, at that place, from the day it came in.
+                        setOpenId(null); setOpenPlace(''); setTab('movements')
+                        setMoveKind('sales'); setMoveRef(''); setMoveProduct(open.i_d); setMovePlace(location || '')
+                        if (backlog && day) { setMoveFrom(day); setMoveTo(today()) }
+                    }}
                     onEdit={() => { setProblem(''); setEditing({ start: open }) }}
                     onDelete={() => { setProblem(''); setAsking('delete') }}
                     onBom={() => { setProblem(''); setBomFor(open) }}
                     onRestock={onRestock}
                     onCost={() => setCostOf(open.i_d)}
-                    onClose={() => { setProblem(''); setOpenId(null); done() }}
+                    onClose={() => { setProblem(''); setOpenId(null); setOpenPlace(''); done() }}
                 />
             ) : null}
             {editing && snap ? (

@@ -132,3 +132,12 @@
 .ux table.inv-report tfoot th { white-space: nowrap; }
 .ux .inv-month-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .ux .inv-month-head .ux-input { width: auto; }
+
+/* Product panel: one column per kind of movement. Long headings wrap so the
+   figures under them stay narrow; the reason a receipt cannot be reversed
+   opens in its own row under the receipt instead of stretching the table. */
+.ux .inv-nowrap, .ux .inv-nowrap .ux-row-button { white-space: nowrap; overflow-wrap: normal; }
+.ux .ux-panel .ux-table th.is-number { min-width: 92px; max-width: 150px; white-space: normal; }
+.ux .ux-table tr.inv-why-row td { background: var(--gray-50, #f6f7f6); color: var(--ux-soft-ink); font-size: var(--ux-label); white-space: normal; line-height: 1.5; }
+/* The row spans the whole scrolling table; its text stays in view at the left. */
+.ux .ux-table tr.inv-why-row .inv-why-text { position: sticky; left: 16px; max-width: min(620px, 80vw); margin: 0; }
