@@ -1,0 +1,59 @@
+/* The Accommodation page. The rest comes from Shared/ui/kit.css and Shared/lists/lists.css. */
+
+.ux.stayx { min-height: 100%; padding: 20px 24px 88px; background: var(--brand-bg-soft); }
+.ux.stayx > .ux-stats { margin-bottom: 16px; }
+.ux table.ux-table td.is-number, .ux table.ux-table th.is-number { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ux table.ux-table tr.is-current td { background: var(--brand-bg-soft, #f0f6f2); }
+.ux .stay-note { margin: -4px 0 12px; }
+.ux .stay-sub { display: block; margin-top: 2px; color: var(--gray-500); font-size: 12px; }
+/* Flags on a booking row. The receipt one is a button that opens the receipts report. */
+.ux .stay-flags { display: inline-flex; flex-wrap: wrap; gap: 4px 6px; }
+.ux .stay-flag { padding: 2px 8px; border: 1px solid #e3b4ab; border-radius: 999px; background: #fbeae6; color: #a93226; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.ux .stay-flag:hover, .ux .stay-flag:focus-visible { background: #f6d6cf; outline: 2px solid #a93226; outline-offset: 1px; }
+.ux .stay-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Forms and panels */
+.ux .stay-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; margin-bottom: 12px; }
+.ux .stay-fields .ux-field.is-wide { grid-column: 1 / -1; }
+.ux .stay-inline { display: flex; align-items: flex-end; }
+.ux .stay-heading { margin: 20px 0 10px; font-size: 15px; font-weight: 600; }
+.ux .stay-stats { margin: 4px 0 16px; }
+.ux .stay-facts { margin-bottom: 8px; }
+.ux .stay-facts .ux-row-button { padding: 0; text-align: left; }
+.ux .stay-scroll { overflow-x: auto; }
+.ux .stay-open { display: inline-block; margin-top: 8px; font-size: 13px; }
+.ux .stay-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 6px; }
+.ux .stay-file { display: none; }
+.ux .stay-receipt, .ux .stay-group { margin-top: 8px; }
+.ux .stay-group > .ux-btn { margin-bottom: 12px; }
+.ux .stay-sum { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-radius: 10px; background: var(--brand-bg-soft, #f0f6f2); }
+.ux .stay-sum span { color: var(--ux-muted); font-size: 12px; }
+.ux .stay-sum strong { font-size: 17px; }
+.ux .stay-sum.is-total { background: var(--brand-secondary, #2b6a4b); color: #fff; }
+.ux .stay-sum.is-total span { color: rgba(255, 255, 255, 0.8); }
+
+/* Rooms */
+.ux .stay-board { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+.ux .stay-room { display: flex; flex-direction: column; gap: 6px; padding: 14px; border: 1px solid var(--gray-200); border-radius: 12px; background: #fff; }
+.ux .stay-room.is-used { border-color: var(--gray-300, #cfd8d2); background: var(--brand-bg-soft, #f6faf7); }
+.ux .stay-room-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ux .stay-room .ux-btn { align-self: flex-start; margin-top: 4px; }
+
+@media (max-width: 760px) {
+    .ux .stay-fields { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* From and To sit on the toolbar, as on Purchases, so the dates in force are always in view. */
+.ux .stay-date { display: inline-flex; align-items: center; gap: 6px; font-size: var(--ux-label); color: var(--ux-muted); }
+.ux .stay-date input { width: auto; min-width: 150px; }
+
+/* The menu button sits over the top left corner at these widths. */
+@media (max-width: 1024px) {
+    .ux.stayx { padding-top: 14px; }
+    .ux.stayx > .ux-head .ux-head-text { min-height: 44px; padding-left: 56px; }
+}
+@media (max-width: 640px) {
+    .ux.stayx { padding: 14px 12px 88px; }
+    .ux .stay-date { flex: 1 1 140px; }
+    .ux .stay-date input { min-width: 0; flex: 1; }
+}
