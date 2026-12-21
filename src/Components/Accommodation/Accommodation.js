@@ -198,17 +198,21 @@ const Accommodation = () => {
         return [...byKey.values()]
     }, [accommodations, allStays, wantAll])
     const allLoaded = !!allStays
+    // Staff who may not see every booking get others' bookings without their
+    // money (limited, from the server). Those only mark rooms as taken, on the
+    // room board and in the clash check of a new booking.
+    const known = useMemo(() => bookings.filter((stay) => !stay.limited), [bookings])
     const approvalOf = (stay) => approvalFor(stayApprovals, stay)
     const rowOf = (stay) => bookingRow(stay, { guests, who, approval: approvalOf(stay) })
 
     // What this person sees: the dates chosen, their own bookings unless they
     // may see everyone's, and any booking with a payment request open.
-    const visible = useMemo(() => bookings.filter((stay) => {
+    const visible = useMemo(() => known.filter((stay) => {
         if (stayApprovals.some((appr) => appr.link === stay.createdAt)) return true
         if (!(stay.postingDate >= fromDate && stay.postingDate <= toDate)) return false
         if (filters.guest) return stay.customerId === filters.guest
         return seesAll || stay.employeeId === me
-    }), [bookings, stayApprovals, fromDate, toDate, filters.guest, seesAll, me])
+    }), [known, stayApprovals, fromDate, toDate, filters.guest, seesAll, me])
     const rows = useMemo(() => visible.map(rowOf), [visible, guests, stayApprovals, who]) // eslint-disable-line react-hooks/exhaustive-deps
     const shown = useMemo(() => inOrder(rows.filter((row) => matches(may.seeRequest ? row : { ...row, flags: '' }, query)
         && (!filters.state || (filters.state === 'forme' ? forMeLinks.has(row.key) : row.state === filters.state))
@@ -217,9 +221,9 @@ const Accommodation = () => {
 
     const staysOf = useMemo(() => {
         const map = new Map()
-        bookings.forEach((stay) => { if (!map.has(stay.customerId)) map.set(stay.customerId, []); map.get(stay.customerId).push(stay) })
+        known.forEach((stay) => { if (!map.has(stay.customerId)) map.set(stay.customerId, []); map.get(stay.customerId).push(stay) })
         return map
-    }, [bookings])
+    }, [known])
     const guestRows = useMemo(() => (customers || []).map((guest) => guestRow(guest, staysOf.get(guest.i_d) || [])), [customers, staysOf])
     const guestsShown = useMemo(() => inOrder(guestRows.filter((row) => matches(row, query)), guestSort, GUEST_COLUMNS), [guestRows, query, guestSort])
 
@@ -230,7 +234,7 @@ const Accommodation = () => {
         return { amount: sum('amount'), paid: sum('paid'), owed: sum('owed'), owing: rows.filter((row) => row.owed > 0).length, rooms: keys.length, inUse: keys.filter((key) => used[key]).length }
     }, [rows, rooms, bookings])
 
-    const open = openKey ? bookings.find((stay) => String(stay.createdAt) === String(openKey)) : null
+    const open = openKey ? known.find((stay) => String(stay.createdAt) === String(openKey)) : null
     const openRow = open ? rowOf(open) : null
     const openApproval = open ? approvalOf(open) : null
     const openGuest = guestKey ? (customers || []).find((guest) => String(guest.createdAt ?? guest.i_d) === String(guestKey)) : null
@@ -239,7 +243,7 @@ const Accommodation = () => {
     useEffect(() => {
         if (glDone.current === true || !askedGl.startsWith('Accommodations:')) return
         const id = askedGl.split(':')[1]
-        const stay = bookings.find((entry) => String(entry._id) === String(id))
+        const stay = known.find((entry) => String(entry._id) === String(id))
         if (!stay) {
             // Older than what is loaded: load everything once and look again.
             // Once everything is in and it is still missing, it was deleted.
@@ -251,11 +255,11 @@ const Accommodation = () => {
         setTab('bookings')
         setOpenKey(String(stay.createdAt))
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [askedGl, bookings, load.stays, allLoaded])
+    }, [askedGl, known, load.stays, allLoaded])
 
     // From the approvals banner or the side menu: the next payment waiting.
     useOpenApproval('accommodation', (approval) => {
-        const stay = bookings.find((item) => item.createdAt === approval.link)
+        const stay = known.find((item) => item.createdAt === approval.link)
         if (!stay) return false
         setTab('bookings')
         setOpenKey(String(stay.createdAt))
@@ -463,7 +467,7 @@ const Accommodation = () => {
     const oneGuest = filters.guest ? guests.get(filters.guest) : null
     const reportRows = useMemo(() => {
         if (!reporting) return []
-        const inRange = bookings.filter((stay) => stay.postingDate >= fromDate && stay.postingDate <= toDate)
+        const inRange = known.filter((stay) => stay.postingDate >= fromDate && stay.postingDate <= toDate)
         if (oneGuest) {
             return inRange.filter((stay) => stay.customerId === oneGuest.i_d).map((stay) => {
                 const row = rowOf(stay)
@@ -482,7 +486,7 @@ const Accommodation = () => {
             }
         }).filter((row) => row.nights > 0)
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [reporting, bookings, fromDate, toDate, oneGuest, customers, points])
+    }, [reporting, known, fromDate, toDate, oneGuest, customers, points])
 
     const exportChoices = [
         { key: 'bookings', sheet: 'Bookings', label: 'The bookings on screen', note: `${countOf(shown.length, 'booking', 'bookings')}, as filtered on screen.`, make: () => ({ columns: [...sheetColumns(BOOKING_COLUMNS), { name: 'guestId', heading: 'Guest ID' }], rows: shown.map((row) => ({ ...row, state: row.stateLabel, flags: may.seeRequest ? row.flags : (row.checked ? 'Checked, waiting for the next approver' : '') })) }) },
@@ -505,7 +509,7 @@ const Accommodation = () => {
         { key: 'rooms', label: 'Rooms' },
         { key: 'guests', label: `Guests${(customers || []).length ? ` (${customers.length})` : ''}` },
     ]
-    const otherUnpaid = open ? bookings.filter((stay) => stay.paymentStatus === 'Make Payment' && stay.createdAt !== open.createdAt).map((stay) => ({ ...stay, guestLabel: guestName(guests.get(stay.customerId), stay.customerId) })) : []
+    const otherUnpaid = open ? known.filter((stay) => stay.paymentStatus === 'Make Payment' && stay.createdAt !== open.createdAt).map((stay) => ({ ...stay, guestLabel: guestName(guests.get(stay.customerId), stay.customerId) })) : []
     const progressNote = progress && progress.status === 'in-progress'
         ? `${progress.kind === 'removeDoc_reversal' ? 'Reversing ledger entries' : 'Posting ledger entries'}, ${progress.completed || 0} of ${progress.total || 1}...` : ''
 

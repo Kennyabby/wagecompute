@@ -51,6 +51,11 @@ test('guests leaving, unpaid stays and late invoices', () => {
     expect(late[0].detail).toContain('Musa, 4 days late')
 })
 
+test('someone else\'s booking without its money is not counted as unpaid', () => {
+    const stays = [{ departureDate: '2026-12-10', roomNo: 2, limited: true }, { departureDate: '2026-12-10', roomNo: 3 }]
+    expect(stayEntries({ stays, today: '2026-12-13', opens }).map((e) => e.value)).toEqual([1])
+})
+
 test('the plan is an admin matter', () => {
     const subscription = { warningActive: true, daysToExpiry: 3 }
     expect(systemEntries({ subscription, isAdmin: true }).map((e) => e.id)).toEqual(['plan-ending'])

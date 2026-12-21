@@ -49,7 +49,9 @@ export const buildPaymentReceipts = ({ sales = [], accommodations = [], orders =
     })
   })
 
-  ;(accommodations || []).forEach((acc) => {
+  // A limited booking (someone else's, for staff who see only their own)
+  // comes without its money, so it has nothing to list.
+  ;(accommodations || []).filter((acc) => !acc?.limited).forEach((acc) => {
     if (isoDate(acc.postingDate) < DATE_BOUNDARY) return
     // A booking's payment can be split across multiple payment
     // methods in one submission (Accommodation.js's "Also Paid in
@@ -205,7 +207,9 @@ export const buildDebtRows = ({ sessions = [], accommodations = [], reconciliati
     })
   })
 
-  ;(accommodations || []).forEach((acc) => {
+  // A limited booking (someone else's, for staff who see only their own)
+  // comes without its money, so it has nothing to list.
+  ;(accommodations || []).filter((acc) => !acc?.limited).forEach((acc) => {
     if (!inRange(String(acc.postingDate || '').slice(0, 10))) return
     const total = Number(acc.accommodationAmount || 0)
     const history = Array.isArray(acc.paymentHistory) ? acc.paymentHistory : []

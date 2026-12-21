@@ -33,7 +33,9 @@ const RoomBoard = ({ rooms, bookings, guests, day, onDay, onOpen, onBook, mayBoo
                                     <>
                                         <span>{guestName(guests.get(booking.customerId), booking.customerId)}</span>
                                         <span className='ux-note'>Until {getDate(booking.departureDate)}{booking.departureTime ? ` at ${booking.departureTime}` : ''}</span>
-                                        <Button small onClick={() => onOpen(String(booking.createdAt))}>Open the booking</Button>
+                                        {booking.limited
+                                            ? <span className='ux-note'>Booked by someone else</span>
+                                            : <Button small onClick={() => onOpen(String(booking.createdAt))}>Open the booking</Button>}
                                     </>
                                 ) : mayBook ? <Button small onClick={() => onBook(key)}>Book {roomLabel(key)}</Button> : null}
                             </div>

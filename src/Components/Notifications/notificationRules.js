@@ -107,7 +107,8 @@ export const unpostedDays = ({ sessions = [], posted = [], dateOf, today }) => {
 export const stayEntries = ({ stays = [], today, opens = () => false }) => {
     const to = opens('accommodations') ? { to: '/accommodations' } : {}
     const leaving = stays.filter((stay) => String(stay.departureDate || '').slice(0, 10) === today)
-    const unpaid = stays.filter((stay) => stay.departureDate && String(stay.departureDate).slice(0, 10) < today && stay.paymentStatus !== 'Fully Paid')
+    // A limited booking comes without its payment status, so it is not counted as unpaid.
+    const unpaid = stays.filter((stay) => !stay.limited && stay.departureDate && String(stay.departureDate).slice(0, 10) < today && stay.paymentStatus !== 'Fully Paid')
     const rooms = (rows) => `Room ${rows.slice(0, 5).map((row) => row.roomNo).filter(Boolean).join(', ')}${rows.length > 5 ? ` and ${count(rows.length - 5)} more` : ''}`
     return [
         ...(leaving.length ? [{ id: `stays-leaving:${today}`, value: leaving.length, group: 'stays', tone: 'info', title: `${plural(leaving.length, 'guest')} leaving today`, detail: rooms(leaving), ...to }] : []),

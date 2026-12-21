@@ -2887,72 +2887,32 @@ const Sales = () => {
         setAlert('Posting Recovery ....')
         setAlertTimeout(100000)
 
-        const inventoryShortageFields = recoveryFields.filter((field) => field.isInventoryShortage)
-        const debtFields = recoveryFields.filter((field) => !field.isInventoryShortage)
-
-        // Inventory shortage recoveries already go through a dedicated,
-        // atomic, GL-posting route from Phase 1, sequential here (not the
-        // previous forEach(async...), which never awaited its callback and
-        // let every field in the batch race with no ordering).
-        for (const field of inventoryShortageFields) {
-            const resp = await fetchServer('POST', {
-                employee_id: recoveryEmployeeId,
-                amountRecovered: field.recoveryAmount,
-                recoveryPoint: field.recoveryPoint,
-                recoveryReceipt: field.recoveryReceipt,
-                recoveryTransferId: field.recoveryTransferId,
-                imgId: field.imgId,
-                viewLink: field.viewLink,
-                downloadLink: field.downloadLink,
-                approvalCreatedAt: curApproval?.approved ? curApproval.createdAt : undefined,
-            }, 'inventoryReconciliation/postShortageRecovery', server)
-            if (resp?.err || !resp?.ok) {
-                setAlertState('error')
-                setAlert(resp?.mess || 'Failed to post inventory shortage recovery.')
-                setAlertTimeout(5000)
-                setRecoveryStatus('Post Recovery')
-                return result
-            }
-            setRecoveryFields((fields) => fields.filter((ftrfield) => ftrfield !== field))
+        // Shortage and debt parts post together in one request. The server
+        // checks every receipt in the batch before posting any part, so one
+        // bank transfer can cover a shortage and a debt, but a receipt used
+        // for an earlier payment is refused and nothing is posted.
+        const shortageOnly = recoveryFields.every((field) => field.isInventoryShortage)
+        const resps = await postWithResumability({
+            recoveryEmployeeId,
+            recoveryFields,
+            approvalCreatedAt: curApproval?.approved ? curApproval.createdAt : undefined,
+        }, 'sales/postRecoveries', server)
+        setSalesPostingOperationId(resps.operationId || null)
+        if (resps.err || !resps.ok) {
+            setAlertState('error')
+            setAlert(resps.mess || 'The recoveries could not be posted.')
+            setAlertTimeout(resps.code === 'RECEIPT_USED' ? 10000 : 5000)
+            setRecoveryStatus('Post Recovery')
+            return result
         }
-        if (inventoryShortageFields.length) {
-            setAlertState('success')
-            setAlert('Inventory Shortage Recovered Successfully!')
-            setAlertTimeout(2000)
-            result = true
-        }
-
-        // Sales-debt and employee-debt-list recoveries (plus any
-        // employee-to-employee transfers they trigger) now post together,
-        // server-side, in one atomic request, matching the correct
-        // Sales-row-vs-Employees-list target and posting the real GL
-        // settlement (Dr Cash/Bank/Salary Payable/Employee Receivable, Cr
-        // Employee Receivable) for each, instead of up to three separate,
-        // unsequenced, non-atomic updateOneDoc calls with no ledger entry.
-        if (debtFields.length) {
-            const resps = await postWithResumability({
-                recoveryEmployeeId,
-                recoveryFields: debtFields,
-            }, "sales/postDebtRecovery", server)
-            setSalesPostingOperationId(resps.operationId || null)
-
-            if (resps.err || !resps.ok) {
-                console.log(resps.mess)
-                setAlertState('error')
-                setAlert(resps.mess || 'Some debt recoveries failed to post.')
-                setAlertTimeout(5000)
-                setRecoveryStatus('Post Recovery')
-                return result
-            }
-            getEmployees(company)
-            getSales(company)
-            setRecoveryFields([])
-            setAlertState('success')
-            setAlert('Debt Recovered Successfully!')
-            setAlertTimeout(1000)
-            setRecoveryEmployeeId('')
-            result = true
-        }
+        getEmployees(company)
+        getSales(company)
+        setRecoveryFields([])
+        setAlertState('success')
+        setAlert(shortageOnly ? 'Inventory Shortage Recovered Successfully!' : 'Debt Recovered Successfully!')
+        setAlertTimeout(1000)
+        setRecoveryEmployeeId('')
+        result = true
 
         setRecoveryStatus('Post Recovery')
         return result
