@@ -39,12 +39,19 @@ export const saleFigures = (sale, reconShortage) => {
     const recovered = num(sale.totalDebtRecovered)
     let unAccounted = 0
     let debtRows = 0
+    // A POS session line's debt is money missing from orders already in its
+    // cash and bank, so it comes back out of the total. A stay or a line typed
+    // by hand owes on top of what was paid, so its debt is part of the sale.
+    // Worked out from the lines, so days saved with the old figure show right.
+    let sessionDebt = 0
     ;(sale.record || []).forEach((row) => {
         unAccounted += num(row.unAccountedSales)
         if (row.isDebtSales) debtRows += 1
+        if (row.isSession) sessionDebt += num(row.debt) - num(row.unAccountedSales)
     })
+    const salesDebt = (sale.record || []).length ? sessionDebt : num(sale.totalSalesDebt)
     return {
-        total: num(sale.totalCashSales) + num(sale.totalBankSales) + num(sale.totalDebt) - num(sale.totalSalesDebt) + num(sale.totalShortage),
+        total: round2(num(sale.totalCashSales) + num(sale.totalBankSales) + num(sale.totalDebt) - salesDebt + num(sale.totalShortage)),
         bank: num(sale.totalBankSales),
         cash: num(sale.totalCashSales),
         debts: num(sale.totalDebt) + num(sale.totalShortage) - recovered,

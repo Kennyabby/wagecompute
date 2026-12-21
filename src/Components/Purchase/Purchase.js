@@ -8,6 +8,7 @@ import { getQueueSummary, syncPendingChanges } from '../../Resources/offlineSync
 import { deleteFile, uploadFile } from '../../Resources/ClientServerAPIConn/API/fileCrudApi'
 import ApprovalBox from '../../Resources/ApprovalBox/ApprovalBox'
 import { Button, Card, Empty, Field, LoadFailed, Loading, Notice, Paged, SearchBox, SectionHead, Stat, Tabs, Tag } from '../Shared/ui/kit'
+import { ApplyFilters, useDraft } from '../Shared/ui/draft'
 import { takeMade, useAskedFor, useKept, useModuleLink, withPlace } from '../Shared/ui/place'
 import { SortHeading, SortSelect } from '../Shared/lists/sorting'
 import SheetExport from '../Shared/lists/SheetExport'
@@ -509,7 +510,15 @@ const Purchase = () => {
         }
     }
 
-    const onFilter = (event) => { const { name, value } = event.target; setFilters((current) => ({ ...current, [name]: value })) }
+    // Dates and the filters panel wait for Apply filters; search stays instant.
+    const filterDraft = useDraft({ ...filters, state: requestFilters.state })
+    const onFilter = (event) => { const { name, value } = event.target; filterDraft.set(name, value) }
+    const applyFilters = () => {
+        const { state, ...picked } = filterDraft.draft
+        if (picked.from && picked.to && picked.from > picked.to) { setAlertState('error'); setAlert('The From date is after the To date. Pick a From date on or before the To date.'); setAlertTimeout(5000); return }
+        setFilters(picked)
+        setRequestFilters({ state })
+    }
     const asking = tab === 'requests'
     const first = firstFilters()
     const narrowed = !!query.trim() || Object.entries(filters).some(([key, value]) => (key === 'from' || key === 'to' ? backlog && value !== first[key] : key === 'dateBy' ? !!value && value !== 'date' : !!value)) || (asking && !!requestFilters.state)
@@ -572,35 +581,35 @@ const Purchase = () => {
                 <SearchBox label={asking ? 'Search by vendor, department or sender' : 'Search by ID, vendor, department or person'} value={query} onChange={(event) => setQuery(event.target.value)} />
                 {!asking ? (
                     <label className='pur-date'><span>Dates by</span>
-                        <select className='ux-input' name='dateBy' aria-label='Which date the From and To dates go by' value={dateBy} onChange={onFilter}>
+                        <select className='ux-input' name='dateBy' aria-label='Which date the From and To dates go by' value={filterDraft.draft.dateBy || 'date'} onChange={onFilter}>
                             {DATE_KINDS.map((kind) => <option key={kind.key} value={kind.key}>{kind.label}</option>)}
                         </select>
                     </label>
                 ) : null}
-                <label className='pur-date' title={backlog ? undefined : 'Only today shows without backlog access.'}><span>From</span><input className='ux-input' type='date' name='from' max={filters.to || today()} disabled={!backlog} value={backlog ? filters.from : window_.start} onChange={onFilter} /></label>
-                <label className='pur-date' title={backlog ? undefined : 'Only today shows without backlog access.'}><span>To</span><input className='ux-input' type='date' name='to' min={filters.from || undefined} max={today()} disabled={!backlog} value={backlog ? filters.to : window_.end} onChange={onFilter} /></label>
+                <label className='pur-date' title={backlog ? undefined : 'Only today shows without backlog access.'}><span>From</span><input className='ux-input' type='date' name='from' max={filterDraft.draft.to || today()} disabled={!backlog} value={backlog ? filterDraft.draft.from : window_.start} onChange={onFilter} /></label>
+                <label className='pur-date' title={backlog ? undefined : 'Only today shows without backlog access.'}><span>To</span><input className='ux-input' type='date' name='to' min={filterDraft.draft.from || undefined} max={today()} disabled={!backlog} value={backlog ? filterDraft.draft.to : window_.end} onChange={onFilter} /></label>
                 <Button aria-expanded={filtersOpen} onClick={() => setFiltersOpen((was) => !was)}><IoFunnelOutline /> Filters</Button>
                 {asking ? <SortSelect label='Sort requests' columns={REQUEST_COLUMNS} sort={requestSort} onSort={setRequestSort} /> : <SortSelect label='Sort purchases' columns={columnsShown} sort={sort} onSort={setSort} />}
-                {narrowed ? <Button variant='quiet' onClick={clear}>Clear</Button> : null}
+                <ApplyFilters changed={filterDraft.changed} onApply={applyFilters} clearable={narrowed} onClear={clear} />
                 <span className='ux-count' role='status'>{asking ? `${countOf(requestRows.length, 'request', 'requests')} of ${visibleRequests.length}` : `${countOf(rows.length, 'purchase', 'purchases')} of ${dated.length}`}</span>
             </div>
             {filtersOpen ? (
                 <div className='ux-filters'>
                     <Field label='Vendor'>
-                        <select name='vendor' value={filters.vendor} onChange={onFilter}>
+                        <select name='vendor' value={filterDraft.draft.vendor} onChange={onFilter}>
                             <option value=''>Any vendor</option>
                             {choicesOf([...allRows, ...visibleRequests], 'vendor').map((name) => <option key={name} value={name}>{name}</option>)}
                         </select>
                     </Field>
                     <Field label='Department'>
-                        <select name='department' value={filters.department} onChange={onFilter}>
+                        <select name='department' value={filterDraft.draft.department} onChange={onFilter}>
                             <option value=''>Any department</option>
                             {choicesOf([...allRows, ...visibleRequests], 'department').map((name) => <option key={name} value={name}>{name}</option>)}
                         </select>
                     </Field>
                     {asking ? (
                         <Field label='State'>
-                            <select value={requestFilters.state} onChange={(event) => setRequestFilters({ state: event.target.value })}>
+                            <select value={filterDraft.draft.state} onChange={(event) => filterDraft.set('state', event.target.value)}>
                                 <option value=''>Any state</option>
                                 <option value='forme'>{`For you to approve (${forMe.length})`}</option>
                                 {Object.values(STATES).map((state) => <option key={state.key} value={state.key}>{state.label}</option>)}
@@ -609,25 +618,25 @@ const Purchase = () => {
                     ) : (
                         <>
                             <Field label='Category'>
-                                <select name='category' value={filters.category} onChange={onFilter}>
+                                <select name='category' value={filterDraft.draft.category} onChange={onFilter}>
                                     <option value=''>Any category</option>
                                     {choicesOf(allRows, 'category').map((name) => <option key={name} value={name}>{name}</option>)}
                                 </select>
                             </Field>
                             <Field label='Handled by'>
-                                <select name='handler' value={filters.handler} onChange={onFilter}>
+                                <select name='handler' value={filterDraft.draft.handler} onChange={onFilter}>
                                     <option value=''>Anyone</option>
                                     {choicesOf(allRows, 'handler').map((name) => <option key={name} value={name}>{name}</option>)}
                                 </select>
                             </Field>
                             <Field label='Goods'>
-                                <select name='goods' value={filters.goods} onChange={onFilter}>
+                                <select name='goods' value={filterDraft.draft.goods} onChange={onFilter}>
                                     <option value=''>Either</option>
                                     {Object.entries(GOODS).map(([key, { label }]) => <option key={key} value={key}>{label}</option>)}
                                 </select>
                             </Field>
                             <Field label='Payment'>
-                                <select name='payment' value={filters.payment} onChange={onFilter}>
+                                <select name='payment' value={filterDraft.draft.payment} onChange={onFilter}>
                                     <option value=''>Any</option>
                                     {Object.entries(PAYMENTS).map(([key, { label }]) => <option key={key} value={key}>{label}</option>)}
                                 </select>

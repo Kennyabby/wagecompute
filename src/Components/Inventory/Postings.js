@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Button, Card, Empty, Field, LoadFailed, Loading, Notice, Paged, SearchBox, SlideOver, TableRoom, Tag } from '../Shared/ui/kit'
 import { useKept } from '../Shared/ui/place'
+import { ApplyFilters, useDraft } from '../Shared/ui/draft'
 import { SortHeading, SortSelect } from '../Shared/lists/sorting'
 import SheetExport from '../Shared/lists/SheetExport'
 import useWho from './useWho'
@@ -84,6 +85,12 @@ const Postings = ({ kind, ask, snap, backlog, onOpenProduct, onMovements, action
     const [exporting, setExporting] = useState(false)
     const turn = useRef(0)
     const range = { from: backlog ? from : today(), to: backlog ? to : today() }
+    // Dates and place wait for Apply filters, so a range is asked for once.
+    // The search box stays instant; it already waits for typing to stop.
+    const filterDraft = useDraft({ from: range.from, to: range.to, place })
+    const draft = filterDraft.draft
+    const badDates = !!draft.from && !!draft.to && draft.from > draft.to
+    const applyFilters = () => { if (badDates) return; if (backlog) { setFrom(draft.from); setTo(draft.to) } setPlace(draft.place) }
 
     const load = async (more = false) => {
         const mine = turn.current + 1
@@ -105,9 +112,11 @@ const Postings = ({ kind, ask, snap, backlog, onOpenProduct, onMovements, action
         <>
             <div className='ux-toolbar inv-postings-bar'>
                 <SearchBox label={`Search ${words.many}`} placeholder={words.search} value={query} onChange={(e) => setQuery(e.target.value)} />
-                <Field label='From'><input type='date' value={range.from} disabled={!backlog} max={range.to} onChange={(e) => setFrom(e.target.value)} /></Field>
-                <Field label='To'><input type='date' value={range.to} disabled={!backlog} min={range.from} max={today()} onChange={(e) => setTo(e.target.value)} /></Field>
-                <Field label='Place'><select value={place} onChange={(e) => setPlace(e.target.value)}><option value=''>Every place</option>{(snap.places || []).map((p) => <option key={p.name} value={p.name}>{p.name}</option>)}</select></Field>
+                <Field label='From'><input type='date' value={draft.from} disabled={!backlog} max={draft.to} onChange={(e) => filterDraft.set('from', e.target.value)} /></Field>
+                <Field label='To'><input type='date' value={draft.to} disabled={!backlog} min={draft.from} max={today()} onChange={(e) => filterDraft.set('to', e.target.value)} /></Field>
+                <Field label='Place'><select value={draft.place} onChange={(e) => filterDraft.set('place', e.target.value)}><option value=''>Every place</option>{(snap.places || []).map((p) => <option key={p.name} value={p.name}>{p.name}</option>)}</select></Field>
+                <ApplyFilters changed={filterDraft.changed && !badDates} onApply={applyFilters} clearable={!!place} onClear={() => setPlace('')} />
+                {badDates ? <span className='ux-pending' role='status'>The From date is after the To date. Pick an earlier From date.</span> : null}
                 <span className='ux-phone-only'><SortSelect label='Order' columns={columns} sort={sort} onSort={setSort} /></span>
                 <span className='ux-push' />
                 {data?.postings.length ? <Button onClick={() => setExporting(true)}>Export</Button> : null}

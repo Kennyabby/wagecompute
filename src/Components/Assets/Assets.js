@@ -21,6 +21,7 @@ import {
     inOrder, inUse, matches, methodLabel, money, monthlyOf, nameOf, round2, today,
 } from './assetFields'
 import './AssetsPage.css'
+import { ApplyFilters, useDraft } from '../Shared/ui/draft'
 
 const HERE = 'Assets'
 
@@ -275,7 +276,14 @@ const Assets = () => {
         return ''
     })
 
-    const onFilter = (event) => { const { name, value } = event.target; setFilters((was) => ({ ...was, [name]: value })) }
+    // Dates and the filters panel wait for Apply filters; search stays instant.
+    const filterDraft = useDraft(filters)
+    const onFilter = (event) => { const { name, value } = event.target; filterDraft.set(name, value) }
+    const applyFilters = () => {
+        const picked = filterDraft.draft
+        if (picked.from && picked.to && picked.from > picked.to) { setAlertState('error'); setAlert('The From date is after the To date. Pick a From date on or before the To date.'); setAlertTimeout(5000); return }
+        setFilters(picked)
+    }
     const filtered = Object.values(filters).some(Boolean)
     const tabs = [
         { key: 'assets', label: `Assets (${rows.length})` },
@@ -444,12 +452,12 @@ const Assets = () => {
             {tab === 'assets' && filtersOpen ? (
                 <Card className='ast-filters'>
                     <div className='ast-fields'>
-                        <Field label='State'><select name='state' value={filters.state} onChange={onFilter}><option value=''>Any state</option>{Object.values(STATUS).map((state) => <option key={state.key} value={state.key}>{state.label}</option>)}</select></Field>
-                        <Field label='Group'><select name='group' value={filters.group} onChange={onFilter}><option value=''>Any group</option>{groups.map((group) => <option key={group._id} value={group.name}>{group.name}</option>)}</select></Field>
-                        <Field label='Where it is'><select name='location' value={filters.location} onChange={onFilter}><option value=''>Anywhere</option>{places.map((place) => <option key={place} value={place}>{place}</option>)}</select></Field>
-                        <Field label='Depreciation'><select name='due' value={filters.due} onChange={onFilter}><option value=''>Due or not</option><option value='1'>Due now</option></select></Field>
+                        <Field label='State'><select name='state' value={filterDraft.draft.state} onChange={onFilter}><option value=''>Any state</option>{Object.values(STATUS).map((state) => <option key={state.key} value={state.key}>{state.label}</option>)}</select></Field>
+                        <Field label='Group'><select name='group' value={filterDraft.draft.group} onChange={onFilter}><option value=''>Any group</option>{groups.map((group) => <option key={group._id} value={group.name}>{group.name}</option>)}</select></Field>
+                        <Field label='Where it is'><select name='location' value={filterDraft.draft.location} onChange={onFilter}><option value=''>Anywhere</option>{places.map((place) => <option key={place} value={place}>{place}</option>)}</select></Field>
+                        <Field label='Depreciation'><select name='due' value={filterDraft.draft.due} onChange={onFilter}><option value=''>Due or not</option><option value='1'>Due now</option></select></Field>
                     </div>
-                    {filtered ? <Button small onClick={() => setFilters(NO_FILTERS)}>Clear</Button> : null}
+                    <div className='ux-actions'><ApplyFilters changed={filterDraft.changed} onApply={applyFilters} clearable={filtered} onClear={() => setFilters(NO_FILTERS)} /></div>
                 </Card>
             ) : null}
             {body()}

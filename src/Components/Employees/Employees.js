@@ -13,6 +13,7 @@ import EmployeePanel from './EmployeePanel'
 import { printEmployeeDocument } from './employeeDocuments'
 import { FIRST_SORT, LIST_COLUMNS, MISSING, NO_FILTERS, blankEmployee, isDismissed, listEmployees, nameOf, nextEmployeeId, photoField, showDate } from './employeeFields'
 import './Employees.css'
+import { ApplyFilters, useDraft } from '../Shared/ui/draft'
 
 const NO_PHOTOS = { profile: null, guarantor: null }
 const PHOTO_PARTS = ['Id', 'Url', 'ViewLink', 'DownloadLink', 'LastUploadedBy']
@@ -293,7 +294,14 @@ const Employees = () => {
     const filterCount = Object.values(filters).filter(Boolean).length
     const narrowed = query.trim() || filterCount
     const columns = LIST_COLUMNS.filter((column) => showingDismissed || !column.dismissed)
-    const onFilter = (event) => { const { name, value } = event.target; setFilters((current) => ({ ...current, [name]: value })) }
+    // Dates and the filters panel wait for Apply filters; search stays instant.
+    const filterDraft = useDraft(filters)
+    const onFilter = (event) => { const { name, value } = event.target; filterDraft.set(name, value) }
+    const applyFilters = () => {
+        const picked = filterDraft.draft
+        if (picked.from && picked.to && picked.from > picked.to) { setAlertState('error'); setAlert('The From date is after the To date. Pick a From date on or before the To date.'); setAlertTimeout(5000); return }
+        setFilters(picked)
+    }
     const clearFilters = () => { setFilters(NO_FILTERS); setQuery('') }
     const changeSide = (next) => {
         setSide(next)
@@ -334,32 +342,32 @@ const Employees = () => {
             />
             <div className='ux-toolbar'>
                 <SearchBox label='Search by name, ID, role or phone' value={query} onChange={(event) => setQuery(event.target.value)} />
-                <select className='ux-input' aria-label='Department' name='department' value={filters.department} onChange={onFilter}>
+                <select className='ux-input' aria-label='Department' name='department' value={filterDraft.draft.department} onChange={onFilter}>
                     <option value=''>All departments</option>
                     {departmentNames.map((name) => <option key={name} value={name}>{name}</option>)}
                 </select>
-                <select className='ux-input' aria-label='Position' name='position' value={filters.position} onChange={onFilter}>
+                <select className='ux-input' aria-label='Position' name='position' value={filterDraft.draft.position} onChange={onFilter}>
                     <option value=''>All positions</option>
                     {positionNames.map((name) => <option key={name} value={name}>{name}</option>)}
                 </select>
                 <Button aria-expanded={filtersOpen} onClick={() => setFiltersOpen((open) => !open)}><IoFunnelOutline /> More filters</Button>
                 <SortSelect label='Sort employees' columns={columns} sort={sort} onSort={setSort} />
-                {narrowed ? <Button variant='quiet' onClick={clearFilters}>Clear</Button> : null}
+                <ApplyFilters changed={filterDraft.changed} onApply={applyFilters} clearable={narrowed} onClear={clearFilters} />
                 <span className='ux-count' role='status'>{rows.length} {rows.length === 1 ? 'person' : 'people'}</span>
             </div>
             {filtersOpen ? (
                 <div className='ux-filters'>
                     <Field label='Gender'>
-                        <select name='gender' value={filters.gender} onChange={onFilter}><option value=''>Any</option><option>Male</option><option>Female</option></select>
+                        <select name='gender' value={filterDraft.draft.gender} onChange={onFilter}><option value=''>Any</option><option>Male</option><option>Female</option></select>
                     </Field>
                     <Field label='Details missing'>
-                        <select name='missing' value={filters.missing} onChange={onFilter}>
+                        <select name='missing' value={filterDraft.draft.missing} onChange={onFilter}>
                             <option value=''>Show everyone</option>
                             {Object.entries(MISSING).map(([key, [label]]) => <option key={key} value={key}>{label}</option>)}
                         </select>
                     </Field>
-                    <Field label={showingDismissed ? 'Dismissed from' : 'Hired from'}><input type='date' name='from' max={filters.to || undefined} value={filters.from} onChange={onFilter} /></Field>
-                    <Field label={showingDismissed ? 'Dismissed to' : 'Hired to'}><input type='date' name='to' min={filters.from || undefined} value={filters.to} onChange={onFilter} /></Field>
+                    <Field label={showingDismissed ? 'Dismissed from' : 'Hired from'}><input type='date' name='from' max={filterDraft.draft.to || undefined} value={filterDraft.draft.from} onChange={onFilter} /></Field>
+                    <Field label={showingDismissed ? 'Dismissed to' : 'Hired to'}><input type='date' name='to' min={filterDraft.draft.from || undefined} value={filterDraft.draft.to} onChange={onFilter} /></Field>
                 </div>
             ) : null}
             <Card flush>

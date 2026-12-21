@@ -10,6 +10,7 @@ import { localDate } from '../../Resources/paymentReceipts';
 import { loadReconciliation, totalsOf, describeVerdicts } from '../../Resources/reconciliationData';
 import { Button, Check, Empty, Field, Loading, Notice, Paged, PickMany, SlideOver, Stat, Switch } from '../Shared/ui/kit';
 import { count, money } from './dashboardFigures';
+import { ApplyFilters, useDraft } from '../Shared/ui/draft';
 import './DashView.css';
 import './PaymentReceiptsModal.css';
 
@@ -212,6 +213,8 @@ const PaymentReceiptsModal = ({ open, onClose, paymentReceipts: receiptsProp, ti
     return { paypoints, modules, matrix, rowTotals, colTotals, grandTotal };
   }, [filteredReceipts]);
 
+  // Held here, above the early return, so the hook runs on every render.
+  const filterDraft = useDraft({ from: filter.from, to: filter.to, paypoint: filter.paypoint, module: filter.module, handler: filter.handler, approver: filter.approver, onlyDuplicates: filter.onlyDuplicates });
   if (!open) return null;
 
   const isGrouped = filter.onlyDuplicates && showSubtotals;
@@ -281,6 +284,11 @@ const PaymentReceiptsModal = ({ open, onClose, paymentReceipts: receiptsProp, ti
   );
 
   // ---- Filters ----
+  // Dates, the pickers and the repeated-numbers tick wait for Apply filters.
+  // The order, session and receipt boxes are searches and stay instant.
+  const draft = filterDraft.draft;
+  const badDates = !!draft.from && !!draft.to && draft.from > draft.to;
+  const applyFilters = () => { if (!badDates) setFilter((f) => ({ ...f, ...draft })); };
   const setDate = (key) => (event) => {
     let value = event.target.value;
     if (isNonAdmin) {
@@ -288,9 +296,10 @@ const PaymentReceiptsModal = ({ open, onClose, paymentReceipts: receiptsProp, ti
       if (value < dayStart) value = dayStart;
       if (value > lastDay) value = lastDay;
     }
-    setFilter((f) => ({ ...f, [key]: value }));
+    filterDraft.set(key, value);
   };
   const choose = (key) => (value) => setFilter((f) => ({ ...f, [key]: value }));
+  const pick = (key) => (value) => filterDraft.set(key, value);
   const clearFilters = () => {
     setFilter((f) => ({ ...f, paypoint: [], module: [], handler: [], approver: [], receipt: '', order: '', session: '', onlyDuplicates: false }));
     setShowSubtotals(false);
@@ -377,19 +386,20 @@ const PaymentReceiptsModal = ({ open, onClose, paymentReceipts: receiptsProp, ti
       {actions}
 
       <section className='pr-filters' aria-label='Filters'>
-        <Field label='From'><input type='date' value={filter.from} disabled={!!fixedRange} min={viewDays ? viewDays.dayStart : earliestDate} max={viewDays ? viewDays.today : undefined} onChange={setDate('from')} /></Field>
-        <Field label='To'><input type='date' value={filter.to} disabled={!!fixedRange} min={viewDays ? viewDays.dayStart : filter.from} max={viewDays ? viewDays.today : undefined} onChange={setDate('to')} /></Field>
-        <PickMany label='Paypoint' value={filter.paypoint} onChange={choose('paypoint')} options={optionsOf('paymentPoint', pointName)} />
-        <PickMany label='Module' value={filter.module} onChange={choose('module')} options={optionsOf('paymentModule')} />
-        <PickMany label='Handler' value={filter.handler} onChange={choose('handler')} options={optionsOf('paymentHandler', handlerName)} />
-        <PickMany label='Approved by' value={filter.approver} onChange={choose('approver')} options={optionsOf('paymentApprover', handlerName)} />
+        <Field label='From'><input type='date' value={draft.from} disabled={!!fixedRange} min={viewDays ? viewDays.dayStart : earliestDate} max={viewDays ? viewDays.today : undefined} onChange={setDate('from')} /></Field>
+        <Field label='To'><input type='date' value={draft.to} disabled={!!fixedRange} min={viewDays ? viewDays.dayStart : draft.from} max={viewDays ? viewDays.today : undefined} onChange={setDate('to')} /></Field>
+        <PickMany label='Paypoint' value={draft.paypoint} onChange={pick('paypoint')} options={optionsOf('paymentPoint', pointName)} />
+        <PickMany label='Module' value={draft.module} onChange={pick('module')} options={optionsOf('paymentModule')} />
+        <PickMany label='Handler' value={draft.handler} onChange={pick('handler')} options={optionsOf('paymentHandler', handlerName)} />
+        <PickMany label='Approved by' value={draft.approver} onChange={pick('approver')} options={optionsOf('paymentApprover', handlerName)} />
         <Field label='Order no.'><input type='search' value={filter.order} placeholder='All or part of it' onChange={(event) => choose('order')(event.target.value)} /></Field>
         <Field label='Session ID'><input type='search' value={filter.session} placeholder='All or part of it' onChange={(event) => choose('session')(event.target.value)} /></Field>
         <Field label='Receipt no.'><input type='text' value={filter.receipt} placeholder='Exact number' onChange={(event) => choose('receipt')(event.target.value)} /></Field>
         <div className='pr-ticks'>
-          <Check label='Only repeated receipt numbers' checked={filter.onlyDuplicates} onChange={(event) => choose('onlyDuplicates')(event.target.checked)} />
+          <Check label='Only repeated receipt numbers' checked={draft.onlyDuplicates} onChange={(event) => pick('onlyDuplicates')(event.target.checked)} />
           {filter.onlyDuplicates ? <Check label='Subtotal for each receipt number' checked={showSubtotals} onChange={(event) => setShowSubtotals(event.target.checked)} /> : null}
-          {chosenCount ? <Button small variant='quiet' onClick={clearFilters}>Clear filters</Button> : null}
+          <ApplyFilters changed={filterDraft.changed && !badDates} onApply={applyFilters} clearable={!!chosenCount} onClear={clearFilters} />
+          {badDates ? <span className='ux-pending' role='status'>The From date is after the To date. Pick an earlier From date.</span> : null}
         </div>
         {!fixedRange ? (
           <div className='pr-recon-switch'>

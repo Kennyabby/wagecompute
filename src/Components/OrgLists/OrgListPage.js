@@ -10,6 +10,7 @@ import { isDismissed } from '../Employees/employeeFields'
 import OrgListPanel from './OrgListPanel'
 import { COLUMNS, DETAILS, FIRST_SORT, KINDS, NO_FILTERS, addedText, countOf, idOf, keyOf, listRows, missingNames, peopleText, withPeople } from './orgLists'
 import './OrgLists.css'
+import { ApplyFilters, useDraft } from '../Shared/ui/draft'
 
 const BLANK = { name: '', description: '' }
 const PDF_COLUMNS = [['documentNo', 'ID'], ['name', 'Name'], ['description', 'Description'], ['people', 'People now']].map(([key, label]) => ({ key, label, text: (entry) => entry[key] }))
@@ -150,7 +151,14 @@ const OrgListPage = ({ kind: kindName }) => {
         refresh(true)
     }
 
-    const onFilter = (event) => { const { name, value } = event.target; setFilters((current) => ({ ...current, [name]: value })) }
+    // Dates and the filters panel wait for Apply filters; search stays instant.
+    const filterDraft = useDraft(filters)
+    const onFilter = (event) => { const { name, value } = event.target; filterDraft.set(name, value) }
+    const applyFilters = () => {
+        const picked = filterDraft.draft
+        if (picked.from && picked.to && picked.from > picked.to) { setAlertState('error'); setAlert('The From date is after the To date. Pick a From date on or before the To date.'); setAlertTimeout(5000); return }
+        setFilters(picked)
+    }
     const narrowed = !!query.trim() || Object.values(filters).some(Boolean)
     const used = everything.filter((entry) => entry.here.length).length
     const peopleKnown = peopleLoad === 'ready' || !!employees?.length
@@ -202,25 +210,25 @@ const OrgListPage = ({ kind: kindName }) => {
             />
             <div className='ux-toolbar'>
                 <SearchBox label='Search by name, ID, description or person' value={query} onChange={(event) => setQuery(event.target.value)} />
-                <select className='ux-input' aria-label={kind.Other} name='other' value={filters.other} onChange={onFilter}>
+                <select className='ux-input' aria-label={kind.Other} name='other' value={filterDraft.draft.other} onChange={onFilter}>
                     <option value=''>Any {kind.other}</option>
                     {otherNames.map((name) => <option key={name} value={name}>{name}</option>)}
                 </select>
                 <Button aria-expanded={filtersOpen} onClick={() => setFiltersOpen((open) => !open)}><IoFunnelOutline /> More filters</Button>
                 <SortSelect label={`Sort ${kind.many}`} columns={COLUMNS} sort={sort} onSort={setSort} />
-                {narrowed ? <Button variant='quiet' onClick={() => { setFilters(NO_FILTERS); setQuery('') }}>Clear</Button> : null}
+                <ApplyFilters changed={filterDraft.changed} onApply={applyFilters} clearable={narrowed} onClear={() => { setFilters(NO_FILTERS); setQuery('') }} />
                 <span className='ux-count' role='status'>{countOf(rows.length, kind.one, kind.many)}</span>
             </div>
             {filtersOpen ? (
                 <div className='ux-filters'>
                     <Field label='Details'>
-                        <select name='details' value={filters.details} onChange={onFilter}>
+                        <select name='details' value={filterDraft.draft.details} onChange={onFilter}>
                             <option value=''>Show all</option>
                             {Object.entries(DETAILS).map(([key, [label]]) => <option key={key} value={key}>{label}</option>)}
                         </select>
                     </Field>
-                    <Field label='Added from'><input type='date' name='from' max={filters.to || undefined} value={filters.from} onChange={onFilter} /></Field>
-                    <Field label='Added to'><input type='date' name='to' min={filters.from || undefined} value={filters.to} onChange={onFilter} /></Field>
+                    <Field label='Added from'><input type='date' name='from' max={filterDraft.draft.to || undefined} value={filterDraft.draft.from} onChange={onFilter} /></Field>
+                    <Field label='Added to'><input type='date' name='to' min={filterDraft.draft.from || undefined} value={filterDraft.draft.to} onChange={onFilter} /></Field>
                 </div>
             ) : null}
             <Card flush>

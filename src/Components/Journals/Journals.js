@@ -2479,7 +2479,8 @@ const Journals = () => {
             {totals && rows.length ? (
                 <tfoot>
                     <tr>
-                        <td colSpan={11}><strong>{`Totals, ${plural(rows.length, 'line', 'lines')}`}</strong></td>
+                        <td><strong>Totals</strong></td>
+                        <td colSpan={10}>{plural(rows.length, 'line', 'lines')}</td>
                         <td className='is-number'><strong>{fmtGlAmt(rows.reduce((s, r) => s + (r.debit || 0), 0))}</strong></td>
                         <td className='is-number'><strong>{fmtGlAmt(rows.reduce((s, r) => s + (r.credit || 0), 0))}</strong></td>
                         <td colSpan={4} />
@@ -3272,7 +3273,8 @@ const Journals = () => {
                                 </tbody>
                                 <tfoot>
                                     <tr>
-                                        <td colSpan={4}><strong>{`Totals of the ${plural(shownLeaves.length, 'posting account', 'posting accounts')} shown`}</strong></td>
+                                        <td><strong>Totals</strong></td>
+                                        <td colSpan={3}>{`Of the ${plural(shownLeaves.length, 'posting account', 'posting accounts')} shown`}</td>
                                         <td className='is-number'><strong>{figure(shownTotals.opening)}</strong></td>
                                         <td className='is-number'><strong>{figure(shownTotals.debit)}</strong></td>
                                         <td className='is-number'><strong>{figure(shownTotals.credit)}</strong></td>
@@ -3465,7 +3467,8 @@ const Journals = () => {
                                             </tbody>
                                             <tfoot>
                                                 <tr>
-                                                    <td colSpan={2}><strong>Totals</strong></td>
+                                                    <td><strong>Totals</strong></td>
+                                                    <td />
                                                     <td className='is-number'><strong>{money(trialBalance.totals.openingBalance)}</strong></td>
                                                     <td className='is-number'><strong>{money(trialBalance.totals.debit)}</strong></td>
                                                     <td className='is-number'><strong>{money(trialBalance.totals.credit)}</strong></td>

@@ -154,6 +154,7 @@
 .ux .ux-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
 .ux .ux-toolbar > select.ux-input { width: auto; flex: 0 1 auto; }
 .ux .ux-toolbar > .ux-count { margin-left: auto; font-size: var(--ux-label); color: var(--ux-muted); }
+.ux .ux-pending { font-size: var(--ux-label); color: #7a5600; align-self: center; }
 
 /* ---- Tick boxes ---- */
 .ux .ux-checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(210px, 100%), 1fr)); gap: 2px 16px; }
@@ -260,6 +261,8 @@
     .ux .ux-table-room { overflow-x: auto; scrollbar-width: thin; scrollbar-color: #8a9990 var(--gray-100); }
     .ux .ux-table-room:focus-visible { outline-offset: -2px; }
     .ux .ux-table-room.is-wide table.ux-table th:first-child, .ux .ux-table-room.is-wide table.ux-table td:first-child { position: sticky; left: 0; z-index: 1; background: #fff; box-shadow: 1px 0 0 var(--ux-line); }
+    /* A first cell spanning several columns (a totals label, a group heading) would stay pinned at its full width and slide over the figures beside it, so it scrolls with the rest. */
+    .ux .ux-table-room.is-wide table.ux-table td[colspan]:first-child { position: static; box-shadow: none; }
     .ux .ux-table-room.is-wide table.ux-table th:first-child, .ux .ux-table-room.is-wide table.ux-table tr.is-total td:first-child, .ux .ux-table-room.is-wide table.ux-table tbody tr:hover td:first-child { background: var(--gray-50); }
 }
 

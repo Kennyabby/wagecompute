@@ -23,6 +23,7 @@ import {
     REPORTS, accountsIn, billRow, choicesOf, countOf, inOrder, keyOf, matches, money, nameOf, paidByDocument, partnerColumns, partnerRow, paymentRow, salesRow, reportColumns, reportRows, today,
 } from './partnerFields'
 import './BusinessPartnersPage.css'
+import { ApplyFilters, useDraft } from '../Shared/ui/draft'
 
 const HERE = 'Customers and Vendors'
 const TABS = ['customers', 'vendors', 'sales', 'bills', 'payments', 'reports']
@@ -190,8 +191,16 @@ const BusinessPartners = () => {
     }, [tabRows, query, partnerFilters, docFilters, sort, tab]) // eslint-disable-line react-hooks/exhaustive-deps
     const narrowed = !!query.trim() || (partnersTab ? Object.values(partnerFilters).some(Boolean) : Object.values(docFilters).some(Boolean))
     const clear = () => { setQuery(''); setPartnerFilters(NO_PARTNER_FILTERS); setDocFilters(NO_DOC_FILTERS) }
-    const onPartnerFilter = (event) => { const { name, value } = event.target; setPartnerFilters((was) => ({ ...was, [name]: value })) }
-    const onDocFilter = (event) => { const { name, value } = event.target; setDocFilters((was) => ({ ...was, [name]: value })) }
+    // The filters panel waits for Apply filters; search stays instant.
+    const filterDraft = useDraft({ partner: partnerFilters, doc: docFilters })
+    const onPartnerFilter = (event) => { const { name, value } = event.target; filterDraft.set('partner', { ...filterDraft.draft.partner, [name]: value }) }
+    const onDocFilter = (event) => { const { name, value } = event.target; filterDraft.set('doc', { ...filterDraft.draft.doc, [name]: value }) }
+    const applyFilters = () => {
+        const { partner, doc } = filterDraft.draft
+        if (doc.from && doc.to && doc.from > doc.to) { setAlertState('error'); setAlert('The From date is after the To date. Pick a From date on or before the To date.'); setAlertTimeout(5000); return }
+        setPartnerFilters(partner)
+        setDocFilters(doc)
+    }
     const changeTab = (key) => { setTab(key); setDocFilters(NO_DOC_FILTERS) }
 
     const owedToUs = all.customers.reduce((sum, row) => sum + Math.max(0, row.balance), 0)
@@ -466,7 +475,7 @@ const BusinessPartners = () => {
                         <SearchBox label={partnersTab ? 'Search by name, number, contact or phone' : 'Search by number, customer or vendor'} value={query} onChange={(event) => setQuery(event.target.value)} />
                         <Button aria-expanded={filtersOpen} onClick={() => setFiltersOpen((was) => !was)}><IoFunnelOutline /> Filters</Button>
                         <SortSelect label={`Sort ${words_[tab]}`} columns={columns} sort={sort} onSort={setSort} />
-                        {narrowed ? <Button variant='quiet' onClick={clear}>Clear</Button> : null}
+                        <ApplyFilters changed={filterDraft.changed} onApply={applyFilters} clearable={narrowed} onClear={clear} />
                         <span className='ux-count' role='status'>{`${countOf(rows.length, words_[tab].replace(/s$/, ''), words_[tab])} of ${tabRows.length}`}</span>
                     </div>
                     {filtersOpen ? (
@@ -474,13 +483,13 @@ const BusinessPartners = () => {
                             {partnersTab ? (
                                 <>
                                     <Field label='Status'>
-                                        <select name='status' value={partnerFilters.status} onChange={onPartnerFilter}>
+                                        <select name='status' value={filterDraft.draft.partner.status} onChange={onPartnerFilter}>
                                             <option value=''>Any</option>
                                             {Object.values(STATUS).map((entry) => <option key={entry.key} value={entry.key}>{entry.label}</option>)}
                                         </select>
                                     </Field>
                                     <Field label='Balance'>
-                                        <select name='owing' value={partnerFilters.owing} onChange={onPartnerFilter}>
+                                        <select name='owing' value={filterDraft.draft.partner.owing} onChange={onPartnerFilter}>
                                             <option value=''>Any</option>
                                             <option value='owes'>{tab === 'customers' ? 'Still owe us' : 'We still owe'}</option>
                                             <option value='clear'>Nothing owed</option>
@@ -491,7 +500,7 @@ const BusinessPartners = () => {
                                 <>
                                     {tab !== 'bills' ? (
                                         <Field label='Kind'>
-                                            <select name='kind' value={docFilters.kind} onChange={onDocFilter}>
+                                            <select name='kind' value={filterDraft.draft.doc.kind} onChange={onDocFilter}>
                                                 <option value=''>Any kind</option>
                                                 {(tab === 'sales' ? ['quote', 'order', 'invoice', 'shipment'] : ['received', 'paid']).map((key) => <option key={key} value={key}>{DOCS[key].label}</option>)}
                                             </select>
@@ -499,27 +508,27 @@ const BusinessPartners = () => {
                                     ) : null}
                                     {tab !== 'payments' ? (
                                         <Field label='State'>
-                                            <select name='state' value={docFilters.state} onChange={onDocFilter}>
+                                            <select name='state' value={filterDraft.draft.doc.state} onChange={onDocFilter}>
                                                 <option value=''>Any state</option>
                                                 {STATE_CHOICES[tab === 'sales' ? 'sales' : 'bills'].map((entry) => <option key={entry.key} value={entry.key}>{entry.label}</option>)}
                                             </select>
                                         </Field>
                                     ) : (
                                         <Field label='Method'>
-                                            <select name='method' value={docFilters.method} onChange={onDocFilter}>
+                                            <select name='method' value={filterDraft.draft.doc.method} onChange={onDocFilter}>
                                                 <option value=''>Any method</option>
                                                 {filterChoices('method').map((name) => <option key={name} value={name}>{name}</option>)}
                                             </select>
                                         </Field>
                                     )}
                                     <Field label={tab === 'sales' ? 'Customer' : tab === 'bills' ? 'Vendor' : 'Customer or vendor'}>
-                                        <select name='partner' value={docFilters.partner} onChange={onDocFilter}>
+                                        <select name='partner' value={filterDraft.draft.doc.partner} onChange={onDocFilter}>
                                             <option value=''>Anyone</option>
                                             {filterChoices('partner').map((name) => <option key={name} value={name}>{name}</option>)}
                                         </select>
                                     </Field>
-                                    <Field label='From'><input type='date' name='from' value={docFilters.from} max={docFilters.to || undefined} onChange={onDocFilter} /></Field>
-                                    <Field label='To'><input type='date' name='to' value={docFilters.to} min={docFilters.from || undefined} onChange={onDocFilter} /></Field>
+                                    <Field label='From'><input type='date' name='from' value={filterDraft.draft.doc.from} max={filterDraft.draft.doc.to || undefined} onChange={onDocFilter} /></Field>
+                                    <Field label='To'><input type='date' name='to' value={filterDraft.draft.doc.to} min={filterDraft.draft.doc.from || undefined} onChange={onDocFilter} /></Field>
                                 </>
                             )}
                         </div>

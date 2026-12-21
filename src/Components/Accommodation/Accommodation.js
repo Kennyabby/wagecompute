@@ -11,6 +11,7 @@ import PaymentReceiptsModal from '../DashView/PaymentReceiptsModal'
 import ApprovalCallout from '../Shared/ui/ApprovalCallout'
 import { Button, Card, Dialog, Empty, Field, LoadFailed, Loading, Notice, Paged, SearchBox, SectionHead, Stat, Tabs, Tag } from '../Shared/ui/kit'
 import { useAskedFor, useKept, useModuleLink, withPlace } from '../Shared/ui/place'
+import { ApplyFilters, useDraft } from '../Shared/ui/draft'
 import { SortHeading, SortSelect } from '../Shared/lists/sorting'
 import SheetExport from '../Shared/lists/SheetExport'
 import ListImport from '../Shared/lists/ListImport'
@@ -202,6 +203,57 @@ const Accommodation = () => {
     // money (limited, from the server). Those only mark rooms as taken, on the
     // room board and in the clash check of a new booking.
     const known = useMemo(() => bookings.filter((stay) => !stay.limited), [bookings])
+
+    // A payment request whose booking was deleted, or paid in full another
+    // way, has nothing left to approve. It used to sit in the count with no
+    // booking to open, so those are told apart and can be removed. Bookings
+    // older than the page loads are looked up once.
+    const [farStays, setFarStays] = useState({})
+    const pendingLinks = pending.map((appr) => String(appr.link)).join(',')
+    useEffect(() => {
+        if (load.stays === 'loading' || !company) return undefined
+        const missing = [...new Set(pending.map((appr) => appr.link))]
+            .filter((link) => link != null && !bookings.some((stay) => stay.createdAt === link) && !(String(link) in farStays))
+        if (!missing.length) return undefined
+        let gone = false
+        ask('getDocsDetails', { database: company, collection: 'Accommodations', prop: { createdAt: { $in: missing } } }).then((resp) => {
+            if (gone || resp?.err || !Array.isArray(resp?.record)) return
+            setFarStays((was) => {
+                const next = { ...was }
+                missing.forEach((link) => { next[String(link)] = resp.record.find((stay) => stay.createdAt === link) || null })
+                return next
+            })
+        }).catch(() => {})
+        return () => { gone = true }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [pendingLinks, bookings, load.stays, company])
+    const staleOf = (appr) => {
+        const stay = bookings.find((item) => item.createdAt === appr.link) ?? farStays[String(appr.link)]
+        if (stay === undefined) return ''
+        if (stay === null) return 'deleted'
+        return stay.paymentStatus === 'Fully Paid' ? 'paid' : ''
+    }
+    const stalePending = pending.filter((appr) => staleOf(appr))
+    const livePending = pending.filter((appr) => !staleOf(appr))
+    const mayClearStale = stalePending.length > 0 && stalePending.every((appr) => admin || isApprover || appr.handlerId === me)
+    const [clearing, setClearing] = useState(false)
+    const clearStale = async () => {
+        setClearing(true)
+        let failed = ''
+        for (const appr of stalePending) {
+            // eslint-disable-next-line no-await-in-loop
+            // The same filter removeApproval uses. A bare _id arrives as a
+            // string and matches nothing, which the server still reports as
+            // removed.
+            const resp = await ask('removeDoc', { database: company, collection: 'Approvals', update: { module: appr.module, section: appr.section, createdAt: appr.createdAt, postingDate: appr.postingDate } })
+            if (resp?.err) failed = resp.mess || 'A request could not be removed.'
+        }
+        setClearing(false)
+        getApprovals(company, companyRecord)
+        setAlertState(failed ? 'error' : 'success')
+        setAlert(failed || 'Requests with nothing left to approve were removed.')
+        setAlertTimeout(4000)
+    }
     const approvalOf = (stay) => approvalFor(stayApprovals, stay)
     const rowOf = (stay) => bookingRow(stay, { guests, who, approval: approvalOf(stay) })
 
@@ -493,15 +545,24 @@ const Accommodation = () => {
         { key: 'guests', sheet: 'Guests', label: 'Every guest', note: `${countOf(guestRows.length, 'guest', 'guests')}, with what each has paid over all their stays.`, make: () => ({ columns: [...sheetColumns(GUEST_COLUMNS), { name: 'address', heading: 'Address' }], rows: guestRows.map((row) => ({ ...row, address: guests.get(row.id)?.address || '' })) }) },
     ]
 
+    // Dates and the filters panel wait for Apply filters. Older bookings
+    // load once the applied dates reach back for them (wantAll above).
+    const filterDraft = useDraft({ from: fromDate, to: toDate, ...filters })
     const setDate = (which) => (event) => {
         const value = event.target.value
         if (!value) return
         let day = value
         if (!backlog) day = value < window0.start ? window0.start : value > window0.end ? window0.end : value
-        if (which === 'from') setFromDate(day); else setToDate(day)
-        setFilters((now) => ({ ...now, guest: '' }))
+        filterDraft.set(which, day)
     }
-    const onFilter = (event) => { const { name, value } = event.target; setFilters((now) => ({ ...now, [name]: value })) }
+    const onFilter = (event) => { const { name, value } = event.target; filterDraft.set(name, value) }
+    const applyFilters = () => {
+        const { from, to, ...picked } = filterDraft.draft
+        if (from > to) { say('The From date is after the To date. Pick a From date on or before the To date.', 'error', 5000); return }
+        setFromDate(from)
+        setToDate(to)
+        setFilters({ ...NO_FILTERS, ...picked })
+    }
     const filtered = Object.values(filters).some(Boolean)
     const loading = load.stays === 'loading' && !bookings.length
     const tabs = [
@@ -516,8 +577,8 @@ const Accommodation = () => {
     const dateNote = backlog ? undefined : 'Only the current business day shows without backlog access.'
     const dates = (
         <>
-            <label className='stay-date' title={dateNote}><span>From</span><input className='ux-input' type='date' value={fromDate} max={toDate} min={backlog ? undefined : window0.start} disabled={!backlog} onChange={setDate('from')} /></label>
-            <label className='stay-date' title={dateNote}><span>To</span><input className='ux-input' type='date' value={toDate} min={fromDate} max={backlog ? today() : window0.end} disabled={!backlog} onChange={setDate('to')} /></label>
+            <label className='stay-date' title={dateNote}><span>From</span><input className='ux-input' type='date' value={filterDraft.draft.from} max={filterDraft.draft.to} min={backlog ? undefined : window0.start} disabled={!backlog} onChange={setDate('from')} /></label>
+            <label className='stay-date' title={dateNote}><span>To</span><input className='ux-input' type='date' value={filterDraft.draft.to} min={filterDraft.draft.from} max={backlog ? today() : window0.end} disabled={!backlog} onChange={setDate('to')} /></label>
         </>
     )
 
@@ -616,11 +677,22 @@ const Accommodation = () => {
             {load.stays === 'failed' && bookings.length ? <div className='ux-message'><Notice tone='warn' title='This may be out of date' action={<Button small onClick={() => loadStays()}>Try again</Button>}>The latest bookings could not be loaded, so the copy saved on this device is shown.</Notice></div> : null}
             {openKey && !open && load.stays !== 'loading' ? <div className='ux-message'><Notice tone='warn' title='That booking is not in the dates shown' action={<Button small onClick={() => setOpenKey(null)}>Close</Button>}>It may have been deleted, or it is older than the bookings loaded. Set an earlier From date to look for it.</Notice></div> : null}
 
+            {stalePending.length ? (
+                <div className='ux-message'>
+                    <Notice tone='warn' title={`${countOf(stalePending.length, 'payment request has', 'payment requests have')} nothing left to approve`}
+                        action={mayClearStale ? <Button small disabled={clearing} onClick={clearStale}>{clearing ? 'Removing...' : 'Remove these requests'}</Button> : null}>
+                        {[
+                            stalePending.filter((appr) => staleOf(appr) === 'deleted').length ? `${countOf(stalePending.filter((appr) => staleOf(appr) === 'deleted').length, 'is', 'are')} for a booking that was deleted` : '',
+                            stalePending.filter((appr) => staleOf(appr) === 'paid').length ? `${countOf(stalePending.filter((appr) => staleOf(appr) === 'paid').length, 'is', 'are')} for a booking already paid in full` : '',
+                        ].filter(Boolean).join(', ')}. {stalePending.map((appr) => `sent ${appr.postingDate || ''} by ${who(appr.handlerId)}`).join('; ')}.{mayClearStale ? '' : ' An admin, an approver of accommodation payments or the person who sent them can remove them.'}
+                    </Notice>
+                </div>
+            ) : null}
             <div className='ux-stats'>
                 <Stat label='Rooms in use today' value={totals.rooms ? `${totals.inUse} of ${totals.rooms}` : '-'} loading={loading} note={totals.rooms ? `${Math.round((totals.inUse / totals.rooms) * 100)}% full` : 'No rooms set up'} onOpen={() => { setBoardDay(today()); setTab('rooms') }} openLabel='See the rooms' />
                 <Stat label='Booked' value={money(totals.amount)} loading={loading} note={`${countOf(rows.length, 'booking', 'bookings')}, ${money(totals.paid)} paid`} />
                 <Stat label='Still owed by guests' value={money(totals.owed)} loading={loading} tone={totals.owed > 0 ? 'warn' : ''} note={totals.owing ? countOf(totals.owing, 'booking', 'bookings') : 'Nothing owed'} onOpen={totals.owing ? () => { setTab('bookings'); setFilters({ ...NO_FILTERS, guest: filters.guest, state: 'unpaid' }); setFiltersOpen(true) } : undefined} openLabel='Show the unpaid bookings' />
-                <Stat label='Payment approvals' value={countOf(pending.length, 'waiting', 'waiting')} tone={pending.length ? 'warn' : ''} note={approvedMine.length ? `${approvedMine.length} approved, not yet posted` : 'For approval'} onOpen={pending.length || approvedMine.length ? () => { setTab('bookings'); setFilters({ ...NO_FILTERS, state: pending.length ? 'waiting' : 'approved' }); setFiltersOpen(true) } : undefined} openLabel='Show the payments for approval' />
+                <Stat label='Payment approvals' value={countOf(livePending.length, 'waiting', 'waiting')} tone={livePending.length ? 'warn' : ''} note={approvedMine.length ? `${approvedMine.length} approved, not yet posted` : 'For approval'} onOpen={livePending.length || approvedMine.length ? () => { setTab('bookings'); setFilters({ ...NO_FILTERS, state: livePending.length ? 'waiting' : 'approved' }); setFiltersOpen(true) } : undefined} openLabel='Show the payments for approval' />
             </div>
 
             <ApprovalCallout
@@ -635,29 +707,29 @@ const Accommodation = () => {
                         {dates}
                         <Button aria-expanded={filtersOpen} onClick={() => setFiltersOpen(!filtersOpen)}><IoFunnelOutline /> Filters</Button>
                         <SortSelect label='Sort bookings' columns={BOOKING_COLUMNS} sort={sort} onSort={setSort} />
-                        {filtered || query ? <Button variant='quiet' onClick={() => { setFilters(NO_FILTERS); setQuery('') }}>Clear</Button> : null}
+                        <ApplyFilters changed={filterDraft.changed} busy={wantAll && load.stays === 'loading'} onApply={applyFilters} clearable={filtered || !!query} onClear={() => { setFilters(NO_FILTERS); setQuery('') }} />
                         <span className='ux-count' role='status'>{`${countOf(shown.length, 'booking', 'bookings')} of ${rows.length}`}</span>
                     </div>
                     {filtersOpen ? (
                         <div className='ux-filters'>
                             <Field label='Payment'>
-                                <select name='state' value={filters.state} onChange={onFilter}>
+                                <select name='state' value={filterDraft.draft.state} onChange={onFilter}>
                                     <option value=''>Any</option>
                                     {forMe.length || filters.state === 'forme' ? <option value='forme'>Waiting for your approval</option> : null}
                                     {Object.values(STATUS).map((state) => <option key={state.key} value={state.key}>{state.label}</option>)}
                                 </select>
                             </Field>
                             <Field label='Flags'>
-                                <select name='flag' value={filters.flag} onChange={onFilter}>
+                                <select name='flag' value={filterDraft.draft.flag} onChange={onFilter}>
                                     <option value=''>Any</option>
                                     {may.seeRequest ? <option value='receipt'>Receipt already used</option> : null}
                                     <option value='checked'>Payment checked, waiting for the next approver</option>
                                 </select>
                             </Field>
-                            <Field label='Room'><select name='room' value={filters.room} onChange={onFilter}><option value=''>Any room</option>{Object.keys(rooms).map((key) => <option key={key} value={key}>{roomLabel(key)}</option>)}</select></Field>
+                            <Field label='Room'><select name='room' value={filterDraft.draft.room} onChange={onFilter}><option value=''>Any room</option>{Object.keys(rooms).map((key) => <option key={key} value={key}>{roomLabel(key)}</option>)}</select></Field>
                             {admin ? (
                                 <Field label='Guest' hint='Also what the report covers.'>
-                                    <select name='guest' value={filters.guest} onChange={onFilter}>
+                                    <select name='guest' value={filterDraft.draft.guest} onChange={onFilter}>
                                         <option value=''>All guests</option>
                                         {[...(customers || [])].sort((a, b) => String(a.fullName || '').localeCompare(String(b.fullName || ''))).map((guest) => <option key={guest.i_d} value={guest.i_d}>{guestName(guest)}</option>)}
                                     </select>

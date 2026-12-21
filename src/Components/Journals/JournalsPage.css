@@ -9,6 +9,9 @@
 .ux.journalsx table.ux-table th.is-number,
 .ux .jx-stack table.ux-table td.is-number { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .ux.journalsx table.ux-table tfoot td { background: var(--gray-50, #f7f9f8); border-top: 2px solid var(--ux-line-strong); }
+/* A pinned first cell takes the kit's white; it keeps its row's grey here so totals and section rows read as one band. */
+.ux.journalsx .ux-table-room.is-wide table.ux-table tfoot td:first-child { background: var(--gray-50, #f7f9f8); }
+.ux.journalsx .ux-table-room.is-wide table.ux-table tr.jx-header td:first-child { background: var(--gray-50, #f2f6f3); }
 
 /* Month-end tools */
 .ux .jx-closing { margin-bottom: 16px; }

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Button, Card, Dialog, Empty, Field, LoadFailed, Loading, Notice, Paged, SearchBox, Tag } from '../Shared/ui/kit'
+import { ApplyFilters, useDraft } from '../Shared/ui/draft'
 import { KIND_OPTIONS, money, nameOf, qty, showDate, showWhen } from './inventoryFields'
 
 const MovementsTab = ({ ask, snap, backlog, today, kept, may, act, busy, problem, setProblem, onOpenProduct, onOpenReference, onReport }) => {
@@ -7,7 +8,6 @@ const MovementsTab = ({ ask, snap, backlog, today, kept, may, act, busy, problem
     const [lines, setLines] = useState(null)
     const [next, setNext] = useState(null)
     const [failed, setFailed] = useState('')
-    const [typed, setTyped] = useState(reference)
     const [dups, setDups] = useState(null)
     const [removing, setRemoving] = useState(null)
     const turn = useRef(0)
@@ -24,7 +24,15 @@ const MovementsTab = ({ ask, snap, backlog, today, kept, may, act, busy, problem
         if (onReport && !skip) onReport(resp)
     }
     useEffect(() => { load(0) }, [from, to, place, kind, productId, reference]) // eslint-disable-line react-hooks/exhaustive-deps
-    useEffect(() => { setTyped(reference) }, [reference])
+    // Each change used to reload the lines from the server. The fields are
+    // now held until Apply filters, so a range is asked for once.
+    const filterDraft = useDraft({ from, to, kind, place, productId, reference })
+    const draft = filterDraft.draft
+    const applyFilters = () => {
+        if (draft.from && draft.to && draft.from > draft.to) { setProblem('The From date is after the To date. Pick a From date on or before the To date.'); return }
+        setProblem('')
+        setFrom(draft.from); setTo(draft.to); setKind(draft.kind); setPlace(draft.place); setProductId(draft.productId); setReference(String(draft.reference || '').trim())
+    }
     const findDups = async () => {
         setProblem('')
         const resp = await ask('inventory/duplicates', { from, to })
@@ -35,15 +43,15 @@ const MovementsTab = ({ ask, snap, backlog, today, kept, may, act, busy, problem
     return (
         <>
             <div className='ux-toolbar inv-wrap'>
-                <Field label='From'><input type='date' value={from} max={to} disabled={!backlog} onChange={(event) => setFrom(event.target.value)} /></Field>
-                <Field label='To'><input type='date' value={to} min={from} max={today} disabled={!backlog} onChange={(event) => setTo(event.target.value)} /></Field>
-                <Field label='Kind'><select value={kind} onChange={(event) => setKind(event.target.value)}>{KIND_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></Field>
-                <Field label='Place'><select value={place} onChange={(event) => setPlace(event.target.value)}><option value=''>Every place</option>{(snap.places || []).map((p) => <option key={p.name} value={p.name}>{p.name}</option>)}</select></Field>
-                <Field label='Product'><select value={productId} onChange={(event) => setProductId(event.target.value)}><option value=''>Every product</option>{(snap.products || []).filter((p) => (p.type || 'goods') === 'goods').map((p) => <option key={p.i_d} value={p.i_d}>{nameOf(p.name, p.i_d)}</option>)}</select></Field>
-                <form className='inv-ref' onSubmit={(event) => { event.preventDefault(); setReference(typed.trim()) }}>
-                    <SearchBox label='Reference' placeholder='PO, TRF, ADJ, order number' value={typed} onChange={(event) => setTyped(event.target.value)} />
+                <Field label='From'><input type='date' value={draft.from} max={draft.to} disabled={!backlog} onChange={(event) => filterDraft.set('from', event.target.value)} /></Field>
+                <Field label='To'><input type='date' value={draft.to} min={draft.from} max={today} disabled={!backlog} onChange={(event) => filterDraft.set('to', event.target.value)} /></Field>
+                <Field label='Kind'><select value={draft.kind} onChange={(event) => filterDraft.set('kind', event.target.value)}>{KIND_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></Field>
+                <Field label='Place'><select value={draft.place} onChange={(event) => filterDraft.set('place', event.target.value)}><option value=''>Every place</option>{(snap.places || []).map((p) => <option key={p.name} value={p.name}>{p.name}</option>)}</select></Field>
+                <Field label='Product'><select value={draft.productId} onChange={(event) => filterDraft.set('productId', event.target.value)}><option value=''>Every product</option>{(snap.products || []).filter((p) => (p.type || 'goods') === 'goods').map((p) => <option key={p.i_d} value={p.i_d}>{nameOf(p.name, p.i_d)}</option>)}</select></Field>
+                <form className='inv-ref' onSubmit={(event) => { event.preventDefault(); applyFilters() }}>
+                    <SearchBox label='Reference' placeholder='PO, TRF, ADJ, order number' value={draft.reference} onChange={(event) => filterDraft.set('reference', event.target.value)} />
                 </form>
-                {filtered ? <Button small onClick={() => { setPlace(''); setKind(''); setProductId(''); setReference('') }}>Clear the filters</Button> : null}
+                <ApplyFilters changed={filterDraft.changed} busy={lines === null && !failed} onApply={applyFilters} clearable={!!filtered} onClear={() => { setPlace(''); setKind(''); setProductId(''); setReference('') }} />
                 {may.admin ? <Button small onClick={findDups}>Look for duplicates</Button> : null}
             </div>
             {!backlog ? <p className='ux-note'>Without backlog access only today’s lines are shown.</p> : null}

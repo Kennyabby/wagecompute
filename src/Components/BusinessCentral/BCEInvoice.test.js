@@ -102,8 +102,11 @@ test('the list fills from Business Central by itself, and the dates only choose 
     expect(await screen.findByText(/Live from Business Central\. Last checked/)).toBeInTheDocument()
     expect(screen.getByText(/Older invoices are still arriving: read back to 2025-06 so far, of history that begins 2021-03-02/)).toBeInTheDocument()
 
-    // Changing the period asks for another slice of what is stored. It does not read the ERP.
+    // Applying a new period asks for another slice of what is stored. It does not read the ERP,
+    // and nothing is asked for until Apply filters is pressed.
     fireEvent.change(screen.getByLabelText('Show posted from'), { target: { value: '2026-01-01' } })
+    expect(calls.filter(([name]) => name === 'documents').pop()[1].from).not.toBe('2026-01-01')
+    fireEvent.click(screen.getByRole('button', { name: 'Apply filters' }))
     await waitFor(() => expect(calls.filter(([name]) => name === 'documents').pop()[1].from).toBe('2026-01-01'))
     fireEvent.click(screen.getByRole('button', { name: 'All dates' }))
     await waitFor(() => expect(calls.filter(([name]) => name === 'documents').pop()[1]).toMatchObject({ from: '', to: '' }))

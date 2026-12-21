@@ -3098,6 +3098,25 @@ function App() {
     }
   }
 
+  // Sales, Accommodations, Purchase and Expenses load only recent records.
+  // When someone applies dates older than that, the loader reaches back to
+  // them, and later reloads (live updates, refocus) keep the longer range so
+  // the rows on screen do not disappear under the person reading them.
+  const reachRef = useRef({})
+  const reachOf = (key, from) => Math.min(from, reachRef.current[key] ?? Infinity)
+  const loadFrom = async (key, date) => {
+    const loaders = { sales: getSales, accommodations: getAccommodations, purchase: getPurchase, expenses: getExpenses }
+    const at = new Date(date).getTime()
+    if (!loaders[key] || !Number.isFinite(at) || !company) return false
+    // A day of slack covers time zones between the picked date and createdAt.
+    const from = at - 24 * 60 * 60 * 1000
+    const loadedFrom = Math.min(Date.now() - 60 * 24 * 60 * 60 * 1000, reachRef.current[key] ?? Infinity)
+    if (from >= loadedFrom) return false
+    reachRef.current[key] = from
+    await loaders[key](company)
+    return true
+  }
+
   const getSales = async (company, scope) => {
 
     var defaultEndPoint = 'getDocsDetails'
@@ -3108,7 +3127,7 @@ function App() {
     const body = {
       database: company,
       collection: "Sales",
-      ...(scope === 'all' ? { prop: { createdAt: { $gte: allAllowedFromDays } } } : { prop: { createdAt: { $gte: allowedFromDays } } })
+      ...(scope === 'all' ? { prop: { createdAt: { $gte: reachOf('sales', allAllowedFromDays) } } } : { prop: { createdAt: { $gte: reachOf('sales', allowedFromDays) } } })
     }
 
     const cached = await getCached(company, 'sales', companyRecord?.emailid);
@@ -4120,7 +4139,7 @@ function App() {
       const resp = await fetchServer("POST", {
         database: company,
         collection: "Accommodations",
-        ...(scope === 'all' ? { prop: {} } : { prop: { createdAt: { $gte: allowedFromDays } } })
+        ...(scope === 'all' ? { prop: {} } : { prop: { createdAt: { $gte: reachOf('accommodations', allowedFromDays) } } })
       }, "getDocsDetails", SERVER)
       if (resp.record) {
         setAccommodations(resp.record)
@@ -4150,7 +4169,7 @@ function App() {
     const resp = await fetchServer("POST", {
       database: company,
       collection: "Purchase",
-      ...(scope === 'all' ? { prop: {} } : { prop: { createdAt: { $gte: allowedFromDays } } })
+      ...(scope === 'all' ? { prop: {} } : { prop: { createdAt: { $gte: reachOf('purchase', allowedFromDays) } } })
     }, "getDocsDetails", SERVER)
     if (resp.record) {
       setPurchase(resp.record)
@@ -4168,7 +4187,7 @@ function App() {
     const resp = await fetchServer("POST", {
       database: company,
       collection: "Expenses",
-      ...(scope === 'all' ? { prop: {} } : { prop: { createdAt: { $gte: allowedFromDays } } })
+      ...(scope === 'all' ? { prop: {} } : { prop: { createdAt: { $gte: reachOf('expenses', allowedFromDays) } } })
     }, "getDocsDetails", SERVER)
     if (resp.record) {
       setExpenses(resp.record)
@@ -4381,7 +4400,7 @@ function App() {
         saleTo, setSaleTo,
         saleNextFrom, setSaleNextFrom,
         salesLoadCount, setSalesLoadCount,
-        sales, setSales, getSales, getPendingSalesDates,
+        sales, setSales, getSales, getPendingSalesDates, loadFrom,
         nextSales, setNextSales,
         products, setProducts, getProducts,
         getProductsWithStock, getProductsStockReport,

@@ -20,6 +20,7 @@ import {
     accountsIn, choicesOf, countOf, inOrder, keyOf, matches, money, nameOf, paidByDocument, paymentRow, salesRow, today,
 } from '../BusinessPartners/partnerFields'
 import '../BusinessPartners/BusinessPartnersPage.css'
+import { ApplyFilters, useDraft } from '../Shared/ui/draft'
 
 const HERE = 'Sales'
 const KINDS = ['quote', 'order', 'invoice', 'shipment', 'received']
@@ -125,7 +126,14 @@ const SalesDocuments = ({ askRef = '', onAsked = () => {} }) => {
     }), sort), [all, query, filters, sort]) // eslint-disable-line react-hooks/exhaustive-deps
     const narrowed = !!query.trim() || Object.values(filters).some(Boolean)
     const clear = () => { setQuery(''); setFilters(NO_DOC_FILTERS) }
-    const onFilter = (event) => { const { name, value } = event.target; setFilters((was) => ({ ...was, [name]: value })) }
+    // Dates and the filters panel wait for Apply filters; search stays instant.
+    const filterDraft = useDraft(filters)
+    const onFilter = (event) => { const { name, value } = event.target; filterDraft.set(name, value) }
+    const applyFilters = () => {
+        const picked = filterDraft.draft
+        if (picked.from && picked.to && picked.from > picked.to) { setAlertState('error'); setAlert('The From date is after the To date. Pick a From date on or before the To date.'); setAlertTimeout(5000); return }
+        setFilters(picked)
+    }
 
     // ---------- what is open ----------
     const openRow = openKey ? all.find((row) => row.key === openKey) || null : null
@@ -269,7 +277,7 @@ const SalesDocuments = ({ askRef = '', onAsked = () => {} }) => {
                 <SearchBox label='Search by number, customer or reference' value={query} onChange={(event) => setQuery(event.target.value)} />
                 <Button aria-expanded={filtersOpen} onClick={() => setFiltersOpen((was) => !was)}><IoFunnelOutline /> Filters</Button>
                 <SortSelect label='Sort documents' columns={COLUMNS} sort={sort} onSort={setSort} />
-                {narrowed ? <Button variant='quiet' onClick={clear}>Clear</Button> : null}
+                <ApplyFilters changed={filterDraft.changed} onApply={applyFilters} clearable={narrowed} onClear={clear} />
                 <span className='ux-count' role='status'>{`${countOf(rows.length, 'document', 'documents')} of ${all.length}`}</span>
                 <Button disabled={!rows.length} onClick={() => setMoving(true)}><IoDownloadOutline /> Export</Button>
                 <Button onClick={() => { setProblem(''); setEditing({ form: 'payment' }) }}>Payment from a customer</Button>
@@ -278,31 +286,31 @@ const SalesDocuments = ({ askRef = '', onAsked = () => {} }) => {
             {filtersOpen ? (
                 <div className='ux-filters'>
                     <Field label='Kind'>
-                        <select name='kind' value={filters.kind} onChange={onFilter}>
+                        <select name='kind' value={filterDraft.draft.kind} onChange={onFilter}>
                             <option value=''>Any kind</option>
                             {KINDS.map((key) => <option key={key} value={key}>{DOCS[key].label}</option>)}
                         </select>
                     </Field>
                     <Field label='State'>
-                        <select name='state' value={filters.state} onChange={onFilter}>
+                        <select name='state' value={filterDraft.draft.state} onChange={onFilter}>
                             <option value=''>Any state</option>
                             {STATE_CHOICES.sales.map((entry) => <option key={entry.key} value={entry.key}>{entry.label}</option>)}
                         </select>
                     </Field>
                     <Field label='Customer'>
-                        <select name='partner' value={filters.partner} onChange={onFilter}>
+                        <select name='partner' value={filterDraft.draft.partner} onChange={onFilter}>
                             <option value=''>Anyone</option>
                             {choicesOf(all, 'partner').map((name) => <option key={name} value={name}>{name}</option>)}
                         </select>
                     </Field>
                     <Field label='Paid by'>
-                        <select name='method' value={filters.method} onChange={onFilter}>
+                        <select name='method' value={filterDraft.draft.method} onChange={onFilter}>
                             <option value=''>Any method</option>
                             {choicesOf(all, 'method').map((name) => <option key={name} value={name}>{name}</option>)}
                         </select>
                     </Field>
-                    <Field label='From'><input type='date' name='from' value={filters.from} max={filters.to || undefined} onChange={onFilter} /></Field>
-                    <Field label='To'><input type='date' name='to' value={filters.to} min={filters.from || undefined} onChange={onFilter} /></Field>
+                    <Field label='From'><input type='date' name='from' value={filterDraft.draft.from} max={filterDraft.draft.to || undefined} onChange={onFilter} /></Field>
+                    <Field label='To'><input type='date' name='to' value={filterDraft.draft.to} min={filterDraft.draft.from || undefined} onChange={onFilter} /></Field>
                 </div>
             ) : null}
 

@@ -5,6 +5,7 @@ import { downloadTemplate, printInvoice, readSpreadsheet } from './bcEinvFiles'
 import { useUrlState } from './bcUrl'
 import { confirmAction } from '../../Resources/confirmAction'
 import { Button, LoadFailed, Loading, Notice, Paged, Pager, SlideOver, TableRoom } from '../Shared/ui/kit'
+import { ApplyFilters, useDraft } from '../Shared/ui/draft'
 
 // How often the page asks the server to look at the ERP for new documents.
 const LIVE_POLL_MS = 45000
@@ -226,6 +227,9 @@ const Invoices = ({ api, counts, onCounts, notify, onGoTo, ready }) => {
     // The period only chooses what is shown. Everything the ERP holds is
     // kept here whatever dates are picked.
     const [range, setRange] = useState(() => ({ from: monthStart(), to: todayString() }))
+    // The dates wait for Apply filters, so the list is asked for once per range.
+    const rangeDraft = useDraft(range)
+    const badRange = !!rangeDraft.draft.from && !!rangeDraft.draft.to && rangeDraft.draft.from > rangeDraft.draft.to
     const [live, setLive] = useState(null)
     const seen = useRef(null)
 
@@ -281,8 +285,10 @@ const Invoices = ({ api, counts, onCounts, notify, onGoTo, ready }) => {
             <div className='bc-card'>
                 <LiveStrip live={live} />
                 <div className='bc-einv-toolbar'>
-                    <label className='bc-field bc-field-narrow'><span className='bc-field-label'>Show posted from</span><input type='date' className='ux-input' value={range.from} onChange={(event) => { setRange({ ...range, from: event.target.value }); setPage(1) }} /></label>
-                    <label className='bc-field bc-field-narrow'><span className='bc-field-label'>To</span><input type='date' className='ux-input' value={range.to} onChange={(event) => { setRange({ ...range, to: event.target.value }); setPage(1) }} /></label>
+                    <label className='bc-field bc-field-narrow'><span className='bc-field-label'>Show posted from</span><input type='date' className='ux-input' value={rangeDraft.draft.from} max={rangeDraft.draft.to || undefined} onChange={(event) => rangeDraft.set('from', event.target.value)} /></label>
+                    <label className='bc-field bc-field-narrow'><span className='bc-field-label'>To</span><input type='date' className='ux-input' value={rangeDraft.draft.to} min={rangeDraft.draft.from || undefined} onChange={(event) => rangeDraft.set('to', event.target.value)} /></label>
+                    <ApplyFilters changed={rangeDraft.changed && !badRange} onApply={() => { setRange(rangeDraft.draft); setPage(1) }} />
+                    {badRange ? <span className='ux-pending' role='status'>The From date is after the To date. Pick an earlier From date.</span> : null}
                     <button type='button' className='ux-btn' onClick={() => { setRange({ from: '', to: '' }); setPage(1) }}>All dates</button>
                     {canSend && <button type='button' className='ux-btn is-primary' disabled={!!busy || !ready || !counts?.ready?.count} title={ready ? '' : 'Finish the setup page first'} onClick={() => run('send', () => api.einvSend(), sentSummary)}>{busy === 'send' ? 'Sending...' : `Send all ready (${counts?.ready?.count || 0})`}</button>}
                 </div>

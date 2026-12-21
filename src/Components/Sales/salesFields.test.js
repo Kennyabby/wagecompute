@@ -17,7 +17,7 @@ describe('sales lists', () => {
     })
 
     it('works out a sales day the way the old card did', () => {
-        const sale = { totalCashSales: 100, totalBankSales: 200, totalDebt: 50, totalSalesDebt: 20, totalShortage: 10, totalDebtRecovered: 15, record: [{}, {}] }
+        const sale = { totalCashSales: 100, totalBankSales: 200, totalDebt: 50, totalSalesDebt: 20, totalShortage: 10, totalDebtRecovered: 15, record: [{ isSession: true, debt: 20 }, {}] }
         const figures = saleFigures(sale)
         expect(figures.total).toBe(340)
         expect(figures.debts).toBe(45)
@@ -25,6 +25,13 @@ describe('sales lists', () => {
         expect(figures.entries).toBe(2)
         expect(saleFigures(sale, 70).shortage).toBe(70)
         expect(saleFigures({ ...sale, totalInventoryShortageDue: 30 }).shortage).toBe(30)
+    })
+
+    it('counts a stay owed as sales and a session shortfall only once', () => {
+        // An unpaid stay: nothing paid, all of it owed.
+        expect(saleFigures({ totalCashSales: 0, totalBankSales: 0, totalDebt: 35000, totalSalesDebt: 35000, record: [{ isAccommodation: true, totalSales: 35000, debt: 35000 }] }).total).toBe(35000)
+        // A session whose orders came to 10,000 with 1,000 of the cash missing.
+        expect(saleFigures({ totalCashSales: 10000, totalBankSales: 0, totalDebt: 1000, record: [{ isSession: true, totalSales: 10000, cashSales: 10000, debt: 1000 }] }).total).toBe(10000)
     })
 
     it('treats a day without debts to account for as having its products', () => {

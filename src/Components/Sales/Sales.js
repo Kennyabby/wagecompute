@@ -23,6 +23,7 @@ import ApprovalDatesPanel from '../../Resources/ApprovalDatesPanel/ApprovalDates
 import { sellsNow, soldFrom } from '../../Resources/locations'
 import { Button, Card, Check, Dialog, Empty, Field, Loading, Notice, Paged, SearchBox, SectionHead, SlideOver, Stat, TableRoom, Tabs, Tag } from '../Shared/ui/kit'
 import { useKept, withPlace } from '../Shared/ui/place'
+import { ApplyFilters, useApplying, useDraft } from '../Shared/ui/draft'
 import { SortHeading, SortSelect } from '../Shared/lists/sorting'
 import SheetExport from '../Shared/lists/SheetExport'
 import SalesDocuments, { SalesPartnerReports } from './SalesDocuments'
@@ -48,7 +49,7 @@ const Sales = () => {
         products, getProductsWithStock,
         getDate, removeComma, settings, formatDateToDefault,
         saleFrom, saleTo,
-        setSaleFrom, setSaleTo,
+        setSaleFrom, setSaleTo, loadFrom,
         alert, alertState, alertTimeout, actionMessage,
         setAlert, setAlertState, setAlertTimeout, setActionMessage,
         curApproval, setCurApproval, showApprovalBox, setShowApprovalBox,
@@ -1661,7 +1662,8 @@ const Sales = () => {
         records.forEach((field) => {
             totalCashSales += Number(field.cashSales)
             totalDebt += Number(field.debt)
-            totalSalesDebt += Number(field.debt) - Number(field.unAccountedSales || 0)
+            // Only a session's debt is already inside its cash and bank.
+            if (field.isSession) totalSalesDebt += Number(field.debt) - Number(field.unAccountedSales || 0)
             totalShortage += Number(field.shortage)
             totalBankSales += Number(field.bankSales)
             totalInventoryShortageDue += Number(field.inventoryShortageDue || 0)
@@ -2626,7 +2628,8 @@ const Sales = () => {
                 // delete field.isSplit
                 totalCashSales += Number(field.cashSales)
                 totalDebt += Number(field.debt)
-                totalSalesDebt += Number(field.debt) - Number(field.unAccountedSales || 0)
+                // Only a session's debt is already inside its cash and bank.
+                if (field.isSession) totalSalesDebt += Number(field.debt) - Number(field.unAccountedSales || 0)
                 totalShortage += Number(field.shortage)
                 totalBankSales += Number(field.bankSales)
                 if ((field.debt || field.shortage) && !field.unAccountedSales) {
@@ -4305,10 +4308,10 @@ const Sales = () => {
         <div className='sx-reports'>
             <Card title='Sales report' description={`Every sales day from ${getDate(restricted ? new Date(clampFrom).toISOString().slice(0, 10) : saleFrom)} to ${getDate(restricted ? new Date(clampTo).toISOString().slice(0, 10) : saleTo)}${saleEmployee ? `, for ${who(saleEmployee)}` : ''}, as the Sales days tab shows them.`}>
                 <div className='sx-fields'>
-                    {dateFields}
+                    {reportDateFields}
                 </div>
                 {mayReport
-                    ? <Button variant='primary' disabled={!(saleFrom && saleTo)} onClick={() => { calculateReportSales(); if (saleTo && saleFrom) setShowReport(true) }}><IoDocumentTextOutline /> Print sales report</Button>
+                    ? <Button variant='primary' disabled={!(saleFrom && saleTo) || applying} onClick={() => { calculateReportSales(); if (saleTo && saleFrom) setShowReport(true) }}><IoDocumentTextOutline /> Print sales report</Button>
                     : <p className='ux-note'>Printing sales reports needs the export sales report permission. Ask a workspace admin.</p>}
             </Card>
             <Card title='Debt report' description='What each employee owed and paid back in a month, or one employee in detail.'>
@@ -4338,30 +4341,49 @@ const Sales = () => {
         </div>
     )
 
-    const dateFields = (
+    const keepInView = (val) => {
+        if (!restricted) return val
+        if (val < viewDays.dayStart) return viewDays.dayStart
+        if (val > viewDays.today) return viewDays.today
+        return val
+    }
+    const dateInputs = (from, to, onFrom, onTo) => (
         <>
             <Field label='From'>
-                <input name='salesfrom' type='date' value={saleFrom} disabled={!allowBacklogs}
+                <input name='salesfrom' type='date' value={from} disabled={!allowBacklogs}
                     min={restricted ? viewDays.dayStart : undefined} max={restricted ? viewDays.today : undefined}
-                    onChange={(e) => {
-                        let val = e.target.value
-                        if (restricted) { if (val < viewDays.dayStart) val = viewDays.dayStart; if (val > viewDays.today) val = viewDays.today }
-                        setSaleFrom(val)
-                        setSaleEmployee('')
-                    }} />
+                    onChange={(e) => onFrom(keepInView(e.target.value))} />
             </Field>
             <Field label='To'>
-                <input name='salesto' type='date' value={saleTo} disabled={!allowBacklogs}
+                <input name='salesto' type='date' value={to} disabled={!allowBacklogs}
                     min={restricted ? viewDays.dayStart : undefined} max={restricted ? viewDays.today : undefined}
-                    onChange={(e) => {
-                        let val = e.target.value
-                        if (restricted) { if (val < viewDays.dayStart) val = viewDays.dayStart; if (val > viewDays.today) val = viewDays.today }
-                        setSaleTo(val)
-                        setSaleEmployee('')
-                    }} />
+                    onChange={(e) => onTo(keepInView(e.target.value))} />
             </Field>
         </>
     )
+    // The report card prints at once, so its dates apply as they change. The
+    // page holds only recent sales, so an earlier date loads the older days
+    // before Print is allowed.
+    const [applying, runApplying] = useApplying()
+    const reportDateFields = dateInputs(saleFrom, saleTo,
+        (val) => { setSaleFrom(val); setSaleEmployee(''); runApplying(() => loadFrom('sales', val)) },
+        (val) => { setSaleTo(val); setSaleEmployee('') })
+
+    // The list's dates, sales person and status wait for Apply filters.
+    const filterDraft = useDraft({ from: saleFrom, to: saleTo, employee: saleEmployee, state: stateFilter })
+    const applyFilters = () => runApplying(async () => {
+        const { from, to, employee, state } = filterDraft.draft
+        if (from && to && from > to) {
+            setAlertState('error'); setAlert('The From date is after the To date. Pick a From date on or before the To date.'); setAlertTimeout(5000)
+            return
+        }
+        await loadFrom('sales', from)
+        setSaleFrom(from)
+        setSaleTo(to)
+        setSaleEmployee(employee)
+        setStateFilter(state)
+    })
+    const clearFilters = () => { setQuery(''); setStateFilter(''); setSaleEmployee('') }
 
     const stats = view === 'sales' ? (
         <div className='ux-stats'>
@@ -4458,24 +4480,24 @@ const Sales = () => {
                 <>
                     <div className='ux-toolbar'>
                         <SearchBox label={view === 'rentals' ? 'Search by space, month or tenant' : view === 'recovery' ? 'Search by employee or month' : 'Search by date or record'} value={query} onChange={(event) => setQuery(event.target.value)} />
-                        {dateFields}
+                        {dateInputs(filterDraft.draft.from, filterDraft.draft.to, (val) => filterDraft.set('from', val), (val) => filterDraft.set('to', val))}
                         {view === 'sales' && admin ? (
                             <Field label='Sales person'>
-                                <select name='employeeId' value={saleEmployee} onChange={(e) => setSaleEmployee(e.target.value)}>
+                                <select name='employeeId' value={filterDraft.draft.employee} onChange={(e) => filterDraft.set('employee', e.target.value)}>
                                     <option value=''>Everyone</option>
-                                    {employees.filter((fltemp) => !fltemp.dismissalDate || new Date(fltemp.dismissalDate).getTime() >= new Date(saleFrom).getTime()).map(personOption)}
+                                    {employees.filter((fltemp) => !fltemp.dismissalDate || new Date(fltemp.dismissalDate).getTime() >= new Date(filterDraft.draft.from).getTime()).map(personOption)}
                                 </select>
                             </Field>
                         ) : null}
                         <Button aria-expanded={filtersOpen} onClick={() => setFiltersOpen(!filtersOpen)}><IoFunnelOutline /> Filters</Button>
                         <SortSelect label='Sort the list' columns={columnsOf[view]} sort={sort} onSort={setSort} />
-                        {narrowed ? <Button variant='quiet' onClick={() => { setQuery(''); setStateFilter('') }}>Clear</Button> : null}
+                        <ApplyFilters changed={filterDraft.changed} busy={applying} onApply={applyFilters} clearable={narrowed || !!saleEmployee} onClear={clearFilters} />
                         <span className='ux-count' role='status'>{`${countOf(shownRows.length, 'row', 'rows')} of ${tabRows.length}`}</span>
                     </div>
                     {filtersOpen ? (
                         <div className='ux-filters'>
                             <Field label='Status'>
-                                <select value={stateFilter} onChange={(e) => setStateFilter(e.target.value)}>
+                                <select value={filterDraft.draft.state} onChange={(e) => filterDraft.set('state', e.target.value)}>
                                     <option value=''>Any</option>
                                     {Object.values(STATES).filter((state) => view !== 'recovery' || state.key !== 'posted').map((state) => <option key={state.key} value={state.key}>{state.label}</option>)}
                                 </select>
