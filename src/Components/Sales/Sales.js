@@ -8,8 +8,7 @@ import useOpenApproval from '../../Resources/useOpenApproval'
 import WaitingApprovals from '../Shared/ui/WaitingApprovals'
 import ContextProvider from '../../Resources/ContextProvider'
 import ApprovalBox from '../../Resources/ApprovalBox/ApprovalBox';
-import { FaChevronDown, FaChevronUp, FaReceipt } from "react-icons/fa";
-import { FaTableCells } from "react-icons/fa6";
+import { IoAdd, IoChevronDown, IoChevronUp, IoCloudUploadOutline, IoDocumentTextOutline, IoDownloadOutline, IoFunnelOutline, IoReceiptOutline } from 'react-icons/io5'
 import html2pdf from 'html2pdf.js';
 import { withReportAddress } from '../../utils/exportAddress';
 import SalesReport from './SalesReport/SalesReport';
@@ -19,12 +18,19 @@ import { findUsedReceipt, usedReceiptDetails } from '../../Resources/receiptMatc
 import UploadPreview from '../Shared/UploadPreview';
 import DebtReport from './DebtReport/DebtReport';
 import Notify from '../../Resources/Notify/Notify';
-import { MdAdd, MdArrowBack } from "react-icons/md";
-import { RxReset } from "react-icons/rx";
-import { MdDelete } from "react-icons/md";
 import { postWithResumability, usePostingOperationProgress } from '../../Resources/postingOperations';
 import ApprovalDatesPanel from '../../Resources/ApprovalDatesPanel/ApprovalDatesPanel';
 import { sellsNow, soldFrom } from '../../Resources/locations'
+import { Button, Card, Check, Dialog, Empty, Field, Loading, Notice, Paged, SearchBox, SectionHead, SlideOver, Stat, TableRoom, Tabs, Tag } from '../Shared/ui/kit'
+import { useKept, withPlace } from '../Shared/ui/place'
+import { SortHeading, SortSelect } from '../Shared/lists/sorting'
+import SheetExport from '../Shared/lists/SheetExport'
+import SalesDocuments, { SalesPartnerReports } from './SalesDocuments'
+import {
+    FIRST_SORT, RECOVERY_COLUMNS, RENT_COLUMNS, SALE_COLUMNS, STATES,
+    countOf, inDates, inOrder, keyOf, matches, money, personLabel, productsRefOf, recoveryFlags, recoveryRow, rentRow, requestState, saleFigures, saleRow, today,
+} from './salesFields'
+import './SalesPage.css'
 
 const Sales = () => {
     const { storePath,
@@ -42,12 +48,12 @@ const Sales = () => {
         getDate, removeComma, settings, formatDateToDefault,
         saleFrom, saleTo,
         setSaleFrom, setSaleTo,
-        nextSales, alert, alertState, alertTimeout, actionMessage,
+        alert, alertState, alertTimeout, actionMessage,
         setAlert, setAlertState, setAlertTimeout, setActionMessage,
         curApproval, setCurApproval, showApprovalBox, setShowApprovalBox,
         approvals, getApprovals, postApprovalUpdate, runApprovalWorkFlow, removeApproval, canApproveSection, postsDirectly, isOwnApproval,
         setApprovalStatus, setApprovalMessage,
-        paymentReceipts, fileSrc,
+        paymentReceipts, fileSrc, enabledModules,
     } = useContext(ContextProvider)
 
     // The dates a user without backlog access sees (Resources/viewWindow.js):
@@ -140,7 +146,8 @@ const Sales = () => {
     const [addTotalSales, setAddTotalSales] = useState('')
     const [deleteCount, setDeleteCount] = useState(0)
     const [salesOpts, setSalesOpts] = useState('sales')
-    const [salesOpts1, setSalesOpts1] = useState('sales')
+    // Kept in step with salesOpts for code that still sets it.
+    const [, setSalesOpts1] = useState('sales')
     const [postStatus, setPostStatus] = useState('Post Sales')
     const [salesPostingOperationId, setSalesPostingOperationId] = useState(null)
     const salesPostingProgress = usePostingOperationProgress(salesPostingOperationId)
@@ -160,9 +167,6 @@ const Sales = () => {
     // recovery line today, so the session view is as precise as this gets.
     const glLocation = useLocation()
     const glDeepLinkAppliedRef = useRef(false)
-    const [glDeepLinkTargetKey, setGlDeepLinkTargetKey] = useState(null)
-    const saleCardRefs = useRef({})
-    const rentCardRefs = useRef({})
     // A sales day, recovery, rental or product list the server posted the
     // moment it was finally approved (Settings > Approval Rules) shows up
     // straight away, with the stock and debts it changed.
@@ -188,7 +192,6 @@ const Sales = () => {
             if (match) {
                 glDeepLinkAppliedRef.current = true
                 handleRentalViewClick(match)
-                setGlDeepLinkTargetKey(`rent:${match.createdAt}`)
             }
         } else if (openGlSource.startsWith('Sales:')) {
             const targetId = openGlSource.split(':')[1].split('-debt-')[0].split('-recovery-')[0]
@@ -196,28 +199,10 @@ const Sales = () => {
             if (match) {
                 glDeepLinkAppliedRef.current = true
                 handleViewClick(match)
-                setGlDeepLinkTargetKey(`sale:${match.createdAt}`)
             }
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [rentals, sales])
-
-    // Runs after every render (no dep array) until the target card's ref
-    // shows up, since these lists only render once rentals/sales are loaded.
-    // No dependency list on purpose: it runs after each render until the target
-    // row has been drawn (it may load later than the jump), then clears the
-    // target, which stops it. With a list, a late row would never scroll.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    useEffect(() => {
-        if (!glDeepLinkTargetKey) return;
-        const [kind, createdAt] = glDeepLinkTargetKey.split(':')
-        const el = kind === 'rent' ? rentCardRefs.current[createdAt] : saleCardRefs.current[createdAt]
-        if (!el) return;
-        el.scrollIntoView({ behavior: 'smooth', block: 'center' })
-        el.classList.add('gl-deep-link-highlight')
-        setTimeout(() => el.classList.remove('gl-deep-link-highlight'), 2500)
-        setGlDeepLinkTargetKey(null)
-    })
 
     const [, setIsApprover] = useState(false)
     const [, setIsProductApprover] = useState(false)
@@ -234,7 +219,7 @@ const Sales = () => {
     // A new posting goes through at once only for the final rank; anyone
     // else, lower ranks included, sends it for approval.
     const postsNow = postsDirectly('sales', approvalSection)
-    const [ftrApprovals, setFtrApprovals] = useState([])
+    const [, setFtrApprovals] = useState([])
     const [productsApprovals, setProductsApprovals] = useState([])
     const [salesApprovals, setSalesApprovals] = useState([])
     const [rentalsApprovals, setRentalsApprovals] = useState([])
@@ -250,8 +235,6 @@ const Sales = () => {
     const [, setCurSaleDate] = useState(null)
     const [activeSessions, setActiveSessions] = useState([])
     const [pendingSales, setPendingSales] = useState([])
-    const scrollRef = useRef(null)
-    const loadRef = useRef(null)
     const getEntriesController = useRef(null)
 
     const [imageUpload, setImageUpload] = useState(null)
@@ -335,7 +318,18 @@ const Sales = () => {
     const autoPostStopRef = useRef(false)
 
     const [postingRecovery, setPostingRecovery] = useState(false)
-    const [mobileDetailOpen, setMobileDetailOpen] = useState(false)
+    // Which tab is shown, and which record panel is open over it.
+    const [view, setView] = useKept('view', 'sales')
+    const [panel, setPanel] = useState(null)
+    const [query, setQuery] = useKept('query', '')
+    const [sorts, setSorts] = useKept('sorts', {})
+    const [stateFilter, setStateFilter] = useKept('stateFilter', '')
+    const [filtersOpen, setFiltersOpen] = useKept('filtersOpen', false)
+    const [asking, setAsking] = useState(null)
+    const [exporting, setExporting] = useState(false)
+    // The Reports tab asks for its own debt report, apart from a recovery being typed.
+    const [debtAsk, setDebtAsk] = useState({ employeeId: '', month: months[new Date().getMonth()], year: new Date().getFullYear() })
+    const [docAsk, setDocAsk] = useState('')
     // useEffect(()=>{
     //     const divElement = scrollRef.current;
     //     const handleScroll = () => {
@@ -1731,7 +1725,6 @@ const Sales = () => {
                 setAccommodationRecords(accommodationResult || [])
                 setSessionSalesRecords((sessionResult && sessionResult.records) || [])
                 setFields(records)
-                setMobileDetailOpen(true)
 
                 const validation = validateAutomaticSalesRecords(records, targetDate, (sessionResult && sessionResult.activeSessions) || [])
                 if (!validation.ok) {
@@ -1914,12 +1907,6 @@ const Sales = () => {
         // this each render. The listed values are the real triggers.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [salesOpts, setCurApproval])
-
-    useEffect(() => {
-        if (isView || curApproval || curSale || curRent) {
-            setMobileDetailOpen(true)
-        }
-    }, [isView, curApproval, curSale, curRent])
 
     useEffect(() => {
         if (Array.isArray(approvals)) {
@@ -2812,7 +2799,8 @@ const Sales = () => {
         setIsView(true)
     }
 
-    const deleteSales = async (sale) => {
+    // confirmed: asked in a dialog. Without it, a second press within 12s confirms.
+    const deleteSales = async (sale, confirmed = false) => {
         // const today = new Date()
         // let postDate = new Date(sale.postingDate).toISOString().slice(0, 10)
         // if (postDate < new Date(today.setDate(today.getDate()-1)).toISOString().slice(0, 10) && (!companyRecord?.access === 'admin' || !companyRecord?.permissions.includes('edit_ended_sessions'))){
@@ -2822,7 +2810,7 @@ const Sales = () => {
         //     return
         // }
 
-        if (deleteCount === sale.createdAt) {
+        if (confirmed || deleteCount === sale.createdAt) {
             setAlertState('info')
             setAlert('Reversing Sales...')
             const resps = await postWithResumability({
@@ -2858,25 +2846,6 @@ const Sales = () => {
             setTimeout(() => {
                 setDeleteCount(0)
             }, 12000)
-        }
-    }
-
-    const handleSalesOpts = (e) => {
-        const name = e.target.getAttribute('name')
-        if (name) {
-            setSalesOpts(name)
-            setSalesOpts1(name)
-            // if (name==='recovery'){
-            //     setSalesOpts1('sales')
-            // }else{
-            // }
-        }
-    }
-    const handleSalesOpts1 = (e) => {
-        const name = e.target.getAttribute('name')
-        if (name) {
-            setSalesOpts1(name)
-            setSalesOpts(name)
         }
     }
 
@@ -2918,6 +2887,9 @@ const Sales = () => {
         return result
     }
 
+    const recoveryEmployeeIdNow = recoveryEmployeeId
+    const recoveryMonthNow = recoveryMonth
+    const recoveryYearNow = recoveryYear
     const calculateReportSales = () => {
         var reportFromDate = saleFrom;
         if (companyRecord?.status !== 'admin' && !allowBacklogs) {
@@ -2990,7 +2962,7 @@ const Sales = () => {
         setReportSales(filteredReportSales)
         setIsMultiple(true)
     }
-    const calculateDebtReport = () => {
+    const calculateDebtReport = ({ employeeId: recoveryEmployeeId = recoveryEmployeeIdNow, month: recoveryMonth = recoveryMonthNow, year: recoveryYear = recoveryYearNow } = {}) => {
         var debtReportList = []
         
             employees.forEach((employee) => {
@@ -3183,8 +3155,8 @@ const Sales = () => {
             setRentalsStatus('Post Rentals')
         }
     }
-    const deleteRental = async (rent) => {
-        if (deleteCount === rent.createdAt) {
+    const deleteRental = async (rent, confirmed = false) => {
+        if (confirmed || deleteCount === rent.createdAt) {
             setAlertState('info')
             setAlert('Deleting...')
             const resps = await postWithResumability({
@@ -3436,9 +3408,964 @@ const Sales = () => {
             setAlertTimeout(3000)
         }
     }
-    return (
+    // ---------- the page around the posting logic above ----------
+
+    const admin = companyRecord?.status === 'admin'
+    const perms = companyRecord?.permissions || []
+    const mayReport = admin || perms.includes('export_sales_report')
+    const mayReverse = (admin || perms.includes('edit_ended_sessions')) && !saleEmployee
+    const mayRemoveRequest = admin && !saleEmployee
+    // Quotes, orders and invoices are Customers and Vendors records. Their
+    // routes check the business-partners permission on the server, so the
+    // tab is offered only to the people those routes answer.
+    const mayDocs = (enabledModules || []).includes('business-partners') && (admin || perms.includes('all') || perms.includes('business-partners'))
+    const restricted = !admin && !allowBacklogs
+    const viewDays = getViewDays()
+    const who = (id) => personLabel(employees, id)
+    const naira = (value) => money(value)
+
+    const tabKeys = ['sales', 'rentals', 'recovery', ...(mayDocs ? ['documents'] : []), 'reports']
+    const changeView = (key) => {
+        setView(key)
+        if (['sales', 'rentals', 'recovery'].includes(key) && key !== salesOpts) {
+            setPanel(null)
+            setSalesOpts(key)
+            setSalesOpts1(key)
+        }
+    }
+    // An approval opened from a notification switches salesOpts; the tab follows.
+    const viewFollows = useRef(false)
+    useEffect(() => {
+        if (!viewFollows.current) { viewFollows.current = true; return }
+        setView(salesOpts)
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [salesOpts])
+    // Coming back with Back restores the tab; the posting code keeps its own copy.
+    useEffect(() => {
+        if (['sales', 'rentals', 'recovery'].includes(view) && view !== salesOpts) {
+            setSalesOpts(view)
+            setSalesOpts1(view)
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [])
+    useEffect(() => {
+        if (!tabKeys.includes(view)) setView('sales')
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [mayDocs, view])
+
+    // A record chosen anywhere (the list, a notification, a General Ledger
+    // link) opens its panel. The printable reports stand over the page, so
+    // the panel waits behind them.
+    useEffect(() => {
+        if (showReport) return
+        if (curSale || curApproval || curRent) setPanel(salesOpts)
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [curSale, curApproval, curRent])
+
+    const clearSalesDay = () => {
+        setIsView(false)
+        setFields([])
+        setRecoveryFields([])
+        setAddEmployeeId('')
+        setAddKitchenEmployeeId('')
+        setIsDebtSales(false)
+        setKitchenRecords([])
+        setCurSale(null)
+        setCurApproval(null)
+    }
+    const clearRental = () => {
+        setIsView(false)
+        setRecoveryFields([])
+        setRentalFields({ ...defaultRentalFields })
+        setCurRent(null)
+        setCurApproval(null)
+    }
+    const clearRecovery = () => {
+        setIsView(false)
+        setRecoveryFields([])
+        setRecoveryEmployeeId('')
+        setCurApproval(null)
+    }
+    // A draft being typed stays when the panel closes; a record looked at does not.
+    const closePanel = () => {
+        const looking = isView || curApproval || curSale || curRent
+        setPanel(null)
+        if (!looking) return
+        if (panel === 'rentals') clearRental()
+        else if (panel === 'recovery') clearRecovery()
+        else clearSalesDay()
+    }
+    const startNew = (kind) => {
+        if (kind === 'sales') {
+            if (isView || curApproval || curSale) clearSalesDay()
+            setIsApprover(false)
+        } else if (kind === 'rentals') {
+            if (isView || curApproval || curRent) clearRental()
+        } else if (curApproval || isView) clearRecovery()
+        setPanel(kind)
+    }
+
+    // ---------- the lists ----------
+
+    const sectionOf = (name) => (approvals || []).filter((appr) => String(appr.section).toUpperCase() === name.toUpperCase())
+    const clampFrom = restricted ? Math.max(new Date(saleFrom).getTime(), new Date(viewDays.dayStart).getTime()) : new Date(saleFrom).getTime()
+    const clampTo = restricted ? Math.min(new Date(saleTo).getTime(), new Date(viewDays.today).getTime()) : new Date(saleTo).getTime()
+    const inSaleDates = (date) => { const at = new Date(date).getTime(); return at >= clampFrom && at <= clampTo }
+
+    // Each posted day carries its products request, and a day with nothing
+    // owed to account for counts as having its products, as the cards did.
+    const salesShown = reportSales ? [reportSales] : sales
+    salesShown.forEach((sale) => {
+        const productApproval = productsApprovals.find((prappr) => prappr.link === sale.createdAt)
+        if (productApproval) sale.approval = productApproval
+        if (productsRefOf(sale) === 'auto-generated') sale.productsRef = 'auto-generated'
+    })
+    const saleRows = [...(reportSales ? [] : sectionOf('postsales')), ...salesShown]
+        .filter((sale) => inSaleDates(sale.postingDate))
+        .map((sale) => saleRow(sale, { reconShortage: reconShortageByDate[sale.postingDate], employees }))
+    const rentRows = [...sectionOf('postrentals'), ...rentals]
+        .filter((rent) => inDates(rent.paymentDate || rent.postingDate, saleFrom, saleTo))
+        .map((rent) => rentRow(rent, { employees }))
+    const recoveryRows = sectionOf('postrecovery')
+        .filter((request) => inDates(request.recoveryDate || request.postingDate, saleFrom, saleTo))
+        .map((request) => recoveryRow(request, { employees, reasons: recoveryReasons }))
+    const rowsOf = { sales: saleRows, rentals: rentRows, recovery: recoveryRows }
+    const columnsOf = { sales: SALE_COLUMNS, rentals: RENT_COLUMNS, recovery: RECOVERY_COLUMNS }
+    const listing = ['sales', 'rentals', 'recovery'].includes(view)
+    const sort = sorts[view] || FIRST_SORT
+    const setSort = (next) => setSorts((was) => ({ ...was, [view]: next }))
+    const words = keyOf(query).split(/\s+/).filter(Boolean)
+    const tabRows = rowsOf[view] || []
+    const shownRows = listing ? inOrder(tabRows.filter((row) => matches(row, words) && (!stateFilter || row.state === stateFilter)), sort) : []
+    const narrowed = !!query.trim() || !!stateFilter
+    const currentKey = view === 'sales' ? (curApproval && salesOpts === 'sales' ? `request:${curApproval.createdAt}` : curSale ? `sale:${curSale.createdAt}` : '')
+        : view === 'rentals' ? (curApproval && salesOpts === 'rentals' ? `request:${curApproval.createdAt}` : curRent ? `rent:${curRent.createdAt}` : '')
+            : curApproval && salesOpts === 'recovery' ? `request:${curApproval.createdAt}` : ''
+
+    const openRow = (row) => {
+        if (row.request) handleApprovalViewClick(row.item)
+        else if (view === 'rentals') handleRentalViewClick(row.item)
+        else handleViewClick(row.item)
+        setPanel(view)
+    }
+
+    const posted = saleRows.filter((row) => !row.request)
+    const sum = (list, key) => list.reduce((total, row) => total + Number(row[key] || 0), 0)
+    // Waiting counts show to admins and the approve permissions, as the old badges did.
+    const waitingIn = {
+        sales: admin || perms.includes('approveSales') ? salesApprovals.length : 0,
+        rentals: admin || perms.includes('approveRentals') ? rentalsApprovals.length : 0,
+        recovery: admin || perms.includes('approveRecovery') ? recoveryApprovals.length : 0,
+    }
+    const approvedIn = { sales: salesApproved.length, rentals: rentalsApproved.length, recovery: recoveryApproved.length }
+    const tabLabel = { sales: 'Sales days', rentals: 'Rentals', recovery: 'Debt recovery', documents: 'Quotes, orders and invoices', reports: 'Reports' }
+    const tabs = tabKeys.map((key) => ({ key, label: rowsOf[key] ? `${tabLabel[key]} (${rowsOf[key].length})` : tabLabel[key] }))
+
+    const cell = (column, row) => {
+        const value = row[column.key]
+        if (column.key === 'stateLabel') {
+            return (
+                <span className='sx-flags'>
+                    <Tag tone={row.tone}>{value}</Tag>
+                    {row.verified ? <Tag tone='good'>{row.request ? 'Sales checked' : 'Debt products checked'}</Tag> : null}
+                    {view === 'recovery' && row.flagged && isApprover ? <Tag tone='bad'>Receipt used before</Tag> : null}
+                </span>
+            )
+        }
+        if (column.key === 'products') {
+            if (row.request) return '-'
+            return <Tag tone={value === 'Added' ? 'good' : value === 'Not added' ? '' : 'warn'}>{value}</Tag>
+        }
+        if (column.date) return value ? getDate(value) : '-'
+        if (column.number) return column.key === 'entries' || column.key === 'lines' ? Number(value || 0).toLocaleString() : naira(value)
+        return value || '-'
+    }
+
+    const exportChoices = [{
+        key: view,
+        sheet: tabLabel[view] || 'Sales',
+        label: `The ${(tabLabel[view] || '').toLowerCase()} on screen`,
+        note: `${countOf(shownRows.length, 'row', 'rows')}, as filtered on screen.`,
+        make: () => ({
+            columns: (columnsOf[view] || []).map((column) => ({ name: column.key, heading: column.label, type: column.number ? 'number' : column.date ? 'date' : 'text' })),
+            rows: shownRows.map(({ item, flags, ...row }) => row),
+        }),
+    }]
+
+    const employeeChoices = (kitchenOnly) => employees.filter((fltemp) => {
+        var ct = 0
+        fields.forEach((field) => {
+            if (fltemp.i_d === field.employeeId) {
+                ct++
+                if (['vip', 'accomodation'].includes(field.salesPoint)) ct--
+            }
+        })
+        if (ct) return false
+        if (fltemp.dismissalDate) return new Date(fltemp.dismissalDate).getTime() >= new Date(saleFrom).getTime()
+        return true
+    }).filter((employee) => !kitchenOnly || /kitchen/i.test(employee.department || ''))
+    const activePeople = employees.filter((employee) => !employee.dismissalDate)
+    const personOption = (employee) => <option key={employee.i_d} value={employee.i_d}>{`${employee.firstName} ${employee.lastName} (${employee.i_d}) - ${employee.position}`}</option>
+
+    const confirmRemoveRequest = async () => {
+        const request = asking.item
+        const section = asking.section
+        setAsking(null)
+        setAlertState('info')
+        setAlert(section === 'postrecovery' ? 'Deleting Recovery Approval Data...' : 'Deleting Approval Data...')
+        setAlertTimeout(100000)
+        const resp = await removeApproval(company, 'sales', section, { createdAt: request.createdAt, postingDate: request.postingDate })
+        if (resp.completed) {
+            setAlertState('success')
+            setAlert(section === 'postrecovery' ? 'Deleted Recovery Approval Data Successfully!' : 'Deleted Approval Data Successfully!')
+            setAlertTimeout(1000)
+            if (section === 'postsales') { setKitchenRecords([]); setCurSale(null) } else setCurRent(null)
+            closePanel()
+        }
+    }
+
+    // ---------- panels ----------
+
+    const requestNote = curApproval ? (
+        curApproval.message
+            ? <Notice tone='warn' title='Sent back by an approver'>{curApproval.message}. Change what is asked and send it again.</Notice>
+            : <p className='ux-note sx-note'>{`Asked for by ${who(curApproval.handlerId) || curApproval.handlerId}. `}{curApproval.approved ? 'Approved. Post it to finish.' : 'Waiting for approval.'}</p>
+    ) : null
+
+    const progressNote = (progress) => (progress && progress.status === 'in-progress'
+        ? <p className='ux-note sx-progress' role='status'>{progress.kind === 'removeDoc_reversal' ? 'Reversing ledger entries...' : 'Posting ledger entries...'} ({progress.completed || 0}/{progress.total || 1})</p>
+        : null)
+
+    const postSalesDay = () => {
+        if (!(fields.length || (accommodationRecords.length || sessionSalesRecords.length))) return
+        var rt = 0
+        var ct = 0
+        var wt = 0
+        let data = []
+        if (debtCalculated) {
+            data = fields
+        } else {
+            data = [...accommodationRecords, ...sessionSalesRecords, ...kitchenRecords, ...fields]
+        }
+        const validateSales = () => {
+            if (!activeSessions.length) {
+                if (companyRecord?.status !== 'admin') {
+                    setAlertState('error')
+                    setAlert('You are not allowed to post sales!')
+                    setAlertTimeout(3000)
+                    return
+                }
+                runApprovalWorkFlow(postingDate, curApproval, 'sales', 'postsales', data, addSales)
+            } else {
+                setAlertState('error')
+                setAlert('You still have active POS/Delivery sessions for this posting date. Please end them before posting!')
+                setAlertTimeout(5000)
+            }
+        }
+        data.forEach((field) => {
+            let enteredSales = Number(field.cashSales) + Number(field.bankSales) + Number(field.debt) + Number(field.shortage)
+            if (field.isSession) {
+                if (field.debtAccepted) {
+                    if (field.unAccountedSales) enteredSales -= (Number(field.debt) - Number(field.unAccountedSales))
+                } else if (curSale === null) {
+                    enteredSales -= Number(field.debt)
+                } else if (field.unAccountedSales) {
+                    enteredSales -= (Number(field.debt) - Number(field.unAccountedSales))
+                }
+            }
+            if (Math.round(enteredSales) === Math.round(Number(field.totalSales))) {
+                rt++
+                if (rt === data.length) validateSales()
+            } else if (Math.round(enteredSales) < Math.round(Number(field.totalSales))) {
+                ct++
+            } else if (Math.round(enteredSales) > Math.round(Number(field.totalSales))) {
+                wt++
+            }
+        })
+        if (wt) {
+            setActionMessage('')
+            setAlertState('error')
+            setAlert('Negative difference(s) detected in the employee sales you want to post. Please Make sure your entries match with the total sales before posting')
+            setAlertTimeout(5000)
+        } else if (ct) {
+            setAlertState('info')
+            setActionMessage('Accept')
+            setAlert('Positive Diffrence(s) Detected. Would you like to accept these diffrences as Debt?')
+            setAlertTimeout(15000)
+        }
+    }
+
+    const postRecoveries = async () => {
+        if (!recoveryFields.length) return
+        var ct = 0
+        var ct1 = 0
+        var ct2 = 0
+        var ct3 = 0
+        var ct4 = 0
+        var ct6 = 0
+        var foundDebtReasons = []
+        var requiredNo = recoveryFields.length
+        recoveryFields.forEach((recoveryField) => {
+            const { recoveryReason, recoveryReceipt, recoveryAmount, recoveryDate, recoveryPoint, recoveryLocation } = recoveryField
+            if (recoveryReceipt) ct++
+            if (recoveryAmount) ct1++
+            if (recoveryDate) ct2++
+            if (recoveryPoint) ct3++
+            if (recoveryReason) {
+                ct4++
+                if (Number(recoveryReason || 0) > 1) foundDebtReasons.push(recoveryReason)
+            }
+            if (recoveryLocation) ct6++
+        })
+        if (ct === requiredNo && ct1 === requiredNo && ct2 === requiredNo && ct3 === requiredNo && ct4 === requiredNo && ct6 === requiredNo) {
+            const recoveryData = { recoveryFields, recoveryEmployeeId, recoveryMonth, recoveryYear }
+            const voidReceipts = recoveryFields
+                .map((field) => findUsedReceipt(paymentReceipts, field.recoveryReceipt, field.recoveryPoint))
+                .filter(Boolean)
+            if (voidReceipts.length) {
+                recoveryData.voidReceipt = usedReceiptDetails(voidReceipts[0])
+                if (companyRecord?.status === 'admin' || companyRecord?.permissions.includes('approveRecovery')) {
+                    if (!(foundDebtReasons.length && foundDebtReasons.length === voidReceipts.length)) {
+                        setAlertState('error')
+                        setAlert(`Receipt Number Already Used For ${voidReceipts.map((used) => used.paymentPoint).join(', ')} Payment Point(s)`)
+                        setAlertTimeout(5000)
+                        return
+                    }
+                }
+            }
+            if (curApproval && curApproval?.approved) {
+                if (companyRecord?.status !== 'admin' && !companyRecord?.permissions.includes('allow_recovery_posts') && !isOwnApproval(curApproval)) {
+                    setAlertState('error')
+                    setAlert('You are not allowed to post recovery!')
+                    setAlertTimeout(3000)
+                    return
+                }
+            }
+            if (!postingRecovery) {
+                setPostingRecovery(true)
+                const result = await runApprovalWorkFlow(postingDate, curApproval, 'sales', 'postrecovery', recoveryData, postRecovery)
+                if (result) setPostingRecovery(false)
+            }
+        } else {
+            // Every gap is named at once, so one look fixes them all.
+            const gaps = [
+                ct < requiredNo && 'enter every receipt number',
+                ct1 < requiredNo && 'give every recovery an amount above 0',
+                ct3 < requiredNo && 'choose every recovery point',
+                ct6 < requiredNo && 'choose every recovery location',
+                ct4 < requiredNo && 'give every recovery a reason',
+                ct2 < requiredNo && 'give every recovery a date',
+            ].filter(Boolean)
+            setAlertState('error')
+            setAlert(`Before posting, ${gaps.join(', ')}.`)
+            setAlertTimeout(5000)
+        }
+    }
+
+    const postRental = () => {
+        if (rentalFields.paymentAmount && rentalFields.expectedPayment) {
+            if (curApproval && curApproval?.approved) {
+                if (companyRecord?.status !== 'admin' && !companyRecord?.permissions.includes('allow_rental_posts') && !isOwnApproval(curApproval)) {
+                    setAlertState('error')
+                    setAlert('You are not allowed to post rentals!')
+                    setAlertTimeout(3000)
+                    return
+                }
+            }
+            runApprovalWorkFlow(postingDate, curApproval, 'sales', 'postrentals', rentalFields, postRentals)
+        } else {
+            setAlertState('error')
+            setAlert('Enter the payment amount and the shop rent before posting.')
+            setAlertTimeout(3000)
+        }
+    }
+
+    const receiptBlock = ({ title, src, viewLink, file, onPick, onUpload, uploadShown, removeShown, onRemove }) => (
+        <div className='sx-receipt'>
+            <h4 className='sx-subhead'>{title}</h4>
+            {(src || file) ? <UploadPreview src={src} fallbackHref={viewLink} file={file} alt='receipt' /> : null}
+            {!file && !src ? (
+                <Field label='Photo or file of the receipt'>
+                    <input name='imgId' type='file' accept={UPLOAD_ACCEPT} onChange={onPick} />
+                </Field>
+            ) : null}
+            <div className='sx-buttons'>
+                {uploadShown ? <Button small name='imgId' disabled={uploadingReceipt} onClick={onUpload}>{uploadingReceipt ? 'Uploading...' : 'Upload receipt'}</Button> : null}
+                {removeShown ? <Button small variant='danger' name='imgId' disabled={deletingReceipt} onClick={onRemove}>{deletingReceipt ? 'Removing...' : 'Remove receipt'}</Button> : null}
+            </div>
+        </div>
+    )
+
+    const recordCards = () => [...accommodationRecords, ...sessionSalesRecords, ...(isView ? [] : kitchenRecords), ...fields].map((field, index) => {
+        let netTotal = Number(field.cashSales) + Number(field.bankSales) + Number(field.debt) + Number(field.shortage)
+        if (field.isSession) {
+            if (field.debtAccepted) netTotal -= (Number(field.debt) - Number(field.unAccountedSales || 0))
+            else if (curSale === null) netTotal -= Number(field.debt)
+            else netTotal -= (Number(field.debt) - Number(field.unAccountedSales || 0))
+        }
+        if (!isView && !field.isAccommodation && !field.isSession && !field.isKitchen) {
+            field.isSplit = true
+        }
+        const typed = !field.isAccommodation && !field.isSession && !field.isKitchen
+        const locked = isView || !typed
+        const pending = Number(field.totalSales) - netTotal
+        return (
+            <section key={index} className='sx-record'>
+                <div className='sx-record-head'>
+                    <div>
+                        <strong>{who(field.employeeId) || 'Sales person not chosen'}</strong>
+                        <span className='ux-note'>{field.isAccommodation ? 'Accommodation' : field.isSession ? 'From POS sessions' : field.isKitchen ? 'Kitchen' : field.isDebtSales ? 'For sales debt' : 'Entered by hand'}{field.postingDate ? `, ${getDate(field.postingDate)}` : ''}</span>
+                    </div>
+                    <div className='sx-record-side'>
+                        <Tag tone={Math.round(pending) === 0 ? 'good' : 'warn'}>{`Still to account for ${naira(pending)} of ${naira(field.totalSales)}`}</Tag>
+                        {!isView && typed ? <Button small variant='quiet' onClick={() => setFields((all) => all.filter((ftrfield) => ftrfield !== field))}>Remove</Button> : null}
+                    </div>
+                </div>
+                <div className='sx-fields'>
+                    <Field label='All sales'><input name='allSales' type='number' value={field.cashSales + field.bankSales} disabled readOnly /></Field>
+                    <Field label='Sales point'>
+                        <select name='salesPoint' value={field.salesPoint} disabled={isView || !!field.salesPoint || !typed} onChange={(e) => handleFieldChange({ index, e })}>
+                            <option value=''>Choose the sales point</option>
+                            {Object.keys(salesUnits).filter((unit) => unit).map((saleUnit) => <option key={saleUnit} value={saleUnit}>{saleUnit.toUpperCase()}</option>)}
+                        </select>
+                    </Field>
+                    <Field label='Debt' hint={!field.salesPoint && typed && !isView ? 'Choose the sales point first.' : undefined}>
+                        <input name='debt' type='number' value={field.debt} disabled={locked || !field.salesPoint} onChange={(e) => handleFieldChange({ index, e })} />
+                    </Field>
+                    <Field label='Shortage'><input name='shortage' type='number' value={field.shortage} disabled={locked} onChange={(e) => handleFieldChange({ index, e })} /></Field>
+                    {![0, undefined, null].includes(field.unAccountedSales) ? (
+                        <Field label='Not accounted for'><input name='unAccountedSales' type='number' value={field.unAccountedSales} disabled={locked} onChange={(e) => handleFieldChange({ index, e })} /></Field>
+                    ) : null}
+                    <Field label='Debt recovered'><input name='debtRecovered' type='number' value={field.debtRecovered} disabled readOnly /></Field>
+                </div>
+                {field.recoverdList !== undefined ? (
+                    <div className='sx-history'>
+                        <Button small onClick={() => {
+                            setFields((all) => all.map((one, ind) => {
+                                if (ind === index) one.viewHistory = !one.viewHistory
+                                return one
+                            }))
+                        }}>{field.viewHistory ? 'Hide recovery history' : 'Show recovery history'}</Button>
+                        {field.viewHistory ? (
+                            <ul className='sx-history-list'>
+                                {field.recoverdList.map((reclist, hIndex) => {
+                                    const { recoveryAmount, recoveryPoint, recoveryReceipt, recoveryTransferId, recoveryDate } = reclist
+                                    return (
+                                        <li key={hIndex}>
+                                            <span>{recoveryDate}</span>
+                                            <strong>{naira(recoveryAmount)}</strong>
+                                            <span>{recoveryTransferId ? `Moved to ${who(recoveryTransferId)}` : `Paid to ${String(recoveryPoint || '').toUpperCase()}${admin ? ` (${recoveryReceipt})` : ''}`}</span>
+                                        </li>
+                                    )
+                                })}
+                            </ul>
+                        ) : null}
+                    </div>
+                ) : null}
+                {!field.isDebtSales && Object.keys(salesUnits).map((salesUnit) => (salesUnit === field.salesPoint ? (
+                    <SalesEntry
+                        key={salesUnit}
+                        handleFieldChange={handleFieldChange}
+                        salesUnits={salesUnits}
+                        payPointAccounts={payPointAccounts}
+                        salesUnit={salesUnit}
+                        field={field}
+                        isView={isView}
+                        index={index}
+                    />
+                ) : null))}
+            </section>
+        )
+    })
+
+    const salesPanel = () => {
+        const figures = curSale ? saleFigures(curSale, reconShortageByDate[curSale.postingDate]) : null
+        const hasProducts = curSale && productsRefOf(curSale)
+        const productRequest = curSale?.approval
+        const canPost = fields.length || accommodationRecords.length || sessionSalesRecords.length
+        const label = curApproval ? (curApproval.approved ? postStatus : (isApprover ? 'Approve request' : 'Request approval')) : (postsNow ? 'Approve request' : 'Request approval')
+        const footer = (!isView || curApproval !== null) ? (
+            <div className='sx-foot'>
+                <Field label='Posting date'>
+                    <input name='postingDate' type='date' value={postingDate} disabled={isView} max={today()} onChange={(e) => {
+                        if (new Date(e.target.value) <= new Date()) setPostingDate(e.target.value)
+                        else { setAlertState('error'); setAlert('You cannot set the posting date in the future!'); setAlertTimeout(5000) }
+                    }} />
+                </Field>
+                <Button variant='primary' disabled={!canPost} title={canPost ? undefined : 'Add a sales person first'} onClick={postSalesDay}>{label}</Button>
+                {progressNote(salesPostingProgress)}
+            </div>
+        ) : progressNote(salesPostingProgress)
+        return (
+            <SlideOver
+                wide
+                className='salesx-panel'
+                title={curSale ? (saleEmployee && !curSale._id ? `Sales by ${who(saleEmployee)}` : `Sales day ${getDate(curSale.postingDate)}`) : curApproval ? `Sales for ${getDate(curApproval.postingDate)}` : 'Post a sales day'}
+                subtitle={curSale ? `${countOf(figures.entries, 'sale', 'sales')}${curSale.autoPosted ? ', posted automatically' : ''}` : curApproval ? 'A request to post sales' : 'Sales from the POS sessions and accommodation for the day come in by themselves. Add anyone else who sold.'}
+                footer={footer}
+                onClose={closePanel}
+            >
+                {requestNote}
+                {figures ? (
+                    <div className='ux-stats sx-stats'>
+                        <Stat label='Total sales' value={naira(figures.total)} />
+                        <Stat label='Bank and cash' value={naira(figures.bank + figures.cash)} note={`Bank ${naira(figures.bank)}, cash ${naira(figures.cash)}`} />
+                        <Stat label='Debts' value={naira(figures.debts)} tone={figures.debts > 0 ? 'warn' : ''} note={`Recovered ${naira(figures.recovered)}`} />
+                        {figures.shortage > 0 ? <Stat label='Inventory shortage' value={naira(figures.shortage)} tone='warn' note='Recover it from Debt recovery' /> : null}
+                    </div>
+                ) : null}
+                <div className='sx-buttons'>
+                    {curSale && mayReport ? <Button onClick={() => { setReportSales(curSale); setIsMultiple(false); setShowReport(true) }}><IoDocumentTextOutline /> Print sales report</Button> : null}
+                    {curSale ? (hasProducts
+                        ? <Button onClick={() => { setIsProductView(true); setProductAdd(true) }}>See the products sold</Button>
+                        : <Button variant={productRequest?.approved ? 'primary' : 'secondary'} onClick={() => { setProductAdd(true); setIsProductView(false) }}>{productRequest ? (productRequest.approved ? 'Post the approved products' : 'Open the products request') : 'Add the products sold'}</Button>) : null}
+                    {curSale && productRequest ? <Tag tone={STATES[requestState(productRequest)].tone}>{`Products: ${STATES[requestState(productRequest)].label.toLowerCase()}`}</Tag> : null}
+                    {curSale && productRequest?.approvers?.length ? <Tag tone='good'>Debt products checked</Tag> : null}
+                    {curApproval?.approvers?.length ? <Tag tone='good'>Sales checked</Tag> : null}
+                    {curSale && curSale._id && mayReverse ? <Button variant='danger' onClick={() => setAsking({ kind: 'reverse', item: curSale })}>Reverse sales day</Button> : null}
+                    {curApproval && mayRemoveRequest ? <Button variant='danger' onClick={() => setAsking({ kind: 'request', item: curApproval, section: 'postsales' })}>Delete request</Button> : null}
+                    {!isView && !curApproval && fields.length ? <Button variant='quiet' onClick={clearSalesDay}>Clear and start again</Button> : null}
+                </div>
+                {!isView ? (
+                    <Card title='Add someone who sold' description='Choose the kitchen person and the sales person, and their total sales without the kitchen.'>
+                        <div className='sx-fields'>
+                            <Field label='Kitchen person'>
+                                <select name='kitchenEmployeeId' value={addKitchenEmployeeId} onChange={(e) => setAddKitchenEmployeeId(e.target.value)}>
+                                    <option value=''>Choose the kitchen person</option>
+                                    {employeeChoices(true).map(personOption)}
+                                </select>
+                            </Field>
+                            <Field label='Sales person'>
+                                <select name='employeeId' value={addEmployeeId} onChange={(e) => setAddEmployeeId(e.target.value)}>
+                                    <option value=''>Choose the sales person</option>
+                                    {employeeChoices(false).map(personOption)}
+                                </select>
+                            </Field>
+                            <Field label='Total sales, kitchen left out'>
+                                <input name='totalSales' type='number' value={addTotalSales} onChange={(e) => setAddTotalSales(e.target.value)} />
+                            </Field>
+                            <div className='sx-inline'><Check label='For sales debt' name='isDebtSales' checked={isDebtSales} onChange={(e) => setIsDebtSales(e.target.checked)} /></div>
+                        </div>
+                        <Button
+                            disabled={!(addEmployeeId && addTotalSales && addKitchenEmployeeId)}
+                            title={addEmployeeId && addTotalSales && addKitchenEmployeeId ? undefined : 'Choose both people and enter the total first'}
+                            onClick={() => {
+                                if (addEmployeeId && addKitchenEmployeeId && addTotalSales) {
+                                    const newField = { ...defaultFields, employeeId: addEmployeeId, kitchenEmployeeId: addKitchenEmployeeId, totalSales: addTotalSales, isDebtSales }
+                                    setFields((all) => [newField, ...all])
+                                    setAddEmployeeId('')
+                                    setAddKitchenEmployeeId('')
+                                    setIsDebtSales(false)
+                                    setAddTotalSales('')
+                                }
+                            }}
+                        ><IoAdd /> Add employee sales</Button>
+                    </Card>
+                ) : null}
+                {recordCards()}
+                {!isView && !fields.length && !accommodationRecords.length && !sessionSalesRecords.length
+                    ? <Empty title='Nothing to post for this date yet'>Choose the posting date below, or add someone who sold.</Empty> : null}
+            </SlideOver>
+        )
+    }
+
+    const recoveryPanel = () => {
+        const canEditReceipt = !(isView && (companyRecord.status !== 'admin' && !companyRecord?.permissions.includes('allow_recovery_posts')))
+        const flags = curApproval ? recoveryFlags(curApproval, recoveryReasons) : null
+        const mayPost = admin || recoveryVal
+        const label = curApproval ? (curApproval?.approved ? recoveryStatus : (isApprover ? 'Approve request' : 'Request approval')) : (postsNow ? 'Post recovery' : 'Request approval')
+        return (
+            <SlideOver
+                wide
+                className='salesx-panel'
+                title={curApproval ? `Recovery for ${who(recoveryEmployeeId)}` : 'Recover a debt'}
+                subtitle={curApproval ? `Asked for on ${getDate(curApproval.postingDate)}` : 'Money paid back by an employee for sales debts or an inventory shortage.'}
+                footer={mayPost ? (
+                    <div className='sx-foot'>
+                        <Button variant='primary' disabled={!recoveryFields.length || postingRecovery} title={recoveryFields.length ? undefined : 'Add a recovery first'} onClick={postRecoveries}>{label}</Button>
+                        {progressNote(salesPostingProgress)}
+                    </div>
+                ) : <p className='ux-note'>Posting recoveries needs the recovery permission. Ask a workspace admin.</p>}
+                onClose={closePanel}
+            >
+                {requestNote}
+                {flags && isApprover && (flags.reason || flags.voidReceipt) ? (
+                    <Notice tone='warn' title='A receipt on this request was used before' action={<Button small onClick={() => setShowReceiptsModal(true)}>Open the receipts report</Button>}>
+                        {flags.reason ? `Reason given: ${flags.reason}. ` : ''}
+                        {flags.voidReceipt ? `Receipt "${flags.voidReceipt.voidReceipt}" was used on ${flags.voidReceipt.voidReceiptDate} in ${String(flags.voidReceipt.voidReceiptPoint || '').toUpperCase()}.` : ''}
+                    </Notice>
+                ) : null}
+                <div className='sx-buttons'>
+                    {mayReport ? <Button onClick={() => { setDebtAsk({ employeeId: recoveryEmployeeId, month: recoveryMonth, year: recoveryYear }); setShowDebtReport(true) }}><IoDocumentTextOutline /> Print debt report</Button> : null}
+                    {curApproval && mayRemoveRequest ? <Button variant='danger' onClick={() => setAsking({ kind: 'request', item: curApproval, section: 'postrecovery' })}>Delete request</Button> : null}
+                </div>
+                <div className='sx-fields'>
+                    <Field label='Employee'>
+                        <select name='employeeId' value={recoveryEmployeeId} disabled={isView} onChange={(e) => { setRecoveryEmployeeId(e.target.value); setRecoveryFields([]) }}>
+                            <option value=''>Choose the employee</option>
+                            {activePeople.map(personOption)}
+                        </select>
+                    </Field>
+                    <Field label='Debts of the month'>
+                        <select name='recoveryMonth' value={recoveryMonth} disabled={isView || !recoveryYear} onChange={(e) => {
+                            const month = e.target.value
+                            const now = new Date()
+                            if (months.indexOf(month) <= now.getMonth() || Number(recoveryYear) < now.getFullYear()) {
+                                setRecoveryMonth(month)
+                                if (months.indexOf(month) < now.getMonth()) { setAlertState('info'); setAlert('Are you sure? You have selected a previous month!'); setAlertTimeout(2000) }
+                            } else { setAlertState('error'); setAlert('You cannot set the recovery month in the future!'); setAlertTimeout(5000) }
+                        }}>
+                            <option value=''>Choose the month</option>
+                            {months.map((month) => <option key={month}>{month}</option>)}
+                        </select>
+                    </Field>
+                    <Field label='Year'>
+                        <select name='recoveryYear' value={recoveryYear} disabled={isView} onChange={(e) => {
+                            const year = e.target.value
+                            const now = new Date()
+                            if (year <= now.getFullYear()) {
+                                setRecoveryYear(year)
+                                if (year < now.getFullYear()) { setAlertState('info'); setAlert('Are you sure? You have selected a previous year!'); setAlertTimeout(2000) }
+                            } else { setAlertState('error'); setAlert('You cannot set the recovery year in the future!'); setAlertTimeout(5000) }
+                        }}>
+                            <option value=''>Choose the year</option>
+                            {years.map((year) => <option key={year}>{year}</option>)}
+                        </select>
+                    </Field>
+                </div>
+                <div className='sx-buttons'>
+                    <Button disabled={!recoveryEmployeeId} title={recoveryEmployeeId ? undefined : 'Choose the employee first'} onClick={() => { if (recoveryEmployeeId) setRecoveryFields((all) => [...all, { ...defaultRecoveryFields }]) }}><IoAdd /> Add a debt recovery</Button>
+                    {outstandingInventoryShortage > 0 ? (
+                        <Button disabled={!recoveryEmployeeId} onClick={() => {
+                            // recoveryMaxAmount is the cap handleRecoveryFieldChange already enforces.
+                            if (recoveryEmployeeId) setRecoveryFields((all) => [...all, { ...defaultShortageRecoveryFields, recoveryMaxAmount: outstandingInventoryShortage }])
+                        }}><IoAdd /> {`Add an inventory shortage recovery (${naira(outstandingInventoryShortage)} owed)`}</Button>
+                    ) : null}
+                </div>
+                {!recoveryFields.length ? <Empty title='No recoveries added'>{recoveryEmployeeId ? 'Press Add a debt recovery for each payment.' : 'Choose the employee, then add each payment they made.'}</Empty> : null}
+                {recoveryFields.map((field, index) => {
+                    const pointChoices = (
+                        <>
+                            <option value=''>Choose the recovery point</option>
+                            {Object.keys(payPoints).map((paypoint) => <option key={paypoint} value={paypoint}>{`${payPointAccounts[paypoint]}`}</option>)}
+                            <option key='em001' value='Employee'>EMPLOYEE</option>
+                        </>
+                    )
+                    const transferTo = field.recoveryPoint === 'Employee' ? (
+                        <Field label='Move the debt to'>
+                            <select name='recoveryTransferId' value={field.recoveryTransferId} disabled={isView} onChange={(e) => handleRecoveryFieldChange({ index, e })}>
+                                <option value=''>Choose the employee</option>
+                                {activePeople.map(personOption)}
+                            </select>
+                        </Field>
+                    ) : null
+                    const receipt = field.recoveryPoint ? receiptBlock({
+                        title: field.isInventoryShortage ? 'Recovery receipt' : 'Payment receipt',
+                        src: field?.imgId ? fileSrc(field.imgId) : '',
+                        viewLink: field?.viewLink,
+                        file: imageUpload,
+                        onPick: (e) => handleImageSelect(e),
+                        onUpload: (e) => handleImageUpload(imageUpload, index, e),
+                        uploadShown: !field.imgId && !!imageUpload,
+                        removeShown: ((companyRecord?.status === 'admin' || companyRecord?.permissions?.includes('edit_payment_receipts')) && !!field.imgId) || !!imageUpload,
+                        onRemove: (e) => { setImageUpload(null); if (field.imgId) handleImageDelete(field.imgId, index, e) },
+                    }) : null
+                    const remove = !isView ? <Button small variant='quiet' onClick={() => setRecoveryFields((all) => all.filter((ftrfield) => ftrfield !== field))}>Remove</Button> : null
+                    const receiptNo = (
+                        <Field label='Receipt number' hint={field.recoveryPoint === 'Employee' ? 'A move to another employee has no receipt.' : undefined}>
+                            <input name='recoveryReceipt' type='text' value={field.recoveryReceipt} disabled={field.recoveryPoint === 'Employee' || !canEditReceipt} onChange={(e) => handleRecoveryFieldChange({ index, e })} />
+                        </Field>
+                    )
+                    if (field.isInventoryShortage) {
+                        return (
+                            <section className='sx-record' key={index}>
+                                <div className='sx-record-head'>
+                                    <div><strong>Inventory shortage recovery</strong><span className='ux-note'>{`${naira(field.recoveryMaxAmount)} owed`}</span></div>
+                                    {remove}
+                                </div>
+                                <div className='sx-fields'>
+                                    {receiptNo}
+                                    <Field label='Amount'><input name='recoveryAmount' type='number' value={field.recoveryAmount} disabled={isView} onChange={(e) => handleRecoveryFieldChange({ index, e })} /></Field>
+                                    <Field label='Recovery point'><select name='recoveryPoint' value={field.recoveryPoint} disabled={isView} onChange={(e) => handleRecoveryFieldChange({ index, e })}>{pointChoices}</select></Field>
+                                    {transferTo}
+                                </div>
+                                {receipt}
+                            </section>
+                        )
+                    }
+                    return (
+                        <section className='sx-record' key={index}>
+                            <div className='sx-record-head'>
+                                <div><strong>Debt recovery</strong><span className='ux-note'>{field.recoverySales ? 'Debt chosen' : 'Choose which debt it pays'}</span></div>
+                                {remove}
+                            </div>
+                            <div className='sx-fields'>
+                                <Field label='Debt it pays' wide>
+                                    <select name='recoverySales' value={field.recoverySales} disabled={isView} onChange={(e) => handleRecoveryFieldChange({ index, e })}>
+                                        <option value=''>Choose the debt</option>
+                                        {sales.map((sale) => {
+                                            if (months[new Date(sale.postingDate).getMonth()] === recoveryMonth && String(new Date(sale.postingDate).getFullYear()) === String(recoveryYear)) {
+                                                return sale.record.map((record, rIndex) => {
+                                                    if (record.employeeId === recoveryEmployeeId && (Number(record.debt) + Number(record.shortage) - Number(record.debtRecovered || 0)) > 0) {
+                                                        return <option key={`${sale.createdAt}-${rIndex}`} value={sale.createdAt}>{`${sale.postingDate} - ${Number(record.debtRecovered || 0) > 0 ? 'Remaining Debt' : 'Debt'}: ${'₦' + (Number(record.debt) + Number(record.shortage) - Number(record.debtRecovered || 0)).toLocaleString()}`}</option>
+                                                    }
+                                                    return undefined
+                                                })
+                                            }
+                                            return undefined
+                                        })}
+                                        {employees.map((employee) => {
+                                            if (employee.i_d === recoveryEmployeeId) {
+                                                return employee.employeeDebtList?.map((empDebt, dIndex) => {
+                                                    if (months[new Date(empDebt.postingDate).getMonth()] === recoveryMonth && String(new Date(empDebt.postingDate).getFullYear()) === String(recoveryYear)) {
+                                                        return <option key={`${recoveryEmployeeId}-${dIndex}`} value={`${recoveryEmployeeId}-${dIndex}`}>{`${empDebt.postingDate} - ${Number(empDebt.debtRecovered || 0) > 0 ? 'Remaining Debt' : 'Debt'}: ${'₦' + (Number(empDebt.debtAmount) - Number(empDebt.debtRecovered ? empDebt.debtRecovered : 0)).toLocaleString()}`}</option>
+                                                    }
+                                                    return undefined
+                                                })
+                                            }
+                                            return undefined
+                                        })}
+                                    </select>
+                                </Field>
+                                {receiptNo}
+                                <Field label='Amount' hint={!field.recoverySales ? 'Choose the debt first.' : undefined}>
+                                    <input name='recoveryAmount' type='number' value={field.recoveryAmount} disabled={!field.recoverySales || isView} onChange={(e) => handleRecoveryFieldChange({ index, e })} />
+                                </Field>
+                                <Field label='Reason'>
+                                    <select name='recoveryReason' value={field.recoveryReason} disabled={!field.recoverySales || !canEditReceipt} onChange={(e) => handleRecoveryFieldChange({ index, e })}>
+                                        <option value=''>Choose the reason</option>
+                                        {recoveryReasons.map((reason) => <option key={reason.i_d} value={reason.i_d}>{reason.value}</option>)}
+                                    </select>
+                                </Field>
+                                <Field label='Recovery point'><select name='recoveryPoint' value={field.recoveryPoint} disabled={isView} onChange={(e) => handleRecoveryFieldChange({ index, e })}>{pointChoices}</select></Field>
+                                <Field label='Recovery location'>
+                                    <select name='recoveryLocation' value={field.recoveryLocation} disabled={isView} onChange={(e) => handleRecoveryFieldChange({ index, e })}>
+                                        <option value=''>Choose the location</option>
+                                        {Object.keys(salesUnits).filter((unit) => unit).map((saleUnit) => <option key={saleUnit} value={saleUnit}>{saleUnit.toUpperCase()}</option>)}
+                                    </select>
+                                </Field>
+                                {transferTo}
+                                <Field label='Recovery date'><input name='recoveryDate' type='date' value={field.recoveryDate} disabled={isView} onChange={(e) => handleRecoveryFieldChange({ index, e })} /></Field>
+                            </div>
+                            {receipt}
+                        </section>
+                    )
+                })}
+            </SlideOver>
+        )
+    }
+
+    const rentalPanel = () => {
+        const label = curApproval ? (curApproval.approved ? rentalsStatus : (isApprover ? 'Approve request' : 'Request approval')) : (postsNow ? 'Post rental' : 'Request approval')
+        const ready = rentalFields.paymentAmount && rentalFields.expectedPayment
+        const pointChoices = Object.keys(payPoints)
+            // Only payment methods assigned to Rental Sales in Settings.
+            .filter((payPoint) => { const m = paymentMethods.find((mm) => mm.name === payPoint); return !Array.isArray(m?.modules) || m.modules.includes('rentalSales') })
+            .filter((payPoint) => isView || !['moniepoint1', 'moniepoint3'].includes(payPoint))
+        return (
+            <SlideOver
+                wide
+                className='salesx-panel'
+                title={curRent ? `Rent for ${curRent.rentalSpace || 'a space'}, ${curRent.paymentMonth || ''}`.trim() : curApproval ? 'Rental payment request' : 'Record a rental payment'}
+                subtitle={curRent ? `Paid ${getDate(curRent.paymentDate || curRent.postingDate)} by ${curRent.receivedFrom || 'the tenant'}` : 'Last month\'s balance for the space comes in as previous debt.'}
+                footer={(!isView || curApproval !== null) ? (
+                    <div className='sx-foot'>
+                        <Button variant='primary' disabled={!ready} title={ready ? undefined : 'Enter the rent and the payment first'} onClick={postRental}>{label}</Button>
+                        {progressNote(rentalPostingProgress)}
+                    </div>
+                ) : progressNote(rentalPostingProgress)}
+                onClose={closePanel}
+            >
+                {requestNote}
+                <div className='sx-buttons'>
+                    {isView && curRent ? <Button onClick={() => setShowReceipt(true)}><IoReceiptOutline /> Print rental receipt</Button> : null}
+                    {curRent && admin && !saleEmployee ? <Button variant='danger' onClick={() => setAsking({ kind: 'rental', item: curRent })}>Delete rental payment</Button> : null}
+                    {curApproval && mayRemoveRequest ? <Button variant='danger' onClick={() => setAsking({ kind: 'request', item: curApproval, section: 'postrentals' })}>Delete request</Button> : null}
+                </div>
+                <div className='sx-fields'>
+                    <Field label='Payment date'>
+                        <input name='paymentDate' type='date' value={rentalFields.paymentDate} max={today()} disabled={isView} onChange={(e) => {
+                            if (new Date(e.target.value) <= new Date()) handleRentalFieldChange(e)
+                            else { setAlertState('error'); setAlert('You cannot set the payment date in the future!'); setAlertTimeout(5000) }
+                        }} />
+                    </Field>
+                    <Field label='Rental space'>
+                        <select name='rentalSpace' value={rentalFields.rentalSpace} disabled={isView} onChange={handleRentalFieldChange}>
+                            <option value=''>Choose the space</option>
+                            {rentalSpaces.map((space) => <option key={space}>{space}</option>)}
+                        </select>
+                    </Field>
+                    <Field label='For the month of'>
+                        <select name='paymentMonth' value={rentalFields.paymentMonth} disabled={isView} onChange={handleRentalFieldChange}>
+                            <option value=''>Choose the month</option>
+                            {months.map((month) => <option key={month} value={month}>{month}</option>)}
+                        </select>
+                    </Field>
+                    <Field label='Shop rent'><input name='rentalAmount' type='number' value={rentalFields.rentalAmount} disabled={isView} onChange={handleRentalFieldChange} /></Field>
+                    <Field label='Previous debt' hint={"Last month's balance for this space."}><input name='rentalDebt' type='number' value={rentalFields.rentalDebt} disabled readOnly /></Field>
+                    <Field label='Expected payment'><input name='expectedPayment' type='number' value={rentalFields.expectedPayment} disabled readOnly /></Field>
+                    <Field label='Payment amount'><input name='paymentAmount' type='number' value={rentalFields.paymentAmount} disabled={isView} onChange={handleRentalFieldChange} /></Field>
+                    <Field label='Balance remaining'><input name='balanceRemaining' type='number' value={rentalFields.balanceRemaining} disabled readOnly /></Field>
+                    <Field label='Payment point'>
+                        <select name='payPoint' value={rentalFields.payPoint} disabled={isView} onChange={handleRentalFieldChange}>
+                            <option value=''>Choose the payment point</option>
+                            {pointChoices.map((payPoint) => <option key={payPoint} value={payPoint}>{payPointAccounts[payPoint]}</option>)}
+                        </select>
+                    </Field>
+                    <Field label='Receipt number' hint={!rentalFields?.payPoint && !isView ? 'Choose the payment point first.' : undefined}>
+                        <input name='rentalReceipt' type='text' value={rentalFields?.rentalReceipt || ''} disabled={isView || !rentalFields?.payPoint} onChange={handleRentalFieldChange} />
+                    </Field>
+                    <Field label='Received from' wide><input name='receivedFrom' type='text' value={rentalFields.receivedFrom} disabled={isView} onChange={handleRentalFieldChange} /></Field>
+                </div>
+                {receiptBlock({
+                    title: 'Rental receipt',
+                    src: rentalFields?.imgId ? fileSrc(rentalFields.imgId) : '',
+                    viewLink: rentalFields?.viewLink,
+                    file: rentalReceiptUpload,
+                    onPick: (e) => handleRentalReceiptSelect(e),
+                    onUpload: () => handleRentalReceiptUpload(rentalReceiptUpload),
+                    uploadShown: !!rentalReceiptUpload,
+                    removeShown: (admin && !!rentalFields?.imgId) || !!rentalReceiptUpload,
+                    onRemove: () => { setRentalReceiptUpload(null); if (rentalFields?.imgId) handleRentalReceiptDelete(rentalFields?.imgId) },
+                })}
+            </SlideOver>
+        )
+    }
+
+    const reportsTab = () => (
+        <div className='sx-reports'>
+            <Card title='Sales report' description={`Every sales day from ${getDate(restricted ? new Date(clampFrom).toISOString().slice(0, 10) : saleFrom)} to ${getDate(restricted ? new Date(clampTo).toISOString().slice(0, 10) : saleTo)}${saleEmployee ? `, for ${who(saleEmployee)}` : ''}, as the Sales days tab shows them.`}>
+                <div className='sx-fields'>
+                    {dateFields}
+                </div>
+                {mayReport
+                    ? <Button variant='primary' disabled={!(saleFrom && saleTo)} onClick={() => { calculateReportSales(); if (saleTo && saleFrom) setShowReport(true) }}><IoDocumentTextOutline /> Print sales report</Button>
+                    : <p className='ux-note'>Printing sales reports needs the export sales report permission. Ask a workspace admin.</p>}
+            </Card>
+            <Card title='Debt report' description='What each employee owed and paid back in a month, or one employee in detail.'>
+                <div className='sx-fields'>
+                    <Field label='Employee'>
+                        <select value={debtAsk.employeeId} onChange={(e) => setDebtAsk((was) => ({ ...was, employeeId: e.target.value }))}>
+                            <option value=''>Every employee</option>
+                            {activePeople.map(personOption)}
+                        </select>
+                    </Field>
+                    <Field label='Month'>
+                        <select value={debtAsk.month} onChange={(e) => setDebtAsk((was) => ({ ...was, month: e.target.value }))}>
+                            {months.map((month) => <option key={month}>{month}</option>)}
+                        </select>
+                    </Field>
+                    <Field label='Year'>
+                        <select value={debtAsk.year} onChange={(e) => setDebtAsk((was) => ({ ...was, year: e.target.value }))}>
+                            {years.map((year) => <option key={year}>{year}</option>)}
+                        </select>
+                    </Field>
+                </div>
+                {mayReport
+                    ? <Button variant='primary' onClick={() => setShowDebtReport(true)}><IoDocumentTextOutline /> Print debt report</Button>
+                    : <p className='ux-note'>Printing debt reports needs the export sales report permission. Ask a workspace admin.</p>}
+            </Card>
+            {mayDocs ? <SalesPartnerReports onOpenRef={(number) => { setDocAsk(number); changeView('documents') }} /> : null}
+        </div>
+    )
+
+    const dateFields = (
         <>
+            <Field label='From'>
+                <input name='salesfrom' type='date' value={saleFrom} disabled={!allowBacklogs}
+                    min={restricted ? viewDays.dayStart : undefined} max={restricted ? viewDays.today : undefined}
+                    onChange={(e) => {
+                        let val = e.target.value
+                        if (restricted) { if (val < viewDays.dayStart) val = viewDays.dayStart; if (val > viewDays.today) val = viewDays.today }
+                        setSaleFrom(val)
+                        setSaleEmployee('')
+                    }} />
+            </Field>
+            <Field label='To'>
+                <input name='salesto' type='date' value={saleTo} disabled={!allowBacklogs}
+                    min={restricted ? viewDays.dayStart : undefined} max={restricted ? viewDays.today : undefined}
+                    onChange={(e) => {
+                        let val = e.target.value
+                        if (restricted) { if (val < viewDays.dayStart) val = viewDays.dayStart; if (val > viewDays.today) val = viewDays.today }
+                        setSaleTo(val)
+                        setSaleEmployee('')
+                    }} />
+            </Field>
+        </>
+    )
+
+    const stats = view === 'sales' ? (
+        <div className='ux-stats'>
+            <Stat label='Sales in these dates' value={naira(sum(posted, 'total'))} note={countOf(posted.length, 'sales day', 'sales days')} />
+            <Stat label='Bank and cash' value={naira(sum(posted, 'bank') + sum(posted, 'cash'))} note={`Bank ${naira(sum(posted, 'bank'))}, cash ${naira(sum(posted, 'cash'))}`} />
+            <Stat label='Debts still owed' value={naira(sum(posted, 'debts'))} tone={sum(posted, 'debts') > 0 ? 'warn' : ''} note={`Recovered ${naira(sum(posted, 'recovered'))}`} onOpen={recoveryVal || admin ? () => changeView('recovery') : undefined} openLabel='Go to debt recovery' />
+            <Stat label='Requests' value={countOf(waitingIn.sales, 'waiting', 'waiting')} tone={waitingIn.sales ? 'warn' : ''} note={approvedIn.sales ? `${approvedIn.sales} approved, not yet posted` : 'Sales and products for approval'} onOpen={waitingIn.sales || approvedIn.sales ? () => { setStateFilter(waitingIn.sales ? 'waiting' : 'approved'); setFiltersOpen(true) } : undefined} openLabel='Show the requests' />
+        </div>
+    ) : view === 'rentals' ? (
+        <div className='ux-stats'>
+            <Stat label='Rent collected' value={naira(sum(rentRows.filter((row) => !row.request), 'paid'))} note={countOf(rentRows.filter((row) => !row.request).length, 'payment', 'payments')} />
+            <Stat label='Rent expected' value={naira(sum(rentRows.filter((row) => !row.request), 'expected'))} />
+            <Stat label='Balance owed' value={naira(sum(rentRows.filter((row) => !row.request), 'balance'))} tone={sum(rentRows.filter((row) => !row.request), 'balance') > 0 ? 'warn' : ''} />
+            <Stat label='Requests' value={countOf(waitingIn.rentals, 'waiting', 'waiting')} tone={waitingIn.rentals ? 'warn' : ''} note={approvedIn.rentals ? `${approvedIn.rentals} approved, not yet posted` : 'Rentals for approval'} onOpen={waitingIn.rentals || approvedIn.rentals ? () => { setStateFilter(waitingIn.rentals ? 'waiting' : 'approved'); setFiltersOpen(true) } : undefined} openLabel='Show the requests' />
+        </div>
+    ) : view === 'recovery' ? (
+        <div className='ux-stats'>
+            <Stat label='Recovery requests' value={String(recoveryRows.length)} note='In these dates' />
+            <Stat label='Waiting for approval' value={String(waitingIn.recovery)} tone={waitingIn.recovery ? 'warn' : ''} onOpen={waitingIn.recovery ? () => { setStateFilter('waiting'); setFiltersOpen(true) } : undefined} openLabel='Show the waiting requests' />
+            <Stat label='Approved, not posted' value={String(approvedIn.recovery)} onOpen={approvedIn.recovery ? () => { setStateFilter('approved'); setFiltersOpen(true) } : undefined} openLabel='Show the approved requests' />
+            <Stat label='Amount asked for' value={naira(sum(recoveryRows, 'amount'))} />
+        </div>
+    ) : null
+
+    const newButton = {
+        sales: <Button variant='primary' onClick={() => startNew('sales')}><IoAdd /> {!isView && !curApproval && fields.length ? 'Go back to the sales day' : 'Post a sales day'}</Button>,
+        rentals: <Button variant='primary' onClick={() => startNew('rentals')}><IoAdd /> Record a rental payment</Button>,
+        recovery: <Button variant='primary' onClick={() => startNew('recovery')}><IoAdd /> Recover a debt</Button>,
+    }[view]
+
+    return (
+        <main className='ux salesx'>
+            <SectionHead
+                title='Sales'
+                description={view === 'documents' ? 'Quotes, sales orders and invoices for customers, the same ones Customers and Vendors keeps.'
+                    : `${countOf(posted.length, 'sales day', 'sales days')} from ${getDate(saleFrom)} to ${getDate(saleTo)}, ${naira(sum(posted, 'total'))} sold.`}
+                actions={(
+                    <>
+                        <Button onClick={handleSyncOfflineSales} disabled={isSyncing} title='Send sales saved on this device while it was offline'><IoCloudUploadOutline /> {isSyncing ? 'Sending...' : 'Send offline sales'}</Button>
+                        {listing && mayReport ? <Button disabled={!shownRows.length} onClick={() => setExporting(true)}><IoDownloadOutline /> Export</Button> : null}
+                        {view === 'sales' && mayReport ? <Button onClick={() => { calculateReportSales(); if (saleTo && saleFrom) setShowReport(true) }}><IoDocumentTextOutline /> Print sales report</Button> : null}
+                        {newButton || null}
+                    </>
+                )}
+            />
+
+            {(autoPostRunning || autoPostLog.length > 0) ? (
+                <Card
+                    className='sx-auto'
+                    title={`Automatic sales posting: ${autoPostRunning ? 'running' : 'stopped'}`}
+                    description='Posts each day the Session Manager has closed, one step at a time.'
+                    actions={autoPostRunning ? <Button small onClick={() => {
+                        window.localStorage.removeItem('auto-sales')
+                        autoPostStopRef.current = true
+                        setAutoPostSales(false)
+                        appendAutoPostLog('Automatic sales posting stop requested. The current step will finish before stopping.', 'info')
+                    }}>Stop after this step</Button> : null}
+                >
+                    <ol className='sx-auto-log'>
+                        {autoPostLog.map((log) => (
+                            <li key={log.createdAt} className={`is-${log.state || 'info'}`}>
+                                <span>{new Date(log.createdAt).toLocaleTimeString()}</span>
+                                <p>{log.message}</p>
+                            </li>
+                        ))}
+                    </ol>
+                </Card>
+            ) : null}
+
+            {stats}
+
             <WaitingApprovals
+                inKit
                 module='sales'
                 moduleName='Sales'
                 groups={[
@@ -3448,2062 +4375,179 @@ const Sales = () => {
                     { key: 'recovery', sections: ['postrecovery'], one: 'debt recovery', many: 'debt recoveries', open: 'Open the next recovery' },
                 ]}
             />
-            <div className={`sales sales-page${mobileDetailOpen ? ' mobile-detail-open' : ''}`}>
-                {/* Receipts Modal Trigger State  */}
-                <PaymentReceiptsModal open={showReceiptsModal} onClose={() => setShowReceiptsModal(false)} paymentReceipts={paymentReceipts} />
-                {showApprovalBox && <ApprovalBox
-                    onClose={() => {
-                        setShowApprovalBox(false)
-                        setApprovalStatus(false)
-                        setApprovalMessage('')
-                        setAddingProducts(false)
-                        setPostingRecovery(false)
-                    }}
-                    module={'sales'}
-                    section={productAdd ? 'addSalesProduct' : `post${salesOpts}`}
-                    postApprovalUpdate={() => {
-                        if (productAdd) {
-                            postApprovalUpdate(company, 'sales', `addSalesProduct`, curSale.approval)
-                        } else {
-                            postApprovalUpdate(company, 'sales', `post${salesOpts}`, curApproval)
-                        }
-                    }}
-                />}
-                {showReport && <SalesReport
-                    reportSales={reportSales}
-                    reportDebts={calculateDebtReport()}
-                    multiple={isMultiple}
-                    setShowReport={(value) => {
-                        setShowReport(value)
-                        if (!saleEmployee) {
-                            setReportSales(null)
-                        }
-                    }}
-                    fromDate={(companyRecord?.status !== 'admin' && !allowBacklogs) ? (new Date(saleFrom).getTime() < new Date(getViewDays().dayStart).getTime() ? getViewDays().dayStart : saleFrom) : saleFrom}
-                    toDate={(companyRecord?.status !== 'admin' && !allowBacklogs) ? (new Date(saleTo).getTime() > new Date(getViewDays().today).getTime() ? getViewDays().today : saleTo) : saleTo}
-                />}
-
-                {showDebtReport && <DebtReport
-                    reportDebts={calculateDebtReport()}
-                    multiple={recoveryEmployeeId === ''}
-                    setShowDebtReport={(value) => {
-                        setShowDebtReport(value)
-                    }}
-                    recoveryEmployeeId={recoveryEmployeeId}
-                    recoveryMonth={recoveryMonth}
-                    recoveryYear={recoveryYear}
-                />}
-                {showReceipt && <RentalReceipt
-                    rentalSale={curRent}
-                    month={months[new Date(Date.now()).getMonth()]}
-                    setShowReceipt={(value) => {
-                        setShowReceipt(value)
-                    }}
-                />}
-                {actionMessage && <Notify
-                    notifyMessage={alert}
-                    notifyState={alertState}
-                    timeout={alertTimeout}
-                    actionMessage={actionMessage}
-                    action={() => {
-                        setActionMessage('Calculating...')
-                        acceptSalesDebt()
-                    }}
-                />}
-                {(autoPostRunning || autoPostLog.length > 0) && <div className='sales-auto-post-panel'>
-                    <div className='sales-auto-post-head'>
-                        <div>
-                            <span>Auto Posting Assistant</span>
-                            <strong>{autoPostRunning ? 'Running' : 'Stopped'}</strong>
-                        </div>
-                        {autoPostRunning && <button type='button' onClick={() => {
-                            window.localStorage.removeItem('auto-sales')
-                            autoPostStopRef.current = true
-                            setAutoPostSales(false)
-                            appendAutoPostLog('Automatic sales posting stop requested. The current step will finish before stopping.', 'info')
-                        }}>
-                            Stop after current step
-                        </button>}
-                    </div>
-                    <div className='sales-auto-post-log'>
-                        {autoPostLog.map((log) => (
-                            <div key={log.createdAt} className={`sales-auto-post-row ${log.state || 'info'}`}>
-                                <span>{new Date(log.createdAt).toLocaleTimeString()}</span>
-                                <p>{log.message}</p>
-                            </div>
-                        ))}
-                    </div>
-                </div>}
-                {productAdd && <AddProduct
-                    companyRecord={companyRecord}
-                    centralCompany={centralCompany}
-                    products={products}
-                    productAdd={productAdd}
-                    setProductAdd={setProductAdd}
-                    uoms={uoms}
-                    categories={categories}
-                    wrhs={wrhs}
-                    isProductView={isProductView}
-                    curSale={curSale}
-                    setIsProductView={setIsProductView}
-                    handleProductSales={handleProductSales}
-                    salesEntries={salesEntries}
-                    setSalesEntries={setSalesEntries}
-                    fields={fields}
-                    getDate={getDate}
-                    addingProducts={addingProducts}
-                    setAddingProducts={setAddingProducts}
-                    setPostedProducts={setPostedProducts}
-                    runApprovalWorkFlow={runApprovalWorkFlow}
-                    isProductApprover={isProductApprover}
-                />}
-                <div className='emplist saleslist' ref={scrollRef}>
-                    <div className='sales-sidebar-intro'>
-                        <button
-                            type='button'
-                            className='mobile-detail-trigger'
-                            onClick={() => {
-                                setMobileDetailOpen(true)
-                            }}
-                        >
-                            Open Workspace
-                        </button>
-                        <div className='sales-kicker'>Revenue Operations</div>
-                        <h2 className='sales-title'>Sales</h2>
-                        <p className='sales-copy'>
-                            Navigate sales, rentals, recoveries, approvals, and product detail posting from a tidier revenue workspace.
-                        </p>
-                        <div className='sales-stat-row'>
-                            <div className='sales-stat-card'>
-                                <span>Sales Records</span>
-                                <strong>{sales.length}</strong>
-                            </div>
-                            {/* <div className='sales-stat-card'>
-                                <span>Rental Records (last 30 days)</span>
-                                <strong>{rentals.length}</strong>
-                            </div> */}
-                        </div>
-                    </div>
-                    {(companyRecord.status === 'admin' || companyRecord?.permissions.includes('export_sales_report')) && <FaTableCells
-                        className='allslrepicon'
-                        onClick={() => {
-                            calculateReportSales()
-                            if (saleTo && saleFrom) {
-                                setShowReport(true)
-                            }
-                        }}
-                    />}
-                    <div className='sales-left-filter-bar'>
-                        <div className='sales-left-filter-card'>
-                            <div className='sales-left-filter-label'>Date From</div>
-                            <input
-                                className='sales-left-date-input'
-                                name='salesfrom'
-                                type='date'
-                                placeholder='From'
-                                value={saleFrom}
-                                disabled={!allowBacklogs}
-                                min={(companyRecord?.status !== 'admin' && !allowBacklogs) ? getViewDays().dayStart : undefined}
-                                max={(companyRecord?.status !== 'admin' && !allowBacklogs) ? getViewDays().today : undefined}
-                                onChange={(e) => {
-                                    let val = e.target.value;
-                                    if (companyRecord?.status !== 'admin' && !allowBacklogs) {
-                                        const { dayStart, today } = getViewDays();
-                                        if (val < dayStart) val = dayStart;
-                                        if (val > today) val = today;
-                                    }
-                                    setSaleFrom(val)
-                                    setSaleEmployee('')
-                                }}
-                            />
-                        </div>
-                        <div className='sales-left-filter-card'>
-                            <div className='sales-left-filter-label'>Date To</div>
-                            <input
-                                className='sales-left-date-input'
-                                name='salesto'
-                                type='date'
-                                placeholder='To'
-                                value={saleTo}
-                                disabled={!allowBacklogs}
-                                min={(companyRecord?.status !== 'admin' && !allowBacklogs) ? getViewDays().dayStart : undefined}
-                                max={(companyRecord?.status !== 'admin' && !allowBacklogs) ? getViewDays().today : undefined}
-                                onChange={(e) => {
-                                    let val = e.target.value;
-                                    if (companyRecord?.status !== 'admin' && !allowBacklogs) {
-                                        const { dayStart, today } = getViewDays();
-                                        if (val < dayStart) val = dayStart;
-                                        if (val > today) val = today;
-                                    }
-                                    setSaleTo(val)
-                                    setSaleEmployee('')
-                                }}
-                            />
-                        </div>
-                    </div>
-                    <div className='sales-left-action-row'>
-                        <button className="sales-left-sync-btn" onClick={handleSyncOfflineSales} disabled={isSyncing}>{isSyncing ? 'Syncing...' : 'Sync()'}</button>
-                    </div>
-                    <div className='sales-left-toggle-bar'
-                        onClick={handleSalesOpts1}
-                    >
-                        <div name='sales' className={salesOpts1 === 'sales' ? 'sales-left-toggle-chip active' : 'sales-left-toggle-chip'}>Sales</div>
-                        <div name='rentals' className={salesOpts1 === 'rentals' ? 'sales-left-toggle-chip active' : 'sales-left-toggle-chip'}>Rentals</div>
-                        <div name='recovery' className={salesOpts1 === 'recovery' ? 'sales-left-toggle-chip active' : 'sales-left-toggle-chip'}>Recovery</div>
-                    </div>
-                    {salesOpts1 === 'sales' && companyRecord.status === 'admin' && <div className='sales-left-select-wrap'>
-                        <select
-                            className='sales-left-select'
-                            name='employeeId'
-                            type='text'
-                            value={saleEmployee}
-                            onChange={(e) => {
-                                setSaleEmployee(e.target.value)
-                            }}
-                        >
-                            <option value=''>All Sales Persons</option>
-                            {employees.filter((fltemp) => {
-                                if (fltemp.dismissalDate) {
-                                    if (new Date(fltemp.dismissalDate).getTime() >= new Date(saleFrom).getTime()) {
-                                        return fltemp
-                                    }
-                                } else {
-                                    return fltemp
-                                }
-                                return false
-                            }).map((employee) => {
-                                return (
-                                    <option
-                                        key={employee.i_d}
-                                        value={employee.i_d}
-                                    >
-                                        {`(${employee.i_d}) ${employee.firstName.toUpperCase()} ${employee.lastName.toUpperCase()} - ${employee.position}`}
-                                    </option>
-                                )
-                            })}
-                        </select>
-                    </div>}
-                    {salesOpts1 === 'sales' && (reportSales ? [reportSales] : [...ftrApprovals, ...sales]).filter((ftrsale) => {
-                        const slCreatedAt = new Date(ftrsale.postingDate).getTime()
-                        let fromDate = new Date(saleFrom).getTime()
-                        let toDate = new Date(saleTo).getTime()
-                        if (companyRecord?.status !== 'admin' && !allowBacklogs) {
-                            const { dayStart, today } = getViewDays();
-                            const dayStartTime = new Date(dayStart).getTime();
-                            const todayTime = new Date(today).getTime();
-                            fromDate = Math.max(fromDate, dayStartTime);
-                            toDate = Math.min(toDate, todayTime);
-                        }
-
-                        if (slCreatedAt >= fromDate && slCreatedAt <= toDate
-                        ) {
-                            return ftrsale
-                        }
-                        return false
-                    }).sort((a, b) => (new Date(b.postingDate).getTime()) - (new Date(a.postingDate)).getTime()).map((sale, index) => {
-                        if (sale.isApproval) {
-                            const { createdAt, postingDate, message, handlerId, approved, approvers } = sale
-                            var textColor = 'red'
-                            if (approved) {
-                                textColor = 'green'
-                            }
-                            return (
-                                <div className={'dept sldept' + (curApproval?.createdAt === createdAt ? ' curview' : '')} key={index}
-                                    onClick={(e) => {
-                                        handleApprovalViewClick(sale)
-                                    }}
-                                >
-                                    <div className='dets sldets'>
-                                        <div>Approval Type: <b>{'SALES'}</b></div>
-                                        <div>Posting Date: <b>{getDate(postingDate)}</b></div>
-                                        <div>Approval Status: <b style={{ color: textColor }}>{message ? 'REJECTED' : (approved ? 'APPROVED' : 'AWAITING APPROVAL')}</b></div>
-                                        {message && <div>Message: <b>{message}</b></div>}
-                                        <div className='deptdesc'>{`Requested By ID:`} <b>{`${handlerId}`}</b></div>
-                                        {approvers?.length &&
-                                            <div
-                                                className='deptdesc'
-                                                style={{
-                                                    fontWeight: 'bold',
-                                                    fontSize: '13px',
-                                                    color: 'greenyellow',
-                                                    background: 'rgba(0,0,0,0.7)',
-                                                    width: 'fit-content',
-                                                    padding: '5px',
-                                                    borderRadius: '8px',
-                                                    border: 'solid greenyellow 3px',
-                                                }}
-                                            >
-                                                ## SALES VERIFIED ##
-                                            </div>
-                                        }
-                                    </div>
-                                    {(companyRecord.status === 'admin' && !saleEmployee) && <div
-                                        className='edit'
-                                        name='delete'
-                                        style={{ color: 'red', background: 'white', borderRadius: '8px', padding: '5px 10px', border: 'solid red 1.3px' }}
-                                        onClick={async () => {
-                                            setAlertState('info')
-                                            setAlert('Deleting Approval Data...')
-                                            setAlertTimeout(100000)
-
-                                            const resp = await removeApproval(company, 'sales', 'postsales', {
-                                                createdAt: createdAt,
-                                                postingDate: postingDate
-                                            })
-
-                                            if (resp.completed) {
-                                                setAlertState('success')
-                                                setAlert('Deleted Approval Data Successfully!')
-                                                setAlertTimeout(1000)
-                                                setKitchenRecords([])
-                                                setCurSale(null)
-                                            }
-
-                                        }}
-                                    >
-                                        Delete
-                                    </div>}
-                                </div>
-                            )
-                        } else {
-                            const productApproval = productsApprovals.find((prappr) => {
-                                return prappr.link === sale.createdAt
-                            })
-
-                            if (productApproval) {
-                                sale.approval = productApproval
-                            }
-                            const { createdAt, postingDate, totalCashSales, totalDebt, totalSalesDebt, record,
-                                totalShortage, totalDebtRecovered, totalBankSales, productsRef,
-                                totalInventoryShortageDue, approval
-                            } = sale
-
-                            let unAccountedSalesDebt = 0
-                            let countedSalesDebt = 0
-                            record.forEach((rec) => {
-                                unAccountedSalesDebt += Number(rec.unAccountedSales || 0)
-                                if (rec.isDebtSales) {
-                                    countedSalesDebt += 1
-                                }
-                                //    if (Number(rec.debt || 0) === Number(rec.unAccountedSales || 0)){
-                                //     }
-                            })
-                            let adjProductsRef = productsRef ? productsRef : null
-
-                            if (Math.round(unAccountedSalesDebt) < 200 && countedSalesDebt === 0) {
-                                adjProductsRef = 'auto-generated'
-                                sale.productsRef = 'auto-generated'
-                            }
-
-                            textColor = 'red'
-                            if (approval?.approved) {
-                                textColor = 'green'
-                            }
-                            return (
-                                <div className={'dept sldept' + (curSale?.createdAt === createdAt ? ' curview' : '')} key={index}
-                                    ref={(el) => { if (el && createdAt) saleCardRefs.current[createdAt] = el; }}
-                                    onClick={(e) => {
-                                        handleViewClick(sale)
-                                    }}
-                                >
-                                    {adjProductsRef ?
-                                        <div
-                                            className='slprd'
-                                            onClick={() => {
-                                                setIsProductView(true)
-                                                setProductAdd(true)
-                                            }}
-                                        >
-                                            View Products
-                                        </div>
-                                        : <span
-                                            className='slprd'
-                                            style={{
-                                                border: approval ? `solid ${textColor} 3px` : 'solid black 0px'
-                                            }}
-                                            onClick={() => {
-                                                setProductAdd(true)
-                                                setIsProductView(false)
-                                            }}
-                                        >
-                                            Add Products
-                                        </span>
-                                    }
-                                    {sale?.autoPosted && <span className='auto-slprd'>auto posted</span>}
-                                    <div className='dets sldets'>
-                                        <div>Posting Date: <b>{getDate(postingDate)}</b></div>
-                                        <div>Total Sales: <b>{'₦' + (Number(totalCashSales) + Number(totalBankSales) + Number(totalDebt) - Number(totalSalesDebt || 0) + Number(totalShortage)).toLocaleString()}</b></div>
-                                        <div>Bank: <b>{'₦' + totalBankSales?.toLocaleString()}</b></div>
-                                        <div>Cash: <b>{'₦' + totalCashSales.toLocaleString()}</b></div>
-                                        <div>Debts: <b>{'₦' + (Number(totalDebt) + Number(totalShortage) - Number(totalDebtRecovered ? totalDebtRecovered : 0)).toLocaleString()}</b></div>
-                                        <div>Recovered: <b>{'₦' + (Number(totalDebtRecovered ? totalDebtRecovered : 0)).toLocaleString()}</b></div>
-                                        {/* Distinct from "Debts" (till/cash shortage) above, this is the
-                                        physical-inventory-reconciliation shortage charged to staff for this
-                                        day, recoverable from the Recovery section below or the Reconcile
-                                        Inventory modal. */}
-                                        {(() => {
-                                            const shortage = reconShortageByDate[postingDate] ?? Number(totalInventoryShortageDue || 0)
-                                            return shortage > 0 ? <div>Inventory Shortage: <b>{'₦' + Number(shortage).toLocaleString()}</b></div> : null
-                                        })()}
-                                        <div className='deptdesc'>{`Number of Sales Made:`} <b>{`${record.length}`}</b></div>
-                                        {approval && approval?.approvers?.length &&
-                                            <div
-                                                className='deptdesc'
-                                                style={{
-                                                    fontWeight: 'bold',
-                                                    fontSize: '13px',
-                                                    color: 'greenyellow',
-                                                    background: 'rgba(0,0,0,0.7)',
-                                                    width: 'fit-content',
-                                                    padding: '5px',
-                                                    borderRadius: '8px',
-                                                    border: 'solid greenyellow 3px',
-                                                }}
-                                            >
-                                                ## SALES DEBT PRODUCTS VERIFIED ##
-                                            </div>
-                                        }
-                                    </div>
-                                    {((companyRecord?.status === 'admin' || companyRecord?.permissions.includes('edit_ended_sessions')) && !saleEmployee) && <div
-                                        className='edit'
-                                        name='delete'
-                                        style={{ color: 'red', background: 'white', borderRadius: '8px', padding: '5px 10px', border: 'solid red 1.3px' }}
-                                        onClick={() => {
-                                            setAlertState('info')
-                                            setAlert('You are about to Reverse the selected Sales Record. Please click again if you are sure!')
-                                            setAlertTimeout(5000)
-                                            deleteSales(sale)
-                                        }}
-                                    >
-                                        Reverse
-                                    </div>}
-                                </div>
-                            )
-                        }
-                    })}
-                    {salesOpts1 === 'rentals' && [...ftrApprovals, ...rentals].filter((ftrrent) => {
-                        const slCreatedAt = new Date(ftrrent.paymentDate || ftrrent.postingDate).getTime()
-                        const fromDate = new Date(saleFrom).getTime()
-                        const toDate = new Date(saleTo).getTime()
-                        if (slCreatedAt >= fromDate && slCreatedAt <= toDate
-                        ) {
-                            return ftrrent
-                        }
-                        return false
-                    }).map((rent, index) => {
-                        if (rent.isApproval) {
-                            const { createdAt, postingDate, message, handlerId, approved } = rent
-                            var textColor = 'red'
-                            if (approved) {
-                                textColor = 'green'
-                            }
-                            return (
-                                <div className={'dept sldept' + (curApproval?.createdAt === createdAt ? ' curview' : '')} key={index}
-                                    onClick={(e) => {
-                                        handleApprovalViewClick(rent)
-                                    }}
-                                >
-                                    <div className='dets sldets'>
-                                        <div>Approval Type: <b>{'RENTALS'}</b></div>
-                                        <div>Posting Date: <b>{getDate(postingDate)}</b></div>
-                                        <div>Approval Status: <b style={{ color: textColor }}>{message ? 'REJECTED' : (approved ? 'APPROVED' : 'AWAITING APPROVAL')}</b></div>
-                                        {message && <div>Message: <b>{message}</b></div>}
-                                        <div className='deptdesc'>{`Requested By ID:`} <b>{`${handlerId}`}</b></div>
-                                    </div>
-                                    {(companyRecord.status === 'admin' && !saleEmployee) && <div
-                                        className='edit'
-                                        name='delete'
-                                        style={{ color: 'red', background: 'white', borderRadius: '8px', padding: '5px 10px', border: 'solid red 1.3px' }}
-                                        onClick={async () => {
-                                            setAlertState('info')
-                                            setAlert('Deleting Approval Data...')
-                                            setAlertTimeout(100000)
-
-                                            const resp = await removeApproval(company, 'sales', 'postrentals', {
-                                                createdAt: createdAt,
-                                                postingDate: postingDate
-                                            })
-
-                                            if (resp.completed) {
-                                                setAlertState('success')
-                                                setAlert('Deleted Approval Data Successfully!')
-                                                setAlertTimeout(1000)
-                                                setCurRent(null)
-                                            }
-
-                                        }}
-                                    >
-                                        Delete
-                                    </div>}
-                                </div>
-                            )
-
-                        } else {
-                            const { createdAt, paymentDate, paymentMonth, paymentAmount, balanceRemaining, expectedPayment,
-                                rentalSpace, receivedFrom
-                            } = rent
-                            return (
-                                <div className={'dept' + (curRent?.createdAt === createdAt ? ' curview' : '')} key={index}
-                                    ref={(el) => { if (el && createdAt) rentCardRefs.current[createdAt] = el; }}
-                                    onClick={(e) => {
-                                        handleRentalViewClick(rent)
-                                    }}
-                                >
-                                    <div className='dets sldets'>
-                                        <div>Payment Date: <b>{getDate(paymentDate)}</b></div>
-                                        <div>Rental Space: <b>{rentalSpace.toUpperCase()}</b></div>
-                                        <div>For The Month: <b>{paymentMonth}</b></div>
-                                        <div>Expected Payment: <b>{'₦' + (Number(expectedPayment)).toLocaleString()}</b></div>
-                                        <div>Payment Amount: <b>{'₦' + (Number(paymentAmount)).toLocaleString()}</b></div>
-                                        <div>Balance Remaining: <b>{'₦' + (Number(balanceRemaining)).toLocaleString()}</b></div>
-                                        <div className='deptdesc'>{`Payment Received From:`} <b>{`${receivedFrom}`}</b></div>
-                                    </div>
-                                    {(companyRecord.status === 'admin' && !saleEmployee) && <div
-                                        className='edit'
-                                        name='delete'
-                                        style={{ color: 'red', background: 'white', borderRadius: '8px', padding: '5px 10px', border: 'solid red 1.3px' }}
-                                        onClick={() => {
-                                            setAlertState('info')
-                                            setAlert('You are about to delete the selected Rental Record. Please Delete again if you are sure!')
-                                            setAlertTimeout(5000)
-                                            deleteRental(rent)
-                                        }}
-                                    >
-                                        Delete
-                                    </div>}
-                                </div>
-                            )
-                        }
-                    })}
-                    {salesOpts1 === 'recovery' && [...ftrApprovals].filter((ftrrent) => {
-                        const slCreatedAt = new Date(ftrrent.recoveryDate || ftrrent.postingDate).getTime()
-                        const fromDate = new Date(saleFrom).getTime()
-                        const toDate = new Date(saleTo).getTime()
-                        if (slCreatedAt >= fromDate && slCreatedAt <= toDate
-                        ) {
-                            return ftrrent
-                        }
-                        return false
-                    }).map((recovery, index) => {
-                        if (recovery.isApproval) {
-                            const { createdAt, postingDate, message, handlerId, approved, data } = recovery
-                            var textColor = 'red'
-                            if (approved) {
-                                textColor = 'green'
-                            }
-                            const foundDebtReasons = []
-                            data?.recoveryFields?.forEach((recoveryField) => {
-                                if (Number(recoveryField.recoveryReason || 0) > 1) {
-                                    foundDebtReasons.push(recoveryField.recoveryReason)
-                                }
-                            })
-                            return (
-                                <div className={'dept sldept' + (curApproval?.createdAt === createdAt ? ' curview' : '')} key={index}
-                                    onClick={(e) => {
-                                        handleApprovalViewClick(recovery)
-                                    }}
-                                >
-                                    <div className='dets sldets'>
-                                        <div>Approval Type: <b>{'RECOVERY'}</b></div>
-                                        <div>Posting Date: <b>{getDate(postingDate)}</b></div>
-                                        <div>Approval Status: <b style={{ color: textColor }}>{message ? 'REJECTED' : (approved ? 'APPROVED' : 'AWAITING APPROVAL')}</b></div>
-                                        {message && <div>Message: <b>{message}</b></div>}
-                                        <div className='deptdesc'>{`Requested By ID:`} <b>{`${handlerId}`}</b></div>
-                                        {isApprover && <div className='deptdesc' style={{ fontSize: '13px', color: 'red' }}>
-                                            {foundDebtReasons.length > 0 && <div onClick={() => { setShowReceiptsModal(true) }}><span style={{ fontWeight: 'bold' }}>Void Receipt Reason:</span> {recoveryReasons[Number(foundDebtReasons[0]) - 1].value}</div>}
-                                            {data?.voidReceipt &&
-                                                <div onClick={() => { setShowReceiptsModal(true) }}><span style={{ fontWeight: 'bold' }}>Void Receipt Reason:</span> Receipt "{data?.voidReceipt.voidReceipt}" already used on {data?.voidReceipt.voidReceiptDate} in {data?.voidReceipt.voidReceiptPoint.toUpperCase()}. <span>Click to Find Receipt Report</span></div>}
-                                        </div>}
-                                    </div>
-                                    {(companyRecord.status === 'admin' && !saleEmployee) && <div
-                                        className='edit'
-                                        name='delete'
-                                        style={{ color: 'red', background: 'white', borderRadius: '8px', padding: '5px 10px', border: 'solid red 1.3px' }}
-                                        onClick={async () => {
-                                            setAlertState('info')
-                                            setAlert('Deleting Recovery Approval Data...')
-                                            setAlertTimeout(100000)
-
-                                            const resp = await removeApproval(company, 'sales', 'postrecovery', {
-                                                createdAt: createdAt,
-                                                postingDate: postingDate
-                                            })
-
-                                            if (resp.completed) {
-                                                setAlertState('success')
-                                                setAlert('Deleted Recovery Approval Data Successfully!')
-                                                setAlertTimeout(1000)
-                                                setCurRent(null)
-                                            }
-
-                                        }}
-                                    >
-                                        Delete
-                                    </div>}
-                                </div>
-                            )
-
-                        }
-                        return undefined
-                    })}
-                    {/* {(nextSales === null || salesLoadCount) ? <div ref={loadRef} className='scrollLoad'>
-                    Loading...
-                  </div> :
-                  <div ref={loadRef} className='scrollLoad'>...</div>
-                  } */}
-                    {nextSales?.length === 0 && <div ref={loadRef} className='scrollLoad'>
-                        No More Sales To Load!
-                    </div>}
-                </div>
-                <div className='empview salesview'>
-                    <div className='sales-detail-intro'>
-                        <button
-                            type='button'
-                            className='detail-mobile-back'
-                            onClick={() => {
-                                setMobileDetailOpen(false)
-                            }}
-                        >
-                            <MdArrowBack />
-                            Back to list
-                        </button>
-                        <div className='sales-kicker'>Revenue Workspace</div>
-                        <h2 className='sales-detail-title'>
-                            {salesOpts === 'sales' ? 'Post Daily Sales' : (salesOpts === 'rentals' ? 'Manage Rentals' : 'Recover Debts')}
-                        </h2>
-                        <p className='sales-copy'>
-                            {salesOpts === 'sales'
-                                ? 'Review the selected sales day, add product detail, and preserve the current approval and posting rules.'
-                                : (salesOpts === 'rentals'
-                                    ? 'Inspect and post rental receipts in the refreshed split layout.'
-                                    : 'Handle recovery entries and follow-up collections without changing the logic.')}
-                        </p>
-                        {salesOpts === 'sales' && curSale && <div className='sales-active-meta'>
-                            <span>{getDate(curSale.postingDate)}</span>
-                            <span>{'N' + Number((curSale.totalCashSales || 0) + (curSale.totalBankSales || 0)).toLocaleString()}</span>
-                            <span>{(curSale.record || []).length + ' entries'}</span>
-                        </div>}
-                        {salesOpts === 'rentals' && curRent && <div className='sales-active-meta'>
-                            <span>{getDate(curRent.paymentDate || curRent.postingDate)}</span>
-                            <span>{curRent.rentalSpace || 'Rental'}</span>
-                            <span>{'N' + Number(curRent.paymentAmount || 0).toLocaleString()}</span>
-                        </div>}
-                        {salesOpts === 'recovery' && curApproval?.data && <div className='sales-active-meta'>
-                            <span>{getDate(curApproval.postingDate)}</span>
-                            <span>{(curApproval.data.recoveryFields || []).length + ' recoveries'}</span>
-                            <span>{curApproval.approved ? 'Approved' : 'Pending approval'}</span>
-                        </div>}
-                        {isView && salesOpts === 'sales' &&
-                            (companyRecord.status === 'admin' || companyRecord?.permissions.includes('export_sales_report')) &&
-                            <FaTableCells
-                                className='slrepicon'
-                                title="Sales Report"
-                                onClick={() => {
-                                    setReportSales(curSale)
-                                    setIsMultiple(false)
-                                    setShowReport(true)
-                                }}
-                            />
-                        }
-                        {salesOpts === 'recovery' &&
-                            (companyRecord.status === 'admin' || companyRecord?.permissions.includes('export_sales_report')) &&
-                            <FaTableCells
-                                className='slrepicon'
-                                title="Debt Report"
-                                onClick={() => {
-                                    setShowDebtReport(true)
-                                }}
-                            />
-                        }
-                        {isView && salesOpts === 'rentals' &&
-                            <FaReceipt
-                                className='slrepicon'
-                                title="Rental Receipt"
-                                onClick={() => {
-                                    setShowReceipt(true)
-                                }}
-                            />
-                        }
-                    </div>
-                    {['sales', 'rentals'].includes(salesOpts) && ((fields.length && !isView) ?
-                        <RxReset
-                            className='slsadd'
-                            onClick={() => {
-                                setIsView(false)
-                                setFields([])
-                                setRecoveryFields([])
-                                setAddEmployeeId('')
-                                setAddKitchenEmployeeId('')
-                                setIsDebtSales(false)
-                                setKitchenRecords([])
-                                setCurSale(null)
-                                setCurApproval(null)
-                            }}
-                        /> :
-                        <MdAdd
-                            className='add slsadd'
-                            onClick={() => {
-                                setCurApproval(null)
-                                if (salesOpts === 'sales') {
-                                    setIsView(false)
-                                    setFields([])
-                                    setAddEmployeeId('')
-                                    setAddKitchenEmployeeId('')
-                                    setIsDebtSales(false)
-                                    setKitchenRecords([])
-                                    setCurSale(null)
-                                    setIsApprover(false)
-                                } else if (salesOpts === 'rentals') {
-                                    setIsView(false)
-                                    setRecoveryFields([])
-                                    setRentalFields({ ...defaultRentalFields })
-                                    setCurRent(null)
-                                }
-                            }}
-                        />)
-                    }
-
-                    <div className='salesfm'>
-                        <div className='formtitle padtitle'>
-                            <div className={'frmttle'}>
-                                {`DAILY SALES`}
-                            </div>
-                        </div>
-                        {<div className='salesopts' onClick={handleSalesOpts}>
-                            <div name='sales' className={salesOpts === 'sales' ? 'slopts' : ''}>
-                                <div name='sales'>Sales</div>
-                                {(companyRecord?.status === 'admin' || companyRecord?.permissions.includes('approveSales')) && salesApprovals.length > 0 && <div className='navdivicon1' name="sales">{salesApprovals.length}</div>}
-                                {salesApproved.length > 0 && <div className='navdivicon1 navdivicon1-approved' name="sales">{salesApproved.length}</div>}
-                            </div>
-                            <div name='rentals' className={salesOpts === 'rentals' ? 'slopts' : ''}>
-                                <div name='rentals'>Rentals</div>
-                                {(companyRecord?.status === 'admin' || companyRecord?.permissions.includes('approveRentals')) && rentalsApprovals.length > 0 && <div className='navdivicon1' name="rentals">{rentalsApprovals.length}</div>}
-                                {rentalsApproved.length > 0 && <div className='navdivicon1 navdivicon1-approved' name="rentals">{rentalsApproved.length}</div>}
-                            </div>
-                            {<div name='recovery' className={salesOpts === 'recovery' ? 'slopts' : ''}>
-                                <div name='recovery'>Debt Recovery</div>
-                                {(companyRecord?.status === 'admin' || companyRecord?.permissions.includes('approveRecovery')) && recoveryApprovals.length > 0 && <div className='navdivicon1' name="recovery">{recoveryApprovals.length}</div>}
-                                {recoveryApproved.length > 0 && <div className='navdivicon1 navdivicon1-approved' name="recovery">{recoveryApproved.length}</div>}
-                            </div>}
-                        </div>}
-                        <ApprovalDatesPanel sections={[
-                            { label: 'Sales', pending: salesApprovals, approved: salesApproved },
-                            { label: 'Rentals', pending: rentalsApprovals, approved: rentalsApproved },
-                            { label: 'Debt Recovery', pending: recoveryApprovals, approved: recoveryApproved },
-                        ]} />
-                        {salesOpts === 'sales' && (!isView && <div className='addnewsales'>
-                            <div className='inpcov'>
-                                <div>Kitchen Person ID</div>
-                                <select
-                                    className='forminp'
-                                    name='kitchenEmployeeId'
-                                    type='text'
-                                    value={addKitchenEmployeeId}
-                                    onChange={(e) => {
-                                        setAddKitchenEmployeeId(e.target.value)
-                                    }}
-                                >
-                                    <option value=''>Select Kitchen Person</option>
-                                    {employees.filter((fltemp) => {
-                                        var ct = 0
-                                        fields.forEach((field) => {
-                                            if (fltemp.i_d === field.employeeId) {
-                                                ct++
-                                                if (['vip', 'accomodation'].includes(field.salesPoint)) {
-                                                    ct--
-                                                }
-                                            }
-                                        })
-                                        if (!ct) {
-                                            if (fltemp.dismissalDate) {
-                                                if (new Date(fltemp.dismissalDate).getTime() >= new Date(saleFrom).getTime()) {
-                                                    return fltemp
-                                                }
-                                            } else {
-                                                return fltemp
-                                            }
-                                        }
-                                        return false
-                                    }).map((employee) => {
-                                        return (/kitchen/i.test(employee.department || '') &&
-                                            <option
-                                                key={employee.i_d}
-                                                value={employee.i_d}
-                                            >
-                                                {`(${employee.i_d}) ${employee.firstName.toUpperCase()} ${employee.lastName.toUpperCase()} - ${employee.position}`}
-                                            </option>
-                                        )
-                                    })}
-                                </select>
-                            </div>
-                            <div className='inpcov'>
-                                <div>Employee ID</div>
-                                <select
-                                    className='forminp'
-                                    name='employeeId'
-                                    type='text'
-                                    value={addEmployeeId}
-                                    onChange={(e) => {
-                                        setAddEmployeeId(e.target.value)
-                                    }}
-                                >
-                                    <option value=''>Select Sales Person</option>
-                                    {employees.filter((fltemp) => {
-                                        var ct = 0
-                                        fields.forEach((field) => {
-                                            if (fltemp.i_d === field.employeeId) {
-                                                ct++
-                                                if (['vip', 'accomodation'].includes(field.salesPoint)) {
-                                                    ct--
-                                                }
-                                            }
-                                        })
-                                        if (!ct) {
-                                            if (fltemp.dismissalDate) {
-                                                if (new Date(fltemp.dismissalDate).getTime() >= new Date(saleFrom).getTime()) {
-                                                    return fltemp
-                                                }
-                                            } else {
-                                                return fltemp
-                                            }
-                                        }
-                                        return false
-                                    }).map((employee) => {
-                                        return (
-                                            <option
-                                                key={employee.i_d}
-                                                value={employee.i_d}
-                                            >
-                                                {`(${employee.i_d}) ${employee.firstName.toUpperCase()} ${employee.lastName.toUpperCase()} - ${employee.position}`}
-                                            </option>
-                                        )
-                                    })}
-                                </select>
-                            </div>
-                            <div className='inpcov'>
-                                <input
-                                    className='forminp'
-                                    style={{ fontSize: '10px', cursor: 'pointer', margin: 'auto' }}
-                                    name='isDebtSales'
-                                    type='checkbox'
-                                    placeholder='For Sales Debt'
-                                    value={isDebtSales}
-                                    onChange={(e) => {
-                                        setIsDebtSales(e.target.checked)
-                                    }}
-                                />
-                                <div>For Sales Debt</div>
-                            </div>
-                            <div className='inpcov'>
-                                <div>Total Sales (Excluding Kitchen Sales)</div>
-                                <input
-                                    className='forminp'
-                                    name='totalSales'
-                                    type='number'
-                                    placeholder='Total Sales'
-                                    value={addTotalSales}
-                                    onChange={(e) => {
-                                        setAddTotalSales(e.target.value)
-                                    }}
-                                />
-                            </div>
-                            <div className='addempsales'
-                                style={{
-                                    cursor: (addEmployeeId && addTotalSales && addKitchenEmployeeId) ? 'pointer' : 'not-allowed'
-                                }}
-                                onClick={() => {
-                                    if (addEmployeeId && addKitchenEmployeeId && addTotalSales) {
-                                        const newField = {
-                                            ...defaultFields,
-                                            employeeId: addEmployeeId,
-                                            kitchenEmployeeId: addKitchenEmployeeId,
-                                            totalSales: addTotalSales,
-                                            isDebtSales: isDebtSales
-                                        }
-                                        setFields((fields) => {
-                                            return [
-                                                newField,
-                                                ...fields
-                                            ]
-                                        })
-                                        setAddEmployeeId('')
-                                        setAddKitchenEmployeeId('')
-                                        setIsDebtSales(false)
-                                        setAddTotalSales('')
-                                    }
-                                }}
-                            >
-                                Add Employee Sales
-                            </div>
-                        </div>)}
-                        {salesOpts === 'recovery' && <div className='addnewrecovery'>
-                            <div className='inpcov'>
-                                <div>Employee ID</div>
-                                <select
-                                    className='forminp'
-                                    name='employeeId'
-                                    type='text'
-                                    value={recoveryEmployeeId}
-                                    disabled={isView}
-                                    onChange={(e) => {
-                                        setRecoveryEmployeeId(e.target.value)
-                                        setRecoveryFields([])
-                                    }}
-                                >
-                                    <option value=''>Select Employee ID</option>
-                                    {employees.map((employee) => {
-                                        if (!employee.dismissalDate) {
-                                            return (
-                                                <option
-                                                    key={employee.i_d}
-                                                    value={employee.i_d}
-                                                >
-                                                    {`(${employee.i_d}) ${employee.firstName.toUpperCase()} ${employee.lastName.toUpperCase()} - ${employee.position}`}
-                                                </option>
-                                            )
-                                        }
-                                        return undefined
-                                    })}
-                                </select>
-                            </div>
-
-                            <div className='addempsales'
-                                style={{
-                                    cursor: recoveryEmployeeId ? 'pointer' : 'not-allowed'
-                                }}
-                                onClick={() => {
-                                    if (recoveryEmployeeId) {
-                                        setRecoveryFields((fields) => {
-                                            return [...fields, { ...defaultRecoveryFields }]
-                                        })
-                                    }
-                                }}
-                            >
-                                Add Recovery Amount
-                            </div>
-                            {outstandingInventoryShortage > 0 && <div className='addempsales'
-                                style={{ cursor: recoveryEmployeeId ? 'pointer' : 'not-allowed' }}
-                                onClick={() => {
-                                    if (recoveryEmployeeId) {
-                                        setRecoveryFields((fields) => {
-                                            // recoveryMaxAmount reuses the same cap the existing
-                                            // recoveryAmount onChange handler already enforces
-                                            // (handleRecoveryFieldChange), no new validation path needed.
-                                            return [...fields, { ...defaultShortageRecoveryFields, recoveryMaxAmount: outstandingInventoryShortage }]
-                                        })
-                                    }
-                                }}
-                            >
-                                Add Inventory Shortage Recovery (₦{outstandingInventoryShortage.toLocaleString()} outstanding)
-                            </div>}
-                        </div>}
-                        {
-                            salesOpts === 'recovery' && recoveryFields.map((field, index) => {
-                                if (field.isInventoryShortage) {
-                                    // Compact card for the physical-inventory-reconciliation
-                                    // shortage recovery type, same delete/upload helpers as
-                                    // the sales-debt card below, no recoverySales/recoveryReason
-                                    // selectors since neither concept applies here.
-                                    return (
-                                        <div className='recoveryblk' key={index}>
-                                            <MdDelete
-                                                className='recoverydelete'
-                                                onClick={() => {
-                                                    setRecoveryFields((fields) => fields.filter((ftrfield) => ftrfield !== field))
-                                                }}
-                                            />
-                                            <div className='inpcov'>
-                                                <div>Inventory Shortage Recovery, outstanding: ₦{Number(field.recoveryMaxAmount || 0).toLocaleString()}</div>
-                                            </div>
-                                            <input
-                                                className='forminp recoveryReceipt'
-                                                style={{ cursor: field.recoveryPoint === 'Employee' ? 'not-allowed' : 'auto' }}
-                                                name='recoveryReceipt'
-                                                type='text'
-                                                placeholder='Enter Receipt Number'
-                                                disabled={field.recoveryPoint === 'Employee' || (isView && (companyRecord.status !== 'admin' && !companyRecord?.permissions.includes('allow_recovery_posts')))}
-                                                value={field.recoveryReceipt}
-                                                onChange={(e) => handleRecoveryFieldChange({ index, e })}
-                                            />
-                                            <div className='inpcov'>
-                                                <div>Recovery Amount</div>
-                                                <input
-                                                    className='forminp'
-                                                    name='recoveryAmount'
-                                                    type='number'
-                                                    placeholder='Recovery Amount'
-                                                    value={field.recoveryAmount}
-                                                    disabled={isView}
-                                                    onChange={(e) => handleRecoveryFieldChange({ index, e })}
-                                                />
-                                            </div>
-                                            <div className='inpcov'>
-                                                <div>Recovery Point</div>
-                                                <select
-                                                    className='forminp'
-                                                    name='recoveryPoint'
-                                                    disabled={isView}
-                                                    value={field.recoveryPoint}
-                                                    onChange={(e) => handleRecoveryFieldChange({ index, e })}
-                                                >
-                                                    <option value=''>Select Recovery Point</option>
-                                                    {Object.keys(payPoints).map((paypoint, pIndex) => (
-                                                        <option key={pIndex} value={paypoint}>{`${payPointAccounts[paypoint]}`}</option>
-                                                    ))}
-                                                    <option key={'em001'} value='Employee'>EMPLOYEE</option>
-                                                </select>
-                                            </div>
-                                            {field.recoveryPoint === 'Employee' &&
-                                                <div className='inpcov'>
-                                                    <div>Transfer To ID</div>
-                                                    <select
-                                                        className='forminp'
-                                                        name='recoveryTransferId'
-                                                        value={field.recoveryTransferId}
-                                                        disabled={isView}
-                                                        onChange={(e) => handleRecoveryFieldChange({ index, e })}
-                                                    >
-                                                        <option value=''>Select Transfer ID</option>
-                                                        {employees.map((employee) => (
-                                                            !employee.dismissalDate && (
-                                                                <option key={employee.i_d} value={employee.i_d}>
-                                                                    {`(${employee.i_d}) ${employee.firstName.toUpperCase()} ${employee.lastName.toUpperCase()} - ${employee.position}`}
-                                                                </option>
-                                                            )
-                                                        ))}
-                                                    </select>
-                                                </div>
-                                            }
-                                            {field.recoveryPoint && <section className='imgview'>
-                                                <div className='acpymdt'>Upload Recovery Receipt</div>
-                                                {(field.imgId || imageUpload) &&
-                                                    <UploadPreview src={field?.imgId ? fileSrc(field.imgId) : ''} fallbackHref={field?.viewLink} file={imageUpload} alt='receipt' />
-                                                }
-                                                {!imageUpload && !field.imgId && <div className='inpcov'>
-                                                    <div>Upload Photo or File</div>
-                                                    <input
-                                                        className='forminp'
-                                                        name='imgId'
-                                                        type='file'
-                                                        accept={UPLOAD_ACCEPT}
-                                                        onChange={(e) => handleImageSelect(e)}
-                                                    />
-                                                </div>}
-                                                {(!field.imgId) && <button
-                                                    className='imgupld'
-                                                    name='imgId'
-                                                    style={{ cursor: uploadingReceipt ? 'not-allowed' : 'pointer' }}
-                                                    disabled={uploadingReceipt}
-                                                    onClick={(e) => handleImageUpload(imageUpload, index, e)}
-                                                > Upload</button>}
-                                                {(((companyRecord?.status === 'admin' || companyRecord?.permissions?.includes('edit_payment_receipts')) && field.imgId) || imageUpload) && <button
-                                                    className='imgupld'
-                                                    name='imgId'
-                                                    color='red'
-                                                    style={{ cursor: deletingReceipt ? 'not-allowed' : 'pointer' }}
-                                                    disabled={deletingReceipt}
-                                                    onClick={(e) => {
-                                                        setImageUpload(null)
-                                                        if (field.imgId) handleImageDelete(field.imgId, index, e)
-                                                    }}
-                                                >Delete</button>}
-                                            </section>}
-                                        </div>
-                                    )
-                                }
-                                return (
-                                    <div className='recoveryblk' key={index}>
-                                        <MdDelete
-                                            className='recoverydelete'
-                                            onClick={() => {
-                                                setRecoveryFields((fields) => {
-                                                    const updfields = fields.filter((ftrfield) => {
-                                                        return ftrfield !== field
-                                                    })
-                                                    return [...updfields]
-                                                })
-                                            }}
-                                        />
-                                        <input
-                                            className='forminp recoveryReceipt'
-                                            style={{ cursor: field.recoveryPoint === 'Employee' ? 'not-allowed' : 'auto' }}
-                                            name='recoveryReceipt'
-                                            type='text'
-                                            placeholder='Enter Receipt Number'
-                                            disabled={field.recoveryPoint === 'Employee' || (isView && (companyRecord.status !== 'admin' && !companyRecord?.permissions.includes('allow_recovery_posts')))}
-                                            value={field.recoveryReceipt}
-                                            onChange={(e) => {
-                                                handleRecoveryFieldChange({ index, e })
-                                            }}
-                                        />
-                                        <div className='inpcov'>
-                                            <div>Select Recovery Debts</div>
-                                            <select
-                                                className='forminp'
-                                                name='recoverySales'
-                                                type='text'
-                                                value={field.recoverySales}
-                                                disabled={isView}
-                                                onChange={(e) => {
-                                                    handleRecoveryFieldChange({ index, e })
-                                                }}
-                                            >
-                                                <option value=''>Select Recovery Debts</option>
-                                                {sales.map((sale) => {
-                                                    if (
-                                                        months[new Date(sale.postingDate).getMonth()] === recoveryMonth &&
-                                                        String(new Date(sale.postingDate).getFullYear()) === String(recoveryYear)
-                                                    ) {
-                                                        return (
-                                                            sale.record.map((record, index) => {
-                                                                if (record.employeeId === recoveryEmployeeId && (Number(record.debt) + Number(record.shortage) - Number(record.debtRecovered || 0)) > 0) {
-                                                                    return (
-                                                                        <option key={index} value={sale.createdAt}>{`${sale.postingDate} - ${Number(record.debtRecovered || 0) > 0 ? 'Remaining Debt' : 'Debt'}: ${'₦' + (Number(record.debt) + Number(record.shortage) - Number(record.debtRecovered || 0)).toLocaleString()}`}</option>
-                                                                    )
-
-                                                                }
-                                                                return undefined
-                                                            })
-                                                        )
-                                                    }
-                                                    return undefined
-                                                })}
-                                                {employees.map((employee) => {
-                                                    if (employee.i_d === recoveryEmployeeId) {
-                                                        return (
-                                                            employee.employeeDebtList?.map((empDebt, index) => {
-                                                                if (
-                                                                    months[new Date(empDebt.postingDate).getMonth()] === recoveryMonth &&
-                                                                    String(new Date(empDebt.postingDate).getFullYear()) === String(recoveryYear)
-                                                                ) {
-                                                                    return (
-                                                                        <option key={index} value={`${recoveryEmployeeId}-${index}`}>{`${empDebt.postingDate} - ${Number(empDebt.debtRecovered || 0) > 0 ? 'Remaining Debt' : 'Debt'}: ${'₦' + (Number(empDebt.debtAmount) - Number(empDebt.debtRecovered ? empDebt.debtRecovered : 0)).toLocaleString()}`}</option>
-                                                                    )
-                                                                }
-                                                                return undefined
-                                                            })
-                                                        )
-                                                    }
-                                                    return undefined
-                                                })}
-                                            </select>
-                                        </div>
-                                        <div className='inpcov'>
-                                            <div>Recovery Amount</div>
-                                            <input
-                                                className='forminp'
-                                                style={{ cursor: field.recoverySales ? 'auto' : 'not-allowed' }}
-                                                name='recoveryAmount'
-                                                type='number'
-                                                placeholder='Recovery Amount'
-                                                value={field.recoveryAmount}
-                                                disabled={!field.recoverySales || isView}
-                                                onChange={(e) => {
-                                                    handleRecoveryFieldChange({ index, e })
-                                                }}
-                                            />
-                                        </div>
-                                        <div className='inpcov'>
-                                            <div>Recovery Reason</div>
-                                            <select
-                                                className='forminp'
-                                                style={{ cursor: field.recoverySales ? 'auto' : 'not-allowed' }}
-                                                name='recoveryReason'
-                                                type='text'
-                                                placeholder='Recovery Reason'
-                                                value={field.recoveryReason}
-                                                disabled={!field.recoverySales || (isView && (companyRecord.status !== 'admin' && !companyRecord?.permissions.includes('allow_recovery_posts')))}
-                                                onChange={(e) => {
-                                                    handleRecoveryFieldChange({ index, e })
-                                                }}
-                                            >
-                                                <option value={''}>Recovery Reason</option>
-                                                {recoveryReasons.map((reason, index) => {
-                                                    return (
-                                                        <option key={index} value={reason.i_d}>{`${reason.value}`}</option>
-                                                    )
-                                                })}
-                                            </select>
-                                        </div>
-                                        <div className='inpcov'>
-                                            <div>Recovery Point</div>
-                                            <select
-                                                className='forminp'
-                                                name='recoveryPoint'
-                                                type='text'
-                                                disabled={isView}
-                                                value={field.recoveryPoint}
-                                                onChange={(e) => {
-                                                    handleRecoveryFieldChange({ index, e })
-                                                }}
-                                            >
-                                                <option value=''>Select Recovery Point</option>
-                                                {Object.keys(payPoints).map((paypoint, index) => {
-                                                    return <option key={index} value={paypoint}>{`${payPointAccounts[paypoint]}`}</option>
-                                                })}
-                                                <option key={'em001'} value='Employee'>EMPLOYEE</option>
-                                            </select>
-                                        </div>
-                                        <div className='inpcov'>
-                                            <div>Recovery Location</div>
-                                            <select
-                                                className='forminp'
-                                                name='recoveryLocation'
-                                                type='text'
-                                                disabled={isView}
-                                                value={field.recoveryLocation}
-                                                onChange={(e) => {
-                                                    handleRecoveryFieldChange({ index, e })
-                                                }}
-                                            >
-                                                <option value=''>Select Recovery Location</option>
-                                                {Object.keys(salesUnits).filter((fltslunit) => {
-
-                                                    return fltslunit
-                                                }).map((saleUnit, index1) => {
-
-                                                    return (
-                                                        <option key={index1} value={saleUnit}>{saleUnit.toUpperCase()}</option>
-                                                    )
-                                                })}
-                                            </select>
-                                        </div>
-                                        {field.recoveryPoint === 'Employee' &&
-                                            <div className='inpcov'>
-                                                <div>Transfer To ID</div>
-                                                <select
-                                                    className='forminp'
-                                                    name='recoveryTransferId'
-                                                    type='text'
-                                                    value={field.recoveryTransferId}
-                                                    disabled={isView}
-                                                    onChange={(e) => {
-                                                        handleRecoveryFieldChange({ index, e })
-                                                    }}
-                                                >
-                                                    <option value=''>Select Transfer ID</option>
-                                                    {employees.map((employee) => {
-                                                        if (!employee.dismissalDate) {
-                                                            return (
-                                                                <option
-                                                                    key={employee.i_d}
-                                                                    value={employee.i_d}
-                                                                >
-                                                                    {`(${employee.i_d}) ${employee.firstName.toUpperCase()} ${employee.lastName.toUpperCase()} - ${employee.position}`}
-                                                                </option>
-                                                            )
-                                                        }
-                                                        return undefined
-                                                    })}
-                                                </select>
-                                            </div>
-                                        }
-                                        <div className='inpcov'>
-                                            <div>Recovery Date</div>
-                                            <input
-                                                className='forminp'
-                                                name='recoveryDate'
-                                                type='date'
-                                                placeholder='Recovery Date'
-                                                disabled={isView}
-                                                value={field.recoveryDate}
-                                                onChange={(e) => {
-                                                    handleRecoveryFieldChange({ index, e })
-                                                }}
-                                            />
-                                        </div>
-                                        {field.recoveryPoint && <section className='imgview'>
-
-                                            <div className='acpymdt'>Upload Payment Receipt</div>
-
-                                            {(field.imgId || imageUpload) &&
-                                                <UploadPreview src={field?.imgId ? fileSrc(field.imgId) : ''} fallbackHref={field?.viewLink} file={imageUpload} alt='receipt' />
-                                            }
-                                            {!imageUpload && !field.imgId && <div className='inpcov'>
-                                                <div>Upload Photo or File</div>
-                                                <input
-                                                    className='forminp'
-                                                    name='imgId'
-                                                    type='file'
-                                                    accept={UPLOAD_ACCEPT}
-                                                    onChange={(e) => {
-                                                        handleImageSelect(e)
-                                                    }}
-                                                />
-                                            </div>}
-                                            {(!field.imgId) && <button
-                                                className='imgupld'
-                                                name='imgId'
-                                                style={{ cursor: uploadingReceipt ? 'not-allowed' : 'pointer' }}
-                                                disabled={uploadingReceipt}
-                                                onClick={(e) => {
-                                                    handleImageUpload(imageUpload, index, e)
-                                                }}
-                                            > Upload</button>}
-                                            {((((companyRecord?.status === 'admin' || companyRecord?.permissions?.includes('edit_payment_receipts')) && field.imgId) || imageUpload) && <button
-                                                className='imgupld'
-                                                name='imgId'
-                                                color='red'
-                                                style={{ cursor: deletingReceipt ? 'not-allowed' : 'pointer' }}
-                                                disabled={deletingReceipt}
-                                                onClick={(e) => {
-                                                    setImageUpload(null)
-                                                    if (field.imgId) {
-                                                        handleImageDelete(field.imgId, index, e)
-                                                    }
-                                                }}
-                                            > Delete</button>)
-                                            }
-                                        </section>}
-                                    </div>
-                                )
-                            })
-                        }
-                        {salesOpts === 'rentals' && <div className='basic'>
-                            <div className='inpcov'>
-                                <div>Payment Date</div>
-                                <input
-                                    className='forminp'
-                                    name='paymentDate'
-                                    type='date'
-                                    placeholder='Rental Date'
-                                    value={rentalFields.paymentDate}
-                                    disabled={isView}
-                                    onChange={(e) => {
-                                        const date = new Date(e.target.value)
-                                        const today = new Date()
-                                        if (date <= today) {
-                                            handleRentalFieldChange(e)
-                                        } else {
-                                            setAlertState('error')
-                                            setAlert('You cannot set the payment date in the future!')
-                                            setAlertTimeout(5000)
-                                        }
-                                    }}
-                                />
-                            </div>
-                            <div className='inpcov'>
-                                <div>Rental Space</div>
-                                <select
-                                    className='forminp'
-                                    name='rentalSpace'
-                                    type='text'
-                                    placeholder='Rental Space'
-                                    value={rentalFields.rentalSpace}
-                                    disabled={isView}
-                                    onChange={(e) => {
-                                        handleRentalFieldChange(e)
-                                    }}
-                                >
-                                    <option value=''>Select Rental Space</option>
-                                    {rentalSpaces.map((space, index) => {
-                                        return <option key={index}>{space}</option>
-                                    })}
-                                </select>
-                            </div>
-                            <div className='inpcov'>
-                                <div>Shop Rent Amount</div>
-                                <input
-                                    className='forminp'
-                                    name='rentalAmount'
-                                    type='number'
-                                    placeholder='Rental Amount'
-                                    value={rentalFields.rentalAmount}
-                                    disabled={isView}
-                                    onChange={(e) => {
-                                        handleRentalFieldChange(e)
-                                    }}
-                                />
-                            </div>
-                            <div className='inpcov'>
-                                <div>Previous Debt</div>
-                                <input
-                                    className='forminp'
-                                    name='rentalDebt'
-                                    type='number'
-                                    placeholder='Previous Debt'
-                                    value={rentalFields.rentalDebt}
-                                    disabled={true}
-                                    onChange={(e) => {
-                                        handleRentalFieldChange(e)
-                                    }}
-                                />
-                            </div>
-                            <div className='inpcov'>
-                                <div>Expected Payment</div>
-                                <input
-                                    className='forminp'
-                                    name='expectedPayment'
-                                    type='number'
-                                    placeholder='Expected Payment'
-                                    value={rentalFields.expectedPayment}
-                                    disabled={true}
-                                    onChange={(e) => {
-                                        handleRentalFieldChange(e)
-                                    }}
-                                />
-                            </div>
-                            <div className='inpcov'>
-                                <div>Payment Amount</div>
-                                <input
-                                    className='forminp'
-                                    name='paymentAmount'
-                                    type='number'
-                                    placeholder='Payment Amount'
-                                    value={rentalFields.paymentAmount}
-                                    disabled={isView}
-                                    onChange={(e) => {
-                                        handleRentalFieldChange(e)
-                                    }}
-                                />
-                            </div>
-                            <div className='inpcov'>
-                                <div>Select Payment Point</div>
-                                <select
-                                    className='forminp'
-                                    name='payPoint'
-                                    type='text'
-                                    placeholder='Payment Point'
-                                    value={rentalFields.payPoint}
-                                    disabled={isView}
-                                    onChange={(e) => {
-                                        handleRentalFieldChange(e)
-                                    }}
-                                >
-                                    <option value=''>Select Payment Point</option>
-                                    {Object.keys(payPoints)
-                                        // Only payment methods assigned to Rental Sales in Settings.
-                                        .filter((payPoint) => { const m = paymentMethods.find((mm) => mm.name === payPoint); return !Array.isArray(m?.modules) || m.modules.includes('rentalSales'); })
-                                        .map((payPoint, index) => {
-                                        if (isView) {
-                                            return <option key={index} value={payPoint}>{payPointAccounts[payPoint]}</option>
-                                        }
-                                        else if (!['moniepoint1', 'moniepoint3'].includes(payPoint)) {
-                                            return <option key={index} value={payPoint}>{payPointAccounts[payPoint]}</option>
-                                        }
-                                        return undefined
-                                    })}
-                                </select>
-                            </div>
-                            <div className='inpcov'>
-                                <div>Rental Receipt</div>
-                                <input
-                                    className='forminp'
-                                    name='rentalReceipt'
-                                    type='text'
-                                    placeholder='Enter Receipt Number'
-                                    title = {rentalFields?.payPoint ? 'Enter Receipt Number' : 'Please Select PayPoint'}
-                                    disabled={isView || !rentalFields?.payPoint}
-                                    value={rentalFields?.rentalReceipt || ''}
-                                    onChange={(e) => {
-                                        handleRentalFieldChange(e)
-                                    }}
-                                />
-                            </div>
-                            <div className='inpcov'>
-                                <div>For The Month of</div>
-                                <select
-                                    className='forminp'
-                                    name='paymentMonth'
-                                    type='text'
-                                    placeholder='Payment Month'
-                                    value={rentalFields.paymentMonth}
-                                    disabled={isView}
-                                    onChange={(e) => {
-                                        handleRentalFieldChange(e)
-                                    }}
-                                >
-                                    <option value=''>Select Payment Month</option>
-                                    {months.map((month, index) => {
-                                        return <option key={index} value={month}>{month}</option>
-                                    })}
-                                </select>
-                            </div>
-                            <div className='inpcov'>
-                                <div>Received From</div>
-                                <input
-                                    className='forminp'
-                                    name='receivedFrom'
-                                    type='text'
-                                    placeholder='Received From'
-                                    value={rentalFields.receivedFrom}
-                                    disabled={isView}
-                                    onChange={(e) => {
-                                        handleRentalFieldChange(e)
-                                    }}
-                                />
-                            </div>
-                            <div className='inpcov'>
-                                <div>Balance Remaining</div>
-                                <input
-                                    className='forminp'
-                                    name='balanceRemaining'
-                                    type='number'
-                                    placeholder='Balance Remaining'
-                                    value={rentalFields.balanceRemaining}
-                                    disabled={true}
-                                    onChange={(e) => {
-                                        handleRentalFieldChange(e)
-                                    }}
-                                />
-                            </div>
-                            {<section className='imgview'>
-
-                                <div className='acpymdt'>Upload Rental Receipt</div>
-
-                                {(rentalFields.imgId || rentalReceiptUpload) &&
-                                    <UploadPreview src={rentalFields?.imgId ? fileSrc(rentalFields.imgId) : ''} fallbackHref={rentalFields?.viewLink} file={rentalReceiptUpload} alt='receipt' />
-                                }
-
-                                {!rentalReceiptUpload && !rentalFields?.imgId && <div className='inpcov'>
-                                    <div>Upload Photo or File</div>
-                                    <input
-                                        className='forminp'
-                                        name='imgId'
-                                        type='file'
-                                        accept={UPLOAD_ACCEPT}
-                                        onChange={(e) => {
-                                            handleRentalReceiptSelect(e)
-                                        }}
-                                    />
-                                </div>}
-
-                                {(rentalReceiptUpload) && <button
-                                    className='imgupld'
-                                    style={{ cursor: uploadingReceipt ? 'not-allowed' : 'pointer' }}
-                                    disabled={uploadingReceipt}
-                                    onClick={() => {
-                                        handleRentalReceiptUpload(rentalReceiptUpload)
-                                    }}
-                                > Upload</button>}
-
-                                {(((companyRecord?.status === 'admin') && rentalFields?.imgId) || rentalReceiptUpload) && <button
-                                    className='imgupld'
-                                    color='red'
-                                    style={{ cursor: deletingReceipt ? 'not-allowed' : 'pointer' }}
-                                    disabled={deletingReceipt}
-                                    onClick={() => {
-                                        setRentalReceiptUpload(null)
-                                        if (rentalFields?.imgId) {
-                                            handleRentalReceiptDelete(rentalFields?.imgId)
-                                        }
-                                    }}
-                                > Delete</button>}
-                            </section>}
-                        </div>}
-                        {salesOpts === 'sales' && [...accommodationRecords, ...sessionSalesRecords, ...(isView ? [] : kitchenRecords), ...fields].map((field, index) => {
-                            let netTotal = Number(field.cashSales) + Number(field.bankSales) + Number(field.debt) + Number(field.shortage)
-
-                            if (field.isSession) {
-                                if (field.debtAccepted) {
-                                    netTotal -= (Number(field.debt) - Number(field.unAccountedSales || 0))
-                                } else {
-                                    if (curSale === null) {
-                                        netTotal -= Number(field.debt)
-                                    } else {
-                                        netTotal -= (Number(field.debt) - Number(field.unAccountedSales || 0))
-                                    }
-                                }
-                            }
-                            // console.log('employeeId:', field.employeeId, 'sales:', field.totalSales, 'cash:', field.cashSales, 'bank:',field.bankSales,'debt:', field.debt, 'shortage:', field.shortage, 'net:', netTotal, 'difference:', field.totalSales-netTotal) 
-                            if (!isView && !field.isAccommodation && !field.isSession && !field.isKitchen) {
-                                field.isSplit = true
-                            }
-                            return (
-                                <div key={index} className='empsalesblk'>
-                                    <div className='pdsalesview'>
-                                        {`Pending Sales out of ₦${Number(field.totalSales).toLocaleString()}:`} <b> {'₦' + (Number(field.totalSales) - netTotal).toLocaleString()}</b> <b>{` ${field.postingDate ? '(' + getDate(field.postingDate) + ')' : ''}`}</b>
-                                    </div>
-                                    {!isView && !field.isAccommodation && !field.isSession && !field.isKitchen && <MdDelete
-                                        className='salesdelete'
-                                        onClick={() => {
-                                            setFields((fields) => {
-                                                const updfields = fields.filter((ftrfield) => {
-                                                    return ftrfield !== field
-                                                })
-                                                return [...updfields]
-                                            })
-                                        }}
-                                    />}
-                                    <div className='empsalesttl'>
-                                        {employees.filter((employee) => {
-                                            if (employee.i_d === field.employeeId) {
-                                                return employee
-                                            }
-                                            return false
-                                        }).map((emp, idt) => {
-                                            return (
-                                                <div key={idt}>
-                                                    {`(${emp.i_d}) ${emp.firstName.toUpperCase()} ${emp.lastName.toUpperCase()} - ${emp.position}`}
-                                                </div>
-                                            )
-                                        })}
-                                    </div>
-                                    {<div className='basic'>
-                                        <div className='inpcov'>
-                                            <div>All Sales</div>
-                                            <input
-                                                className='forminp'
-                                                style={{ cursor: 'not-allowed' }}
-                                                name='allSales'
-                                                type='number'
-                                                placeholder='All Sales'
-                                                value={field.cashSales + field.bankSales}
-                                                disabled={true}
-                                                onChange={(e) => {
-                                                    handleFieldChange({ index, e })
-                                                }}
-                                            />
-                                        </div>
-                                        <div
-                                            title={!field.salesPoint ? 'Please Select Sales Point Before Entering Debt' : ''}
-                                            className='inpcov'
-                                        >
-                                            <div
-                                                title={!field.salesPoint ? 'Please Select Sales Point Before Entering Debt' : ''}
-                                            >
-                                                Debt
-                                            </div>
-                                            <input
-                                                className='forminp'
-                                                name='debt'
-                                                type='number'
-                                                placeholder='Debt'
-                                                value={field.debt}
-                                                style={{ cursor: !field.salesPoint ? 'not-allowed' : 'auto' }}
-                                                title={!field.salesPoint ? 'Please Select Sales Point Before Entering Debt' : ''}
-                                                disabled={isView || (field.isAccommodation) || (field.isKitchen) || (field.isSession) || !field.salesPoint}
-                                                onChange={(e) => {
-                                                    handleFieldChange({ index, e })
-                                                }}
-                                            />
-                                        </div>
-                                        <div className='inpcov'>
-                                            <div>Sales Point</div>
-                                            <select
-                                                className='forminp'
-                                                name='salesPoint'
-                                                type='text'
-                                                placeholder='Sales Point'
-                                                value={field.salesPoint}
-                                                disabled={isView || field.salesPoint || (field.isAccommodation) || (field.isKitchen) || (field.isSession)}
-                                                onChange={(e) => {
-                                                    handleFieldChange({ index, e })
-                                                }}
-                                            >
-                                                <option value=''>Select Sales Point</option>
-                                                {Object.keys(salesUnits).filter((fltslunit) => {
-
-                                                    return fltslunit
-                                                }).map((saleUnit, index) => {
-
-                                                    return (
-                                                        <option key={index} value={saleUnit}>{saleUnit.toUpperCase()}</option>
-                                                    )
-                                                })}
-                                            </select>
-                                        </div>
-                                        <div className='inpcov'>
-                                            <div>Shortage</div>
-                                            <input
-                                                className='forminp'
-                                                name='shortage'
-                                                type='number'
-                                                placeholder='Shortage'
-                                                value={field.shortage}
-                                                disabled={isView || (field.isAccommodation) || (field.isKitchen) || (field.isSession)}
-                                                onChange={(e) => {
-                                                    handleFieldChange({ index, e })
-                                                }}
-                                            />
-                                        </div>
-                                        {![0, undefined, null].includes(field.unAccountedSales) && <div className='inpcov'>
-                                            <div>Un-Accounted</div>
-                                            <input
-                                                className='forminp'
-                                                name='unAccountedSales'
-                                                type='number'
-                                                placeholder='Un-Accounted'
-                                                value={field.unAccountedSales}
-                                                disabled={isView || (field.isAccommodation) || (field.isKitchen) || (field.isSession)}
-                                                onChange={(e) => {
-                                                    handleFieldChange({ index, e })
-                                                }}
-                                            />
-                                        </div>}
-                                        <div className='inpcov'>
-                                            <div>Debt Recovered</div>
-                                            <input
-                                                className='forminp'
-                                                style={{ cursor: 'not-allowed' }}
-                                                name='debtRecovered'
-                                                type='number'
-                                                placeholder='Debt Recovered'
-                                                value={field.debtRecovered}
-                                                disabled={true}
-                                                onChange={(e) => {
-                                                    handleFieldChange({ index, e })
-                                                }}
-                                            />
-                                        </div>
-                                        {field.recoverdList !== undefined && <div
-                                            onClick={() => {
-                                                // console.log('clicked')
-                                                setFields((fields) => {
-                                                    const updatedFields = fields.map((field, ind) => {
-                                                        if (ind === index) {
-                                                            if (!field.viewHistory) {
-                                                                field.viewHistory = true
-                                                            } else {
-                                                                field.viewHistory = false
-                                                            }
-                                                        }
-                                                        return field
-                                                    })
-                                                    return updatedFields
-                                                })
-                                            }}
-                                            className='addempsales'
-                                        >{field.viewHistory ? `Hide Recovery History` : 'View Recovery History'}</div>}
-                                        {field.viewHistory && <div>
-                                            {field.recoverdList.map((reclist, index) => {
-                                                const { recoveryAmount, recoveryPoint, recoveryReceipt, recoveryTransferId, recoveryDate } = reclist
-                                                return <div key={index} className='slvwrecovery'>
-                                                    <div>Date: <b>{` ${recoveryDate}\t`}</b></div>
-                                                    <div>Amount: <b>{` ${'₦' + Number(recoveryAmount).toLocaleString()}`}</b></div>
-                                                    <div>{!recoveryTransferId ? 'Paid to: ' : 'Moved to'}<b>{` ${!recoveryTransferId ? `${recoveryPoint.toUpperCase()} ${companyRecord?.status === 'admin' ? `(${recoveryReceipt})` : ''}` : ''}`}</b>
-                                                        <b>{recoveryTransferId && employees.filter((employee) => {
-                                                            return employee.i_d === recoveryTransferId
-                                                        }).map((emp, idt) => {
-                                                            return (
-                                                                <span key={idt}>
-                                                                    {`${emp.firstName.toUpperCase()} (${emp.i_d})`}
-                                                                </span>
-                                                            )
-                                                        })}
-                                                        </b></div>
-                                                </div>
-                                            })}
-                                        </div>}
-                                        {!field.isDebtSales && Object.keys(salesUnits).map((salesUnit, id) => {
-                                            if (salesUnit === field.salesPoint) {
-                                                return (
-                                                    <SalesEntry
-                                                        key={id}
-                                                        handleFieldChange={handleFieldChange}
-                                                        salesUnits={salesUnits}
-                                                        payPointAccounts={payPointAccounts}
-                                                        salesUnit={salesUnit}
-                                                        field={field}
-                                                        isView={isView}
-                                                        index={index}
-                                                    />
-                                                )
-                                            }
-                                            return undefined
-                                        })}
-
-                                    </div>}
-                                </div>
-                            )
-                        })}
-
-                    </div>
-                    {(!isView || salesOpts === 'recovery' || curApproval !== null) && <div className='confirm'>
-                        {salesOpts === 'sales' && <div className='inpcov salesinpcov'>
-                            <input
-                                className='forminp'
-                                name='postingDate'
-                                type='date'
-                                placeholder='Posting Date'
-                                value={postingDate}
-                                disabled={isView}
-                                onChange={(e) => {
-                                    const date = new Date(e.target.value)
-                                    const today = new Date()
-                                    if (date <= today) {
-                                        setPostingDate(e.target.value)
-                                    } else {
-                                        setAlertState('error')
-                                        setAlert('You cannot set the posting date in the future!')
-                                        setAlertTimeout(5000)
-                                    }
-                                }}
-                            />
-                        </div>}
-                        {salesOpts === 'recovery' && <div className='inpcov salesinpcov' style={{ display: 'flex' }}>
-                            <select
-                                className='forminp'
-                                name='recoveryMonth'
-                                type='text'
-                                value={recoveryMonth}
-                                disabled={isView || !recoveryYear}
-                                onChange={(e) => {
-                                    const month = e.target.value
-                                    const today = new Date()
-                                    if (months.indexOf(month) <= today.getMonth() || Number(recoveryYear) < (today.getFullYear())) {
-                                        setRecoveryMonth(month)
-                                        if (months.indexOf(month) < today.getMonth()) {
-                                            setAlertState('info')
-                                            setAlert('Are you sure? You have selected a previous month!')
-                                            setAlertTimeout(2000)
-                                        }
-                                    } else {
-                                        setAlertState('error')
-                                        setAlert('You cannot set the recovery month in the future!')
-                                        setAlertTimeout(5000)
-                                    }
-                                }}
-                            >
-                                <option value=''>Select Recovery Month</option>
-                                {months.map((month, index) => {
-                                    return (
-                                        <option key={index}>{month}</option>
-                                    )
-                                })}
-                            </select>
-                            <select
-                                className='forminp'
-                                name='recoveryYear'
-                                type='text'
-                                value={recoveryYear}
-                                disabled={isView}
-                                onChange={(e) => {
-                                    const year = e.target.value
-                                    const today = new Date()
-                                    if (year <= today.getFullYear()) {
-                                        setRecoveryYear(year)
-                                        if (year < today.getFullYear()) {
-                                            setAlertState('info')
-                                            setAlert('Are you sure? You have selected a previous year!')
-                                            setAlertTimeout(2000)
-                                        }
-                                    } else {
-                                        setAlertState('error')
-                                        setAlert('You cannot set the recovery year in the future!')
-                                        setAlertTimeout(5000)
-                                    }
-                                }}
-                            >
-                                <option value=''>Select Recovery Year</option>
-                                {years.map((year, index) => {
-                                    return (
-                                        <option key={index}>{year}</option>
-                                    )
-                                })}
-                            </select>
-                        </div>}
-                        {salesOpts === 'sales' && <div className='yesbtn salesyesbtn'
-                            style={{
-                                cursor: (fields.length || (accommodationRecords.length || sessionSalesRecords.length)) ? 'pointer' : 'not-allowed'
-                            }}
-                            onClick={() => {
-                                if (fields.length || (accommodationRecords.length || sessionSalesRecords.length)) {
-                                    var rt = 0
-                                    var ct = 0
-                                    var wt = 0
-                                    let data = []
-                                    if (debtCalculated) {
-                                        data = fields
-                                    } else {
-                                        data = [...accommodationRecords, ...sessionSalesRecords, ...kitchenRecords, ...fields]
-                                    }
-                                    const validateSales = () => {
-                                        if (!activeSessions.length) {
-                                            // setIsProductView(false)
-                                            // setProductAdd(true)      
-                                            if (companyRecord?.status !== 'admin') {
-                                                setAlertState('error')
-                                                setAlert('You are not allowed to post sales!')
-                                                setAlertTimeout(3000)
-                                                return
-                                            }
-                                            if (curApproval && curApproval?.approved) {
-                                            }
-                                            runApprovalWorkFlow(postingDate, curApproval, 'sales', 'postsales', data, addSales)
-                                        } else {
-                                            setAlertState('error')
-                                            setAlert('You still have active POS/Delivery sessions for this posting date. Please end them before posting!')
-                                            setAlertTimeout(5000)
-                                        }
-                                    }
-                                    data.forEach((field) => {
-                                        let enteredSales = Number(field.cashSales) + Number(field.bankSales) +
-                                            Number(field.debt) + Number(field.shortage)
-                                        if (field.isSession) {
-                                            if (field.debtAccepted) {
-                                                if (field.unAccountedSales) {
-                                                    enteredSales -= (Number(field.debt) - Number(field.unAccountedSales))
-                                                }
-                                            } else {
-                                                if (curSale === null) {
-                                                    enteredSales -= Number(field.debt)
-                                                } else {
-                                                    if (field.unAccountedSales) {
-                                                        enteredSales -= (Number(field.debt) - Number(field.unAccountedSales))
-                                                    }
-                                                }
-                                            }
-                                        }
-
-                                        if (Math.round(enteredSales) === Math.round(Number(field.totalSales))) {
-                                            rt++
-                                            if (rt === data.length) {
-                                                validateSales()
-                                            }
-                                        } else {
-                                            if (Math.round(enteredSales) < Math.round(Number(field.totalSales))) {
-                                                ct++
-                                            } else if (Math.round(enteredSales) > Math.round(Number(field.totalSales))) {
-                                                wt++
-                                            }
-                                        }
-                                    })
-                                    if (wt) {
-                                        setActionMessage('')
-                                        setAlertState('error')
-                                        setAlert('Negative difference(s) detected in the employee sales you want to post. Please Make sure your entries match with the total sales before posting')
-                                        setAlertTimeout(5000)
-                                    } else if (ct) {
-                                        setAlertState('info')
-                                        setActionMessage('Accept')
-                                        setAlert('Positive Diffrence(s) Detected. Would you like to accept these diffrences as Debt?')
-                                        setAlertTimeout(15000)
-                                    }
-                                }
-                            }}
-                        >{curApproval ? (curApproval.approved ? postStatus : (isApprover ? 'Approve Request' : 'Request Approval')) : (postsNow ? 'Approve Request' : 'Request Approval')}</div>}
-                        {salesPostingProgress && salesPostingProgress.status === 'in-progress' && (
-                            <div className='posting-progress-note' style={{ fontSize: '0.85em', color: '#666', marginTop: 4 }}>
-                                {salesPostingProgress.kind === 'removeDoc_reversal' ? 'Reversing ledger entries...' : 'Posting ledger entries...'} ({salesPostingProgress.completed || 0}/{salesPostingProgress.total || 1})
-                            </div>
-                        )}
-                        {salesOpts === 'recovery' && ((companyRecord?.status === 'admin') || recoveryVal) && <div className='yesbtn salesyesbtn'
-                            style={{
-                                cursor: (recoveryFields.length && !postingRecovery) ? 'pointer' : 'not-allowed'
-                            }}
-                            onClick={async () => {
-                                if (recoveryFields.length) {
-                                    var ct = 0
-                                    var ct1 = 0
-                                    var ct2 = 0
-                                    var ct3 = 0
-                                    var ct4 = 0
-                                    var ct6 = 0
-                                    var foundDebtReasons = []
-                                    var requiredNo = recoveryFields.length
-                                    recoveryFields.forEach((recoveryField) => {
-                                        const { recoveryReason, recoveryReceipt, recoveryAmount, recoveryDate, recoveryPoint, recoveryLocation } = recoveryField
-                                        if (recoveryReceipt) {
-                                            ct++
-                                        }
-                                        if (recoveryAmount) {
-                                            ct1++
-                                        }
-                                        if (recoveryDate) {
-                                            ct2++
-                                        }
-                                        if (recoveryPoint) {
-                                            ct3++
-                                        }
-                                        if (recoveryReason) {
-                                            ct4++
-                                            if (Number(recoveryReason || 0) > 1) {
-                                                foundDebtReasons.push(recoveryReason)
-                                            }
-                                        }
-                                        if (recoveryLocation) {
-                                            ct6++
-                                        }
-                                    })
-                                    if (ct === requiredNo && ct1 === requiredNo && ct2 === requiredNo && ct3 === requiredNo && ct4 === requiredNo && ct6 === requiredNo) {
-                                        const recoveryData = {
-                                            recoveryFields,
-                                            recoveryEmployeeId,
-                                            recoveryMonth,
-                                            recoveryYear
-                                        }
-
-                                        const voidReceipts = recoveryFields
-                                            .map((field) => findUsedReceipt(paymentReceipts, field.recoveryReceipt, field.recoveryPoint))
-                                            .filter(Boolean)
-                                        if (voidReceipts.length) {
-                                            recoveryData.voidReceipt = usedReceiptDetails(voidReceipts[0])
-                                            if (companyRecord?.status === 'admin' || companyRecord?.permissions.includes('approveRecovery')) {
-                                                if (!(foundDebtReasons.length && foundDebtReasons.length === voidReceipts.length)) {
-                                                    setAlertState('error')
-                                                    setAlert(`Receipt Number Already Used For ${voidReceipts.map((used) => used.paymentPoint).join(', ')} Payment Point(s)`);
-                                                    setAlertTimeout(5000)
-                                                    return
-                                                }
-                                            }
-                                        }
-                                        if (curApproval && curApproval?.approved) {
-                                            if (companyRecord?.status !== 'admin' && !companyRecord?.permissions.includes('allow_recovery_posts') && !isOwnApproval(curApproval)) {
-                                                setAlertState('error')
-                                                setAlert('You are not allowed to post recovery!')
-                                                setAlertTimeout(3000)
-                                                return
-                                            }
-                                        }
-                                        if (!postingRecovery) {
-                                            setPostingRecovery(true)
-                                            const result = await runApprovalWorkFlow(postingDate, curApproval, 'sales', 'postrecovery', recoveryData, postRecovery)
-                                            if (result) {
-                                                setPostingRecovery(false)
-                                            }
-                                        }
-                                    } else {
-                                        setAlertState('error')
-                                        setAlert(
-                                            `${ct < requiredNo ? ' "All Receipt Numbers Must Be Entered", ' : ''}\
-                                            ${ct1 < requiredNo ? ' "All Recovery Amounts Must Be Greater Than 0", ' : ''}\
-                                            ${ct3 < requiredNo ? ' "All Recovery Points Must Be Selected", ' : ''}\
-                                            ${ct6 < requiredNo ? ' "All Recovery Locations Must Be Selected", ' : ''}\
-                                            ${ct4 < requiredNo ? ' "All Recovery Reasons Must Be Specified", ' : ''}\
-                                            ${ct2 < requiredNo ? ' "All Recovery Dates Must Be Specified", ' : ''}`
-                                        )
-                                        setAlertTimeout(3000)
-                                        // ${ct5<requiredNo?' "All Recovery Images Must Be Uploaded", ':''}\
-                                    }
-                                }
-                            }}
-                        >{curApproval ? (curApproval?.approved ? recoveryStatus : (isApprover ? 'Approve Request' : 'Request Approval')) : (postsNow ? 'Post Recovery' : 'Request Approval')}</div>}
-
-                        {salesOpts === 'rentals' && <div className='yesbtn salesyesbtn'
-                            style={{
-                                cursor: (rentalFields.paymentAmount && rentalFields.expectedPayment) ? 'pointer' : 'not-allowed'
-                            }}
-                            onClick={() => {
-                                if (rentalFields.paymentAmount && rentalFields.expectedPayment) {
-                                    if (curApproval && curApproval?.approved) {
-                                        if (companyRecord?.status !== 'admin' && !companyRecord?.permissions.includes('allow_rental_posts') && !isOwnApproval(curApproval)) {
-                                            setAlertState('error')
-                                            setAlert('You are not allowed to post rentals!')
-                                            setAlertTimeout(3000)
-                                            return
-                                        }
-                                    }
-                                    runApprovalWorkFlow(postingDate, curApproval, 'sales', 'postrentals', rentalFields, postRentals)
-                                }else{
-                                    setAlertState('error')
-                                    setAlert('Please fill in all fields!')
-                                    setAlertTimeout(3000)
-                                }
-                            }}
-                        >{curApproval ? (curApproval.approved ? rentalsStatus : (isApprover ? 'Approve Request' : 'Request Approval')) : (postsNow ? 'Post Rental' : 'Request Approval')}</div>}
-                        {rentalPostingProgress && rentalPostingProgress.status === 'in-progress' && (
-                            <div className='posting-progress-note' style={{ fontSize: '0.85em', color: '#666', marginTop: 4 }}>
-                                {rentalPostingProgress.kind === 'removeDoc_reversal' ? 'Reversing ledger entries...' : 'Posting ledger entries...'} ({rentalPostingProgress.completed || 0}/{rentalPostingProgress.total || 1})
-                            </div>
-                        )}
-                    </div>}
-                </div>
+            <div className='sx-dates-panel'>
+                <ApprovalDatesPanel sections={[
+                    { label: 'Sales', pending: salesApprovals, approved: salesApproved },
+                    { label: 'Rentals', pending: rentalsApprovals, approved: rentalsApproved },
+                    { label: 'Debt Recovery', pending: recoveryApprovals, approved: recoveryApproved },
+                ]} />
             </div>
-        </>
+
+            <Tabs label='Sales sections' items={tabs} value={view} onChange={changeView} />
+
+            {listing ? (
+                <>
+                    <div className='ux-toolbar'>
+                        <SearchBox label={view === 'rentals' ? 'Search by space, month or tenant' : view === 'recovery' ? 'Search by employee or month' : 'Search by date or record'} value={query} onChange={(event) => setQuery(event.target.value)} />
+                        {dateFields}
+                        {view === 'sales' && admin ? (
+                            <Field label='Sales person'>
+                                <select name='employeeId' value={saleEmployee} onChange={(e) => setSaleEmployee(e.target.value)}>
+                                    <option value=''>Everyone</option>
+                                    {employees.filter((fltemp) => !fltemp.dismissalDate || new Date(fltemp.dismissalDate).getTime() >= new Date(saleFrom).getTime()).map(personOption)}
+                                </select>
+                            </Field>
+                        ) : null}
+                        <Button aria-expanded={filtersOpen} onClick={() => setFiltersOpen(!filtersOpen)}><IoFunnelOutline /> Filters</Button>
+                        <SortSelect label='Sort the list' columns={columnsOf[view]} sort={sort} onSort={setSort} />
+                        {narrowed ? <Button variant='quiet' onClick={() => { setQuery(''); setStateFilter('') }}>Clear</Button> : null}
+                        <span className='ux-count' role='status'>{`${countOf(shownRows.length, 'row', 'rows')} of ${tabRows.length}`}</span>
+                    </div>
+                    {filtersOpen ? (
+                        <div className='ux-filters'>
+                            <Field label='Status'>
+                                <select value={stateFilter} onChange={(e) => setStateFilter(e.target.value)}>
+                                    <option value=''>Any</option>
+                                    {Object.values(STATES).filter((state) => view !== 'recovery' || state.key !== 'posted').map((state) => <option key={state.key} value={state.key}>{state.label}</option>)}
+                                </select>
+                            </Field>
+                        </div>
+                    ) : null}
+                    {saleEmployee && view === 'sales' ? <p className='ux-note sx-note'>{`Every sale by ${who(saleEmployee)} in these dates, put together as one record.`}</p> : null}
+                    {view === 'recovery' ? <p className='ux-note sx-note'>Posted recoveries show on each sales day and in the debt report. Requests waiting or approved are listed here.</p> : null}
+                    <Card flush>
+                        {shownRows.length ? (
+                            <Paged rows={shownRows} label={view === 'sales' ? 'sales days' : view === 'rentals' ? 'rental payments' : 'requests'} keepAs={`sales-${view}`} resetKey={`${view}|${query}|${stateFilter}|${saleFrom}|${saleTo}|${saleEmployee}|${sort.key}${sort.down}`}>{(page) => (
+                                <table className='ux-table'>
+                                    <thead><tr>{columnsOf[view].map((column) => <SortHeading key={column.key} column={column} sort={sort} onSort={setSort} className={column.number ? 'is-number' : undefined} />)}</tr></thead>
+                                    <tbody>
+                                        {page.map((row) => (
+                                            <tr key={row.key} className={`is-link${currentKey === row.key ? ' is-current' : ''}`} onClick={() => openRow(row)}>
+                                                {columnsOf[view].map((column, cIndex) => (
+                                                    <td key={column.key} data-label={column.label} className={column.number ? 'is-number' : column.date ? 'ux-date' : undefined}>
+                                                        {cIndex === 0 ? <button type='button' className='ux-row-button'>{cell(column, row)}</button> : cell(column, row)}
+                                                    </td>
+                                                ))}
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            )}</Paged>
+                        ) : (
+                            <Empty title={tabRows.length ? 'Nothing matches' : view === 'sales' ? 'No sales days in these dates' : view === 'rentals' ? 'No rental payments in these dates' : 'No recovery requests in these dates'}>
+                                {narrowed ? <Button small onClick={() => { setQuery(''); setStateFilter('') }}>Clear the search and filters</Button>
+                                    : restricted ? 'You can see the current business day only.' : 'Set an earlier From date to see older ones.'}
+                            </Empty>
+                        )}
+                    </Card>
+                </>
+            ) : null}
+            {view === 'documents' && mayDocs ? <SalesDocuments askRef={docAsk} onAsked={() => setDocAsk('')} /> : null}
+            {view === 'reports' ? reportsTab() : null}
+
+            {panel === 'sales' && !showReport && !productAdd ? salesPanel() : null}
+            {panel === 'rentals' && !showReceipt ? rentalPanel() : null}
+            {panel === 'recovery' && !showDebtReport ? recoveryPanel() : null}
+
+            {asking?.kind === 'reverse' ? (
+                <Dialog title={`Reverse the sales day ${getDate(asking.item.postingDate)}?`} onClose={() => setAsking(null)} onSubmit={() => { const sale = asking.item; setAsking(null); deleteSales(sale, true) }} footer={<><Button onClick={() => setAsking(null)}>Keep it</Button><Button variant='danger' type='submit'>Reverse sales day</Button></>}>
+                    <p>Its postings come out of the accounts and the day can be posted again. This cannot be undone.</p>
+                </Dialog>
+            ) : null}
+            {asking?.kind === 'rental' ? (
+                <Dialog title='Delete this rental payment?' onClose={() => setAsking(null)} onSubmit={() => { const rent = asking.item; setAsking(null); deleteRental(rent, true) }} footer={<><Button onClick={() => setAsking(null)}>Keep it</Button><Button variant='danger' type='submit'>Delete rental payment</Button></>}>
+                    <p>{`${asking.item.rentalSpace || 'The space'}, ${asking.item.paymentMonth || ''}, ${naira(asking.item.paymentAmount)}. Its postings come out of the accounts. This cannot be undone.`}</p>
+                </Dialog>
+            ) : null}
+            {asking?.kind === 'request' ? (
+                <Dialog title='Delete this request?' onClose={() => setAsking(null)} onSubmit={confirmRemoveRequest} footer={<><Button onClick={() => setAsking(null)}>Keep it</Button><Button variant='danger' type='submit'>Delete request</Button></>}>
+                    <p>{`The request for ${getDate(asking.item.postingDate)} goes, and nothing from it is posted. This cannot be undone.`}</p>
+                </Dialog>
+            ) : null}
+
+            {exporting ? <SheetExport title={`Export ${(tabLabel[view] || '').toLowerCase()}`} file={today()} choices={exportChoices} onClose={() => setExporting(false)} /> : null}
+            <PaymentReceiptsModal open={showReceiptsModal} onClose={() => setShowReceiptsModal(false)} paymentReceipts={paymentReceipts} />
+            {showApprovalBox ? <ApprovalBox
+                onClose={() => {
+                    setShowApprovalBox(false)
+                    setApprovalStatus(false)
+                    setApprovalMessage('')
+                    setAddingProducts(false)
+                    setPostingRecovery(false)
+                }}
+                module={'sales'}
+                section={productAdd ? 'addSalesProduct' : `post${salesOpts}`}
+                postApprovalUpdate={() => {
+                    if (productAdd) postApprovalUpdate(company, 'sales', 'addSalesProduct', curSale.approval)
+                    else postApprovalUpdate(company, 'sales', `post${salesOpts}`, curApproval)
+                }}
+            /> : null}
+            {showReport ? <SalesReport
+                reportSales={reportSales}
+                reportDebts={calculateDebtReport()}
+                multiple={isMultiple}
+                setShowReport={(value) => {
+                    setShowReport(value)
+                    if (!saleEmployee) {
+                        setReportSales(null)
+                        // The dates' report is shown as a made-up sales day; it is not a record to keep open.
+                        if (curSale && !curSale._id) { clearSalesDay(); setPanel(null) }
+                    }
+                }}
+                fromDate={restricted ? (new Date(saleFrom).getTime() < new Date(viewDays.dayStart).getTime() ? viewDays.dayStart : saleFrom) : saleFrom}
+                toDate={restricted ? (new Date(saleTo).getTime() > new Date(viewDays.today).getTime() ? viewDays.today : saleTo) : saleTo}
+            /> : null}
+            {showDebtReport ? <DebtReport
+                reportDebts={calculateDebtReport(debtAsk)}
+                multiple={debtAsk.employeeId === ''}
+                setShowDebtReport={(value) => setShowDebtReport(value)}
+                recoveryEmployeeId={debtAsk.employeeId}
+                recoveryMonth={debtAsk.month}
+                recoveryYear={debtAsk.year}
+            /> : null}
+            {showReceipt ? <RentalReceipt
+                rentalSale={curRent}
+                month={months[new Date(Date.now()).getMonth()]}
+                setShowReceipt={(value) => setShowReceipt(value)}
+            /> : null}
+            {actionMessage ? <Notify
+                notifyMessage={alert}
+                notifyState={alertState}
+                timeout={alertTimeout}
+                actionMessage={actionMessage}
+                action={() => {
+                    setActionMessage('Calculating...')
+                    acceptSalesDebt()
+                }}
+            /> : null}
+            {productAdd ? <AddProduct
+                companyRecord={companyRecord}
+                centralCompany={centralCompany}
+                products={products}
+                productAdd={productAdd}
+                setProductAdd={setProductAdd}
+                uoms={uoms}
+                categories={categories}
+                wrhs={wrhs}
+                isProductView={isProductView}
+                curSale={curSale}
+                setIsProductView={setIsProductView}
+                handleProductSales={handleProductSales}
+                salesEntries={salesEntries}
+                setSalesEntries={setSalesEntries}
+                fields={fields}
+                getDate={getDate}
+                addingProducts={addingProducts}
+                setAddingProducts={setAddingProducts}
+                setPostedProducts={setPostedProducts}
+                runApprovalWorkFlow={runApprovalWorkFlow}
+                isProductApprover={isProductApprover}
+            /> : null}
+        </main>
     )
 }
 
+/** One sales point's takings by payment point; a typed row also splits off the kitchen's share. */
 const SalesEntry = ({ salesUnits, salesUnit, payPointAccounts, field, index, handleFieldChange, isView }) => {
     const [open, setOpen] = useState(false)
     const [salesAmount, setSalesAmount] = useState(0)
@@ -5524,87 +4568,41 @@ const SalesEntry = ({ salesUnits, salesUnit, payPointAccounts, field, index, han
             setKitchenSalesAmount(kitchenSum)
         }
     }, [field, salesUnit])
+    const locked = isView || field.isAccommodation || field.isKitchen || field.isSession
     return (
-        <div className='salesunit'>
-            <div className='salesunittag'>
-                <div>
-                    {salesUnit.toUpperCase()}
+        <div className='sx-unit'>
+            <button type='button' className='sx-unit-head' aria-expanded={open} onClick={() => setOpen(!open)}>
+                <strong>{salesUnit.toUpperCase()}</strong>
+                <span>{`Sales here ${Number(salesAmount).toLocaleString()}`}</span>
+                {kitchenSalesAmount > 0 ? <span>{`Kitchen ${Number(kitchenSalesAmount).toLocaleString()}`}</span> : null}
+                <span className='sx-unit-toggle'>{open ? <IoChevronUp aria-hidden='true' /> : <IoChevronDown aria-hidden='true' />}{open ? 'Hide pay points' : 'Show pay points'}</span>
+            </button>
+            {open ? (
+                <div className='sx-fields'>
+                    {Object.keys(salesUnits[salesUnit]).map((payPoint) => (field?.isSplit ? (
+                        <div className='sx-split' key={payPoint}>
+                            <Field label={`(${salesUnit}) ${payPointAccounts[payPoint]}`}>
+                                <input name={salesUnit} category={payPoint} type='number' value={field[salesUnit]?.[payPoint] ?? ''} disabled={locked} onChange={(e) => handleFieldChange({ index, e })} />
+                            </Field>
+                            <Field label={`(Kitchen) ${payPointAccounts[payPoint]}`}>
+                                <input name={`Kitchen-${salesUnit}`} category={payPoint} type='number' value={field[`Kitchen-${salesUnit}`]?.[payPoint] || ''} disabled={locked} onChange={(e) => handleFieldChange({ index, e })} />
+                            </Field>
+                        </div>
+                    ) : (
+                        <Field key={payPoint} label={payPointAccounts[payPoint]}>
+                            <input name={salesUnit} category={payPoint} type='number' value={field[salesUnit]?.[payPoint] ?? ''} disabled={locked} onChange={(e) => handleFieldChange({ index, e })} />
+                        </Field>
+                    )))}
                 </div>
-                <div><b>Sales ({salesUnit}): </b>{`${Number(salesAmount).toLocaleString()}`}</div>
-                {kitchenSalesAmount > 0 && <div><b>Sales ({`Kitchen`}): </b>{`${Number(kitchenSalesAmount).toLocaleString()}`}</div>}
-                {open ?
-                    <FaChevronUp
-                        className='viewsales'
-                        onClick={() => {
-                            setOpen(!open)
-                        }}
-                    />
-                    : <FaChevronDown
-                        className='viewsales'
-                        onClick={() => {
-                            setOpen(!open)
-                        }}
-                    />}
-            </div>
-            {open && Object.keys(salesUnits[salesUnit]).map((payPoint, id) => {
-                return (
-                    field?.isSplit ?
-                        <div style={{ display: 'block', padding: '0px 5px', margin: '5px', border: 'solid black 0.8px', borderRadius: '5px' }}>
-                            <div className='inpcov' key={id}>
-                                <div>{`(${salesUnit}) ${payPointAccounts[payPoint]}`}</div>
-                                <input
-                                    className='forminp'
-                                    name={salesUnit}
-                                    category={payPoint}
-                                    type='number'
-                                    placeholder={payPoint}
-                                    value={field[salesUnit]?.[payPoint] ?? ''}
-                                    disabled={isView || (field.isAccommodation) || (field.isKitchen) || (field.isSession)}
-                                    onChange={(e) => {
-                                        handleFieldChange({ index, e })
-                                    }}
-                                />
-                            </div>
-                            <div className='inpcov' key={id + 'a'}>
-                                <div>{`(${'Kitchen'}) ${payPointAccounts[payPoint]}`}</div>
-                                <input
-                                    className='forminp'
-                                    name={`Kitchen-${salesUnit}`}
-                                    category={payPoint}
-                                    type='number'
-                                    placeholder={payPoint}
-                                    value={field[`Kitchen-${salesUnit}`]?.[payPoint] || ''}
-                                    disabled={isView || (field.isAccommodation) || (field.isKitchen) || (field.isSession)}
-                                    onChange={(e) => {
-                                        handleFieldChange({ index, e })
-                                    }}
-                                />
-                            </div>
-                        </div>
-                        : <div className='inpcov' key={id}>
-                            <div>{payPointAccounts[payPoint]}</div>
-                            <input
-                                className='forminp'
-                                name={salesUnit}
-                                category={payPoint}
-                                type='number'
-                                placeholder={payPoint}
-                                value={field[salesUnit]?.[payPoint] ?? ''}
-                                disabled={isView || (field.isAccommodation) || (field.isKitchen) || (field.isSession)}
-                                onChange={(e) => {
-                                    handleFieldChange({ index, e })
-                                }}
-                            />
-                        </div>
-                )
-            })}
+            ) : null}
         </div>
     )
 }
 
-export default Sales
+export default withPlace(Sales)
 
 
+/** The products sold on a posted sales day, added for approval or looked at once posted. */
 const AddProduct = ({
     products, productAdd, setProductAdd, categories, uoms, wrhs, isProductView, curSale,
     setIsProductView, handleProductSales, salesEntries, setSalesEntries, fields,
@@ -5629,103 +4627,65 @@ const AddProduct = ({
         return withReportAddress(element, { location: wrh }, 'Product Sales Details', () => html2pdf().set(options).from(element).save());
     };
 
+    const blankEntries = () => [...products].map((product, index) => {
+        const uom1 = uoms.filter((uom) => uom.code === product.purchaseUom)
+        return {
+            productId: product.i_d,
+            index: index,
+            name: product.name,
+            category: product.category,
+            quantity: '',
+            baseQuantity: 0,
+            salesUom: product.salesUom,
+            baseUom: uom1[0]?.base,
+            costPrice: Number(product.costPrice),
+            salesPrice: product.salesPrice,
+            vipPrice: product.vipPrice,
+            totalSales: '',
+            entryType: 'Sales',
+            documentType: 'Shipment'
+        }
+    })
+
     const resetSalesEntries = () => {
         const allEntries = {}
-        const wrhEntries = [...products].map((product, index) => {
-            const uom1 = uoms.filter((uom) => {
-                return uom.code === product.purchaseUom
-            })
-
-
-            return {
-                productId: product.i_d,
-                index: index,
-                name: product.name,
-                category: product.category,
-                quantity: '',
-                baseQuantity: 0,
-                salesUom: product.salesUom,
-                baseUom: uom1[0]?.base,
-                // costPrice: cummulativeUnitCostPrice,
-                costPrice: Number(product.costPrice),
-                salesPrice: product.salesPrice,
-                vipPrice: product.vipPrice,
-                totalSales: '',
-                entryType: 'Sales',
-                documentType: 'Shipment'
-            }
-        })
-
-
-        wrhs.forEach((wrh) => {
-            if (sellsNow(wrh)) {
-                allEntries[wrh.name] = [...wrhEntries]
-            }
+        const wrhEntries = blankEntries()
+        wrhs.forEach((wh) => {
+            if (sellsNow(wh)) allEntries[wh.name] = [...wrhEntries]
         })
         setSalesEntries(allEntries)
     }
 
     const setApprovalEntries = (approval) => {
         const allEntries = {}
-        const wrhEntries = [...products].map((product, index) => {
-            const uom1 = uoms.filter((uom) => {
-                return uom.code === product.purchaseUom
-            })
-
-
-            return {
-                productId: product.i_d,
-                index: index,
-                name: product.name,
-                category: product.category,
-                quantity: '',
-                baseQuantity: 0,
-                salesUom: product.salesUom,
-                baseUom: uom1[0]?.base,
-                // costPrice: cummulativeUnitCostPrice,
-                costPrice: Number(product.costPrice),
-                salesPrice: product.salesPrice,
-                vipPrice: product.vipPrice,
-                totalSales: '',
-                entryType: 'Sales',
-                documentType: 'Shipment'
-            }
-        })
-
-        wrhs.forEach((wrh) => {
-            if (soldFrom(wrh)) {
-                if (approval.data[wrh.name]) {
-                    allEntries[wrh.name] = approval.data[wrh.name]
+        const wrhEntries = blankEntries()
+        wrhs.forEach((wh) => {
+            if (soldFrom(wh)) {
+                if (approval.data[wh.name]) {
+                    allEntries[wh.name] = approval.data[wh.name]
+                } else if (approval.data[wh.name]?.length && approval.message) {
+                    allEntries[wh.name] = approval.data[wh.name]
                 } else {
-                    if (approval.data[wrh.name]?.length && approval.message) {
-                        allEntries[wrh.name] = approval.data[wrh.name]
-                    } else {
-                        allEntries[wrh.name] = [...wrhEntries]
-                    }
+                    allEntries[wh.name] = [...wrhEntries]
                 }
             }
         })
-
         setSalesEntries(allEntries)
     }
 
     useEffect(() => {
         setAddingProducts(false)
         if (!isProductView) {
-            // console.log('not product View')
             if (curSale !== null && localStorage.getItem(`sales-${curSale?.createdAt}`)) {
-                // console.log('found local storage')
                 if (!curSale.approval) {
                     setSalesEntries(JSON.parse(localStorage.getItem(`sales-${curSale.createdAt}`)))
                 } else {
                     setApprovalEntries(curSale.approval)
                 }
-
             } else if (!localStorage.getItem(`sales-${curSale?.createdAt}`)) {
-                // console.log('no local storage found!')
                 if (!curSale.approval) {
                     resetSalesEntries()
-                } else {                    
+                } else {
                     setApprovalEntries(curSale.approval)
                 }
             }
@@ -5736,19 +4696,15 @@ const AddProduct = ({
     }, [])
 
     useEffect(() => {
-        var totalAmount = 0
+        var allAmount = 0
         Object.keys(salesEntries).forEach((wh) => {
             salesEntries[wh].forEach((entry) => {
-                if (entry.totalSales) {
-                    totalAmount += Number(entry.totalSales)
-                }
+                if (entry.totalSales) allAmount += Number(entry.totalSales)
             })
         })
-        setTotalAmount(totalAmount)
+        setTotalAmount(allAmount)
         if (curSale !== null) {
-            const { totalCashSales, totalDebt, record,
-                totalShortage, totalBankSales
-            } = (curSale || {})
+            const { totalCashSales, totalDebt, record, totalShortage, totalBankSales } = (curSale || {})
             var accommodationAmount = 0
             let sessionSalesAmount = 0
             record.forEach((saleRecord) => {
@@ -5762,11 +4718,11 @@ const AddProduct = ({
                     }
                 }
             })
-            let totalSalesAmount = Number(totalCashSales) + Number(totalBankSales) + Number(totalDebt) + Number(totalShortage) - accommodationAmount - sessionSalesAmount
+            let saleAmount = Number(totalCashSales) + Number(totalBankSales) + Number(totalDebt) + Number(totalShortage) - accommodationAmount - sessionSalesAmount
             if (curSale.salesSessions && isProductView) {
-                totalSalesAmount += Number(sessionSalesAmount)
+                saleAmount += Number(sessionSalesAmount)
             }
-            setTotalSalesAmount(totalSalesAmount)
+            setTotalSalesAmount(saleAmount)
         } else {
             var totalCashSales = 0
             var totalDebt = 0
@@ -5778,8 +4734,7 @@ const AddProduct = ({
                 totalShortage += Number(field.shortage)
                 totalBankSales += Number(field.bankSales)
             })
-            const totalSalesAmount = totalCashSales + totalBankSales + totalDebt + totalShortage
-            setTotalSalesAmount(totalSalesAmount)
+            setTotalSalesAmount(totalCashSales + totalBankSales + totalDebt + totalShortage)
         }
         if (isProductView) {
             setWrh(Object.keys(salesEntries)[0])
@@ -5794,9 +4749,7 @@ const AddProduct = ({
         const value = e.target.value
         if (name) {
             if (name === 'quantity') {
-                const uom2 = uoms.filter((uom) => {
-                    return uom.code === salesEntries[wrh][index].salesUom
-                })
+                const uom2 = uoms.filter((uom) => uom.code === salesEntries[wrh][index].salesUom)
                 const originalEntries = structuredClone({ salesEntries })
                 var updatedWrh = [...salesEntries[wrh]]
                 updatedWrh[index][name] = Number(value)
@@ -5806,8 +4759,7 @@ const AddProduct = ({
                 } else if (wrh === 'kitchen') {
                     updatedWrh[index].totalVipSales = updatedWrh[index].baseQuantity * (Number(updatedWrh[index].vipPrice) || Number(updatedWrh[index].salesPrice))
                     updatedWrh[index].totalSales = updatedWrh[index].baseQuantity * Number(updatedWrh[index].salesPrice)
-                }
-                else {
+                } else {
                     updatedWrh[index].totalSales = updatedWrh[index].baseQuantity * Number(updatedWrh[index].salesPrice)
                 }
                 setSalesEntries({ ...(originalEntries.salesEntries), [wrh]: updatedWrh })
@@ -5820,167 +4772,99 @@ const AddProduct = ({
         }
     }
 
+    const close = () => {
+        setPostedProducts([])
+        setIsProductView(false)
+        setProductAdd(false)
+        if (!isProductView && curSale !== null && [undefined, null].includes(curSale.approval)) {
+            // What was typed waits on this device until the day is opened again.
+            localStorage.setItem(`sales-${curSale.createdAt}`, JSON.stringify(salesEntries))
+        }
+        setSalesEntries({})
+    }
+    // A request already sent cannot be changed here, only one sent back can.
+    const lockedRequest = !curSale?.approval?.message && curSale?.approval !== undefined
+    const remaining = Number(totalSalesAmount) - Math.abs(Number(totalAmount))
+    const place = wrhs.find((wh) => wh.name === wrh)
+    const shown = (salesEntries[wrh] || []).filter((flent) => {
+        if (!(flent.salesPrice || flent.vipPrice)) return false
+        if (category === 'all') return !!place?.productCategories?.includes(flent.category)
+        return flent.category === category
+    }).sort((a, b) => parseInt(String(a.productId).replace('PD', ''), 10) - parseInt(String(b.productId).replace('PD', ''), 10))
+    const placeTotal = (salesEntries[wrh] || []).reduce((sum, entry) => sum + Math.abs(Number(entry.totalSales || 0)), 0)
+    const saveLabel = curSale?.approval?.approved ? (curSale === null ? 'Add and post' : 'Save') : (isProductApprover ? 'Approve request' : 'Request approval')
+
     return (
-        <>
-            <div className='addproduct'>
-                <div className='add-products' ref={targetRef}>
-                    <p data-report-address style={{ display: 'none', margin: '0 0 6px', fontSize: 12 }} />
-                    {centralCompany?.logoUrl && <img src={centralCompany.logoUrl} alt="" style={{ maxWidth: 60, maxHeight: 60, objectFit: 'contain', display: 'block', marginBottom: 6 }} crossOrigin="anonymous" />}
-                    <div className='slprwh-cover' onClick={(e) => {
-                        const name = e.target.getAttribute('name')
-                        if (name) {
-                            setCategory('all')
-                            setWrh(name)
-                        }
-                    }}>
-                        {
-                            wrhs.map((wh, id) => {
-                                if (wh?.productCategories?.length && (isProductView ? soldFrom(wh) : sellsNow(wh))) {
-                                    if (isProductView) {
-                                        return Object.keys(salesEntries).includes(wh.name) && <div key={id} className={'slprwh ' + (wrh === wh.name ? 'slprwh-clicked' : '')} name={wh.name}>{wh.name}</div>
-                                    } else {
-                                        return <div key={id} className={'slprwh ' + (wrh === wh.name ? 'slprwh-clicked' : '')} name={wh.name}>{wh.name}</div>
-                                    }
-                                }
-                                return undefined
-                            })
-                        }
-                        <div className='slprwh-cover-txt'>{`Remaining (${(Number(totalSalesAmount) - Math.abs(Number(totalAmount))).toLocaleString()}) Out Of ${(Number(totalSalesAmount)).toLocaleString()}`}</div>
-                        {(!isProductView || (curSale.approval?.message && curSale.approval !== undefined)) && <div
-                            className='slprwh-print'
-                            onClick={() => {
-                                resetSalesEntries()
-                            }}
-                        >Reset</div>}
-                        {(companyRecord?.status === 'admin' || companyRecord?.permissions.includes('export_sales_report')) && isProductView && <div
-                            className='slprwh-print'
-                            onClick={() => {
-                                printToPDF()
-                            }}
-                        >Print Product</div>}
-                    </div>
-                    <div className='add-products-button'>
-                        {!isProductView && <div
-                            className='add-products-button-add'
-                            style={{ cursor: addingProducts ? 'not-allowed' : 'pointer' }}
-                            onClick={() => {
-                                if (!addingProducts) {
-                                    setAddingProducts(true)
-                                    handleProductSales()
-                                }
-                            }}
-                        >{curSale === null ?
-                            (curSale.approval?.approved ? 'Add and Post' : (isProductApprover ? 'Approve Request' : 'Request Approval'))
-                            : (curSale.approval?.approved ? 'Save' : (isProductApprover ? 'Approve Request' : 'Request Approval'))
-                            }</div>}
-                        <div
-                            className='add-products-button-cancel'
-                            onClick={() => {
-                                setPostedProducts([])
-                                setIsProductView(false)
-                                setProductAdd(false)
-                                if (!isProductView) {
-                                    if (curSale !== null && [undefined, null].includes(curSale.approval)) {
-                                        localStorage.setItem(`sales-${curSale.createdAt}`, JSON.stringify(salesEntries));
-                                    }
-                                }
-                                setSalesEntries({})
-                            }}
-                        >{isProductView ? 'Close' : 'Cancel'}</div>
-                    </div>
-                    <div>
-                        <select
-                            className='add-products-category-select'
-                            type='text'
-                            name='category'
-                            value={category}
-                            onChange={(e) => { setCategory(e.target.value) }}
-                        >
-                            <option value={'all'}>Filter Products</option>
-                            {categories.map((cat, id) => {
-                                return (wrhs.find((wh) => { return wh.name === wrh })?.productCategories?.includes(cat.code) && <option key={id} value={cat.code}>{cat.name}</option>)
-                            })}
-                        </select>
-                    </div>
-                    <div className='add-products-title slprwh-add'>Product Sales Details</div>
-                    <div className='add-products-content-wrapper'>
-                        <div className='add-products-content-header'>
-                            <div>Product Name</div>
-                            <div>Product ID</div>
-                            <div>Sales Quantity</div>
-                            <div>Sales UOM</div>
-                            <div>{
-                                `
-                                    Total Sales Amount
-                                    ${(companyRecord.status === 'admin' || true) ?
-                                    (`(${salesEntries[wrh]?.reduce((sum, entry) => sum + Math.abs(Number(entry.totalSales)), 0).toLocaleString()})`)
-                                    : ''
-                                }
-                                `
-                            }</div>
-                        </div>
-                        {Object.keys(salesEntries).length === 0 && isProductView && <div className='load-products'><span>Loading Sales Products...</span></div>}
-                        {salesEntries[wrh]?.filter((flent) => {
-                            if (flent.salesPrice || flent.vipPrice) {
-                                if (category === 'all') {
-                                    if (wrhs.find((wh) => { return wh.name === wrh })?.productCategories?.includes(flent.category)) {
-                                        return flent
-                                    }
-                                } else {
-                                    return flent.category === category
-                                }
-                            }
-                            return false
-                        }).sort((a, b) => {
-                            const numA = parseInt(a.productId.replace("PD", ""), 10);
-                            const numB = parseInt(b.productId.replace("PD", ""), 10);
-                            return numA - numB;
-                        }).map((entry, index) => {
-                            return (
-                                <div key={index} className='add-products-content-entry'>
-                                    <div>{entry.name}</div>
-                                    <div>{entry.productId}</div>
-                                    <div>
-                                        <input
-                                            type='number'
-                                            name='quantity'
-                                            value={isProductView ? Math.abs(Number(entry.quantity)) : entry.quantity}
-                                            onChange={(e) => { handleSalesUdpate(e, entry.index) }}
-                                            disabled={isProductView || (!curSale.approval?.message && curSale.approval !== undefined)}
-                                        />
-                                    </div>
-                                    <div>
-                                        <select
-                                            name='salesUom'
-                                            value={entry.salesUom}
-                                            onChange={(e) => { handleSalesUdpate(e, entry.index) }}
-                                            disabled={isProductView || (!curSale.approval?.message && curSale.approval !== undefined) || true}
-                                        >
-                                            {uoms.map((uom, idx) => {
-                                                return (
-                                                    <option key={idx} value={uom.code}>{uom.name}</option>
-                                                )
-                                            })}
-                                        </select>
-                                    </div>
-                                    <div>
-                                        <select
-                                            name='totalSales'
-                                            type='number'
-                                            value={isProductView ? Math.abs(Number(entry.totalSales)) : entry.totalSales}
-                                            disabled={wrh !== 'kitchen' || !entry.quantity || isProductView || (!curSale.approval?.message && curSale.approval !== undefined)}
-                                            onChange={(e) => { handleSalesUdpate(e, entry.index) }}
-                                        >
-                                            <option value={isProductView ? Math.abs(Number(entry.totalSales)) : entry.totalSales}>{isProductView ? Math.abs(Number(entry.totalSales)) : entry.totalSales}</option>
-                                            <option value={isProductView ? Math.abs(Number(entry.totalVipSales)) : entry.totalVipSales}>{isProductView ? Math.abs(Number(entry.totalVipSales)) : entry.totalVipSales}</option>
-                                        </select>
-                                    </div>
-                                </div>
-                            )
-                        })}
-                    </div>                    
+        <SlideOver
+            wide
+            className='salesx-panel'
+            title={`Products sold on ${getDate(curSale?.postingDate)}`}
+            subtitle={isProductView ? 'As posted with the sales day.' : 'Enter what was sold from each place, so stock comes down to match the day\'s sales.'}
+            footer={(
+                <div className='sx-foot'>
+                    {!isProductView ? <Button variant='primary' disabled={addingProducts} onClick={() => { if (!addingProducts) { setAddingProducts(true); handleProductSales() } }}>{addingProducts ? 'Working...' : saveLabel}</Button> : null}
+                    <Button onClick={close}>{isProductView ? 'Close' : 'Close and keep what I typed'}</Button>
                 </div>
+            )}
+            onClose={close}
+        >
+            <div className='sx-buttons'>
+                {(!isProductView || (curSale.approval?.message && curSale.approval !== undefined)) ? <Button onClick={resetSalesEntries}>Clear every quantity</Button> : null}
+                {(companyRecord?.status === 'admin' || companyRecord?.permissions.includes('export_sales_report')) && isProductView ? <Button onClick={printToPDF}><IoDocumentTextOutline /> Print products</Button> : null}
+                <Tag tone={Math.round(remaining) === 0 ? 'good' : 'warn'}>{`Still to match ${remaining.toLocaleString()} of ${Number(totalSalesAmount).toLocaleString()}`}</Tag>
             </div>
-        </>
+            <div className='sx-places' role='group' aria-label='Where it was sold from'>
+                {wrhs.map((wh) => {
+                    if (!(wh?.productCategories?.length && (isProductView ? soldFrom(wh) : sellsNow(wh)))) return null
+                    if (isProductView && !Object.keys(salesEntries).includes(wh.name)) return null
+                    return <Button key={wh.name} small variant={wrh === wh.name ? 'primary' : 'secondary'} aria-pressed={wrh === wh.name} onClick={() => { setCategory('all'); setWrh(wh.name) }}>{wh.name}</Button>
+                })}
+                <Field label='Category'>
+                    <select name='category' value={category} onChange={(e) => setCategory(e.target.value)}>
+                        <option value='all'>Every category</option>
+                        {categories.map((cat) => (place?.productCategories?.includes(cat.code) ? <option key={cat.code} value={cat.code}>{cat.name}</option> : null))}
+                    </select>
+                </Field>
+            </div>
+            <div ref={targetRef} className='sx-print'>
+                <p data-report-address style={{ display: 'none', margin: '0 0 6px', fontSize: 12 }} />
+                {centralCompany?.logoUrl ? <img src={centralCompany.logoUrl} alt='' style={{ maxWidth: 60, maxHeight: 60, objectFit: 'contain', display: 'block', marginBottom: 6 }} crossOrigin='anonymous' /> : null}
+                <h4 className='sx-subhead'>{`Product sales details, ${wrh || ''}`}</h4>
+                {Object.keys(salesEntries).length === 0 && isProductView ? <Loading label='Loading the products sold' rows={5} /> : (
+                    <TableRoom>
+                        <table className='ux-table'>
+                            <thead>
+                                <tr>
+                                    <th>Product ID</th>
+                                    <th>Product</th>
+                                    <th className='is-number'>Quantity</th>
+                                    <th>Unit</th>
+                                    <th className='is-number'>{`Total sales (${placeTotal.toLocaleString()})`}</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {shown.length ? shown.map((entry) => (
+                                    <tr key={`${entry.productId}-${entry.index}`}>
+                                        <td data-label='Product ID'><span className='ux-id'>{entry.productId}</span></td>
+                                        <td data-label='Product'>{entry.name}</td>
+                                        <td data-label='Quantity' className='is-number'>
+                                            <input className='ux-input sx-qty' type='number' name='quantity' aria-label={`Quantity of ${entry.name}`} value={isProductView ? Math.abs(Number(entry.quantity)) : entry.quantity} onChange={(e) => handleSalesUdpate(e, entry.index)} disabled={isProductView || lockedRequest} />
+                                        </td>
+                                        <td data-label='Unit'>{uoms.find((uom) => uom.code === entry.salesUom)?.name || entry.salesUom || '-'}</td>
+                                        <td data-label='Total sales' className='is-number'>
+                                            {/* The kitchen sells at the normal or the VIP price, so its total is picked. */}
+                                            <select className='ux-input sx-qty' name='totalSales' aria-label={`Total for ${entry.name}`} value={isProductView ? Math.abs(Number(entry.totalSales)) : entry.totalSales} disabled={wrh !== 'kitchen' || !entry.quantity || isProductView || lockedRequest} onChange={(e) => handleSalesUdpate(e, entry.index)}>
+                                                <option value={isProductView ? Math.abs(Number(entry.totalSales)) : entry.totalSales}>{isProductView ? Math.abs(Number(entry.totalSales)) : entry.totalSales}</option>
+                                                <option value={isProductView ? Math.abs(Number(entry.totalVipSales)) : entry.totalVipSales}>{isProductView ? Math.abs(Number(entry.totalVipSales)) : entry.totalVipSales}</option>
+                                            </select>
+                                        </td>
+                                    </tr>
+                                )) : <tr><td colSpan={5}><Empty title='No products here'>Choose another place or category.</Empty></td></tr>}
+                            </tbody>
+                        </table>
+                    </TableRoom>
+                )}
+            </div>
+        </SlideOver>
     )
 }

@@ -14,15 +14,17 @@ const BUCKETS = [['current', 'Up to 30 days'], ['days31to60', '31 to 60 days'], 
  * from every invoice, bill, purchase and payment, so they agree with what
  * each partner's page shows.
  */
-const PartnerReports = ({ ask, customers, vendors, companyInfo, onOpenRef }) => {
-    const [which, setWhich] = useState('receivables')
+// side: 'customer' keeps to the customer reports, for the Sales page.
+const PartnerReports = ({ ask, customers, vendors = [], companyInfo, onOpenRef, side = '', title = 'Reports' }) => {
+    const offered = side ? REPORTS.filter((entry) => entry.side === side) : REPORTS
+    const [which, setWhich] = useState(offered[0].key)
     const [fromDate, setFromDate] = useState(yearStart())
     const [toDate, setToDate] = useState(today())
     const [partnerId, setPartnerId] = useState('')
     const [answer, setAnswer] = useState(null)
     const [loading, setLoading] = useState(false)
     const [failed, setFailed] = useState('')
-    const report = REPORTS.find((entry) => entry.key === which)
+    const report = offered.find((entry) => entry.key === which) || offered[0]
     const partners = report.side === 'customer' ? customers : vendors
     const number = report.side === 'customer' ? 'customerNo' : 'vendorNo'
     const wrongDates = !!fromDate && !!toDate && fromDate > toDate
@@ -63,7 +65,7 @@ const PartnerReports = ({ ask, customers, vendors, companyInfo, onOpenRef }) => 
     return (
         <Card
             className='bpx-report'
-            title='Reports'
+            title={title}
             description={report.note}
             actions={shown && rows.length ? (
                 <>
@@ -75,7 +77,7 @@ const PartnerReports = ({ ask, customers, vendors, companyInfo, onOpenRef }) => 
             <form className='bpx-report-form' onSubmit={(event) => { event.preventDefault(); run() }}>
                 <Field label='Report'>
                     <select value={which} onChange={(event) => { setWhich(event.target.value); setPartnerId('') }}>
-                        {REPORTS.map((entry) => <option key={entry.key} value={entry.key}>{entry.label}</option>)}
+                        {offered.map((entry) => <option key={entry.key} value={entry.key}>{entry.label}</option>)}
                     </select>
                 </Field>
                 <Field label={report.side === 'customer' ? 'Customer' : 'Vendor'}>

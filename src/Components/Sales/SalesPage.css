@@ -1,0 +1,69 @@
+/* The Sales page. The rest comes from Shared/ui/kit.css and Shared/lists/lists.css. */
+
+.ux.salesx { min-height: 100%; padding: 20px 24px 88px; background: var(--brand-bg-soft); }
+.ux.salesx > .ux-stats { margin-bottom: 16px; }
+.ux.salesx table.ux-table td.is-number, .ux.salesx table.ux-table th.is-number { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ux.salesx table.ux-table tr.is-current td { background: var(--brand-bg-soft, #f0f6f2); }
+.ux.salesx .ux-toolbar .ux-field { min-width: 150px; }
+.ux .sx-note { margin: -4px 0 12px; }
+.ux .sx-flags { display: inline-flex; flex-wrap: wrap; gap: 4px 6px; }
+.ux .sx-dates-panel { margin-bottom: 8px; }
+.ux .sx-dates-panel:empty { display: none; }
+
+/* Automatic posting */
+.ux .sx-auto { margin-bottom: 16px; }
+.ux .sx-auto-log { display: flex; flex-direction: column; gap: 6px; max-height: 220px; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.ux .sx-auto-log li { display: grid; grid-template-columns: 90px 1fr; gap: 10px; padding: 6px 10px; border-left: 3px solid var(--gray-300, #cfd8d2); border-radius: 6px; background: var(--brand-bg-soft, #f6faf7); font-size: 13px; }
+.ux .sx-auto-log li p { margin: 0; }
+.ux .sx-auto-log li span { color: var(--ux-muted); }
+.ux .sx-auto-log li.is-success { border-left-color: var(--brand-secondary, #2b6a4b); }
+.ux .sx-auto-log li.is-error { border-left-color: #a93226; background: #fbeae6; }
+
+/* Panels */
+.ux .sx-stats { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); margin: 0 0 16px; }
+.ux .sx-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 16px; }
+.ux .sx-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px 16px; margin-bottom: 12px; }
+.ux .sx-fields .ux-field.is-wide { grid-column: 1 / -1; }
+.ux .sx-inline { display: flex; align-items: flex-end; padding-bottom: 6px; }
+.ux .sx-foot { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; width: 100%; }
+.ux .sx-foot .ux-field { min-width: 170px; }
+.ux .sx-progress { margin: 0; }
+.ux .salesx-panel .ux-card { margin-bottom: 16px; }
+.ux .sx-subhead { margin: 4px 0 10px; font-size: 14px; font-weight: 600; }
+
+/* One person's sales, or one recovery, inside a panel */
+.ux .sx-record { margin-bottom: 14px; padding: 14px 16px; border: 1px solid var(--gray-200); border-radius: 12px; background: #fff; }
+.ux .sx-record-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px 16px; margin-bottom: 12px; }
+.ux .sx-record-head > div:first-child { display: flex; flex-direction: column; gap: 2px; }
+.ux .sx-record-side { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ux .sx-history { margin: 0 0 12px; }
+.ux .sx-history-list { display: flex; flex-direction: column; gap: 4px; margin: 8px 0 0; padding: 0; list-style: none; }
+.ux .sx-history-list li { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 6px 10px; border-radius: 8px; background: var(--brand-bg-soft, #f6faf7); font-size: 13px; }
+.ux .sx-receipt { margin-top: 4px; padding-top: 10px; border-top: 1px dashed var(--gray-200); }
+
+/* A sales point's pay points */
+.ux .sx-unit { margin-top: 8px; border: 1px solid var(--gray-200); border-radius: 10px; }
+.ux .sx-unit-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; width: 100%; padding: 10px 12px; border: 0; border-radius: 10px; background: var(--brand-bg-soft, #f6faf7); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.ux .sx-unit-head:focus-visible { outline: 2px solid var(--brand-secondary, #2b6a4b); outline-offset: 2px; }
+.ux .sx-unit-toggle { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; color: var(--ux-muted); font-size: 13px; }
+.ux .sx-unit > .sx-fields { padding: 12px; margin: 0; }
+.ux .sx-split { display: flex; flex-direction: column; gap: 8px; padding: 8px; border: 1px solid var(--gray-200); border-radius: 8px; }
+
+/* Products sold */
+.ux .sx-places { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; margin-bottom: 14px; }
+.ux .sx-places .ux-field { min-width: 190px; margin-left: auto; }
+.ux .sx-qty { width: 110px; min-width: 90px; }
+.ux .sx-print { background: #fff; }
+
+/* Reports */
+.ux .sx-reports { display: flex; flex-direction: column; gap: 16px; }
+
+@media (max-width: 900px) {
+    .ux.salesx { padding-top: 14px; }
+    .ux.salesx > .ux-head .ux-head-text { min-height: 44px; padding-left: 56px; }
+}
+@media (max-width: 600px) {
+    .ux.salesx { padding: 14px 12px 88px; }
+    .ux .sx-places .ux-field { margin-left: 0; width: 100%; }
+    .ux .sx-auto-log li { grid-template-columns: 1fr; }
+}
