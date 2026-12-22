@@ -3,7 +3,7 @@ import autoTable from 'jspdf-autotable'
 import { loadPdfImage } from '../../utils/pdfLogo'
 import { letterheadFor } from '../../utils/exportAddress'
 import { drawFacts, drawFigures, drawHeading, drawSection, drawSignature, drawTotals, exact, fileName, numberPages, penFor, printedOn, SOFT, tableLook } from '../../utils/pdfStyle'
-import { nightsBetween, owedOf, paymentsOf, payPointLabel, roomLabel } from './stayFields'
+import { nightsBetween, owedOf, paidOf, paymentsOf, payPointLabel, roomLabel, staffPaidOf } from './stayFields'
 
 // The papers of the Accommodation page, in the same design as every other
 // PDF (utils/pdfStyle.js): the registration form a guest signs, a receipt of
@@ -90,7 +90,7 @@ export const receiptPdf = async ({ booking, guest, companyRecord, centralCompany
         startY: y,
     })
     y = doc.lastAutoTable.finalY + 5
-    y = drawTotals(doc, [['Amount', exact(booking.accommodationAmount)], ['Paid', exact(booking.paymentAmount)], ['Still owed (Naira)', exact(owedOf(booking))]], y)
+    y = drawTotals(doc, [['Amount', exact(booking.accommodationAmount)], ['Paid', exact(paidOf(booking))], ...(staffPaidOf(booking) > 0 ? [['Of it paid back by staff', exact(staffPaidOf(booking))]] : []), ['Still owed (Naira)', exact(owedOf(booking))]], y)
     drawSignature(doc, 12, y + 18, 78, 'RECEIVED BY')
     numberPages(doc, [companyRecord?.name, 'Payment receipt', booking.documentNo].filter(Boolean).join(', '))
     doc.save(`${fileName(`Receipt ${booking.documentNo || booking.createdAt} ${guest?.fullName || ''}`).replace(/\s/g, '_')}.pdf`)

@@ -1,5 +1,6 @@
 import React, { useContext, useEffect, useMemo, useState } from 'react'
 import ContextProvider from '../../Resources/ContextProvider'
+import { Button } from '../Shared/ui/kit'
 
 // What an admin uses to put the Session Manager record right when a day went
 // wrong. Three cases are found from the server's records:
@@ -99,7 +100,7 @@ const SessionManagerRepair = ({ sessions, onRepair, onStartToday }) => {
     const time = (ms) => new Date(ms).toLocaleString()
 
     return (
-        <div className='sm-repair' role='region' aria-label='Session Manager repair'>
+        <div className='ux-card till-repair' role='region' aria-label='Session Manager repair'>
             <strong className='sm-repair-title'>Session Manager needs putting right</strong>
             {items.map((item) => {
                 const day = formatDateToDefault(item.dayStart)
@@ -112,11 +113,11 @@ const SessionManagerRepair = ({ sessions, onRepair, onStartToday }) => {
                             <p>{`The Session Manager for ${day}, started ${time(item.manager.start)} by ${item.manager.startedBy || 'another device'}, was never stopped. Sessions on later days started under it.`}</p>
                             <label className='sm-repair-field'>
                                 <span>Stopped at (by default, when the last session of that day ended)</span>
-                                <input type='datetime-local' value={value} min={toLocalInput(item.manager.start)} max={toLocalInput(Date.now())} onChange={(e) => setEndAt((prev) => ({ ...prev, [item.key]: e.target.value }))} />
+                                <input className='ux-input' type='datetime-local' value={value} min={toLocalInput(item.manager.start)} max={toLocalInput(Date.now())} onChange={(e) => setEndAt((prev) => ({ ...prev, [item.key]: e.target.value }))} />
                             </label>
-                            <button type='button' className='pos-session-board-btn' disabled={!!busy || !valid} onClick={() => run(item, { action: 'close', start: item.manager.start, end })}>
+                            <Button small variant='primary' disabled={!!busy || !valid} onClick={() => run(item, { action: 'close', start: item.manager.start, end })}>
                                 {busy === item.key ? 'Stopping...' : 'Stop it at this time'}
-                            </button>
+                            </Button>
                         </div>
                     )
                 }
@@ -131,9 +132,9 @@ const SessionManagerRepair = ({ sessions, onRepair, onStartToday }) => {
                                 : stillRunning
                                     ? <p className='sm-repair-wait'>Stop the Session Manager above first.</p>
                                     : <p>{`It will be recorded from ${time(first)} to ${time(last)}, when its first session started and its last one ended.`}</p>}
-                            <button type='button' className='pos-session-board-btn' disabled={!!busy || !!item.open || stillRunning} onClick={() => run(item, { action: 'record' })}>
+                            <Button small variant='primary' disabled={!!busy || !!item.open || stillRunning} onClick={() => run(item, { action: 'record' })}>
                                 {busy === item.key ? 'Recording...' : `Record the Session Manager for ${day}`}
-                            </button>
+                            </Button>
                         </div>
                     )
                 }
@@ -142,14 +143,14 @@ const SessionManagerRepair = ({ sessions, onRepair, onStartToday }) => {
                     <div className='sm-repair-item' key={item.key}>
                         <p>{`Today: ${item.open} session(s) are open with no Session Manager. It can be started from ${time(item.sessions[0].start)}, when the first of them started, without ending anyone's session.`}</p>
                         {blocked && <p className='sm-repair-wait'>Put the days above right first.</p>}
-                        <button type='button' className='pos-session-board-btn' disabled={!!busy || blocked} onClick={async () => {
+                        <Button small variant='primary' disabled={!!busy || blocked} onClick={async () => {
                             setBusy(item.key)
                             const resp = await onStartToday({ dayStart: item.dayStart, dayEnd: item.dayEnd })
                             setBusy('')
                             if (resp?.ok) load()
                         }}>
                             {busy === item.key ? 'Starting...' : "Start today's Session Manager"}
-                        </button>
+                        </Button>
                     </div>
                 )
             })}

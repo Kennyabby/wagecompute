@@ -109,7 +109,8 @@ const SalesReport = ({
                         Object.keys(salesUnits).forEach((unit) => {
                             record.recoverdList?.forEach((recovery) => {
                                 if (record.salesPoint === unit) {
-                                    if (recovery['recoveryPoint'] === payPoint && recovery['recoveryEmployeeId'] === emp.i_d) {
+                                    // A guest paying the booking is counted under Accommodation.
+                                    if (!recovery.settledByGuestPayment && recovery['recoveryPoint'] === payPoint && recovery['recoveryEmployeeId'] === emp.i_d) {
                                         newPayPoints[payPoint][emp.i_d] += Number(recovery['recoveryAmount'] || 0)
                                     }
                                 }
@@ -129,7 +130,7 @@ const SalesReport = ({
                 reportSales.record.forEach((record) => {
                     newSaleUnits[saleunit][paypoint] += Number(record[saleunit][paypoint] || 0)
                     record.recoverdList?.forEach((recovery) => {
-                        if (recovery['recoveryPoint'] === paypoint && record.salesPoint === saleunit) {
+                        if (!recovery.settledByGuestPayment && recovery['recoveryPoint'] === paypoint && record.salesPoint === saleunit) {
                             newSaleUnits[saleunit][paypoint] += Number(recovery['recoveryAmount'] || 0)
                         }
                     })

@@ -1,11 +1,14 @@
 import { useEffect, useState } from 'react'
 import { twoDp } from '../../../Resources/twoDp'
+import { IoAlertCircle, IoCheckmarkCircle, IoClose, IoInformationCircle, IoWarning } from 'react-icons/io5'
 import './SessionNotice.css'
 
 // A message about opening or closing a session that stays long enough to act
 // on. It has no backdrop: the orders it names can be opened and finished
 // while it is still up. The person closes it, or it goes by itself.
 export const NOTICE_MS = 10 * 60 * 1000
+
+const TONE_ICON = { info: IoInformationCircle, warn: IoWarning, good: IoCheckmarkCircle }
 
 const Fields = ({ fields }) => (!fields?.length ? null : (
     <dl className="session-fields">
@@ -86,8 +89,9 @@ const SessionNotice = ({ notice, onClose }) => {
     return (
         <section className={`session-notice ${notice.tone || 'error'}${cards ? ' many' : ''}`} role={notice.tone === 'info' ? 'status' : 'alert'} aria-label={notice.title}>
             <header className="session-notice-head">
+                {(() => { const Icon = TONE_ICON[notice.tone] || IoAlertCircle; return <Icon className="session-notice-icon" aria-hidden="true" /> })()}
                 <h3>{notice.title}</h3>
-                <button type="button" onClick={onClose} aria-label="Close message">×</button>
+                <button type="button" onClick={onClose} aria-label="Close message"><IoClose /></button>
             </header>
             <div className="session-notice-body">
                 {notice.message && <p>{notice.message}</p>}
@@ -110,7 +114,7 @@ const SessionNotice = ({ notice, onClose }) => {
             {notice.next && <p className="session-notice-next"><span>What to do</span>{notice.next}</p>}
             <footer>
                 <span>{`As of ${new Date(notice.at || Date.now()).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`}</span>
-                <button type="button" onClick={onClose}>Close</button>
+                <button type="button" className="is-main" onClick={onClose}>Close</button>
             </footer>
         </section>
     )

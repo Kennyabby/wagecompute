@@ -1,12 +1,13 @@
 import { useEffect, useState, useContext, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import ContextProvider from '../../Resources/ContextProvider'
-import { IoBusiness, IoCard, IoCheckmarkDone, IoCube, IoInformationCircle, IoLink, IoOptions, IoPeople, IoPricetags, IoRefresh, IoServer, IoShieldCheckmark, IoTime, IoTrash } from 'react-icons/io5'
+import { IoBusiness, IoCard, IoCheckmarkDone, IoCube, IoInformationCircle, IoLink, IoOptions, IoPeople, IoPricetags, IoReceipt, IoRefresh, IoServer, IoShieldCheckmark, IoTime, IoTrash } from 'react-icons/io5'
 import { Button, Card, ConfirmPassword, Dialog, Empty, Field, Notice, Paged, SectionHead, Tabs, Toast } from '../Shared/ui/kit'
 import AccountingLinks from './AccountingLinks'
 import ApprovalRules from './ApprovalRules'
 import { MODULE_NAMES, describeApprovalChanges } from '../../Resources/approvalWorkflow'
 import StockControlSettings from './StockControlSettings'
+import ReceiptSettings from './ReceiptSettings'
 import BillingSettingsPanel from './BillingSettingsPanel'
 import ChangeHistory from './ChangeHistory'
 import CompanyProfile from './CompanyProfile'
@@ -1833,6 +1834,7 @@ const Settings = () => {
             ['accounting', 'Accounting Links', IoLink, !workspacePaused],
             ['payroll', 'Payroll Labels', IoPricetags, !workspacePaused],
             ['stock', 'Stock control', IoCube, isTenantAdmin && !workspacePaused],
+            ['receipts', 'Receipts', IoReceipt, isTenantAdmin && !workspacePaused],
         ]],
         ['Workspace', [
             ['company', 'Company Profile', IoBusiness, isTenantAdmin],
@@ -1924,6 +1926,8 @@ const Settings = () => {
                 )
             case 'stock':
                 return <StockControlSettings isAdmin={isTenantAdmin} />
+            case 'receipts':
+                return <ReceiptSettings isAdmin={isTenantAdmin} />
             case 'payroll':
                 return (
                     <>

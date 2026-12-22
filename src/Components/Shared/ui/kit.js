@@ -371,7 +371,8 @@ const useOverlay = (onClose) => {
         return () => { if (opener?.isConnected) opener.focus?.() }
     }, [])
     const onKeyDown = (event) => {
-        if (event.key === 'Escape') { event.stopPropagation(); onClose(); return }
+        // A dialog with no onClose cannot be put away; Escape leaves it open.
+        if (event.key === 'Escape') { event.stopPropagation(); onClose?.(); return }
         if (event.key !== 'Tab' || !ref.current) return
         const stops = [...ref.current.querySelectorAll('button, input, select, textarea, a[href], [tabindex]')]
             .filter((el) => !el.disabled && el.tabIndex >= 0 && el.offsetParent !== null)
@@ -395,14 +396,14 @@ const useOverlay = (onClose) => {
         onClick: (event) => {
             const outside = pressed.current && event.target === event.currentTarget
             pressed.current = false
-            if (!outside) return
+            if (!outside || !onClose) return
             if (typed.current && !warn) {
                 setWarn(true)
                 clearTimeout(timer.current)
                 timer.current = setTimeout(() => setWarn(false), 5000)
                 return
             }
-            onClose()
+            onClose?.()
         },
     }
     // Ticks, choices among a few, and searches are quick to redo; typed text is not.

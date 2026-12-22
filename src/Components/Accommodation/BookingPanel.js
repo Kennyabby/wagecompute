@@ -1,6 +1,6 @@
 import { IoArrowBack } from 'react-icons/io5'
 import { Button, Empty, Notice, Paged, Picture, SlideOver, Stat, Tag } from '../Shared/ui/kit'
-import { money, nightsBetween, owedOf, paymentsOf, payPointLabel, roomLabel } from './stayFields'
+import { money, nightsBetween, owedOf, paymentsOf, payPointLabel, roomLabel, staffDebtOf, staffPaidOf } from './stayFields'
 
 /**
  * One booking: the stay, what it costs, every payment on it, and a payment
@@ -12,6 +12,8 @@ const BookingPanel = ({
 }) => {
     const owed = owedOf(booking)
     const payments = paymentsOf(booking)
+    const staffLines = staffDebtOf(booking)
+    const staffPaid = staffPaidOf(booking)
     const nights = nightsBetween(booking.arrivalDate, booking.departureDate)
     const stamp = (at) => (at ? getDate(new Date(at).toLocaleDateString('en-CA')) : '')
     const facts = [
@@ -75,7 +77,7 @@ const BookingPanel = ({
             ) : null}
             <div className='ux-stats stay-stats'>
                 <Stat label='Amount' value={money(booking.accommodationAmount)} note={`${nights} night${nights === 1 ? '' : 's'}`} />
-                <Stat label='Paid' value={money(booking.paymentAmount)} note={`${payments.length} payment${payments.length === 1 ? '' : 's'}`} />
+                <Stat label='Paid' value={money(Number(booking.paymentAmount || 0) + staffPaid)} note={staffPaid > 0 ? `${money(staffPaid)} of it paid back by staff` : `${payments.length} payment${payments.length === 1 ? '' : 's'}`} />
                 <Stat label='Owed' value={money(owed)} tone={owed > 0 ? 'warn' : ''} note={owed > 0 ? 'Not yet paid' : 'Nothing owed'} />
             </div>
             <dl className='ux-facts stay-facts'>
@@ -102,6 +104,30 @@ const BookingPanel = ({
                     )}</Paged>
                 </div>
             ) : <Empty title='Nothing paid yet'>{may.pay ? 'Take a payment from the button below.' : 'Someone who may take payments records them here.'}</Empty>}
+
+            {staffLines.length ? (
+                <>
+                    <h3 className='stay-heading'>Charged to staff</h3>
+                    <p className='ux-note'>What was unpaid when the day's sales were posted became the booking clerk's debt. Money they paid back counts as paid here. A later payment by the guest clears their debt instead.</p>
+                    <div className='ux-card stay-scroll'>
+                        <table className='ux-table'>
+                            <thead><tr><th>Date</th><th>What happened</th><th>Who</th><th>Paid into</th><th className='is-number'>Amount</th></tr></thead>
+                            <tbody>{staffLines.map((line, index) => (
+                                <tr key={`${line.kind}-${index}`}>
+                                    <td data-label='Date'><span className='ux-date'>{line.date ? getDate(line.date) : '-'}</span></td>
+                                    <td data-label='What happened'>
+                                        {line.kind === 'charged' ? `Charged to staff on the sales day${line.documentNo ? ` ${line.documentNo}` : ''}` : line.kind === 'staff' ? 'Paid back by staff' : "Cleared from staff debt by the guest's payment"}
+                                        {line.receipt ? <small className='stay-sub'>{`Receipt ${line.receipt}`}</small> : null}
+                                    </td>
+                                    <td data-label='Who'>{line.who ? who(line.who) : '-'}</td>
+                                    <td data-label='Paid into'>{line.kind === 'charged' ? '-' : payPointLabel(points, line.payPoint)}</td>
+                                    <td data-label='Amount' className='is-number'>{money(line.amount)}</td>
+                                </tr>
+                            ))}</tbody>
+                        </table>
+                    </div>
+                </>
+            ) : null}
 
             <h3 className='stay-heading'>Latest receipt picture</h3>
             <Picture src={booking.imgId ? fileSrc(booking.imgId) : ''} alt={`Receipt for ${booking.documentNo || 'this booking'}`} empty='No receipt picture' />

@@ -36,7 +36,7 @@ const NAV_GROUPS = [
 const SideNav = () => {
     const {
         server, fetchServer, company, companyRecord, centralCompany,
-        setAlertState, setAlert, setAlertTimeout, approvals, setCurApproval, approvalWaitsForMe, settings,
+        setAlertState, setAlert, approvals, setCurApproval, approvalWaitsForMe, settings,
         isFullyConnected, isBrowserOnline, enabledModules
     } = useContext(ContextProvider)
     // The desktop build's own server is always local (127.0.0.1), real
@@ -185,9 +185,10 @@ const SideNav = () => {
         const name = navTarget?.getAttribute('data-nav')
         if (name) {
             setCurApproval(null)
-            setAlertState('success')
-            setAlert('.')
-            setAlertTimeout(1)
+            // Leaving a page drops its message. This used to flash a "." for 1 ms,
+            // which shows for 3 seconds now that toasts stay long enough to read.
+            setAlertState(null)
+            setAlert('')
             Navigate('/' + name)
         }
     }

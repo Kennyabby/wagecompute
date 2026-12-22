@@ -159,7 +159,8 @@ export async function uploadFile(file, folderPath, createdAt, company, collectio
   return normalizeUploadResponse(res, uploadableFile);
 }
 
-export async function uploadCompanyFile(file, folderPath, createdAt, company, collection, server /* folderPAth: e.g. "/Payment Receipts" */) {
+// purpose: 'receipt-logo' keeps the picture off the workspace record (see /uploadCompanyImage).
+export async function uploadCompanyFile(file, folderPath, createdAt, company, collection, server, purpose /* folderPAth: e.g. "/Payment Receipts" */) {
   const uploadableFile = await compressImageFile(blobToFile(file));
   const sizeError = validateClientUploadSize(uploadableFile);
   if (sizeError) return sizeError;
@@ -171,7 +172,7 @@ export async function uploadCompanyFile(file, folderPath, createdAt, company, co
             fileName: uploadableFile.name,
             mimeType: uploadableFile.type,
             fileData: base64,
-            options: {folderPath}, // optional - will be made under BASE_FOLDER_PATH
+            options: purpose ? { folderPath, purpose } : { folderPath }, // optional - will be made under BASE_FOLDER_PATH
         }
         
     } , 

@@ -1,0 +1,445 @@
+/* The till screens: tables, the order screen, payment and the orders panel.
+   Built on Shared/ui/kit.css like every redesigned module; this file only adds
+   what the till needs on top. Classes start with till- so nothing here meets
+   PointOfSales.css, which Delivery still loads for its own screens. */
+
+/* The old POS frame has a cream gradient and its own padding. Delivery still
+   uses that frame, so the POS turns it off with is-kit. */
+.pos-container.is-kit { padding: 0; min-height: 100vh; background: var(--brand-bg-soft); }
+.pos-container.is-kit > .ux.posx { min-height: 100vh; }
+.ux.posx { min-height: 100%; padding: 20px 24px 88px; background: var(--brand-bg-soft); }
+/* PointOfSales.css sets Montserrat on every button inside the POS. */
+.ux.posx button, .ux.posx input, .ux.posx select, .ux.posx textarea { font-family: inherit; }
+.ux.posx > .ux-stats, .ux.posx > .ux-message { margin-bottom: 16px; }
+.ux.posx > .ux-tabs { margin-bottom: 16px; }
+.ux .till-head-tags { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.ux .till-inline { display: inline-flex; align-items: center; gap: 6px; font-size: var(--ux-label); color: var(--ux-muted); }
+.ux .till-inline select { width: auto; min-width: 160px; }
+
+/* Tables: the Accommodation room cards, made smaller because a bar can have 100 */
+.ux .till-tables { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.ux .till-table {
+    display: flex; flex-direction: column; align-items: stretch; gap: 4px; min-height: 76px;
+    padding: 12px; border: 1px solid var(--ux-line); border-radius: 10px; background: #fff;
+    text-align: left; cursor: pointer; color: var(--ux-ink);
+}
+.ux .till-table:hover { border-color: var(--brand-secondary, #2b6a4b); }
+.ux .till-table:focus-visible { outline: 2px solid var(--brand-secondary, #2b6a4b); outline-offset: 2px; }
+.ux .till-table-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.ux .till-table-head strong { font-size: var(--ux-section); font-weight: 600; }
+.ux .till-table-amt { font-weight: 600; font-variant-numeric: tabular-nums; }
+.ux .till-table.is-pay, .ux .till-table.is-deliver { background: var(--brand-bg-soft, #f6faf7); border-color: var(--ux-line-strong); }
+.ux .till-table.is-taken { background: var(--gray-50, #f8faf9); color: var(--ux-muted); }
+
+/* Order screen, made for touch: products wide on the left, the order on the right */
+.ux .till-work { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 16px; align-items: start; }
+.ux .till-work > .ux-card { margin: 0; display: flex; flex-direction: column; height: calc(100vh - 170px); min-height: 480px; }
+.ux .till-work > .ux-card > .ux-card-body { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 14px; }
+.ux .till-work > .ux-card > .ux-card-flush { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.ux .till-picker { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+.ux .till-picker-top { display: flex; align-items: center; gap: 10px; }
+.ux .till-search { max-width: 360px; }
+.ux .till-search .ux-input { min-height: 44px; }
+.ux .till-picker-top .ux-count { margin-left: auto; font-size: var(--ux-label); color: var(--ux-muted); }
+/* Strips slide sideways with a finger; snap keeps a button from being cut in half. */
+.ux .till-strip { display: flex; gap: 8px; overflow-x: auto; scroll-snap-type: x proximity; padding-bottom: 4px; scrollbar-width: thin; -webkit-overflow-scrolling: touch; flex: none; }
+.ux .till-chip {
+    flex: none; scroll-snap-align: start; min-height: 44px; padding: 0 18px; border-radius: 999px; cursor: pointer;
+    border: 1px solid var(--ux-line-strong); background: #fff; color: var(--ux-ink); font-weight: 500; white-space: nowrap;
+}
+.ux .till-chip:hover:not(:disabled) { border-color: var(--brand-secondary, #2b6a4b); }
+.ux .till-chip[aria-pressed='true'] { background: var(--brand-secondary, #2b6a4b); border-color: var(--brand-secondary, #2b6a4b); color: #fff; }
+.ux .till-chip:disabled { opacity: 0.35; cursor: not-allowed; }
+.ux .till-strip.is-letters .till-chip { padding: 0 14px; border-radius: 8px; }
+.ux .till-strip.is-letters .till-chip.is-letter { min-width: 44px; padding: 0; }
+.ux .till-products { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); grid-auto-rows: min-content; gap: 12px; padding: 2px; align-content: start; }
+.ux .till-product {
+    display: flex; flex-direction: column; gap: 4px; padding: 0 0 10px; overflow: hidden;
+    border: 1px solid var(--ux-line); border-radius: 12px; background: #fff; text-align: left; cursor: pointer; color: var(--ux-ink);
+    touch-action: manipulation; user-select: none;
+}
+.ux .till-product:hover:not(:disabled) { border-color: var(--brand-secondary, #2b6a4b); }
+.ux .till-product:active:not(:disabled) { transform: scale(0.97); border-color: var(--brand-secondary, #2b6a4b); }
+.ux .till-product:disabled { opacity: 0.55; cursor: not-allowed; }
+.ux .till-thumb { position: relative; display: grid; place-items: center; aspect-ratio: 4 / 3; width: 100%; overflow: hidden; background: var(--gray-50, #f8faf9); }
+.ux .till-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ux .till-thumb b { font-size: 26px; font-weight: 600; letter-spacing: 0.04em; color: rgba(19, 26, 21, 0.45); }
+.ux .till-stock { position: absolute; top: 6px; right: 6px; }
+.ux .till-stock .ux-tag { background: rgba(255, 255, 255, 0.94); }
+.ux .till-product strong { padding: 4px 10px 0; font-weight: 500; line-height: 1.3; overflow-wrap: anywhere; }
+.ux .till-price { margin-top: auto; padding: 0 10px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.ux .till-product.is-out .till-thumb { filter: grayscale(0.6); }
+@media (prefers-reduced-motion: reduce) { .ux .till-product:active:not(:disabled) { transform: none; } }
+
+/* The order card */
+.ux .till-ticket { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.ux .till-lines { flex: 1; min-height: 0; overflow-y: auto; }
+.ux .till-lines > .ux-empty { margin: 16px; }
+.ux .till-line { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: 'name name x' 'step total total'; align-items: center; gap: 6px 10px; padding: 12px 16px; border-bottom: 1px solid var(--ux-line); }
+.ux .till-line-name { grid-area: name; display: flex; flex-direction: column; min-width: 0; }
+.ux .till-line-name strong { font-weight: 500; overflow-wrap: anywhere; }
+.ux .till-line > .ux-btn { grid-area: x; justify-self: end; }
+.ux .till-step { grid-area: step; display: inline-flex; align-items: center; gap: 6px; justify-self: start; }
+.ux .till-step .ux-btn { min-width: 40px; min-height: 40px; }
+.ux .till-qty { min-width: 52px; min-height: 40px; padding: 0 8px; border: 1px solid var(--ux-line-strong); border-radius: var(--ux-radius); background: #fff; font-weight: 600; font-variant-numeric: tabular-nums; cursor: pointer; }
+.ux .till-qty:hover { border-color: var(--brand-secondary, #2b6a4b); }
+.ux .till-qty.is-fixed { grid-area: step; border: 0; padding: 0; min-height: 0; cursor: default; color: var(--ux-muted); font-weight: 500; }
+.ux .till-line-total { grid-area: total; justify-self: end; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ux .till-foot { display: flex; flex-direction: column; gap: 8px; padding: 12px 16px 16px; border-top: 1px solid var(--ux-line); }
+.ux .till-total { display: flex; justify-content: space-between; align-items: baseline; padding: 10px 14px; border-radius: 10px; background: var(--brand-secondary, #2b6a4b); color: #fff; }
+.ux .till-total span { font-size: var(--ux-label); color: rgba(255, 255, 255, 0.85); }
+.ux .till-total strong { font-size: var(--ux-figure); font-variant-numeric: tabular-nums; }
+.ux .till-foot .ux-btn { width: 100%; justify-content: center; }
+.ux .till-foot .ux-btn.is-primary { min-height: 44px; }
+.ux .till-prints { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 6px; }
+.ux .till-see-order { display: none; }
+
+/* Open sales of a shop */
+.ux .till-open-amt { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* Quantity pad */
+.ux .till-pad-show { margin: 8px 0 12px; padding: 8px 14px; border-radius: 8px; background: var(--brand-bg-soft, #f6faf7); font-size: 28px; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+.ux .till-pad-keys { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; min-width: 260px; }
+.ux .till-pad-keys .ux-btn { min-height: 52px; justify-content: center; font-size: 18px; font-weight: 600; }
+.ux .till-pad-keys .till-pad-clear { color: var(--danger, #b42318); }
+
+/* Payment */
+.ux .till-sum { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-radius: 10px; background: var(--brand-bg-soft, #f0f6f2); }
+.ux .till-sum span { color: var(--ux-muted); font-size: 12px; }
+.ux .till-sum strong { font-size: var(--ux-figure); font-variant-numeric: tabular-nums; }
+.ux .till-sum.is-total { background: var(--brand-secondary, #2b6a4b); color: #fff; }
+.ux .till-sum.is-total span { color: rgba(255, 255, 255, 0.85); }
+.ux .till-sum.is-over { background: #fbeae6; }
+.ux .till-sum.is-over span { color: #a93226; }
+.ux .till-methods, .ux .till-quick { display: flex; flex-wrap: wrap; gap: 6px; }
+.ux .till-methods .ux-btn[aria-pressed='true'] { border-color: var(--brand-secondary, #2b6a4b); background: var(--brand-bg-soft, #f0f6f2); box-shadow: inset 0 0 0 1px var(--brand-secondary, #2b6a4b); }
+
+/* Orders panel */
+.ux .till-orders { display: flex; flex-direction: column; gap: 10px; }
+.ux .till-order { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border: 1px solid var(--ux-line); border-radius: 10px; background: #fff; }
+.ux .till-order.is-cancelled { background: var(--gray-50, #f8faf9); }
+.ux .till-order-open { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 0; border: 0; background: transparent; text-align: left; cursor: pointer; }
+.ux .till-order-open:hover strong { text-decoration: underline; }
+.ux .till-order-open strong { overflow-wrap: anywhere; font-weight: 600; }
+.ux .till-order-amt { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.ux .till-order-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+.ux .till-order-open .ux-note { grid-column: 1 / -1; }
+.ux .till-order-acts { display: flex; flex-wrap: wrap; gap: 6px; }
+
+@media (max-width: 1100px) {
+    .ux .till-work { grid-template-columns: minmax(0, 1fr) minmax(300px, 340px); }
+}
+/* The menu button sits over the top left corner at these widths. */
+@media (max-width: 1024px) {
+    .ux.posx { padding-top: 14px; }
+    .ux.posx > .ux-head .ux-head-text { min-height: 44px; padding-left: 56px; }
+}
+@media (max-width: 760px) {
+    .ux.posx { padding: 14px 12px 88px; }
+    .ux .till-work { grid-template-columns: minmax(0, 1fr); }
+    .ux .till-work > .ux-card { height: auto; min-height: 0; }
+    .ux .till-products { max-height: none; overflow: visible; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
+    .ux .till-tables { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
+    /* On a phone the order card sits under the products; this jumps to it. */
+    .ux .till-see-order { display: flex; position: sticky; bottom: 12px; z-index: 5; width: 100%; min-height: 48px; justify-content: space-between; margin-top: 12px; }
+}
+
+/* Forms and lists */
+.ux .till-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
+.ux .till-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.ux.posx table.ux-table td.is-number, .ux.posx table.ux-table th.is-number { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+@media (max-width: 760px) {
+    .ux .till-fields { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Orders panel filters: buttons, since tills are used by touch */
+.ux .till-order-tools { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; }
+.ux .till-order-tools .ux-search { max-width: none; }
+.ux .till-order-tools .ux-search .ux-input { min-height: 44px; }
+.ux .till-order-tools .till-strip { padding-bottom: 2px; }
+.ux .till-order-tools .till-chip { min-height: 40px; padding: 0 14px; }
+.ux .till-order-tools .till-chip span { margin-left: 6px; opacity: 0.75; font-variant-numeric: tabular-nums; }
+.ux .till-order-tools .ux-label { display: block; margin-bottom: 6px; }
+
+/* Start and end session */
+.ux .till-steps { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0 0 16px; padding: 0 0 12px; list-style: none; border-bottom: 1px solid var(--ux-line); }
+.ux .till-steps li { display: inline-flex; align-items: center; gap: 8px; font-size: var(--ux-label); color: var(--ux-muted); }
+.ux .till-steps b { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--ux-line-strong); font-size: 12px; font-weight: 600; }
+.ux .till-steps li[aria-current='step'] { color: var(--ux-ink); font-weight: 600; }
+.ux .till-steps li[aria-current='step'] b { background: var(--brand-secondary, #2b6a4b); border-color: var(--brand-secondary, #2b6a4b); color: #fff; }
+.ux .till-steps li.is-done b { background: var(--brand-bg-soft, #f0f6f2); border-color: var(--brand-secondary, #2b6a4b); color: var(--brand-secondary, #2b6a4b); }
+.ux .till-sums { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 10px 0 14px; }
+.ux .till-dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.ux .till-dialog-actions.is-start { justify-content: flex-start; margin-top: 10px; }
+.ux .ux-dialog .till-sum + .ux-note { margin-top: 10px; }
+.ux table.ux-table td.is-number, .ux table.ux-table th.is-number { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ux table.ux-table td.is-bad { color: #a93226; font-weight: 600; }
+.ux table.ux-table td.is-good { color: var(--brand-secondary, #2b6a4b); }
+.ux .till-count .ux-input { min-width: 130px; }
+.ux.till-wait { position: fixed; inset: 0; z-index: 100000; display: grid; place-items: center; background: rgba(19, 26, 21, 0.4); }
+.ux.till-wait .ux-card { min-width: 280px; padding: 18px; }
+.ux.till-hold { padding: 12px 24px 0; background: var(--brand-bg-soft); }
+
+/* Sessions board */
+.ux.posx > .ux-card, .ux.posx > details.ux-card { margin-bottom: 16px; }
+.ux .till-people-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 12px 16px; border-bottom: 1px solid var(--ux-line); }
+.ux .till-people-tools .till-strip { padding-bottom: 0; }
+.ux .till-people-tools .till-chip, .ux .till-order-tools .till-chip { min-height: 38px; }
+.ux .till-chip span { margin-left: 6px; opacity: 0.75; font-variant-numeric: tabular-nums; }
+.ux .till-status-line { margin-top: 12px; font-weight: 600; }
+.ux table.ux-table td.is-bad, .ux table.ux-table td.is-good { white-space: normal; }
+/* The unsynced devices list and the Session Manager repair, now kit cards */
+.ux .till-unsynced { padding: 12px 16px; }
+.ux .till-unsynced summary { cursor: pointer; }
+.ux .till-unsynced .pos-unsynced-till { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--ux-line); display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.ux .till-unsynced .pos-unsynced-till-head { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.ux .till-unsynced .pos-unsynced-offline, .ux .till-unsynced .pos-unsynced-error, .ux .till-unsynced .pos-unsynced-refused { color: #a93226; }
+.ux .till-unsynced small { display: block; margin-top: 10px; color: var(--ux-muted); }
+.ux .till-repair { padding: 14px 16px; border-color: #e8c77d; background: #fffaf0; display: flex; flex-direction: column; gap: 12px; }
+.ux .till-repair .sm-repair-title { font-size: var(--ux-section); }
+.ux .till-repair .sm-repair-item { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; padding-top: 10px; border-top: 1px solid #f0dfb5; }
+.ux .till-repair .sm-repair-item p { margin: 0; }
+.ux .till-repair .sm-repair-field { display: flex; flex-direction: column; gap: 4px; font-size: var(--ux-label); color: var(--ux-muted); }
+.ux .till-repair .sm-repair-wait { color: #7a5600; }
+
+/* The kit search box grows to 220px along its row. In these stacked panels
+   that growth became height, so it is held to its own size. */
+.ux .till-order-tools .ux-search, .ux .till-picker .ux-search { flex: none; width: 100%; }
+.ux .till-picker-top .ux-search { flex: 1 1 auto; width: auto; }
+/* The strips slide by finger; a scrollbar under each only took room. The
+   button cut off at the edge shows there is more. */
+.ux .till-strip { scrollbar-width: none; }
+.ux .till-strip::-webkit-scrollbar { display: none; }
+
+/* Session state. Solid colours so live and ended can be told apart from a
+   distance, without reading the words. Green is live, red is stopped, amber is
+   open past the closing hour, grey is no session at all. */
+.ux .till-live { display: flex; align-items: center; gap: 14px; margin-bottom: 16px; padding: 12px 16px; border-radius: 12px; color: #fff; background: #5f6b66; }
+.ux .till-live.is-live { background: #1d7a46; }
+.ux .till-live.is-ended, .ux .till-live.is-none { background: #b3261e; }
+.ux .till-live.is-over { background: #b45f06; }
+.ux .till-live.is-checking { background: var(--gray-100, #f1f3f2); color: var(--gray-700, #3c4043); }
+.ux .till-live-icon { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: rgba(255, 255, 255, 0.18); font-size: 24px; }
+.ux .till-live-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ux .till-live-text strong { font-size: 16px; font-weight: 700; letter-spacing: 0.01em; }
+.ux .till-live-text strong span { font-weight: 500; opacity: 0.9; }
+.ux .till-live-text small { font-size: 13px; opacity: 0.92; }
+.ux .till-live-action { flex: none; }
+.ux .till-live-action .ux-btn { background: #fff; border-color: #fff; color: #1f2a24; }
+.ux .till-live-action .ux-btn:hover:not(:disabled) { background: #f1f3f2; }
+/* The order screen is one window high, so Back to tables, the arrows, All
+   orders, the products and the order are all visible without scrolling. */
+.ux .till-screen { display: flex; flex-direction: column; height: calc(100vh - 24px); min-height: 520px; scroll-margin-top: 12px; }
+.ux .till-screen > .ux-head, .ux .till-screen > .ux-message { flex: none; }
+.ux .till-screen > .till-work { flex: 1; min-height: 0; }
+.ux .till-screen > .till-work > .ux-card { height: 100%; min-height: 0; }
+@media (max-width: 760px) {
+    .ux .till-screen { display: block; height: auto; min-height: 0; }
+    .ux .till-screen > .till-work > .ux-card { height: auto; }
+}
+.ux .till-title { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.ux .till-live-pill { display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px; border: 0; border-radius: 999px; font: inherit; font-size: 13px; font-weight: 700; line-height: 1.3; white-space: nowrap; color: #fff; background: #5f6b66; }
+.ux button.till-live-pill { cursor: pointer; min-height: 32px; }
+.ux .till-live-pill svg { font-size: 16px; }
+.ux .till-live-pill .till-pulse { width: 9px; height: 9px; }
+.ux .till-live-pill.is-live { background: #1d7a46; }
+.ux .till-live-pill.is-ended, .ux .till-live-pill.is-none { background: #b3261e; }
+.ux .till-live-pill.is-over { background: #b45f06; }
+.ux .till-live-pill.is-checking { background: var(--gray-100, #f1f3f2); color: var(--gray-700, #3c4043); }
+
+.ux .till-pulse { position: relative; display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: #fff; }
+.ux .till-pulse::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: inherit; animation: till-pulse 1.6s ease-out infinite; }
+@keyframes till-pulse { from { transform: scale(1); opacity: 0.7; } to { transform: scale(2.6); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .ux .till-pulse::after { animation: none; } }
+
+/* Session board rows: a coloured edge and tint per state. */
+.ux table.ux-table tr.till-person td:first-child { box-shadow: inset 6px 0 0 var(--till-edge, transparent); padding-left: 20px; }
+.ux table.ux-table tr.till-person.is-live { --till-edge: #1d7a46; }
+.ux table.ux-table tr.till-person.is-live td { background: #eef7f1; }
+.ux table.ux-table tr.till-person.is-ended { --till-edge: #b3261e; }
+.ux table.ux-table tr.till-person.is-ended td { background: #fbf3f2; color: var(--gray-600, #5f6368); }
+.ux table.ux-table tr.till-person.is-over { --till-edge: #b45f06; }
+.ux table.ux-table tr.till-person.is-over td { background: #fdf5e9; }
+.ux table.ux-table tr.till-person.is-none { --till-edge: #c4c9c6; }
+.ux table.ux-table tr.till-person + tr.till-person td { border-top: 2px solid #fff; }
+.ux .till-person-name { font-weight: 600; }
+.ux .till-when { white-space: nowrap; }
+.ux .till-when small { display: block; color: #1d7a46; font-size: 12px; font-weight: 600; }
+.ux .till-act { white-space: nowrap; text-align: right; }
+
+.ux .till-state { display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px; border-radius: 999px; font-size: 13px; font-weight: 700; white-space: nowrap; color: #fff; }
+.ux .till-state.is-live { background: #1d7a46; }
+.ux .till-state.is-ended { background: #b3261e; }
+.ux .till-state.is-over { background: #b45f06; }
+.ux .till-state.is-none { background: #fff; color: var(--gray-600, #5f6368); border: 1px dashed #aab1ad; }
+.ux .till-state .till-pulse { width: 8px; height: 8px; }
+
+/* Start is a solid green go, End a solid red stop, at a size a finger hits. */
+.ux .ux-btn.till-go, .ux .ux-btn.till-stop, .ux .ux-btn.till-end-btn { min-height: 40px; padding: 0 16px; font-weight: 600; white-space: nowrap; }
+.ux .ux-btn.till-go svg, .ux .ux-btn.till-stop svg, .ux .ux-btn.till-end-btn svg { font-size: 18px; }
+.ux .ux-btn.till-stop { background: #b3261e; border-color: #b3261e; color: #fff; }
+.ux .ux-btn.till-stop:hover:not(:disabled) { background: #8f1d17; border-color: #8f1d17; }
+.ux .ux-btn.till-end-btn { background: #fff; border: 1.5px solid #b3261e; color: #b3261e; }
+.ux .ux-btn.till-end-btn:hover:not(:disabled) { background: #b3261e; color: #fff; }
+
+/* Dialog headers that say what starting or ending will do. */
+.ux .till-hero { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; padding: 14px 16px; border-radius: 12px; color: #fff; }
+.ux .till-hero > svg { flex: none; font-size: 30px; }
+.ux .till-hero > .till-pulse { flex: none; margin: 0 8px; }
+.ux .till-hero div { display: flex; flex-direction: column; gap: 2px; }
+.ux .till-hero strong { font-size: 16px; }
+.ux .till-hero small { font-size: 13px; opacity: 0.92; }
+.ux .till-hero.is-start { background: #5f6b66; }
+.ux .till-hero.is-end { background: #1d7a46; }
+
+@media (max-width: 640px) {
+    .ux .till-live { flex-wrap: wrap; }
+    .ux .till-live-action { width: 100%; }
+    .ux .till-live-action .ux-btn { width: 100%; justify-content: center; }
+}
+
+.ux .till-hint { display: block; max-width: 260px; color: var(--gray-500, #6b7280); font-size: 12px; line-height: 1.35; }
+
+/* People who may not start a session: login off, dismissed, or no sales point. */
+.ux table.ux-table tr.till-person.is-blocked { --till-edge: #8a918d; }
+.ux table.ux-table tr.till-person.is-blocked td { background: #f4f5f4; color: var(--gray-500, #6b7280); }
+.ux .till-state.is-blocked { background: #6b7280; }
+.ux .till-blocked { display: inline-block; padding: 6px 10px; border-radius: 8px; background: #e9ecea; color: #3c4043; font-size: 12px; font-weight: 600; white-space: nowrap; }
+
+/* Correct ended sessions: the days to load, above the people table. */
+.ux .till-correct { padding: 14px 20px; border-bottom: 1px solid var(--ux-line, #e5e7eb); background: #fbfaf6; }
+.ux .till-correct-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+.ux .till-correct-row .ux-field { margin: 0; min-width: 170px; }
+.ux .till-correct .ux-note { margin: 8px 0 0; }
+
+/* Payment. The order sits on the left so the cashier reads the total while typing amounts. */
+.ux .ux-dialog.till-pay-dialog { width: min(920px, 100%); }
+.ux .till-pay-title { display: flex; flex-direction: column; gap: 2px; }
+.ux .till-pay-title small { font-size: 13px; font-weight: 400; color: var(--ux-muted); }
+.ux .till-tender { display: grid; grid-template-columns: minmax(240px, 0.85fr) minmax(0, 1.25fr); gap: 20px; align-items: start; }
+.ux .till-tender-sum { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 12px; background: var(--gray-50, #f6f8f7); border: 1px solid var(--ux-line); }
+.ux .till-eyebrow { font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ux-muted); }
+.ux .till-tender-lines { list-style: none; margin: 0; padding: 0; max-height: 260px; overflow-y: auto; display: flex; flex-direction: column; }
+.ux .till-tender-lines li { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; border-bottom: 1px dashed var(--ux-line-strong); font-variant-numeric: tabular-nums; }
+.ux .till-tender-lines li:last-child { border-bottom: 0; }
+.ux .till-tender-lines li > span { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.ux .till-tender-lines small { font-size: 12px; color: var(--ux-muted); }
+.ux .till-tender-lines strong { font-weight: 600; white-space: nowrap; }
+.ux .till-tender-due { display: flex; flex-direction: column; gap: 6px; padding: 14px; border-radius: 10px; background: var(--brand-secondary); color: #fff; }
+.ux .till-tender-due > span { font-size: 13px; opacity: 0.9; }
+.ux .till-tender-due > strong { font-size: 28px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.ux .till-tender-due > small { font-size: 12px; opacity: 0.9; }
+.ux .till-progress { height: 6px; border-radius: 999px; background: rgba(255, 255, 255, 0.28); overflow: hidden; }
+.ux .till-progress > span { display: block; height: 100%; border-radius: inherit; background: #fff; transition: width 0.2s ease; }
+.ux .till-tender-main { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.ux .till-tender-main .ux-label { display: block; margin-bottom: 6px; }
+.ux .till-method-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; }
+.ux .till-method { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-height: 76px; padding: 10px 12px; border: 1px solid var(--ux-line-strong); border-radius: 10px; background: #fff; color: var(--ux-ink); text-align: left; cursor: pointer; font: inherit; transition: border-color 0.15s, box-shadow 0.15s; }
+.ux .till-method:hover:not(:disabled) { border-color: var(--brand-secondary); }
+.ux .till-method[aria-pressed="true"] { border-color: var(--brand-secondary); box-shadow: inset 0 0 0 1px var(--brand-secondary); background: #f2f8f4; }
+.ux .till-method:disabled { opacity: 0.45; cursor: not-allowed; }
+.ux .till-method strong { font-size: 13px; letter-spacing: 0.02em; }
+.ux .till-method small { font-size: 12px; color: var(--ux-muted); font-variant-numeric: tabular-nums; }
+.ux .till-method-icon { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 8px; background: #e7f1eb; color: var(--brand-secondary); font-size: 16px; flex: none; }
+.ux .till-lock { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 8px 0 0; font-size: 12px; color: var(--ux-muted); }
+.ux .till-amount { display: block; }
+.ux .till-amount-box { display: flex; align-items: center; gap: 8px; height: 56px; padding: 0 14px; border: 1px solid var(--ux-line-strong); border-radius: 10px; background: #fff; }
+.ux .till-amount-box:focus-within { border-color: var(--brand-secondary); box-shadow: 0 0 0 3px rgba(29, 122, 70, 0.15); }
+.ux .till-amount-box b { font-size: 20px; font-weight: 600; color: var(--ux-muted); }
+.ux .till-amount-box input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: transparent; font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--ux-ink); }
+.ux .till-quick { display: flex; flex-wrap: wrap; gap: 8px; }
+.ux .till-quick-btn { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; min-width: 96px; min-height: 48px; padding: 6px 12px; border: 1px solid var(--ux-line-strong); border-radius: 10px; background: #fff; font: inherit; font-weight: 600; font-variant-numeric: tabular-nums; cursor: pointer; }
+.ux .till-quick-btn:hover { border-color: var(--brand-secondary); }
+.ux .till-quick-btn small { font-size: 11px; font-weight: 500; color: var(--ux-muted); }
+.ux .till-balance { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border-radius: 10px; font-weight: 600; }
+.ux .till-balance > span { display: inline-flex; align-items: center; gap: 6px; }
+.ux .till-balance strong { font-size: 20px; font-variant-numeric: tabular-nums; }
+.ux .till-balance.is-due { background: #fff4e0; color: #8a5300; }
+.ux .till-balance.is-paid { background: #e3f4ea; color: #14633a; }
+.ux .till-balance.is-change { background: #e6f0fb; color: #1d4f8a; }
+.ux .till-balance.is-over { background: #fdeaea; color: #a32020; }
+.ux .till-confirm { list-style: none; margin: 0; padding: 0; border: 1px solid var(--ux-line); border-radius: 10px; overflow: hidden; }
+.ux .till-confirm li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 12px 14px; border-bottom: 1px solid var(--ux-line); }
+.ux .till-confirm li:last-child { border-bottom: 0; }
+.ux .till-confirm li > span:nth-child(2) { display: flex; flex-direction: column; font-weight: 600; }
+.ux .till-confirm small { font-weight: 400; font-size: 12px; color: var(--ux-muted); }
+.ux .till-confirm strong { font-size: 16px; font-variant-numeric: tabular-nums; }
+@media (max-width: 760px) {
+    .ux .till-tender { grid-template-columns: minmax(0, 1fr); }
+    .ux .till-tender-lines { max-height: 140px; }
+}
+
+/* Start and end session */
+.ux .ux-dialog.till-start-dialog { width: min(560px, 100%); }
+.ux .till-hero.is-fix { background: #8a5300; }
+.ux .till-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 1px; margin: 0; border: 1px solid var(--ux-line); border-radius: 10px; overflow: hidden; background: var(--ux-line); }
+.ux .till-facts > div { padding: 10px 12px; background: #fff; }
+.ux .till-facts dt { font-size: 12px; color: var(--ux-muted); }
+.ux .till-facts dd { margin: 2px 0 0; font-weight: 600; overflow-wrap: anywhere; }
+.ux .till-method.is-place { min-height: 60px; }
+.ux .till-amount .ux-note { display: block; margin-top: 6px; }
+.ux .till-verdict { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; padding: 14px 16px; border-radius: 12px; }
+.ux .till-verdict > span { font-size: 13px; font-weight: 600; }
+.ux .till-verdict > strong { font-size: 28px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.ux .till-verdict > small { font-size: 12px; opacity: 0.85; }
+.ux .till-verdict.is-owed { background: #fdeaea; color: #a32020; }
+.ux .till-verdict.is-clear { background: #e3f4ea; color: #14633a; }
+
+/* People board filters wrap onto a second line. As a sliding strip the last
+   buttons sat past the card edge, and the card clips, so they could not be
+   reached on a phone or a narrow tablet. */
+.ux .till-people-tools .till-strip { flex: 1 1 100%; flex-wrap: wrap; min-width: 0; max-width: 100%; overflow: visible; }
+.ux .till-people-tools .ux-search { flex: 1 1 240px; min-width: 0; }
+/* Strips that still slide (orders, letters) are held to their panel's width
+   so they scroll inside it. A mouse cannot swipe, so it gets a thin bar. */
+.ux .till-strip { min-width: 0; max-width: 100%; }
+@media (hover: hover) and (pointer: fine) {
+    .ux .till-strip:not(.is-wrap) { scrollbar-width: thin; }
+    .ux .till-strip::-webkit-scrollbar { display: block; height: 6px; }
+    .ux .till-strip::-webkit-scrollbar-thumb { background: #c4c9c6; border-radius: 3px; }
+}
+
+/* On a phone or tablet each person is a card: name and state on top, the
+   facts with their names, then the button across the full width. The table
+   needs about 860px, so below 900px it slid sideways inside its card. */
+@media (max-width: 900px) {
+    .ux table.ux-table.till-people, .ux table.ux-table.till-people tbody { display: block; width: auto; }
+    .ux table.ux-table.till-people thead { display: none; }
+    .ux table.ux-table.till-people tr.till-person td { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 4px 0; border: 0; text-align: right; white-space: normal; overflow-wrap: anywhere; }
+    .ux table.ux-table.till-people td[data-label]::before { content: attr(data-label); flex: none; max-width: 45%; text-align: left; font-size: var(--ux-label); color: var(--ux-muted); }
+}
+@media (min-width: 641px) and (max-width: 900px) {
+    .ux table.ux-table.till-people tbody { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 12px; }
+    .ux table.ux-table.till-people tr.till-person { margin: 0; }
+}
+@media (max-width: 900px) {
+    .ux table.ux-table tr.till-person {
+        display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: center;
+        margin: 10px 12px; padding: 12px 14px 14px; border: 1px solid var(--ux-line); border-left: 6px solid var(--till-edge, #c4c9c6);
+        border-radius: 10px; background: #fff;
+    }
+    .ux table.ux-table tr.till-person:last-child { border-bottom: 1px solid var(--ux-line); }
+    .ux table.ux-table tr.till-person.is-live { background: #eef7f1; }
+    .ux table.ux-table tr.till-person.is-ended { background: #fbf3f2; }
+    .ux table.ux-table tr.till-person.is-over { background: #fdf5e9; }
+    .ux table.ux-table tr.till-person td,
+    .ux table.ux-table tr.till-person.is-live td,
+    .ux table.ux-table tr.till-person.is-ended td,
+    .ux table.ux-table tr.till-person.is-over td,
+    .ux table.ux-table tr.till-person + tr.till-person td { background: transparent; border-top: 0; }
+    .ux table.ux-table tr.till-person td:first-child { box-shadow: none; padding: 0; }
+    .ux table.ux-table tr.till-person td { grid-column: 1 / -1; }
+    .ux table.ux-table tr.till-person td.till-person-name { grid-column: 1; grid-row: 1; font-size: 15px; color: var(--ux-ink); }
+    .ux table.ux-table tr.till-person td.till-person-state { grid-column: 2; grid-row: 1; padding: 0; justify-self: end; justify-content: flex-end; }
+    .ux table.ux-table tr.till-person td.till-person-wrh { margin-top: 6px; padding-top: 8px; border-top: 1px solid rgba(0, 0, 0, 0.06); text-transform: capitalize; }
+    .ux table.ux-table tr.till-person td.till-when { white-space: normal; flex-wrap: wrap; row-gap: 0; }
+    .ux table.ux-table tr.till-person td.till-when small { flex: 1 0 100%; text-align: right; }
+    .ux table.ux-table tr.till-person td.till-act { margin-top: 8px; padding: 0; text-align: left; white-space: normal; }
+    .ux table.ux-table tr.till-person td.till-act .ux-btn { width: 100%; justify-content: center; min-height: 44px; }
+}
+@media (max-width: 640px) {
+    .ux .till-inline { flex-wrap: wrap; width: 100%; }
+    .ux .till-inline select { flex: 1 1 180px; min-width: 0; width: 100%; }
+    .ux .till-people-tools { padding: 12px; }
+    .ux .till-people-tools .till-chip { flex: 1 1 auto; justify-content: center; }
+}

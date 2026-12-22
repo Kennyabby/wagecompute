@@ -25,7 +25,7 @@ import StayReport from './StayReport'
 import { receiptPdf, registrationPdf, reportPdf } from './stayPdf'
 import {
     BOOKING_COLUMNS, FIRST_GUEST_SORT, FIRST_SORT, GUEST_COLUMNS, RECENT_DAYS, STATUS, approvalFor, bookingRow, countOf, daysAgo, guestName, guestPayments,
-    guestRow, inOrder, matches, money, nightsBetween, payPointLabel, payPointsFrom, roomLabel, roomsFrom, round2, roomsInUse, SHORT_REST, today,
+    guestRow, inOrder, matches, money, nightsBetween, paidOf, payPointLabel, payPointsFrom, roomLabel, roomsFrom, round2, roomsInUse, SHORT_REST, today,
 } from './stayFields'
 import './AccommodationPage.css'
 
@@ -534,7 +534,7 @@ const Accommodation = () => {
                 key: String(guest.createdAt ?? guest.i_d), guest: guestName(guest), phone: guest.phoneNo, byRoom,
                 nights: Object.values(byRoom).reduce((sum, n) => sum + n, 0),
                 amount: round2(theirs.reduce((sum, stay) => sum + Number(stay.accommodationAmount || 0), 0)),
-                paid: round2(theirs.reduce((sum, stay) => sum + Number(stay.paymentAmount || 0), 0)),
+                paid: round2(theirs.reduce((sum, stay) => sum + paidOf(stay), 0)),
             }
         }).filter((row) => row.nights > 0)
         // eslint-disable-next-line react-hooks/exhaustive-deps

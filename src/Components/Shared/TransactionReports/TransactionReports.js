@@ -2,11 +2,8 @@ import React, { useState, useEffect, useContext, useMemo, useRef } from 'react';
 import DatePicker from 'react-datepicker';
 import PaymentReceiptsModal from '../../DashView/PaymentReceiptsModal';
 import 'react-datepicker/dist/react-datepicker.css';
-import {
-    FaFileExcel, FaFilePdf, FaTimes, FaFilter,
-    FaChevronDown, FaChevronUp, FaSearch, FaExpand, FaCompress,
-    FaBox, FaBoxes, FaMoneyBillWave, FaMapMarkerAlt, FaCalendarAlt, FaUser, FaCircle, FaBoxOpen, FaChair
-} from 'react-icons/fa';
+import { IoChevronDown, IoDocumentTextOutline, IoGridOutline, IoOptionsOutline, IoReceiptOutline, IoContractOutline, IoExpandOutline } from 'react-icons/io5';
+import { Button, Card, Empty, Field, LoadFailed, Loading, Notice, Paged, SearchBox, SlideOver, Stat, Tag } from '../ui/kit';
 import { format } from 'date-fns';
 import ContextProvider from '../../../Resources/ContextProvider';
 import { currentDayWindow } from '../../../Resources/viewWindow';
@@ -14,7 +11,9 @@ import { exportToExcel, exportToPDF } from './exportUtils';
 import { sessionsForViewer, HIDDEN_AMOUNT } from '../../../Resources/openSessionSales';
 import { namesFrom } from '../../../Resources/sessionNotices';
 import { CountHistory } from '../../PointOfSales/SessionCount';
+// The old sheet stays loaded: Delivery's own cards still lean on some of its classes.
 import './TransactionReports.css';
+import './trx.css';
 import { confirmAction } from '../../../Resources/confirmAction'
 
 const TransactionReports = ({
@@ -45,7 +44,13 @@ const TransactionReports = ({
         paymentReceipts, getPosOrders, fetchSessions, paymentMethods,
         setAlert, setAlertState, setAlertTimeout, getSessionStart
     } = useContext(ContextProvider);
-    const [loading] = useState(false);
+    // Whether the dates asked for have arrived, so loading, failed and
+    // nothing-found are told apart. A loader that returns nothing counts as
+    // done, which is how Delivery calls this.
+    const [fetchState, setFetchState] = useState({ loading: false, failed: false, tries: 0 });
+    // Brings the page holding a General Ledger target into view.
+    const [sessionShow, setSessionShow] = useState(null);
+    const [orderShow, setOrderShow] = useState({});
     const [showFilters, setShowFilters] = useState(false);
     const [expandedSessions, setExpandedSessions] = useState({});
     const [showReceiptsModal, setShowReceiptsModal] = useState(false)
@@ -93,7 +98,8 @@ const TransactionReports = ({
         status: '',
         delivery: '',
         category: '',
-        lastDeliveredBy: ''
+        lastDeliveredBy: '',
+        sessionOperator: ''
     });
 
     // Without admin status or allowBacklogs, only the current day is shown.
@@ -215,19 +221,22 @@ const TransactionReports = ({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [initialDateHint]);
 
-    useEffect(()=>{
+    useEffect(() => {
+        if (!filters.startDate || !filters.endDate) return undefined
         const dateRange = {
             start: filters.startDate,
             end: filters.endDate
         }
-
-        fetchSessionsByRange(dateRange)
-        fetchOrdersByRange(dateRange)
-
-      // Fetches when the date range changes; the fetch helpers come from the
-      // parent and are remade on every render.
+        let cancelled = false
+        setFetchState((prev) => ({ ...prev, loading: true, failed: false }))
+        Promise.all([fetchSessionsByRange?.(dateRange), fetchOrdersByRange?.(dateRange)])
+            .then((results) => { if (!cancelled) setFetchState((prev) => ({ ...prev, loading: false, failed: results.some((ok) => ok === false) })) })
+            .catch(() => { if (!cancelled) setFetchState((prev) => ({ ...prev, loading: false, failed: true })) })
+        return () => { cancelled = true }
+      // Fetches when the date range changes, or Try again is pressed; the
+      // fetch helpers come from the parent and are remade on every render.
       // eslint-disable-next-line react-hooks/exhaustive-deps
-    },[filters.startDate, filters.endDate])
+    }, [filters.startDate, filters.endDate, fetchState.tries])
     // Detect Duplicate Orders
     const getDuplicates = (array, prop) => {
         const groupedByProp = array.reduce((acc, elem) => {
@@ -392,6 +401,14 @@ const TransactionReports = ({
                 }
             }
 
+            // Who started or ended the session.
+            if (filters.sessionOperator) {
+                const operator = String(filters.sessionOperator).toLowerCase();
+                if (String(session.startedBy || '').toLowerCase() !== operator && String(session.endedby || '').toLowerCase() !== operator) {
+                    return false;
+                }
+            }
+
             // Employee filter - check all possible employee fields (case-insensitive)
             if (filters.employee_id) {
                 const employeeId = filters.employee_id.toString().toLowerCase();
@@ -445,7 +462,7 @@ const TransactionReports = ({
                 }
 
                 // Item category filter - check if any item matches the category (case-insensitive)
-                if (filters.item_category &&
+                if (filters.category &&
                     !order.items?.some(item =>
                         item.category?.toLowerCase() === filters.category.toLowerCase()
                     )) {
@@ -504,6 +521,8 @@ const TransactionReports = ({
                     [`order-${matchedOrder._id}`]: true,
                 }));
                 setGlDeepLinkApplied(true);
+                setSessionShow({ find: (s) => String(s.i_d) === String(matchedOrder.sessionId) });
+                setOrderShow({ [matchedOrder.sessionId]: { find: (o) => String(o._id) === String(matchedOrder._id) } });
                 // Scrolling has to wait for the order card to actually be in
                 // the DOM, which only happens once its session is expanded
                 // (a render or two after the state update above), the
@@ -520,6 +539,7 @@ const TransactionReports = ({
             if (matchedSession) {
                 setExpandedSessions((prev) => ({ ...prev, [matchedSession.i_d]: true }));
                 setGlDeepLinkApplied(true);
+                setSessionShow({ find: (s) => String(s.i_d) === String(matchedSession.i_d) });
                 setGlDeepLinkScrollTarget(matchedSession.i_d);
             }
         }
@@ -558,7 +578,7 @@ const TransactionReports = ({
         const el = orderCardRefs.current[glDeepLinkScrollTarget] || sessionCardRefs.current[glDeepLinkScrollTarget];
         if (!el) return;
         el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        el.classList.add('gl-deep-link-highlight');
+        el.classList.add('gl-deep-link-highlight', 'trx-highlight');
         setGlDeepLinkScrollTarget(null);
     });
 
@@ -609,23 +629,15 @@ const TransactionReports = ({
 
     // Render order items with details
 
-    // Helper function to get payment method from order
-    const getPaymentMethod = (order) => {
-        if (!order) return 'N/A';
-        let ct = 0
-        let val = ''
-        paymentMethods.forEach((pay) => {
-            if (order[pay.name] > 0) {
-                ct++
-                val = pay.name
-                return pay.name?.toUpperCase();
-            }
-        })
-        if (!ct) {
-            return 'N/A';
-        } else {
-            return val
-        }
+    // Every pay point that took money for the order, with its amount and
+    // receipt. An order paid partly by card and partly in cash used to show
+    // only the last method found.
+    const paymentsOf = (order) => {
+        if (!order) return []
+        const names = [...new Set([...(paymentMethods || []).map((pay) => pay.name), ...Object.keys(order.salesPosts || {})].filter(Boolean))]
+        return names
+            .filter((name) => Number(order[name]) > 0)
+            .map((name) => ({ name, amount: Number(order[name]), receipt: order.receipts?.[name] || '' }))
     };
 
     // Toggle order expansion
@@ -636,537 +648,331 @@ const TransactionReports = ({
         }));
     };
 
-    // Render filter controls
-    const renderFilterControls = () => {
+    // Name (ID) for anyone the report mentions.
+    const personLabel = (id) => (id ? `${getEmployeeName(id)} (${id})` : 'Nobody')
+    const STATUS_TONE = { completed: 'good', paid: 'good', cancelled: 'bad', canceled: 'bad', pending: 'warn' }
+    const statusTag = (value, fallback = 'Pending') => <Tag tone={STATUS_TONE[String(value || '').toLowerCase()] || 'warn'}>{value ? `${String(value).charAt(0).toUpperCase()}${String(value).slice(1)}` : fallback}</Tag>
+    const setFilter = (key, value) => setFilters((prev) => ({ ...prev, [key]: value }))
+    const MORE_FILTERS = ['sessionOperator', 'employee_id', 'handlerId', 'status', 'delivery', 'category', 'lastDeliveredBy']
+    const moreOn = MORE_FILTERS.filter((key) => filters[key]).length
+    const anyFilterOn = moreOn > 0 || Boolean(filters.wrh) || Boolean(filters.orderNumber)
+    const clearFilters = () => setFilters((prev) => ({ ...prev, sessionId: '', handlerId: '', wrh: '', employee_id: '', table_name: '', orderNumber: '', status: '', delivery: '', category: '', lastDeliveredBy: '', sessionOperator: '' }))
+    const peopleOptions = (ids) => [...new Set(ids.filter(Boolean))]
+        .map((id) => ({ id, label: personLabel(id) }))
+        .sort((a, b) => a.label.localeCompare(b.label))
+
+    const pickDate = (key) => (date) => {
+        if (!date) return;
+        if (isNonAdmin) {
+            const { minDate, maxDate } = getNonAdminDateBounds();
+            if (date < minDate) date = minDate;
+            if (date > maxDate) date = maxDate;
+        }
+        setFilter(key, date);
+    }
+
+    const renderFilterControls = () => (
+        <Card
+            className='trx-filters'
+            title='Filters'
+            description={isNonAdmin ? 'You can see the current business day only.' : 'Pick the dates first. The rest narrows what those dates hold.'}
+            actions={(
+                <>
+                    {anyFilterOn ? <Button small variant='quiet' onClick={clearFilters}>Clear filters</Button> : null}
+                    <Button small aria-expanded={showFilters} onClick={() => setShowFilters(!showFilters)}>
+                        <IoOptionsOutline /> {showFilters ? 'Fewer filters' : `More filters${moreOn ? ` (${moreOn} on)` : ''}`}
+                    </Button>
+                </>
+            )}
+        >
+            <div className='trx-filter-grid'>
+                <Field label='From'>
+                    <DatePicker
+                        selected={filters.startDate}
+                        onChange={pickDate('startDate')}
+                        selectsStart
+                        startDate={filters.startDate}
+                        endDate={filters.endDate}
+                        minDate={isNonAdmin ? getNonAdminDateBounds().minDate : undefined}
+                        maxDate={isNonAdmin ? getNonAdminDateBounds().maxDate : new Date()}
+                        className="ux-input"
+                        dateFormat="MMM d, yyyy"
+                        isClearable={!isNonAdmin}
+                        placeholderText="Start date"
+                    />
+                </Field>
+                <Field label='To'>
+                    <DatePicker
+                        selected={filters.endDate}
+                        onChange={pickDate('endDate')}
+                        selectsEnd
+                        startDate={filters.startDate}
+                        endDate={filters.endDate}
+                        minDate={isNonAdmin ? getNonAdminDateBounds().minDate : filters.startDate}
+                        maxDate={isNonAdmin ? getNonAdminDateBounds().maxDate : new Date()}
+                        className="ux-input"
+                        dateFormat="MMM d, yyyy"
+                        isClearable={!isNonAdmin}
+                        placeholderText="End date"
+                    />
+                </Field>
+                <Field label='Location'>
+                    <select value={filters.wrh} onChange={(e) => setFilter('wrh', e.target.value)}>
+                        <option value="">All locations</option>
+                        {filterOptions.locations.map((location) => <option key={location} value={location}>{location}</option>)}
+                    </select>
+                </Field>
+                <div className='ux-field'>
+                    <label htmlFor='trx-order-number'>Order number</label>
+                    <SearchBox id='trx-order-number' label='Search order number' value={filters.orderNumber || ''} onChange={(e) => setFilter('orderNumber', e.target.value)} />
+                </div>
+            </div>
+            {showFilters && (
+                <div className='trx-filter-grid is-more'>
+                    <Field label='Started or ended by'>
+                        <select value={filters.sessionOperator} onChange={(e) => setFilter('sessionOperator', e.target.value)}>
+                            <option value="">Anyone</option>
+                            {peopleOptions(filterOptions.sessionOperators).map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+                        </select>
+                    </Field>
+                    <Field label='Sales person'>
+                        <select value={filters.employee_id} onChange={(e) => setFilter('employee_id', e.target.value)}>
+                            <option value="">Everyone</option>
+                            {peopleOptions(filterOptions.employeeIds).map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+                        </select>
+                    </Field>
+                    <Field label='Placed by'>
+                        <select value={filters.handlerId} onChange={(e) => setFilter('handlerId', e.target.value)}>
+                            <option value="">Anyone</option>
+                            {peopleOptions(filterOptions.handlers).map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+                        </select>
+                    </Field>
+                    <Field label='Sales status'>
+                        <select value={filters.status} onChange={(e) => setFilter('status', e.target.value)}>
+                            <option value="">Any status</option>
+                            <option value="pending">Pending</option>
+                            <option value="completed">Completed</option>
+                            <option value="cancelled">Cancelled</option>
+                        </select>
+                    </Field>
+                    <Field label='Delivery status'>
+                        <select value={filters.delivery} onChange={(e) => setFilter('delivery', e.target.value)}>
+                            <option value="">Any status</option>
+                            <option value="pending">Pending</option>
+                            <option value="completed">Completed</option>
+                            <option value="cancelled">Cancelled</option>
+                        </select>
+                    </Field>
+                    <Field label='Item category'>
+                        <select value={filters.category} onChange={(e) => setFilter('category', e.target.value)}>
+                            <option value="">All categories</option>
+                            {filterOptions.categories.map((category) => <option key={category} value={category}>{category}</option>)}
+                        </select>
+                    </Field>
+                    <Field label='Delivered by'>
+                        <select value={filters.lastDeliveredBy} onChange={(e) => setFilter('lastDeliveredBy', e.target.value)}>
+                            <option value="">Anyone</option>
+                            {peopleOptions(filterOptions.deliveryPersons).map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+                        </select>
+                    </Field>
+                </div>
+            )}
+        </Card>
+    );
+
+    const renderOrder = (order) => {
+        const open = Boolean(expandedSessions[`order-${order._id}`])
         return (
-            <div className="filter-controls">
-                <button
-                    className="filter-toggle"
-                    onClick={() => setShowFilters(!showFilters)}
-                    aria-expanded={showFilters}
-                >
-                    <FaFilter /> {showFilters ? 'Hide Filters' : 'Show Filters'}
-                    {showFilters ? <FaChevronUp /> : <FaChevronDown />}
+            <li key={order._id} className={`trx-order${open ? ' is-open' : ''}`} ref={(el) => { if (el) orderCardRefs.current[order._id] = el; }}>
+                <button type='button' className='trx-order-head' aria-expanded={open} onClick={() => toggleOrderExpansion(`order-${order._id}`)}>
+                    <span className='trx-order-id'>
+                        <strong>{`#${order.orderNumber || order._id}`}</strong>
+                        <small>{formatDate(order.createdAt)}</small>
+                        {/* Placed or delivered after midnight on a session that runs
+                            past it: counted for the business day, real times kept. */}
+                        {(order.overnight || order.deliveredOvernight) && (
+                            <small title={order.lastDeliveredAt ? `Delivered ${formatDate(order.lastDeliveredAt)}` : undefined}>
+                                {`Counted for ${order.businessDate || order.deliveryBusinessDate} at 23:59`}
+                                {order.deliveredOvernight && order.lastDeliveredAt ? `, delivered ${formatDate(order.lastDeliveredAt)}` : ''}
+                            </small>
+                        )}
+                    </span>
+                    {type === 'sales' ? <span className='trx-order-table'>{order.tableName || `Table ${order.tableId || 'not named'}`}</span> : null}
+                    <span className='trx-order-tags'>
+                        {statusTag(order.status)}
+                        {type === 'delivery' ? statusTag(order.delivery) : null}
+                    </span>
+                    <span className='trx-order-sum'><small>{`${order.items?.length || 0} items`}</small>{money(order.totalSales || 0, order.amountHidden)}</span>
+                    <span className='trx-order-sum'><small>Paid</small>{money(order.totalPayment || 0, order.paymentHidden)}</span>
+                    <IoChevronDown className='trx-chevron' aria-hidden='true' />
                 </button>
-
-                {showFilters && (
-                    <div className="filters-section">
-                        {/* Date Range */}
-                        <div className="filter-group date-range-group">
-                            <label>Date Range</label>
-                            <div className="date-range-picker">
-                                <DatePicker
-                                    selected={filters.startDate}
-                                    onChange={(date) => {
-                                        if (!date) return;
-                                        if (isNonAdmin) {
-                                            const { minDate, maxDate } = getNonAdminDateBounds();
-                                            if (date < minDate) date = minDate;
-                                            if (date > maxDate) date = maxDate;
-                                        }
-                                        setFilters(prev => ({ ...prev, startDate: date }));
-                                    }}
-                                    selectsStart
-                                    startDate={filters.startDate}
-                                    endDate={filters.endDate}
-                                    minDate={isNonAdmin ? getNonAdminDateBounds().minDate : undefined}
-                                    maxDate={isNonAdmin ? getNonAdminDateBounds().maxDate : new Date()}
-                                    className="date-input"
-                                    dateFormat="MMM d, yyyy"
-                                    isClearable={!isNonAdmin}
-                                    placeholderText="Start date"
-                                />
-                                <span className="date-range-separator">to</span>
-                                <DatePicker
-                                    selected={filters.endDate}
-                                    onChange={(date) => {
-                                        if (!date) return;
-                                        if (isNonAdmin) {
-                                            const { minDate, maxDate } = getNonAdminDateBounds();
-                                            if (date < minDate) date = minDate;
-                                            if (date > maxDate) date = maxDate;
-                                        }
-                                        setFilters(prev => ({ ...prev, endDate: date }));
-                                    }}
-                                    selectsEnd
-                                    startDate={filters.startDate}
-                                    endDate={filters.endDate}
-                                    minDate={isNonAdmin ? getNonAdminDateBounds().minDate : filters.startDate}
-                                    maxDate={isNonAdmin ? getNonAdminDateBounds().maxDate : new Date()}
-                                    className="date-input"
-                                    dateFormat="MMM d, yyyy"
-                                    isClearable={!isNonAdmin}
-                                    placeholderText="End date"
-                                />
+                {open && (
+                    <div className='trx-order-body'>
+                        <dl className='trx-facts'>
+                            <div><dt>Placed by</dt><dd>{personLabel(order.handlerId)}</dd></div>
+                            <div className='trx-pay-fact'>
+                                <dt>Paid with</dt>
+                                <dd>
+                                    {order.paymentHidden ? HIDDEN_AMOUNT : (() => {
+                                        const payments = paymentsOf(order)
+                                        if (!payments.length) return 'Not paid'
+                                        return (
+                                            <ul className='trx-pays'>
+                                                {payments.map((pay) => (
+                                                    <li key={pay.name}>
+                                                        <span>{String(pay.name).toUpperCase()}{pay.receipt && pay.receipt !== pay.name ? <small>{`Receipt ${pay.receipt}`}</small> : null}</span>
+                                                        <b>{formatCurrency(pay.amount)}</b>
+                                                    </li>
+                                                ))}
+                                            </ul>
+                                        )
+                                    })()}
+                                </dd>
                             </div>
-                        </div>
-
-                        {/* Location Filter */}
-                        {filterOptions.locations.length > 0 && (
-                            <div className="filter-group">
-                                <label>Location</label>
-                                <select
-                                    value={filters.wrh}
-                                    onChange={(e) => setFilters(prev => ({ ...prev, wrh: e.target.value }))}
-                                    className="filter-select"
-                                >
-                                    <option value="">All Locations</option>
-                                    {filterOptions.locations.map(location => (
-                                        <option key={location} value={location}>
-                                            {location}
-                                        </option>
-                                    ))}
-                                </select>
-                            </div>
-                        )}
-
-                        {/* Session Operator Filter */}
-                        {filterOptions.sessionOperators.length > 0 && (
-                            <div className="filter-group">
-                                <label>Session Operator</label>
-                                <select
-                                    value={filters.sessionOperator}
-                                    onChange={(e) => setFilters(prev => ({ ...prev, sessionOperator: e.target.value }))}
-                                    className="filter-select"
-                                >
-                                    <option value="">All Operators</option>
-                                    {filterOptions.sessionOperators.map(operatorId => {
-                                        const operator = employees.find(e => e.i_d === operatorId);
-                                        return operator ? (
-                                            <option key={operator.i_d} value={operator.i_d}>
-                                                {`${operator.firstName || ''} ${operator.lastName || ''}`.trim() || `Employee ${operator.i_d}`}
-                                            </option>
-                                        ) : null;
+                            <div><dt>Order status</dt><dd>{statusTag(order.status, 'Unpaid')}</dd></div>
+                            <div><dt>Delivery</dt><dd>{statusTag(order.delivery)}</dd></div>
+                            {(order.delivery === 'completed' || order.status === 'cancelled') && (
+                                <div><dt>{order.delivery === 'completed' ? 'Delivered by' : 'Cancelled by'}</dt><dd>{personLabel(order.delivery === 'completed' ? order.lastDeliveredBy : order.cancelledBy)}</dd></div>
+                            )}
+                        </dl>
+                        <div className='ux-table-room'>
+                            <table className='ux-table trx-items'>
+                                <thead>
+                                    <tr><th>Item</th><th>Category</th><th className='is-number'>Quantity</th><th className='is-number'>Unit price</th><th className='is-number'>Amount</th><th>Delivery</th></tr>
+                                </thead>
+                                <tbody>
+                                    {(order.items || []).map((item, index) => {
+                                        const salesPrice = order.wrh === 'vip' ? Number(item.vipPrice || item.salesPrice) : Number(item.salesPrice)
+                                        const quantity = item.deliveredQuantity || item.quantity
+                                        return (
+                                            <tr key={`${item.i_d}-${index}`}>
+                                                <td>{item.name ? `${item.name} (${item.i_d})` : item.i_d}</td>
+                                                <td>{item.category || '-'}</td>
+                                                <td className='is-number'>{`${quantity} ${item.salesUom || 'unit'}`}</td>
+                                                <td className='is-number'>{money(parseFloat(salesPrice) || 0, order.amountHidden)}</td>
+                                                <td className='is-number'>{money(parseFloat(salesPrice * quantity) || 0, order.amountHidden)}</td>
+                                                <td>{statusTag(item.delivery)}</td>
+                                            </tr>
+                                        )
                                     })}
-                                </select>
-                            </div>
-                        )}
-
-                        {/* Employee Filter */}
-                        {filterOptions.employeeIds.length > 0 && (
-                            <div className="filter-group">
-                                <label>Sales Person</label>
-                                <select
-                                    value={filters.employee_id}
-                                    onChange={(e) => setFilters(prev => ({ ...prev, employee_id: e.target.value }))}
-                                    className="filter-select"
-                                >
-                                    <option value="">All Employees</option>
-                                    {filterOptions.employeeIds.map(empId => {
-                                        const emp = employees.find(e => e.i_d === empId);
-                                        return emp ? (
-                                            <option key={emp.i_d} value={emp.i_d}>
-                                                {`${emp.firstName || ''} ${emp.lastName || ''} (${emp.i_d})`.trim() || `Employee ${emp.i_d}`}
-                                            </option>
-                                        ) : null;
-                                    })}
-                                </select>
-                            </div>
-                        )}
-                        {filterOptions.employeeIds.length > 0 && (
-                            <div className="filter-group">
-                                <label>Placed By</label>
-                                <select
-                                    value={filters.handlerId}
-                                    onChange={(e) => setFilters(prev => ({ ...prev, handlerId: e.target.value }))}
-                                    className="filter-select"
-                                >
-                                    <option value="">All Handlers</option>
-                                    {filterOptions.handlers.map(empId => {
-                                        const emp = employees.find(e => e.i_d === empId);
-                                        return emp ? (
-                                            <option key={emp.i_d} value={emp.i_d}>
-                                                {`${emp.firstName || ''} ${emp.lastName || ''} (${emp.i_d})`.trim() || `Employee ${emp.i_d}`}
-                                            </option>
-                                        ) : null;
-                                    })}
-                                </select>
-                            </div>
-                        )}
-
-                        {/* Status Filter */}
-                        <div className="filter-group">
-                            <label>Sales Status</label>
-                            <select
-                                value={filters.status}
-                                onChange={(e) => setFilters(prev => ({ ...prev, status: e.target.value }))}
-                                className="filter-select"
-                            >
-                                <option value="">All Statuses</option>
-                                <option value="pending">Pending</option>
-                                <option value="completed">Completed</option>
-                                <option value="cancelled">Cancelled</option>
-                            </select>
-                        </div>
-
-                        {/* Delivery Status Filter (for delivery type) */}
-                        {(
-                            <div className="filter-group">
-                                <label>Delivery Status</label>
-                                <select
-                                    value={filters.delivery}
-                                    onChange={(e) => setFilters(prev => ({ ...prev, delivery: e.target.value }))}
-                                    className="filter-select"
-                                >
-                                    <option value="">All Statuses</option>
-                                    <option value="pending">Pending</option>
-                                    <option value="completed">Completed</option>
-                                    <option value="cancelled">Cancelled</option>
-                                </select>
-                            </div>
-                        )}
-
-                        {/* Item Category Filter */}
-                        <div className="filter-group">
-                            <label>Item Category</label>
-                            <select
-                                value={filters.category}
-                                onChange={(e) => setFilters(prev => ({ ...prev, category: e.target.value }))}
-                                className="filter-select"
-                            >
-                                <option value="">All Categories</option>
-                                {filterOptions.categories.map(category => (
-                                    <option key={category} value={category}>
-                                        {category}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
-
-                        {/* Delivered By Filter (for delivery type) */}
-                        {(
-                            <div className="filter-group">
-                                <label>Delivered By</label>
-                                <select
-                                    value={filters.lastDeliveredBy}
-                                    onChange={(e) => setFilters(prev => ({ ...prev, lastDeliveredBy: e.target.value }))}
-                                    className="filter-select"
-                                >
-                                    <option value="">All Employees</option>
-                                    {filterOptions.deliveryPersons.map(empId => {
-                                        const emp = employees.find(e => e.i_d === empId);
-                                        return emp ? (
-                                            <option key={emp.i_d} value={emp.i_d}>
-                                                {`${emp.firstName || ''} ${emp.lastName || ''}`.trim() || `Employee ${emp.i_d}`}
-                                            </option>
-                                        ) : null;
-                                    })}
-                                </select>
-                            </div>
-                        )}
-
-                        {/* Search */}
-                        <div className="filter-group search-group">
-                            <label>Order Number</label>
-                            <div className="search-input">
-                                <FaSearch className="search-icon" />
-                                <input
-                                    type="text"
-                                    placeholder="Search order number..."
-                                    value={filters.orderNumber || ''}
-                                    onChange={(e) => setFilters(prev => ({ ...prev, orderNumber: e.target.value }))}
-                                    className="search-input-field"
-                                />
-                            </div>
+                                </tbody>
+                                <tfoot>
+                                    <tr><td colSpan={4}>Subtotal</td><td className='is-number'>{money(order.totalSales || 0, order.amountHidden)}</td><td /></tr>
+                                    {order.salesVat > 0 && <tr><td colSpan={4}>{`Tax (${order.salesVat || 0}%)`}</td><td className='is-number'>{formatCurrency(order.salesVat || 0)}</td><td /></tr>}
+                                    <tr className='is-total'><td colSpan={4}>Total</td><td className='is-number'>{money(order.totalAmount || order.totalSales || 0, order.amountHidden)}</td><td /></tr>
+                                </tfoot>
+                            </table>
                         </div>
                     </div>
                 )}
-            </div>
-        );
-    };
+            </li>
+        )
+    }
 
-    // Render session cards with orders
-    const renderSessionCards = () => {
-        if (!processedData || processedData.length === 0) {
-            return <div className="no-sessions">No sessions found matching your criteria</div>;
-        }
-
-        return processedData.map(session => {
-            // Calculate session totals
-            const sessionTotal = session.orders.filter(order => order.status !== 'cancelled')?.reduce((sum, order) => sum + (parseFloat(order.totalSales) || 0), 0) || 0;
-            const totalItems = session.orders.filter(order => order.status !== 'cancelled')?.reduce((sum, order) => sum + ((order.items || []).length || 0), 0) || 0;
-
-            return (
-                <div key={session.i_d} className="session-card" ref={(el) => { if (el) sessionCardRefs.current[session.i_d] = el; }}>
-                    <div
-                        className="session-header"
-                        onClick={() => toggleSession(session.i_d)}
-                    >
-                        <div className="session-info">
-                            <div className="session-header-main">
-                                <h3>Session #{session.i_d}</h3>
-                                <div className="session-meta">
-                                    <span className="session-date">
-                                        <FaCalendarAlt /> {formatDate(session.start)} - {session.end ? formatDate(session.end) : 'Active'}
-                                    </span>
-                                    <span className="session-location">
-                                        <FaMapMarkerAlt /> {session.wrh || 'N/A'}
-                                    </span>
-                                    {session.employee_id && (
-                                        <span className="session-employee">
-                                            <FaUser /> {`${getEmployeeName(session.employee_id)} (${session.employee_id})` || 'N/A'}
-                                        </span>
-                                    )}
-                                </div>
+    const renderSession = (session) => {
+        const kept = session.orders.filter((order) => order.status !== 'cancelled')
+        const sessionTotal = kept.reduce((sum, order) => sum + (parseFloat(order.totalSales) || 0), 0)
+        const totalItems = kept.reduce((sum, order) => sum + ((order.items || []).length || 0), 0)
+        const open = Boolean(expandedSessions[session.i_d])
+        const live = !session.end
+        const closingTotal = paymentMethods.reduce((sum, pay) => sum + Number(session[pay.name] || 0), 0)
+        const totalDebt = Number(session.debtDue || 0) + Number(session.pendingSales || 0) + Number(session.unAccountedSales || 0)
+        const corrections = Array.isArray(session.corrections) ? session.corrections : []
+        return (
+            <article key={session.i_d} className={`trx-session ${live ? 'is-live' : 'is-ended'}${open ? ' is-open' : ''}`} ref={(el) => { if (el) sessionCardRefs.current[session.i_d] = el; }}>
+                <button type='button' className='trx-session-head' aria-expanded={open} onClick={() => toggleSession(session.i_d)}>
+                    <span className='trx-session-who'>
+                        <span className='trx-session-title'>
+                            <strong>{session.employee_id ? personLabel(session.employee_id) : `Session #${session.i_d}`}</strong>
+                            <Tag tone={live ? 'good' : 'bad'}>{live ? 'Live' : 'Ended'}</Tag>
+                            {corrections.length ? <Tag tone='warn'>{`Corrected ${corrections.length === 1 ? 'once' : `${corrections.length} times`}`}</Tag> : null}
+                        </span>
+                        <small>{`Session #${session.i_d}. ${session.wrh || 'No location'}. ${formatDate(session.start)} to ${session.end ? formatDate(session.end) : 'now'}`}</small>
+                    </span>
+                    <span className='trx-session-figures'>
+                        <span><small>Orders</small>{session.orders?.length || 0}</span>
+                        <span><small>Items</small>{totalItems}</span>
+                        <span className='is-main'><small>Sales</small>{money(sessionTotal, session.salesHidden)}</span>
+                    </span>
+                    <IoChevronDown className='trx-chevron' aria-hidden='true' />
+                </button>
+                {open && (
+                    <div className='trx-session-body'>
+                        {session.salesHidden && <Notice tone='plain'>Sales figures show once this session is closed. Orders still to be paid or delivered keep their amount.</Notice>}
+                        <dl className='trx-facts'>
+                            <div><dt>Started by</dt><dd>{personLabel(session.startedBy)}</dd></div>
+                            <div><dt>Ended by</dt><dd>{session.endedby ? personLabel(session.endedby) : 'Still open'}</dd></div>
+                            <div><dt>Total sales</dt><dd>{money(sessionTotal, session.salesHidden)}</dd></div>
+                        </dl>
+                        {!session.salesHidden && (
+                            <div className='trx-ledgers'>
+                                <section>
+                                    <h4>Closing record entered</h4>
+                                    <dl className='trx-ledger'>
+                                        {paymentMethods.map((pay) => <div key={pay.name}><dt>{pay.i_d}</dt><dd>{formatCurrency(session[pay.name] || 0)}</dd></div>)}
+                                        <div><dt>Cash change</dt><dd>{formatCurrency(session.totalCashChange || 0)}</dd></div>
+                                        <div className='is-total'><dt>Total</dt><dd>{formatCurrency(closingTotal)}</dd></div>
+                                    </dl>
+                                </section>
+                                <section>
+                                    <h4>Debts</h4>
+                                    <dl className='trx-ledger'>
+                                        <div><dt>Sales debt</dt><dd>{formatCurrency(session.debtDue || 0)}</dd></div>
+                                        <div><dt>Pending</dt><dd>{formatCurrency(session.pendingSales || 0)}</dd></div>
+                                        <div><dt>Unaccounted</dt><dd>{formatCurrency(session.unAccountedSales || 0)}</dd></div>
+                                        <div className={totalDebt > 0 ? 'is-total is-bad' : 'is-total'}><dt>Total debt</dt><dd>{formatCurrency(totalDebt)}</dd></div>
+                                    </dl>
+                                </section>
                             </div>
-                            {session.salesHidden && <p className="session-sales-hidden">Sales figures show once this session is closed. Orders still to be paid or delivered keep their amount.</p>}
-                            {companyRecord?.status === 'admin' && <CountHistory session={session} nameOf={namesFrom(employees)} />}
-                            {!session.salesHidden && <div className="session-header-main">
-                                <h3 style={{ marginTop: '8px' }}>Entered Closing Record:</h3>
-                                <div className="session-meta">
-                                    {paymentMethods.map((pay) => {
-                                        return (
-                                            <span className="session-date">
-                                                {`${pay.i_d}: ${(session[pay.name] || 0).toLocaleString()}`}
-                                            </span>
-                                        )
-                                    })}
-                                    <span className="session-date">
-                                        {`CASH CHANGE: ${(session.totalCashChange || 0).toLocaleString()}`}
-                                    </span>
-                                    <span className='session-date'>
-                                        {`TOTAL: ${(paymentMethods.reduce((sum, pay) => {
-                                            return sum + Number(session[pay.name] || 0)
-                                        }, 0)).toLocaleString()}`}
-                                    </span>
-                                </div>
-                            </div>}
-                            {!session.salesHidden && <div className="session-header-main">
-                                <h3 style={{ marginTop: '8px' }}>Debts:</h3>
-                                <div className="session-meta">
-                                    <span className="session-date">
-                                        {`SALES DEBT: ${(session.debtDue || 0).toLocaleString()}`}
-                                    </span>
-                                    <span className="session-date">
-                                        {`PENDING: ${(session.pendingSales || 0).toLocaleString()}`}
-                                    </span>
-                                    <span className="session-date">
-                                        {`UNACCOUNTED: ${(session.unAccountedSales || 0).toLocaleString()}`}
-                                    </span>
-                                    <span className="session-date">
-                                        {`TOTAL DEBT: ${(Number(session.debtDue || 0) + Number(session.pendingSales || 0) + Number(session.unAccountedSales || 0)).toLocaleString()}`}
-                                    </span>
-                                </div>
-                            </div>}
-                        </div>
-                        <div className="session-stats">
-                            <div className="stat">
-                                <FaBox /> {session.orders?.length || 0} Orders
-                            </div>
-                            <div className="stat">
-                                <FaBoxes /> {totalItems} Items
-                            </div>
-                            <div className="stat total-amount">
-                                <FaMoneyBillWave /> {money(sessionTotal, session.salesHidden)}
-                            </div>
-                            <div className={`status-badge ${session.active ? 'active' : 'closed'}`}>
-                                {session.active ? (
-                                    <><FaCircle className="status-indicator" /> Active</>
-                                ) : (
-                                    <><FaCircle className="status-indicator" /> Closed</>
-                                )}
-                            </div>
-                            <FaChevronDown className={`toggle-icon ${expandedSessions[session.i_d] ? 'expanded' : ''}`} />
-                        </div>
+                        )}
+                        {corrections.length ? (
+                            <section className='trx-corrections'>
+                                <h4>Corrections</h4>
+                                <ul>
+                                    {corrections.slice().reverse().map((fix, index) => (
+                                        <li key={`${fix.at}-${index}`}>
+                                            <strong>{`${formatDate(fix.at)}, by ${fix.by || 'not recorded'}`}</strong>
+                                            <span>{Object.keys(fix.after || {}).map((key) => `${key}: ${Number(fix.before?.[key] || 0).toLocaleString()} to ${Number(fix.after[key] || 0).toLocaleString()}`).join('. ') || 'Counts saved again with no change in figures.'}</span>
+                                        </li>
+                                    ))}
+                                </ul>
+                            </section>
+                        ) : null}
+                        {companyRecord?.status === 'admin' && <CountHistory session={session} nameOf={namesFrom(employees)} />}
+                        <section>
+                            <h4>{`Orders (${session.orders.length})`}</h4>
+                            {session.orders.length ? (
+                                <Paged rows={session.orders} label='orders' size={20} show={orderShow[session.i_d]}>
+                                    {(rows) => <ul className='trx-orders'>{rows.map(renderOrder)}</ul>}
+                                </Paged>
+                            ) : (
+                                <Empty title='No orders'>{anyFilterOn ? <Button small onClick={clearFilters}>Clear filters</Button> : 'Nothing was sold in this session.'}</Empty>
+                            )}
+                        </section>
                     </div>
+                )}
+            </article>
+        )
+    }
 
-                    {expandedSessions[session.i_d] && (
-                        <div className="session-details">
-                            <div className="session-summary">
-                                <div className="summary-item">
-                                    <span className="summary-label">Started By:</span>
-                                    <span className="summary-value">
-                                        {getEmployeeName(session.startedBy) || 'N/A'}
-                                    </span>
-                                </div>
-                                {session.endedby && (
-                                    <div className="summary-item">
-                                        <span className="summary-label">Ended By:</span>
-                                        <span className="summary-value">
-                                            {getEmployeeName(session.endedby)}
-                                        </span>
-                                    </div>
-                                )}
-                                <div className="summary-item">
-                                    <span className="summary-label">Total Sales:</span>
-                                    <span className="summary-value total-amount">
-                                        {money(sessionTotal, session.salesHidden)}
-                                    </span>
-                                </div>
-                            </div>
-
-                            <div className="session-orders">
-                                <h4>Orders</h4>
-                                {session.orders && session.orders.length > 0 ? (
-                                    <div className="orders-list">
-                                        {session.orders.map(order => (
-                                            <div key={order._id} className="order-card" ref={(el) => { if (el) orderCardRefs.current[order._id] = el; }}>
-                                                <div
-                                                    className="order-header"
-                                                    onClick={() => toggleOrderExpansion(`order-${order._id}`)}
-                                                >
-                                                    <div className="order-info">
-                                                        <div className="order-number">{order.orderNumber}</div>
-                                                        <div className="order-time">{formatDate(order.createdAt)}</div>
-                                                        {/* Placed or delivered after midnight on a session that runs
-                                                            past it: counted for the business day, real times kept. */}
-                                                        {(order.overnight || order.deliveredOvernight) && (
-                                                            <div className="order-time" title={order.lastDeliveredAt ? `Delivered ${formatDate(order.lastDeliveredAt)}` : undefined}>
-                                                                {`Counted for ${order.businessDate || order.deliveryBusinessDate} at 23:59`}
-                                                                {order.deliveredOvernight && order.lastDeliveredAt ? `, delivered ${formatDate(order.lastDeliveredAt)}` : ''}
-                                                            </div>
-                                                        )}
-                                                        {type === 'sales' && (
-                                                            <div className="order-table">
-                                                                <FaChair /> {order.tableName || `Table ${order.tableId || 'N/A'}`}
-                                                            </div>
-                                                        )}
-                                                        <span className="order-total">
-                                                            Sales {money(order.totalSales || 0, order.amountHidden)}
-                                                        </span>
-                                                        <span className="order-total">
-                                                            Payment {money(order.totalPayment || 0, order.paymentHidden)}
-                                                        </span>
-                                                    </div>
-                                                    <div className="order-stats">
-                                                        <span className="order-items">
-                                                            <FaBoxOpen /> {order.items?.length || 0} items
-                                                        </span>
-
-
-                                                        <span className={`status-badge ${order.status || 'pending'}`}>
-                                                            {order.status || 'Pending'}
-                                                        </span>
-                                                        {type === 'delivery' && (
-                                                            <span className={`status-badge delivery ${order.delivery || 'pending'}`}>
-                                                                {order.delivery || 'Pending'}
-                                                            </span>
-                                                        )}
-                                                        <FaChevronDown className={`toggle-icon ${expandedSessions[`order-${order._id}`] ? 'expanded' : ''}`} />
-                                                    </div>
-                                                </div>
-
-                                                {expandedSessions[`order-${order._id}`] && (
-                                                    <div className="order-details">
-                                                        <div className="order-meta">
-                                                            <div className="meta-item">
-                                                                <span className="meta-label">Handler:</span>
-                                                                <span className="meta-value">
-                                                                    {getEmployeeName(order.handlerId) || 'N/A'}
-                                                                </span>
-                                                            </div>
-                                                            <div className="meta-item">
-                                                                <span className="meta-label">Payment Method:</span>
-                                                                <span className="meta-value">
-                                                                    {order.paymentHidden ? HIDDEN_AMOUNT : getPaymentMethod(order)}
-                                                                </span>
-                                                            </div>
-                                                            <div className="meta-item">
-                                                                <span className="meta-label">Order Status:</span>
-                                                                <span className={`status-badge ${order.status || 'unpaid'}`}>
-                                                                    {order.status || 'Unpaid'}
-                                                                </span>
-                                                            </div>
-                                                            <div className="meta-item">
-                                                                <span className="meta-label">Delivery Status:</span>
-                                                                <span className={`status-badge delivery ${order.delivery || 'pending'}`}>
-                                                                    {order.delivery || 'Pending'}
-                                                                </span>
-                                                            </div>
-                                                            {(order.delivery === 'completed' || order.status === 'cancelled') && <div className="meta-item">
-                                                                <span className="meta-label">{order.delivery === 'completed' ? 'Delivered By:' : 'Order Cancelled By:'}</span>
-                                                                <span className={`status-badge delivery ${order.delivery === 'completed' ? 'completed' : 'canceled'}`}>
-                                                                    {order.delivery === 'completed' ? getEmployeeName(order.lastDeliveredBy) : (getEmployeeName(order.cancelledBy || 'N/A'))}
-                                                                </span>
-                                                            </div>}
-                                                        </div>
-
-                                                        <div className="order-items-container">
-                                                            {order.items?.map((item, index) => {
-                                                                let salesPrice = Number(item.salesPrice)
-
-                                                                if (order.wrh === 'vip') {
-                                                                    salesPrice = Number(item.vipPrice || item.salesPrice)
-                                                                }
-                                                                return (<div key={`${item.i_d}-${index}`} className="order-item">
-                                                                    <div className="item-header">
-                                                                        <div className="item-name">{item.name || item.i_d}</div>
-                                                                        <div className="item-price">
-                                                                            {money(parseFloat(salesPrice * (item.deliveredQuantity || item.quantity)) || 0, order.amountHidden)}
-                                                                        </div>
-                                                                    </div>
-
-                                                                    <div className="item-details">
-                                                                        <div className="detail-row">
-                                                                            <span className="detail-label">Quantity:</span>
-                                                                            <span className="detail-value">
-                                                                                {item.deliveredQuantity || item.quantity} {item.salesUom || 'unit'}
-                                                                            </span>
-                                                                        </div>
-                                                                        <div className="detail-row">
-                                                                            <span className="detail-label">Unit Price:</span>
-                                                                            <span className="detail-value">
-                                                                                {money(parseFloat(salesPrice) || 0, order.amountHidden)}
-                                                                            </span>
-                                                                        </div>
-                                                                        {(
-                                                                            <div className="detail-row">
-                                                                                <span className="detail-label">Delivery:</span>
-                                                                                <span className={`status-badge ${item.delivery || 'pending'}`}>
-                                                                                    {item.delivery || 'Pending'}
-                                                                                </span>
-                                                                            </div>
-                                                                        )}
-                                                                    </div>
-
-                                                                    {item.category && (
-                                                                        <div className="item-category">
-                                                                            Category: {item.category}
-                                                                        </div>
-                                                                    )}
-                                                                </div>
-                                                                )
-                                                            })}
-                                                        </div>
-
-                                                        <div className="order-totals">
-                                                            <div className="total-row">
-                                                                <span className="total-label">Subtotal:</span>
-                                                                <span className="total-amount">
-                                                                    {money(order.totalSales || 0, order.amountHidden)}
-                                                                </span>
-                                                            </div>
-                                                            {order.salesVat > 0 && (
-                                                                <div className="total-row">
-                                                                    <span className="total-label">Tax ({order.salesVat || 0}%):</span>
-                                                                    <span className="total-amount">
-                                                                        {formatCurrency(order.salesVat || 0)}
-                                                                    </span>
-                                                                </div>
-                                                            )}
-                                                            <div className="total-row grand-total">
-                                                                <span className="total-label">Total:</span>
-                                                                <span className="total-amount">
-                                                                    {money(order.totalAmount || order.totalSales || 0, order.amountHidden)}
-                                                                </span>
-                                                            </div>
-                                                        </div>
-                                                    </div>
-                                                )}
-                                            </div>
-                                        ))}
-                                    </div>
-                                ) : (
-                                    <div className="no-orders">No orders found for this session</div>
-                                )}
-                            </div>
-                        </div>
-                    )}
-                </div>
-            );
-        });
+    const renderSessionCards = () => {
+        if (fetchState.loading && !processedData.length) return <Loading label='Loading the sessions for these dates' rows={3} />
+        if (fetchState.failed && !processedData.length) {
+            return <LoadFailed onRetry={() => setFetchState((prev) => ({ ...prev, tries: prev.tries + 1 }))}>The sessions for these dates did not load. Check the connection, then try again.</LoadFailed>
+        }
+        if (!processedData.length) {
+            return (
+                <Empty title={anyFilterOn ? 'No session matches these filters' : 'No sessions in these dates'}>
+                    {anyFilterOn ? <Button small onClick={clearFilters}>Clear filters</Button> : (isNonAdmin ? 'Only the current business day can be shown to you.' : 'Pick earlier dates above.')}
+                </Empty>
+            )
+        }
+        return (
+            <Paged rows={processedData} label='sessions' size={10} show={sessionShow} resetKey={JSON.stringify([filters.wrh, filters.orderNumber, ...MORE_FILTERS.map((key) => filters[key])])}>
+                {(rows) => <div className='trx-sessions'>{rows.map(renderSession)}</div>}
+            </Paged>
+        )
     };
-
     // Calculate totals and sales breakdown
     const { totals, salesByLocation, salesByPayPoint, sessionDuplicates } = useMemo(() => {
         const result = {
@@ -1250,40 +1056,6 @@ const TransactionReports = ({
         return result;
     }, [processedData, sessions, wrhCategories]);
 
-    // Render export controls
-    const renderExportControls = () => (
-        <div className="export-actions">
-            <div className="view-options">
-                <button
-                    className="btn btn-outline"
-                    onClick={() => toggleAllSessions(true)}
-                >
-                    <FaExpand /> Expand All
-                </button>
-                <button
-                    className="btn btn-outline"
-                    onClick={() => toggleAllSessions(false)}
-                >
-                    <FaCompress /> Collapse All
-                </button>
-            </div>
-            {/* <div className="export-buttons">
-                <button 
-                    className="btn btn-export" 
-                    onClick={() => handleExport('excel')}
-                >
-                    <FaFileExcel className='excel' /> Export to Excel
-                </button>
-                <button 
-                    className="btn btn-export" 
-                    onClick={() => handleExport('pdf')}
-                >
-                    <FaFilePdf className='pdf' /> Export to PDF
-                </button>
-            </div> */}
-        </div>
-    );
-
     // Get employee name by ID
     const getEmployeeName = (employeeId) => {
         if (!employeeId) return 'N/A';
@@ -1314,7 +1086,11 @@ const TransactionReports = ({
     const handleExport = (format) => {
         const data = {
             sessions: processedData,
-            orders: processedData.flatMap(session => session.orders || []),
+            // Every method and amount, as on screen; orders never stored one paymentMethod.
+            orders: processedData.flatMap(session => session.orders || []).map((order) => ({
+                ...order,
+                paymentMethod: paymentsOf(order).map((pay) => String(pay.name).toUpperCase() + " " + formatCurrency(pay.amount) + (pay.receipt && pay.receipt !== pay.name ? " (receipt " + pay.receipt + ")" : "")).join("; ") || "Not paid",
+            })),
             totals: totals,
             hiddenSessions,
             type: type,
@@ -1336,135 +1112,91 @@ const TransactionReports = ({
             exportToPDF(data, `${type}_report_${new Date().toISOString().split('T')[0]}`, type, centralCompany?.logoUrl || null, { location: filters.wrh });
         }
     };
-    return (
-        <div className="transaction-reports-overlay">
-            {/* Receipts Modal Trigger State */}
-            <PaymentReceiptsModal open={showReceiptsModal} onClose={() => setShowReceiptsModal(false)} paymentReceipts={paymentReceipts} />
-            <div className="transaction-reports">
-                {/* Header */}
-                <div className="reports-header">
-                    <div className="header-top">
-                        <div className="header-left">
-                            <h2>
-                                {type === 'sales' ? 'POS' : 'Delivery'} Transaction Report
-                                <span className="report-period">
-                                    {format(filters.startDate, 'MMM d, yyyy')} - {format(filters.endDate, 'MMM d, yyyy')}
-                                </span>
-                            </h2>
-                        </div>
-                        <div className="export-actions">
+    const breakdown = (entries, labelOf) => {
+        const total = entries.reduce((sum, [, amount]) => sum + Number(amount || 0), 0)
+        return entries.length ? (
+            <div className='ux-table-room'>
+                <table className='ux-table'>
+                    <tbody>
+                        {entries.map(([key, amount]) => <tr key={key}><td>{labelOf(key)}</td><td className='is-number'>{formatCurrency(amount)}</td></tr>)}
+                    </tbody>
+                    <tfoot><tr className='is-total'><td>Total</td><td className='is-number'>{formatCurrency(total)}</td></tr></tfoot>
+                </table>
+            </div>
+        ) : <Empty title='No paid sales'>Paid orders in these dates show here.</Empty>
+    }
+    const difference = totals.totalPayment - totals.totalSales
 
-                            <button
-                                className="btn-export"
-                                onClick={() => handleExport('excel')}
-                            >
-                                <FaFileExcel /> Export to Excel
-                            </button>
-                            <button
-                                className="rcpt-export"
-                                onClick={() => { setShowReceiptsModal(true) }}
-                            >
-                                <FaFileExcel /> View POS Receipts
-                            </button>
-                            <button
-                                className="btn-export"
-                                onClick={() => handleExport('pdf')}
-                            >
-                                <FaFilePdf /> Export to PDF
-                            </button>
-                        </div>
-                    </div>
-                    {/* Filter Controls */}
-                    {renderFilterControls()}
-                    {hiddenSessions > 0 && <p className="session-sales-hidden">{`The totals below leave out ${hiddenSessions} session${hiddenSessions === 1 ? '' : 's'} still open. They are added once closed.`}</p>}
-                    <div className="results-summary-stats">
-                        <div className="stat-item">
-                            <span className="stat-label">Sessions</span>
-                            <span className="stat-value">{totals.totalSessions}</span>
-                            <span className="stat-value" style={{ fontSize: '13px' }}>Duplicates: {totals.totalSessionDuplicates}</span>
-                        </div>
-                        <div className="stat-item">
-                            <span className="stat-label">Orders</span>
-                            <span className="stat-value">{totals.totalOrders}</span>
-                            <span className="stat-value" style={{ fontSize: '13px' }}>Duplicates: {totals.totalOrderDuplicates}</span>
-                        </div>
-                        <div className="stat-item total-amount">
-                            <span className="stat-label">Total Sales</span>
-                            <span className="stat-value">{formatCurrency(totals.totalSales)}</span>
-                        </div>
-                        <div className="stat-item total-amount">
-                            <span className="stat-label">Total Payments</span>
-                            <span className="stat-value">{formatCurrency(totals.totalPayment)}</span>
-                        </div>
-                        <div className="stat-item total-amount">
-                            <span className="stat-label">Difference (P - S)</span>
-                            <span className="stat-value">{formatCurrency(totals.totalPayment - totals.totalSales)}</span>
-                        </div>
-                        <div style={{ display: "flex", flexDirection: "column", flexWrap: "wrap", justifyContent: "center", alignItems: "center" }}>
-                            <button
-                                disabled={!totals.totalOrderDuplicates}
-                                className="start-value"
-                                style={{ color: "black", margin: "5px", padding: "5px", borderRadius: "5px", cursor: "pointer" }}
-                                onClick={() => {
+    return (
+        <SlideOver
+            wide
+            className='trx'
+            title={`${type === 'sales' ? 'POS' : 'Delivery'} transaction report`}
+            subtitle={`${filters.startDate ? format(filters.startDate, 'MMM d, yyyy') : 'Any date'} to ${filters.endDate ? format(filters.endDate, 'MMM d, yyyy') : 'any date'}${isNonAdmin ? '. Current business day only.' : ''}`}
+            onClose={onClose}
+        >
+            {/* Kept outside the panel's own content: it opens as its own window. */}
+            {showReceiptsModal && <PaymentReceiptsModal open={showReceiptsModal} onClose={() => setShowReceiptsModal(false)} paymentReceipts={paymentReceipts} />}
+            <div className='trx-body'>
+                <div className='trx-toolbar'>
+                    <Button onClick={() => handleExport('excel')}><IoGridOutline /> Download Excel</Button>
+                    <Button onClick={() => handleExport('pdf')}><IoDocumentTextOutline /> Download PDF</Button>
+                    <Button onClick={() => setShowReceiptsModal(true)}><IoReceiptOutline /> View POS receipts</Button>
+                </div>
+
+                {renderFilterControls()}
+
+                {hiddenSessions > 0 && <Notice tone='plain' title='Open sessions are left out of the totals'>{`The totals below leave out ${hiddenSessions} session${hiddenSessions === 1 ? '' : 's'} still open. They are added once closed.`}</Notice>}
+
+                <div className='ux-stats trx-stats'>
+                    <Stat label='Sessions' value={totals.totalSessions.toLocaleString()} note={`${totals.totalSessionDuplicates} duplicate${totals.totalSessionDuplicates === 1 ? '' : 's'}`} />
+                    <Stat label='Orders' value={totals.totalOrders.toLocaleString()} note={`${totals.totalOrderDuplicates} duplicate${totals.totalOrderDuplicates === 1 ? '' : 's'}`} />
+                    <Stat label='Total sales' value={formatCurrency(totals.totalSales)} note='Paid orders only' />
+                    <Stat label='Total payments' value={formatCurrency(totals.totalPayment)} />
+                    <Stat label='Payments less sales' value={formatCurrency(difference)} tone={difference < 0 ? 'bad' : ''} note={difference < 0 ? 'Less was paid than sold' : 'Nothing short'} />
+                </div>
+
+                {(totals.totalOrderDuplicates > 0 || totals.totalSessionDuplicates > 0) && (
+                    <Notice
+                        tone='warn'
+                        title='Duplicates found'
+                        action={(
+                            <span className='trx-inline-actions'>
+                                <Button small disabled={!totals.totalOrderDuplicates} onClick={() => {
                                     const { duplicates } = getDuplicates(orders, "orderNumber")
                                     deleteDuplicates(duplicates, 'order')
-                                }}
-                            >Clean Duplicate Orders</button>
-                            <button
-                                disabled={!totals.totalSessionDuplicates}
-                                className="start-value"
-                                style={{ color: "black", margin: "5px", padding: "5px", borderRadius: "5px", cursor: "pointer" }}
-                                onClick={() => {
-                                    deleteDuplicates(sessionDuplicates, 'session')
-                                }}
-                            >Clean Duplicate Sessions</button>
-                        </div>
-                    </div>
+                                }}>Clean duplicate orders</Button>
+                                <Button small disabled={!totals.totalSessionDuplicates} onClick={() => deleteDuplicates(sessionDuplicates, 'session')}>Clean duplicate sessions</Button>
+                            </span>
+                        )}
+                    >
+                        {`${totals.totalOrderDuplicates} order${totals.totalOrderDuplicates === 1 ? '' : 's'} and ${totals.totalSessionDuplicates} session${totals.totalSessionDuplicates === 1 ? '' : 's'} were saved twice. Cleaning keeps one copy of each and asks first.`}
+                    </Notice>
+                )}
 
-                    {/* Sales by Location and Pay Point */}
-                    <div className="sales-breakdown">
-                        <div className="breakdown-section">
-                            <h4>Sales by Location (Payments Made)</h4>
-                            <div className="breakdown-items">
-                                {Object.entries(salesByLocation).map(([location, amount]) => (
-                                    <div key={`loc-${location}`} className="breakdown-item">
-                                        <span className="breakdown-label">{location.toUpperCase()}</span>
-                                        <span className="breakdown-value">{formatCurrency(amount)}</span>
-                                    </div>
-                                ))}
-                            </div>
-                        </div>
-
-                        <div className="breakdown-section">
-                            <h4>Sales by Pay Point</h4>
-                            <div className="breakdown-items">
-                                {Object.entries(salesByPayPoint).map(([payPoint, amount]) => (
-                                    <div key={`pay-${payPoint}`} className="breakdown-item">
-                                        <span className="breakdown-label">{payPointAccounts[payPoint]}</span>
-                                        <span className="breakdown-value">{formatCurrency(amount)}</span>
-                                    </div>
-                                ))}
-                            </div>
-                        </div>
-                    </div>
-                    <button className="close-btn" onClick={onClose}>
-                        <FaTimes />
-                    </button>
+                <div className='trx-split'>
+                    <Card title='Sales by location' description='From payments made.'>
+                        {breakdown(Object.entries(salesByLocation), (location) => location.toUpperCase())}
+                    </Card>
+                    <Card title='Sales by pay point' description='The account each payment went to.'>
+                        {breakdown(Object.entries(salesByPayPoint), (payPoint) => (payPointAccounts[payPoint] ? `${payPoint.toUpperCase()} (${payPointAccounts[payPoint]})` : payPoint.toUpperCase()))}
+                    </Card>
                 </div>
 
-                {/* Export Controls */}
-                {renderExportControls()}
-
-                {/* Results */}
-                <div className="results-container">
-                    {loading ? (
-                        <div className="loading">Loading...</div>
-                    ) : (
-                        renderSessionCards()
-                    )}
-                </div>
+                <Card
+                    title='Sessions'
+                    description={processedData.length ? `${processedData.length} session${processedData.length === 1 ? '' : 's'}. Open one to see its closing record, debts and orders.` : undefined}
+                    actions={processedData.length ? (
+                        <>
+                            <Button small onClick={() => toggleAllSessions(true)}><IoExpandOutline /> Open all</Button>
+                            <Button small onClick={() => toggleAllSessions(false)}><IoContractOutline /> Close all</Button>
+                        </>
+                    ) : null}
+                >
+                    {renderSessionCards()}
+                </Card>
             </div>
-        </div>
+        </SlideOver>
     );
 };
 

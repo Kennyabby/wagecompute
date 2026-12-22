@@ -51,7 +51,23 @@ export const priceFor = (rooms, roomNo, arrival, departure) => {
     return round2((departure ? nightsBetween(arrival, departure) : 1) * room.price)
 }
 
-export const owedOf = (booking) => Math.max(round2(Number(booking?.accommodationAmount || 0) - Number(booking?.paymentAmount || 0)), 0)
+// What the booking clerk paid back for this stay after it was charged to them
+// as debt on the day's sales. The guest's own payments are in paymentAmount.
+export const staffPaidOf = (booking) => round2((Array.isArray(booking?.staffRecoveries) ? booking.staffRecoveries : [])
+    .filter((entry) => entry.kind === 'staff').reduce((sum, entry) => sum + Number(entry.amount || 0), 0))
+export const paidOf = (booking) => round2(Number(booking?.paymentAmount || 0) + staffPaidOf(booking))
+export const owedOf = (booking) => Math.max(round2(Number(booking?.accommodationAmount || 0) - paidOf(booking)), 0)
+
+/**
+ * The stay's debt as charged to staff, oldest first: what was charged, and
+ * each settlement, by the clerk or by the guest's own payment.
+ */
+export const staffDebtOf = (booking) => {
+    const lines = []
+    ;(Array.isArray(booking?.staffDebt) ? booking.staffDebt : []).forEach((entry) => lines.push({ kind: 'charged', date: entry.postingDate, amount: Number(entry.amount || 0), who: entry.employeeId, documentNo: entry.documentNo, at: entry.at || 0 }))
+    ;(Array.isArray(booking?.staffRecoveries) ? booking.staffRecoveries : []).forEach((entry) => lines.push({ kind: entry.kind, date: entry.date, amount: Number(entry.amount || 0), who: entry.employeeId, payPoint: entry.payPoint, receipt: entry.receipt, at: entry.at || 0 }))
+    return lines.sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')) || a.at - b.at)
+}
 export const guestName = (guest, id) => (guest ? `${held(guest.fullName) || 'A guest'} (${guest.i_d})` : id ? `Not on the guest list (${id})` : '-')
 
 // The day a stay ends for the room. A same-day stay holds it for that day.
@@ -159,7 +175,7 @@ export const bookingRow = (booking, { guests, who = (login) => login, approval =
         leaveTime: booking.departureTime || '',
         nights: booking.arrivalDate ? nightsBetween(booking.arrivalDate, booking.departureDate || booking.arrivalDate) : 0,
         amount: round2(booking.accommodationAmount),
-        paid: round2(booking.paymentAmount),
+        paid: paidOf(booking),
         owed: owedOf(booking),
         state: state.key,
         stateLabel: state.label,

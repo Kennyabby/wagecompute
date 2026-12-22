@@ -1506,7 +1506,7 @@ function App() {
       const pendingDates = []
       const fouldSales = []
       const skippedDates = []
-      const salesDates = sales.map((sale)=>{return sale.postingDate})
+      const salesDates = sales.filter((sale) => !sale?.reversed).map((sale)=>{return sale.postingDate})
       const now = new Date()
       const today = new Date(now)
       for (let i=0; i<=10; i++){     
@@ -1723,6 +1723,12 @@ function App() {
   // still be raised, and once approved it is posted on approval or by
   // whoever holds the authority. An approver still sees the earlier ones
   // waiting for their approval, or nobody could approve them.
+  // A reversed sales day is kept, marked reversed, with its lines moved aside.
+  // Screens are given the live days only, so a reversed day neither counts
+  // nor stops the day being posted again; Sales lists the reversed ones apart.
+  const liveSales = useMemo(() => (sales || []).filter((sale) => !sale?.reversed), [sales])
+  const reversedSales = useMemo(() => (sales || []).filter((sale) => sale?.reversed), [sales])
+
   const visibleApprovals = useMemo(() => {
     if (canSeeBacklog(companyRecord, allowBacklogs)) return approvals
     return (approvals || []).filter((appr) => (
@@ -2190,12 +2196,14 @@ function App() {
         if (Array.isArray(sessionsResponse.record) && sessionsResponse.record?.length){
           mergeAndPersistSessions(sessionsResponse.record)
         }
+        return true
       } else {
         if (sessionsResponse.mess !== 'Request aborted') {
           console.log(sessionsResponse.mess)
           setIsLive(false)
           setLiveErrorMessages('Slow Network. Check Connection')
         }
+        return false
       }
     }
   }
@@ -2218,12 +2226,14 @@ function App() {
         if (Array.isArray(ordersResponse.record) && ordersResponse.record?.length){
           mergeAndPersistOrders(ordersResponse.record)
         }
+        return true
       } else {
         if (ordersResponse.mess !== 'Request aborted') {
           console.log(ordersResponse.mess)
           setIsLive(false)
           setLiveErrorMessages('Slow Network. Check Connection')
         }
+        return false
       }
     }
   }
@@ -4400,7 +4410,7 @@ function App() {
         saleTo, setSaleTo,
         saleNextFrom, setSaleNextFrom,
         salesLoadCount, setSalesLoadCount,
-        sales, setSales, getSales, getPendingSalesDates, loadFrom,
+        sales: liveSales, reversedSales, setSales, getSales, getPendingSalesDates, loadFrom,
         nextSales, setNextSales,
         products, setProducts, getProducts,
         getProductsWithStock, getProductsStockReport,

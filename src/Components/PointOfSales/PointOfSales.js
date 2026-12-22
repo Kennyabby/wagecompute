@@ -1,13 +1,10 @@
-import { escapeHtml } from '../../utils/escapeHtml'
+import { designFor, printReceipt as printReceiptPage, receiptHtml } from '../../Resources/receiptPrint'
 import { findUsedReceipt } from '../../Resources/receiptMatch';
-import React, { useState, useEffect, useContext, useRef } from 'react';
-import { createPortal } from 'react-dom';
+import React, { useState, useEffect, useContext, useRef, useMemo } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import ContextProvider from '../../Resources/ContextProvider';
 import './PointOfSales.css';
-import { MdShoppingBasket } from 'react-icons/md';
 import TransactionReports from '../Shared/TransactionReports/TransactionReports';
-import Notify from '../../Resources/Notify/Notify';
 import {
     loadPendingChanges,
     putOrder,
@@ -35,6 +32,16 @@ import { BlindCountFields, BlindReview, CountHistory, countsLocked, lastCounts, 
 import { sellsNow, soldFrom } from '../../Resources/locations'
 import { confirmAction } from '../../Resources/confirmAction'
 import { twoDp } from '../../Resources/twoDp';
+import TableBoard from './parts/TableBoard';
+import ProductPicker from './parts/ProductPicker';
+import Ticket from './parts/Ticket';
+import QtyPad from './parts/QtyPad';
+import SessionBanner, { dayClockText, runningFor } from './parts/SessionBanner';
+import { Button, Card, Dialog, Empty, Field, Loading, Notice, Paged, SearchBox, SectionHead, SlideOver, Stat, Tabs, Tag } from '../Shared/ui/kit';
+import { IoAdd, IoArrowBack, IoCardOutline, IoCashOutline, IoCheckmarkCircle, IoChevronBack, IoChevronForward, IoDocumentTextOutline, IoListOutline, IoPlayCircleOutline, IoPrintOutline, IoReceiptOutline, IoSearch, IoStopCircleOutline, IoSyncOutline } from 'react-icons/io5';
+
+// The Most sold chip shares the category filter, under a code no real category can have.
+const MOST_SOLD = '__most_sold__';
 
 // Which locations set in Settings, POS Reconciliation, still have no closing
 // stock saved for a session's business day. Asked of the server when the
@@ -94,8 +101,7 @@ const PointOfSales = () => {
     const {
         storePath, intervalPeriod, posSettings, paymentMethods,
         fetchServer, server, company, companyRecord, sales, getPendingSalesDates,
-        setAlert, setAlertState, setAlertTimeout, setActionMessage,
-        alert, alertState, alertTimeout, actionMessage,
+        setAlert, setAlertState, setAlertTimeout,
         settings, posWrhAccess, employees,
         profiles, fetchProfiles, getSessionEnd, getSessionStart, formatDateToDefault,
         products, getProducts, getEmployeeName,
@@ -106,7 +112,8 @@ const PointOfSales = () => {
         isLive, setIsLive, liveErrorMessages, setLiveErrorMessages,
         allSessions, setAllSessions, tables, setTables, fetchTables,
         salesSessions, allSalesSessions, setAllSalesSessions,
-        paymentReceipts, getPosOrders, mergeAndPersistOrders, mergeAndPersistSessions
+        paymentReceipts, getPosOrders, mergeAndPersistOrders, mergeAndPersistSessions,
+        centralCompany
     } = useContext(ContextProvider);
 
     // Core States
@@ -155,6 +162,8 @@ const PointOfSales = () => {
     const [endSession, setEndSession] = useState(false);
     // The settlement shown for agreement before a session is ended, or null.
     const [endReview, setEndReview] = useState(null);
+    // End session runs in three steps: check, count, then review the debt.
+    const [endStep, setEndStep] = useState('check');
     // What is stopping a session from opening or closing (SessionNotice).
     const [notice, setNotice] = useState(null);
     const say = (next) => {
@@ -205,6 +214,10 @@ const PointOfSales = () => {
     const orderControllerRef = useRef(null)
     const [hasPosAgentPermissions, setHasPosAgentPermissions] = useState(false)
     const [curPosHandler, setCurPosHandler] = useState('')
+    // The people this agent may sell for, from the server (wageserver
+    // POS/posAccess.js): only those whose session is open on the same day,
+    // whose login is on, who are not dismissed and who may sell here.
+    const [handlerChoices, setHandlerChoices] = useState({ list: [], reason: '', loaded: false })
     // A change the server would not apply as sent (a second payment on a
     // paid order, a payment on a cancelled one) is kept there for review.
     // The cashier is told, since the till already printed its receipt.
@@ -3582,339 +3595,230 @@ const PointOfSales = () => {
         }
     };
 
+    // Every slip is laid out by Resources/receiptPrint.js from its design in
+    // Settings, Receipts. Only what goes on it is gathered here.
+    const slipCompany = () => {
+        const source = centralCompany || {}
+        return {
+            name: source.name || companyRecord?.name || '',
+            address: [source.address, source.city, source.state].filter(Boolean).join(', '),
+            phone: source.phone || source.mobile || '',
+            email: source.email || '',
+            logoUrl: source.logoUrl || companyRecord?.logoUrl || '',
+        }
+    }
+    const slipItem = (item) => ({
+        name: item.name,
+        quantity: item.quantity,
+        total: Number(item.quantity || 0) * Number(wrh === 'vip' ? (item.vipPrice || item.salesPrice) : item.salesPrice || 0),
+    })
+    const slipHandler = (orderData) => {
+        const person = employees.find((e) => e.i_d === orderData.handlerId)
+        return person ? `${person.firstName} ${person.lastName} (${orderData.handlerId})` : 'Admin'
+    }
+    const tableName = (orderData) => orderTables.find((table) => table.i_d === orderData.tableId)?.name || (orderData.tableId ? `Table ${orderData.tableId}` : '')
+    const printSlip = (type, slip) => {
+        const design = designFor(settings, type)
+        printReceiptPage(receiptHtml(design, slipCompany(), slip), design.copies)
+    }
+    // Kitchen and bar slips are printed by the person serving the order, or by
+    // someone who runs sessions.
+    const maySendSlips = (orderData) => (orderData.handlerId === (curPosHandler || companyRecord.emailid))
+        || companyRecord?.status === 'admin'
+        || companyRecord?.permissions?.includes('access_pos_sessions')
+    const isKitchenItem = (item) => !!wrhCategories['kitchen']?.includes(item.category)
+
     const printReceipt = (orderData) => {
-        const orderEmployee = employees.find((e) => e.i_d === orderData.handlerId);
-        const table = orderTables.find((table) => { return table.i_d === orderData.tableId })
-        const receiptContent = `
-            <div class="receipt">
-                <h2>${escapeHtml(companyRecord.name)} Payment Receipt</h2>
-                <p>From: ${escapeHtml(table?.name)} (${escapeHtml(orderData.wrh)})</p>
-                <p>Order: #${escapeHtml(orderData.orderNumber)}</p>
-                <p>Placed By: ${orderEmployee ? `${escapeHtml(orderEmployee.firstName)} ${escapeHtml(orderEmployee.lastName)} (${escapeHtml(orderData.handlerId)})` : 'Admin'}</p>
-                <p>Date: ${new Date().toLocaleString()}</p>
-                <hr/>
-                ${orderData.items.map(item => `
-                    <div class="receipt-item">
-                        <span>${escapeHtml(item.name)} x ${escapeHtml(item.quantity)}</span>
-                        <span>₦${wrh === 'vip' ? ((item.vipPrice || item.salesPrice) * item.quantity).toFixed(2) : (item.salesPrice * item.quantity).toFixed(2)}</span>
-                    </div>
-                `).join('')}
-                <hr/>
-                <div class="receipt-total">
-                    <p>Subtotal: ₦${(Number(orderData.totalSales || 0) * 0.925).toFixed(2)}</p>
-                    <p>Tax: ₦${(Number(orderData.totalSales || 0) * 0.075).toFixed(2)}</p>
-                    <p>Total: ₦${(Number(orderData.totalSales || 0) * 1).toFixed(2)}</p>
-                    ${Object.keys(orderData.salesPosts).map(payPoint => `
-                        ${orderData[payPoint] ? `<p>${escapeHtml(payPoint)}(${payPoint === 'cash' ? 'cash' : escapeHtml(orderData.receipts?.[payPoint])}): ₦${escapeHtml(orderData[payPoint])}</p>` : ''}                    
-                    `).join('')}
-                    ${orderData.cashChange ? `<p>Change: ₦${escapeHtml(orderData.cashChange)}</p>` : ''}
-                    <p>Paid: ₦${escapeHtml(orderData.totalPayment)}</p>
-                </div>
-
-                <p>Thank you for your business!</p>
-            </div>
-        `;
-
-        // Create a hidden iframe
-        const iframe = document.createElement('iframe');
-        iframe.style.position = 'absolute';
-        iframe.style.width = '0';
-        iframe.style.height = '0';
-        iframe.style.border = 'none';
-        document.body.appendChild(iframe);
-
-        // Write your content into it
-        iframe.contentDocument.open();
-        iframe.contentDocument.write(`
-            <html>
-                <head>
-                    <style>
-                        .receipt { font-family: monospace; width: 300px; padding: 20px; }
-                        .receipt-item { display: flex; justify-content: space-between; }
-                        .receipt-total { margin-top: 20px; }
-                    </style>
-                </head>
-                <body>${receiptContent}</body>
-            </html>
-        `);
-        iframe.contentDocument.close();
-
-        // Print directly from the iframe
-        iframe.contentWindow.focus();
-        iframe.contentWindow.print();
-
-        // Cleanup
-        setTimeout(() => iframe.remove(), 1000);
+        printSlip('payment', {
+            orderNumber: orderData.orderNumber,
+            table: tableName(orderData),
+            place: orderData.wrh,
+            handler: slipHandler(orderData),
+            date: new Date().toLocaleString(),
+            items: orderData.items.map(slipItem),
+            total: Number(orderData.totalSales || 0),
+            payments: Object.keys(orderData.salesPosts || {}).filter((payPoint) => Number(orderData[payPoint]) > 0).map((payPoint) => ({
+                label: payPoint.toUpperCase(),
+                amount: Number(orderData[payPoint]),
+                receipt: payPoint === 'cash' ? '' : orderData.receipts?.[payPoint],
+            })),
+            change: Number(orderData.cashChange || 0),
+            paid: Number(orderData.totalPayment || 0),
+        })
     };
-    
+
     const printCustomerOrder = (orderData) => {
-        const orderEmployee = employees.find((e) => e.i_d === orderData.handlerId);
-        const table = orderTables.find((table) => { return table.i_d === orderData.tableId })
-        const receiptContent = `
-            <div class="receipt">
-                <h2>${escapeHtml(companyRecord.name)} Customer Order ${orderData.edited ? '(Edited)' : ''}</h2>
-                <p>From: ${escapeHtml(table?.name)} (${escapeHtml(orderData.wrh)})</p>
-                <p>Order: #${escapeHtml(orderData.orderNumber)}</p>
-                <p>Placed By: ${orderEmployee ? `${escapeHtml(orderEmployee.firstName)} ${escapeHtml(orderEmployee.lastName)} (${escapeHtml(orderData.handlerId)})` : 'Admin'}</p>
-                <p>Date: ${new Date().toLocaleString()}</p>
-                <hr/>
-                ${orderData.items.map(item => `
-                    <div class="receipt-item">
-                        <span>${escapeHtml(item.name)} x ${escapeHtml(item.quantity)}</span>
-                        <span>₦${wrh === 'vip' ? ((item.vipPrice || item.salesPrice) * item.quantity).toFixed(2) : (item.salesPrice * item.quantity).toFixed(2)}</span>
-                    </div>
-                `).join('')}
-                <hr/>
-                <div class="receipt-total">
-                    <p>Subtotal: ₦${(Number(orderData.totalSales || 0) * 0.925).toFixed(2)}</p>
-                    <p>Tax: ₦${(Number(orderData.totalSales || 0) * 0.075).toFixed(2)}</p>
-                    <h2>Total: ₦${(Number(orderData.totalSales || 0) * 1).toFixed(2)}</h2>                    
-                </div>
-
-                <p>Kindly Pay Only To Company Account. Thank You!</p>
-            </div>
-        `;
-
-        // Create a hidden iframe
-        const iframe = document.createElement('iframe');
-        iframe.style.position = 'absolute';
-        iframe.style.width = '0';
-        iframe.style.height = '0';
-        iframe.style.border = 'none';
-        document.body.appendChild(iframe);
-
-        // Write your content into it
-        iframe.contentDocument.open();
-        iframe.contentDocument.write(`
-            <html>
-                <head>
-                    <style>
-                        .receipt { font-family: monospace; width: 300px; padding: 20px; }
-                        .receipt-item { display: flex; justify-content: space-between; }
-                        .receipt-total { margin-top: 20px; }
-                    </style>
-                </head>
-                <body>${receiptContent}</body>
-            </html>
-        `);
-        iframe.contentDocument.close();
-
-        // Print directly from the iframe
-        iframe.contentWindow.focus();
-        iframe.contentWindow.print();
-
-        // Cleanup
-        setTimeout(() => iframe.remove(), 1000);
+        printSlip('bill', {
+            orderNumber: orderData.orderNumber,
+            table: tableName(orderData),
+            place: orderData.wrh,
+            handler: slipHandler(orderData),
+            date: new Date().toLocaleString(),
+            items: orderData.items.map(slipItem),
+            total: Number(orderData.totalSales || 0),
+            edited: !!orderData.edited,
+        })
     };
 
     const printKitchenOrder = (orderData) => {
-        if (
-            orderData.items.find((item) => { return wrhCategories['kitchen']?.includes(item.category) })
-            && ((orderData.handlerId === (curPosHandler || companyRecord.emailid))
-                || companyRecord?.status === 'admin'
-                || companyRecord?.permissions?.includes('access_pos_sessions')
-            )
-        ) {
-            const orderEmployee = employees.find((e) => e.i_d === orderData.handlerId);
-            const receiptContent = `
-                <div class="receipt">
-                    <h2>Kitchen Order Slip ${orderData.edited ? '(Edited)' : ''}</h2>
-                    <p>Placed By: ${orderEmployee ? `${escapeHtml(orderEmployee.firstName)} ${escapeHtml(orderEmployee.lastName)} (${escapeHtml(orderData.handlerId)})` : 'Admin'}</p>
-                    <p>From: Table ${escapeHtml(orderData.tableId)} (${escapeHtml(orderData.wrh)})</p>
-                    <p>Order: #${escapeHtml(orderData.orderNumber)}</p>
-                    <p>Date: ${new Date(orderData.createdAt).toLocaleString()}</p>
-                    <hr/>
-                        ${orderData.items.map(item => (
-                wrhCategories['kitchen']?.includes(item.category) ? `
-                                <div class="receipt-item">
-                                    <span>${escapeHtml(item.name)} x ${escapeHtml(item.quantity)}</span>
-                                    <span>₦${wrh === 'vip' ? ((item.vipPrice || item.salesPrice) * item.quantity).toFixed(2) : (item.salesPrice * item.quantity).toFixed(2)}</span>
-                                </div>` : ''
-            )).join('')}
-                    <hr/>
-                    <div class="receipt-total">
-                        <p>Total: ₦${(Number(orderData.items.reduce((sum, item) =>
-                sum + (wrhCategories['kitchen']?.includes(item.category)
-                    ? Number(item.quantity) * (wrh === 'vip' ? Number(item.vipPrice) : Number(item.salesPrice)) : 0)
-                , 0)) || 0).toFixed(2)}</p>                    
-                    </div>
-                    <p>Printed For Kitchen Use Only!</p>
-                </div>
-            `;
-
-            // Create a hidden iframe
-            const iframe = document.createElement('iframe');
-            iframe.style.position = 'absolute';
-            iframe.style.width = '0';
-            iframe.style.height = '0';
-            iframe.style.border = 'none';
-            document.body.appendChild(iframe);
-
-            // Write your content into it
-            iframe.contentDocument.open();
-            iframe.contentDocument.write(`
-                <html>
-                    <head>
-                        <style>
-                            .receipt { font-family: monospace; width: 300px; padding: 20px; }
-                            .receipt-item { display: flex; justify-content: space-between; }
-                            .receipt-total { margin-top: 20px; }
-                        </style>
-                    </head>
-                    <body>${receiptContent}</body>
-                </html>
-            `);
-            iframe.contentDocument.close();
-
-            // Print directly from the iframe
-            iframe.contentWindow.focus();
-            iframe.contentWindow.print();
-
-            // Cleanup
-            setTimeout(() => iframe.remove(), 1000);
-        }
+        const items = orderData.items.filter(isKitchenItem)
+        if (!items.length || !maySendSlips(orderData)) return
+        printSlip('kitchen', {
+            orderNumber: orderData.orderNumber,
+            table: tableName(orderData),
+            place: orderData.wrh,
+            handler: slipHandler(orderData),
+            date: new Date(orderData.createdAt).toLocaleString(),
+            items: items.map(slipItem),
+            total: items.map(slipItem).reduce((sum, item) => sum + item.total, 0),
+            edited: !!orderData.edited,
+        })
     };
 
+    // Used to print for everyone, and even with nothing for the bar on the
+    // order: its check had an empty body. It now follows the kitchen's rule.
     const printBarOrder = (orderData) => {
-        if (
-            orderData.items.find((item) => { return !wrhCategories['kitchen']?.includes(item.category) })
-            && ((orderData.handlerId === (curPosHandler || companyRecord.emailid))
-                || companyRecord?.status === 'admin'
-                || companyRecord?.permissions?.includes('access_pos_sessions')
-            )
-        ) { }
-        const orderEmployee = employees.find((e) => e.i_d === orderData.handlerId);
-        const receiptContent = `
-            <div class="receipt">
-                <h2>${escapeHtml(orderData.wrh)} - Order Slip For Bars ${orderData.edited ? '(Edited)' : ''}</h2>
-                <p>Placed By: ${orderEmployee ? `${escapeHtml(orderEmployee.firstName)} ${escapeHtml(orderEmployee.lastName)} (${escapeHtml(orderData.handlerId)})` : 'Admin'}</p>
-                <p>From: Table ${escapeHtml(orderData.tableId)} (${escapeHtml(orderData.wrh)})</p>
-                <p>Order: #${escapeHtml(orderData.orderNumber)}</p>
-                <p>Date: ${new Date(orderData.createdAt).toLocaleString()}</p>
-                <hr/>
-                    ${orderData.items.map(item => (
-            !wrhCategories['kitchen']?.includes(item.category) ? `
-                            <div class="receipt-item">
-                                <span>${escapeHtml(item.name)} x ${escapeHtml(item.quantity)}</span>
-                                <span>₦${wrh === 'vip' ? ((item.vipPrice || item.salesPrice) * item.quantity).toFixed(2) : (item.salesPrice * item.quantity).toFixed(2)}</span>
-                            </div>` : ''
-        )).join('')}
-                <hr/>
-                <div class="receipt-total">
-                    <p>Total: ₦${(Number(orderData.items.reduce((sum, item) =>
-            sum + (!wrhCategories['kitchen']?.includes(item.category)
-                ? (wrh === 'vip' ? (Number(item.quantity) * Number(item.vipPrice || item.salesPrice)) : (Number(item.quantity) * Number(item.salesPrice))) : 0)
-            , 0)) || 0).toFixed(2)}</p>                    
-                </div>
-                <p>Printed For ${escapeHtml(orderData.wrh)} Use Only!</p>
-            </div>
-        `;
-
-        // Create a hidden iframe
-        const iframe = document.createElement('iframe');
-        iframe.style.position = 'absolute';
-        iframe.style.width = '0';
-        iframe.style.height = '0';
-        iframe.style.border = 'none';
-        document.body.appendChild(iframe);
-
-        // Write your content into it
-        iframe.contentDocument.open();
-        iframe.contentDocument.write(`
-            <html>
-                <head>
-                    <style>
-                        .receipt { font-family: monospace; width: 300px; padding: 20px; }
-                        .receipt-item { display: flex; justify-content: space-between; }
-                        .receipt-total { margin-top: 20px; }
-                    </style>
-                </head>
-                <body>${receiptContent}</body>
-            </html>
-        `);
-        iframe.contentDocument.close();
-
-        // Print directly from the iframe
-        iframe.contentWindow.focus();
-        iframe.contentWindow.print();
-
-        // Cleanup
-        setTimeout(() => iframe.remove(), 1000);
+        const items = orderData.items.filter((item) => !isKitchenItem(item))
+        if (!items.length || !maySendSlips(orderData)) return
+        const design = designFor(settings, 'bar')
+        printSlip('bar', {
+            title: `${String(orderData.wrh || '').toUpperCase()} ${design.title || 'Order Slip'}`.trim(),
+            orderNumber: orderData.orderNumber,
+            table: tableName(orderData),
+            place: orderData.wrh,
+            handler: slipHandler(orderData),
+            date: new Date(orderData.createdAt).toLocaleString(),
+            items: items.map(slipItem),
+            total: items.map(slipItem).reduce((sum, item) => sum + item.total, 0),
+            edited: !!orderData.edited,
+        })
     };
 
 
     // =========================================
     // 7. UI Interaction Handlers
     // =========================================
-    const handleKeypadClick = (value) => {
-        if (value === 'C') {
-            setQuantity('');
-        } else if (value === '.') {
-            if (!quantity.includes('.')) {
-                setQuantity(prev => prev + value);
-            }
-        } else {
-            setQuantity(prev => prev + value);
-        }
-    };
+    const tell = (message, state = 'error', ms = 4000) => {
+        setAlertState(state)
+        setAlert(message)
+        setAlertTimeout(ms)
+    }
 
-    const handleKeypadEnter = () => {
-        if (selectedProduct && quantity) {
-            handleAddItem(selectedProduct, parseFloat(quantity));
-            setQuantity('');
-            setSelectedProduct(null);
-        }
-    };
+    const priceOf = (item) => Number(wrh === 'vip' ? (item?.vipPrice || item?.salesPrice) : item?.salesPrice) || 0
+    const money = (value) => `₦${Number(value || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 
+    // What this till sold most over the orders kept on the device, so the
+    // usual items sit on one chip instead of being hunted through categories.
+    const mostSoldIds = useMemo(() => {
+        const tally = {}
+        ;(allOrders || []).forEach((order) => {
+            if (!order || order.wrh !== wrh || order.status === 'cancelled') return
+            ;(order.items || []).forEach((item) => {
+                if (item?.i_d) tally[item.i_d] = (tally[item.i_d] || 0) + Number(item.quantity || 0)
+            })
+        })
+        return Object.entries(tally).sort((a, b) => b[1] - a[1]).slice(0, 24).map(([id]) => id)
+    }, [allOrders, wrh])
 
     const handleCategoryFilter = () => {
-        if (activeCategory && activeChar) {
-            const filtered = products.filter((product) => {
-                const productName = product.name.toLowerCase()[0]
-                const foundProduct = product.i_d.toLowerCase()?.includes(productSearch.toLowerCase()) || product.barcode?.toLowerCase()?.includes(productSearch.toLowerCase())
-                if (!productSearch) {
-                    return (
-                        product.category === activeCategory && productName === activeChar.toLowerCase()
-                    )
-                } else {
-                    return (
-                        product.category === activeCategory && productName === activeChar.toLowerCase() && foundProduct
-                    )
-                }
-            });
-            setFilteredProducts(filtered);
-        } else if (activeCategory) {
-            const filtered = products.filter((product) => {
-                const foundProduct = product.i_d.toLowerCase()?.includes(productSearch.toLowerCase()) || product.barcode?.toLowerCase()?.includes(productSearch.toLowerCase())
-                return product.category === activeCategory && foundProduct
-            });
-            setFilteredProducts(filtered);
-        } else if (activeChar) {
-            const filtered = products.filter((product) => {
-                const productName = product.name.toLowerCase()[0]
-                const foundProduct = product.i_d.toLowerCase()?.includes(productSearch.toLowerCase()) || product.barcode?.toLowerCase()?.includes(productSearch.toLowerCase())
-                return productName === activeChar.toLowerCase() && foundProduct
-            });
-            setFilteredProducts(filtered);
-        } else if (productSearch) {
-            const filtered = products.filter((product) => {
-                const foundProduct = product.i_d.toLowerCase()?.includes(productSearch.toLowerCase()) || product.barcode?.toLowerCase()?.includes(productSearch.toLowerCase())
-                return foundProduct
-            });
-            setFilteredProducts(filtered);
-        } else {
-            setFilteredProducts(products);
-
-        }
+        const q = String(productSearch || '').trim().toLowerCase()
+        const has = (value) => String(value || '').toLowerCase().includes(q)
+        const filtered = products.filter((product) => {
+            if (activeCategory === MOST_SOLD) {
+                if (!mostSoldIds.includes(product.i_d)) return false
+            } else if (activeCategory && product.category !== activeCategory) return false
+            if (activeChar && String(product.name || '').toLowerCase()[0] !== activeChar.toLowerCase()) return false
+            // Name joins ID and barcode so a cashier can type what they see on the shelf.
+            if (q && !(has(product.i_d) || has(product.barcode) || has(product.name))) return false
+            return true
+        })
+        if (activeCategory === MOST_SOLD) filtered.sort((a, b) => mostSoldIds.indexOf(a.i_d) - mostSoldIds.indexOf(b.i_d))
+        setFilteredProducts(filtered)
     };
 
-    // Update the click handler in the products grid to only select the product
+    useEffect(() => {
+        if (activeCategory === MOST_SOLD) handleCategoryFilter()
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [mostSoldIds])
+
+    // A tap adds one. The quantity on the order line opens the pad for more.
+    // Returns whether the item went on, so a scan only clears the box then.
     const handleProductClick = (product) => {
-        if (!sessionEnded && ['new', 'edit'].includes(currentOrder.status) && product?.salesPrice) {
-            setSelectedProduct(product);
-            setQuantity(''); // Reset quantity when new product is selected
+        if (!currentOrder) return false
+        if (sessionEnded) {
+            tell('This session has ended, so nothing more can be added. A new session has to be started first.')
+            return false
         }
+        if (!['new', 'edit'].includes(currentOrder.status)) {
+            tell(`Order #${currentOrder.orderNumber} is already placed. Press New order to start another, or open All orders and press Change order.`)
+            return false
+        }
+        if (!product?.salesPrice) {
+            tell(`${product?.name || 'This product'} has no sales price. Set one on the product in Products before selling it.`)
+            return false
+        }
+        handleAddItem(product, 1)
+        return true
     };
+
+    // Lowering a placed order is the same act as removing from it, so it
+    // needs the same right: admin access or Remove POS items.
+    const mayLowerItem = () => currentOrder?.status === 'new'
+        || (currentOrder?.status === 'edit' && (companyRecord?.access === 'admin' || companyRecord?.permissions?.includes('remove_pos_items')))
+
+    const setItemQuantity = (itemId, next) => {
+        const line = currentOrder?.items?.find((item) => item.i_d === itemId)
+        const wanted = Number(next)
+        if (!line || !Number.isFinite(wanted) || wanted < 0) return
+        const before = Number(line.quantity || 0)
+        if (wanted === before) return
+        if (wanted < before && !mayLowerItem()) {
+            tell('Lowering or removing items on a placed order needs the Remove POS items permission. Ask an admin to change it, or to give you that permission.')
+            return
+        }
+        if (wanted > before && sessionEnded) {
+            tell('This session has ended, so nothing more can be added. A new session has to be started first.')
+            return
+        }
+        if (wanted === 0) {
+            handleRemoveItem(itemId)
+            return
+        }
+        const updatedItems = currentOrder.items.map((item) => {
+            const itemCopy = structuredClone({ item }).item
+            wrhs.forEach((warehouse) => { delete itemCopy[warehouse.name] })
+            return itemCopy.i_d === itemId ? { ...itemCopy, quantity: wanted } : itemCopy
+        })
+        setCurrentOrder({ ...currentOrder, items: updatedItems, totalSales: calculateTotal(updatedItems) })
+    }
+
+    const closeQtyPad = () => {
+        setQuantity('')
+        setSelectedProduct(null)
+    }
+
+    const handleKeypadEnter = () => {
+        if (selectedProduct && quantity !== '') setItemQuantity(selectedProduct.i_d, parseFloat(quantity))
+        closeQtyPad()
+    };
+
+    // Enter in the search box: a scanner sends the code then Enter. Add the
+    // product whose ID or barcode is exactly that, or the only one shown.
+    const handleScan = (text) => {
+        const q = String(text || '').trim().toLowerCase()
+        if (!q) return
+        const goods = products.filter((product) => product.type === 'goods')
+        const exact = goods.filter((product) => String(product.i_d || '').toLowerCase() === q || String(product.barcode || '').toLowerCase() === q)
+        const shown = filteredProducts.filter((product) => product.type === 'goods')
+        const pick = exact.length === 1 ? exact[0] : (!exact.length && shown.length === 1 ? shown[0] : null)
+        if (!pick) {
+            if (exact.length > 1) tell(`More than one product has "${text}" as its ID or barcode. Tap the one you want.`)
+            else if (shown.length) tell(`${shown.length} products match "${text}". Tap the one you want.`, 'info', 2500)
+            else tell(`No product matches "${text}". Check the ID or barcode, or search by name.`)
+            return
+        }
+        if (handleProductClick(pick)) setProductSearch('')
+    }
 
     // =========================================
     // 8. UI Rendering Functions
@@ -3971,6 +3875,8 @@ const PointOfSales = () => {
             }
         }
     };
+    useEffect(() => { if (endSession) setEndStep('check') }, [endSession])
+
     const renderSessionEntry = () => {
         const allUserOrders = allSessionOrders?.filter((order) => {
             if (sessionUser !== null && sessionUser?.curSession) {
@@ -4012,109 +3918,175 @@ const PointOfSales = () => {
             })
         }
 
+        // Name (ID) of the person whose session this is.
+        const sessionPerson = (fallback) => {
+            const id = (sessionUser === null) ? curSession?.employee_id : sessionUser.profile.emailid
+            const person = employees.find((employee) => employee.i_d === id)
+            // Someone with no employee record, such as the owner, is still named by their ID.
+            if (person) return `${`${person.firstName || ''} ${person.lastName || ''}`.trim()} (${person.i_d})`
+            return id && fallback ? `${fallback} (${id})` : fallback
+        }
+        const runsSessions = companyRecord.status === 'admin' || companyRecord.permissions?.includes('access_pos_sessions')
+        const startPlaces = sessionUser === null
+            ? wrhs.filter((warehouse) => posWrhAccess[warehouse.name] && sellsNow(warehouse) && warehouse?.productCategories?.length).map((warehouse) => warehouse.name)
+            : posSalesAccess
+        const closeEnd = () => {
+            setEndSession(false)
+            setSessionUser(null)
+            setCountedSales({})
+            setPosSalesDifference({})
+            setEndReview(null)
+            setEndStep('check')
+        }
+        const endSessionRecord = sessionUser?.curSession || curSession
+        const openingCashOf = Number(((sessionUser === null) ? curSession?.openingCash : sessionUser?.curSession?.openingCash) || 0)
+        const step = endReview ? 'review' : endStep
+        const STEPS = [['check', 'Check'], ['count', 'Count'], ['review', 'Review and end']]
+
         return (
             <>
                 {loadSession && (
-                    <div className='openingsession' style={{ color: 'white', fontSize: '1.2rem', fontWeight: '600' }}>
-                        Loading Session...
+                    <div className='ux till-wait' role='status'>
+                        <div className='ux-card'><Loading label='Loading the session' rows={1} /></div>
                     </div>
                 )}
                 {startSession && (
-                    <div className='openingsession'>
-                        <div className="pos-session-entry">
-                            <div className="modal-header">
-                                <h2>Start Session {
-                                    [''].map((args) => {
-                                        const userProfile = employees.find((employee) => { return (employee.i_d === ((sessionUser === null) ? curSession?.employee_id : sessionUser.profile.emailid)) })
-                                        return (userProfile ? <span key={userProfile.i_d}>{`(${userProfile.firstName})`}</span> : <span>{(curSession === null) ? '' : `(Admin)`}</span>)
-                                    })
-                                }</h2>
-                                {(companyRecord.status === 'admin' || companyRecord.permissions?.includes('access_pos_sessions')) &&
-                                    <button
-                                        className="close-btn"
-                                        onClick={() => {
-                                            setStartSession(false)
-                                            setSessionUser(null)
-                                        }}
-                                    >×</button>
-                                }
-                            </div>
-                            <div className="form-group">
-                                <div className="entry-row">
-                                    <label>Opening Cash</label>
-                                    <input
-                                        type="number"
-                                        value={twoDp(openingCash)}
-                                        onChange={(e) => setOpeningCash(parseFloat(e.target.value) || 0)}
-                                        disabled={loading}
-                                        placeholder="Enter starting cash amount"
-                                    />
-                                    {Number(openingCash || 0) !== 0 && <button
-                                        type="button"
-                                        className="pos-opening-cash-clear"
-                                        onClick={() => setOpeningCash(0)}
-                                        disabled={loading}
-                                    >Clear opening cash</button>}
-                                </div>
-                                <div className="entry-row">
-                                    <label>Sales Post</label>
-                                    <select
-                                        value={wrh}
-                                        onChange={(e) => {
-                                            setWrh(e.target.value)
-                                            window.localStorage.setItem('pos-wrh', e.target.value)
-                                        }}
-                                        disabled={loading}
-                                    >
-                                        <option value={''}>Select Sales Post</option>
-                                        {sessionUser === null ? wrhs.map((warehouse, index) => (
-                                            posWrhAccess[warehouse.name] && sellsNow(warehouse) && warehouse?.productCategories?.length && <option key={index} value={warehouse.name}>
-                                                {warehouse.name}
-                                            </option>
-                                        )) :
-                                            posSalesAccess.map((warehouse, index) => (
-                                                <option key={index} value={warehouse}>
-                                                    {warehouse}
-                                                </option>
-                                            ))
-                                        }
-                                    </select>
-                                </div>
-                            </div>
-                            <div className="pos-session-actions">
-                                <button
-                                    className="pos-session-btn start"
-                                    onClick={handleStartSession}
-                                    disabled={loading}
-                                >
-                                    {loading ? 'Starting...' : 'Start Session'}
-                                </button>
+                    <Dialog
+                        className='till-start-dialog'
+                        title={`Start a session${sessionPerson(curSession === null ? '' : 'Admin') ? ` for ${sessionPerson(curSession === null ? '' : 'Admin')}` : ''}`}
+                        onClose={runsSessions ? () => {
+                            setStartSession(false)
+                            setSessionUser(null)
+                        } : undefined}
+                        footer={(
+                            <>
+                                {runsSessions ? <Button variant='quiet' disabled={loading} onClick={() => { setStartSession(false); setSessionUser(null) }}>Cancel</Button> : null}
+                                <Button variant='primary' className='till-go' onClick={handleStartSession} disabled={loading || !wrh}><IoPlayCircleOutline /> {loading ? 'Starting...' : `Start session${wrh ? ` at ${wrh}` : ''}`}</Button>
+                            </>
+                        )}
+                    >
+                        <div className='till-hero is-start'>
+                            <IoPlayCircleOutline aria-hidden='true' />
+                            <div>
+                                <strong>Not selling yet</strong>
+                                <small>{`Once started, ${sessionPerson('this person')} can take orders${wrh ? ` at ${wrh}` : ''}.`}</small>
                             </div>
                         </div>
-                    </div>
-                )}
-                {endSession && (sessionUser?.curSession || curSession) && (
-                    <div className='closingsession'>
-                        <div className="pos-session-entry pos-end-form">
-                            <div className="modal-header">
-                                <h2>End Session {
-                                    [''].map((args) => {
-                                        const userProfile = employees.find((employee) => { return (employee.i_d === ((sessionUser === null) ? curSession?.employee_id : sessionUser.profile.emailid)) })
-                                        return (userProfile ? <span key={userProfile.i_d}>{`(${userProfile.firstName})`}</span> : <span>(Admin)</span>)
-                                    })
-                                }</h2>
-                                <button
-                                    className="close-btn"
-                                    onClick={() => {
-                                        setEndSession(false)
-                                        setSessionUser(null)
-                                        setCountedSales({})
-                                        setPosSalesDifference({})
-                                        setEndReview(null)
-                                    }}
-                                >×</button>
+                        <dl className='till-facts'>
+                            <div><dt>Seller</dt><dd>{sessionPerson('Admin') || 'You'}</dd></div>
+                            <div><dt>Sales point</dt><dd>{wrh || 'Not picked yet'}</dd></div>
+                            <div><dt>Closes by itself at</dt><dd>{dayClockText(getSessionEnd(currentTime.getTime()))}</dd></div>
+                        </dl>
+                        <div>
+                            <span className='ux-label'>Sales point</span>
+                            {startPlaces.length ? (
+                                <div className='till-method-grid' role='group' aria-label='Sales point'>
+                                    {startPlaces.map((name) => (
+                                        <button
+                                            key={name}
+                                            type='button'
+                                            className='till-method is-place'
+                                            aria-pressed={wrh === name}
+                                            disabled={loading}
+                                            onClick={() => {
+                                                setWrh(name)
+                                                window.localStorage.setItem('pos-wrh', name)
+                                            }}
+                                        >
+                                            <strong>{name}</strong>
+                                            <small>{wrh === name ? 'Selling here' : 'Tap to pick'}</small>
+                                        </button>
+                                    ))}
+                                </div>
+                            ) : (
+                                <Notice tone='warn' title='No sales point is open to this person'>Give them POS access to a sales point in Settings, Users, then start the session again.</Notice>
+                            )}
+                        </div>
+                        <label className='till-amount'>
+                            <span className='ux-label'>Opening cash</span>
+                            <span className='till-amount-box'>
+                                <b aria-hidden='true'>₦</b>
+                                <input
+                                    type="number"
+                                    inputMode="decimal"
+                                    value={twoDp(openingCash)}
+                                    onChange={(e) => setOpeningCash(parseFloat(e.target.value) || 0)}
+                                    disabled={loading}
+                                    placeholder="0.00"
+                                />
+                            </span>
+                            <small className='ux-note'>Cash in the drawer before the first sale. It is added to the cash expected when the session ends.</small>
+                        </label>
+                        {Number(openingCash || 0) !== 0 ? (
+                            <div className='till-dialog-actions is-start'>
+                                <Button small variant='quiet' onClick={() => setOpeningCash(0)} disabled={loading}>Clear opening cash</Button>
                             </div>
-                            <div className="form-group">
+                        ) : null}
+                    </Dialog>
+                )}
+                {endSession && endSessionRecord && (
+                    <Dialog
+                        wide
+                        title={`${endSessionRecord.end ? 'Correct the ended session of' : 'End the session for'} ${sessionPerson('Admin')}`}
+                        onClose={closeEnd}
+                        footer={step === 'review' ? null : (
+                            <>
+                                {step === 'count' ? <Button disabled={loading} onClick={() => setEndStep('check')}>Back</Button> : <Button disabled={loading} onClick={closeEnd}>Cancel</Button>}
+                                {step === 'check'
+                                    ? <Button variant='primary' onClick={() => setEndStep('count')}>Next: count the money</Button>
+                                    : <Button variant='primary' onClick={() => reviewSession(allUserOrders)} disabled={loading}>{loading ? 'Saving the counts...' : 'Next: see what is owed'}</Button>}
+                            </>
+                        )}
+                    >
+                        <div className={endSessionRecord.end ? 'till-hero is-fix' : 'till-hero is-end'}>
+                            {endSessionRecord.end ? <IoStopCircleOutline aria-hidden='true' /> : <span className='till-pulse' aria-hidden='true' />}
+                            <div>
+                                <strong>{endSessionRecord.end ? 'Session already ended' : 'Session live'}</strong>
+                                <small>{`${endSessionRecord.wrh ? `${endSessionRecord.wrh}. ` : ''}Started ${dayClockText(endSessionRecord.start)}${endSessionRecord.end ? `, ended ${dayClockText(endSessionRecord.end)}` : `, running ${runningFor(endSessionRecord.start, currentTime)}`}.${endSessionRecord.end ? '' : ' Ending it stops new orders until a session is started again.'}`}</small>
+                            </div>
+                        </div>
+                        <ol className='till-steps' aria-label='Steps'>
+                            {STEPS.map(([key, label], index) => (
+                                <li key={key} aria-current={step === key ? 'step' : undefined} className={STEPS.findIndex(([k]) => k === step) > index ? 'is-done' : ''}>
+                                    <b>{index + 1}</b>{label}
+                                </li>
+                            ))}
+                        </ol>
+                        {endSessionRecord.end ? (
+                            <Notice tone='warn' title='This is a correction'>
+                                {`Ending it again replaces the counts and the debt saved on ${dayClockText(endSessionRecord.end)}${Number(endSessionRecord.debtDue || 0) ? ` (debt ${naira(endSessionRecord.debtDue)})` : ''}. The old figures stay in the session's correction history with your name. If the sales day is already posted, tell the accountant: the posted debt and payroll do not change by themselves.`}
+                            </Notice>
+                        ) : null}
+
+                        {step === 'check' ? (
+                            <>
+                                <p className='ux-note'>What this session holds before the money is counted.</p>
+                                <div className='till-sums'>
+                                    <div className='till-sum'><span>Opening cash</span><strong>{naira(openingCashOf)}</strong></div>
+                                    <div className='till-sum'><span>Change given</span><strong>{naira(totalCashChange)}</strong></div>
+                                    <div className={Number(totalPendingSales) > 0 ? 'till-sum is-over' : 'till-sum'}><span>Delivered, not paid</span><strong>{naira(totalPendingSales)}</strong></div>
+                                    <div className='till-sum'><span>Cancelled</span><strong>{naira(totalCancelledSales)}</strong></div>
+                                </div>
+                                {Number(totalPendingSales) > 0 ? (
+                                    <Notice
+                                        tone='warn'
+                                        title='Delivered but not paid'
+                                        action={<Button small onClick={() => say({
+                                            tone: 'info',
+                                            title: 'Delivered but not paid',
+                                            message: 'These become debt if the session is ended now.',
+                                            lists: [{ title: 'Orders to be paid', lines: orderLines(allUserOrders.filter((order) => order.status === 'pending' && order.delivery === 'completed'), nameOf) }],
+                                            next: 'To clear one, close the End Session box and take its payment from POS Tables.',
+                                        })}>View the orders</Button>}
+                                    >
+                                        {`₦${Number(totalPendingSales).toLocaleString()} becomes debt if the session is ended now. To clear it, cancel this and take the payments from the tables.`}
+                                    </Notice>
+                                ) : null}
+                            </>
+                        ) : null}
+
+                        {step === 'count' ? (
+                            <>
                                 {!seesExpectedSales && <BlindCountFields
                                     payPoints={Object.keys(allSales)}
                                     counted={countedSales}
@@ -4122,313 +4094,253 @@ const PointOfSales = () => {
                                     disabled={loading}
                                     locked={countsLocked(sessionUser?.curSession)}
                                 />}
-                                {seesExpectedSales && <div className="entry-row">
-                                    <label>Digital Sales Breakdown</label>
-                                    <div className="pos-count-grid">{Object.keys(allSales).map((payPoint) => {
-                                        if (payPoint !== 'cash') {
-                                            return (
-                                                <div key={payPoint}>
-                                                    <label style={{ fontSize: '0.75rem', opacity: 0.8 }}>{payPoint.toUpperCase()}</label>
-                                                    <div className='session-entry-inputs'>
-                                                        <input
-                                                            style={{ cursor: 'not-allowed', background: '#f0f4f1' }}
-                                                            type="number"
-                                                            value={allSales[payPoint] || 0}
-                                                            disabled={true}
-                                                            readOnly
-                                                        />
-                                                        <span>→</span>
-                                                        <input
-                                                            type="number"
-                                                            name={payPoint}
-                                                            value={twoDp(countedSales[payPoint])}
-                                                            placeholder={'Counted'}
-                                                            onChange={(e) => handleCountedSalesEntry(e)}
-                                                            disabled={loading}
-                                                        />
-                                                    </div>
-                                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                                        <span style={{ fontSize: '0.7rem', color: 'var(--pos-ink-soft)' }}>Difference:</span>
-                                                        <span style={{ 
-                                                            fontWeight: 'bold', 
-                                                            color: (posSalesDifference[payPoint] || 0) < 0 ? 'var(--pos-danger)' : 'var(--pos-success)',
-                                                            fontSize: '0.9rem'
-                                                        }}>
-                                                            {posSalesDifference[payPoint] || 0}
-                                                        </span>
-                                                    </div>
-                                                </div>
-                                            );
-                                        }
-                                        return null;
-                                    })}</div>
-                                </div>}
-
-                                {seesExpectedSales && <div className="entry-row">
-                                    <label>Cash Reconciliation</label>
-                                    <div className='session-entry-inputs'>
-                                        <input
-                                            style={{ cursor: 'not-allowed', background: '#f0f4f1' }}
-                                            type="number"
-                                            value={
-                                                ((sessionUser === null) ? curSession.openingCash : sessionUser.curSession.openingCash)
-                                                + (allSales['cash'] || 0)
-                                                - totalCashChange
-                                            }
-                                            disabled={true}
-                                            readOnly
-                                        />
-                                        <span>→</span>
-                                        <input
-                                            type="number"
-                                            value={twoDp(countedSales['cash'])}
-                                            name='cash'
-                                            placeholder={'Counted Cash'}
-                                            onChange={(e) => handleCountedSalesEntry(e)}
-                                            disabled={loading}
-                                        />
-                                    </div>
-                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                        <span style={{ fontSize: '0.7rem', color: 'var(--pos-ink-soft)' }}>Cash Difference:</span>
-                                        <span style={{ 
-                                            fontWeight: 'bold', 
-                                            color: ((posSalesDifference['cash'] || 0) - ((sessionUser === null) ? curSession.openingCash : sessionUser.curSession.openingCash) + totalCashChange) < 0 ? 'var(--pos-danger)' : 'var(--pos-success)',
-                                            fontSize: '0.9rem'
-                                        }}>
-                                            {(posSalesDifference['cash'] || 0) - ((sessionUser === null) ? curSession.openingCash : sessionUser.curSession.openingCash) + totalCashChange}
-                                        </span>
-                                    </div>
-                                </div>}
-
-                                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-                                    <div className="entry-row" style={{ padding: '12px' }}>
-                                        <label style={{ fontSize: '0.7rem' }}>Opening Cash</label>
-                                        <div style={{ fontWeight: 'bold', fontSize: '1.1rem' }}>
-                                            {(sessionUser === null) ? curSession.openingCash : sessionUser.curSession.openingCash}
+                                {seesExpectedSales && (
+                                    <>
+                                        <p className='ux-note'>Type what was counted for each pay point. Cash expected is the opening cash plus cash sales, less change given.</p>
+                                        <div className='ux-table-room'>
+                                            <table className='ux-table till-count'>
+                                                <thead>
+                                                    <tr><th>Pay point</th><th className='is-number'>Expected</th><th>Counted</th><th className='is-number'>Difference</th></tr>
+                                                </thead>
+                                                <tbody>
+                                                    {Object.keys(allSales).filter((payPoint) => payPoint !== 'cash').map((payPoint) => {
+                                                        const difference = Number(posSalesDifference[payPoint] || 0)
+                                                        return (
+                                                            <tr key={payPoint}>
+                                                                <td>{payPoint.toUpperCase()}</td>
+                                                                <td className='is-number'>{naira(allSales[payPoint] || 0)}</td>
+                                                                <td>
+                                                                    <input
+                                                                        className='ux-input'
+                                                                        type="number"
+                                                                        inputMode="decimal"
+                                                                        name={payPoint}
+                                                                        aria-label={`Counted ${payPoint.toUpperCase()}`}
+                                                                        value={twoDp(countedSales[payPoint])}
+                                                                        placeholder={'Counted'}
+                                                                        onChange={(e) => handleCountedSalesEntry(e)}
+                                                                        disabled={loading}
+                                                                    />
+                                                                </td>
+                                                                <td className={difference < 0 ? 'is-number is-bad' : 'is-number is-good'}>{naira(difference)}</td>
+                                                            </tr>
+                                                        )
+                                                    })}
+                                                    {[''].map(() => {
+                                                        const expected = openingCashOf + (allSales['cash'] || 0) - totalCashChange
+                                                        const difference = (posSalesDifference['cash'] || 0) - openingCashOf + totalCashChange
+                                                        return (
+                                                            <tr key='cash'>
+                                                                <td>CASH</td>
+                                                                <td className='is-number'>{naira(expected)}</td>
+                                                                <td>
+                                                                    <input
+                                                                        className='ux-input'
+                                                                        type="number"
+                                                                        inputMode="decimal"
+                                                                        name='cash'
+                                                                        aria-label='Counted cash'
+                                                                        value={twoDp(countedSales['cash'])}
+                                                                        placeholder={'Counted cash'}
+                                                                        onChange={(e) => handleCountedSalesEntry(e)}
+                                                                        disabled={loading}
+                                                                    />
+                                                                </td>
+                                                                <td className={difference < 0 ? 'is-number is-bad' : 'is-number is-good'}>{naira(difference)}</td>
+                                                            </tr>
+                                                        )
+                                                    })}
+                                                </tbody>
+                                            </table>
                                         </div>
-                                    </div>
-                                    <div className="entry-row" style={{ padding: '12px' }}>
-                                        <label style={{ fontSize: '0.7rem' }}>Total Change</label>
-                                        <div style={{ fontWeight: 'bold', fontSize: '1.1rem' }}>
-                                            {totalCashChange}
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-                                    <div className="entry-row" style={{ padding: '12px', borderLeft: '4px solid var(--pos-warning)' }}>
-                                        <label style={{ fontSize: '0.7rem' }}>Pending Sales</label>
-                                        <div style={{ fontWeight: 'bold' }}>{Number(twoDp(totalPendingSales) || 0).toLocaleString()}</div>
-                                    </div>
-                                    <div className="entry-row" style={{ padding: '12px', borderLeft: '4px solid var(--pos-danger)' }}>
-                                        <label style={{ fontSize: '0.7rem' }}>Cancelled Sales</label>
-                                        <div style={{ fontWeight: 'bold' }}>{Number(twoDp(totalCancelledSales) || 0).toLocaleString()}</div>
-                                    </div>
-                                </div>
-                                {Number(totalPendingSales) > 0 && (
-                                    <div className="pos-pending-orders">
-                                        <h4>Delivered but not paid</h4>
-                                        <p>{`₦${Number(totalPendingSales).toLocaleString()} becomes debt if the session is ended now.`}</p>
-                                        <button type="button" className="pos-session-btn" onClick={() => say({
-                                            tone: 'info',
-                                            title: 'Delivered but not paid',
-                                            message: 'These become debt if the session is ended now.',
-                                            lists: [{ title: 'Orders to be paid', lines: orderLines(allUserOrders.filter((order) => order.status === 'pending' && order.delivery === 'completed'), nameOf) }],
-                                            next: 'To clear one, close the End Session box and take its payment from POS Tables.',
-                                        })}>View the orders</button>
-                                    </div>
+                                        <CountHistory session={sessionUser?.curSession} nameOf={nameOf} />
+                                    </>
                                 )}
-                                {seesExpectedSales && <CountHistory session={sessionUser?.curSession} nameOf={nameOf} />}
-                            </div>
-                            <div className="pos-session-actions" style={{ marginTop: '20px' }}>
-                                <button
-                                    className="pos-session-btn end"
-                                    onClick={() => reviewSession(allUserOrders)}
-                                    disabled={loading}
-                                >
-                                    {loading ? 'Ending...' : 'Confirm & End Session'}
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-                )}
-                {endSession && endReview && (
-                    <div className='closingsession pos-end-review-overlay'>
-                        <div className="pos-session-entry pos-end-review" role="dialog" aria-modal="true" aria-labelledby="pos-end-review-title">
-                            <div className="modal-header">
-                                <h2 id="pos-end-review-title">Debt from this session</h2>
-                            </div>
-                            {!seesExpectedSales && <BlindReview
-                                debt={endReview.debtDue}
-                                locked={countsLocked(sessionUser?.curSession)}
-                                loading={loading}
-                                onBack={() => setEndReview(null)}
-                                onEnd={() => handleEndSession()}
-                            />}
-                            {seesExpectedSales && <>
-                            <p className="pos-end-review-note">Check what this session leaves owing before it is ended. Go back to change a count.</p>
-                            <table className="pos-end-review-table">
-                                <thead>
-                                    <tr><th>Paypoint</th><th>Expected</th><th>Counted</th><th>Difference</th><th>Debt</th></tr>
-                                </thead>
-                                <tbody>
-                                    {endReview.lines.map((line) => (
-                                        <tr key={line.payPoint} className={line.debt ? 'owing' : ''}>
-                                            <td>{line.payPoint.toUpperCase()}</td>
-                                            <td>{naira(line.expected)}</td>
-                                            <td>{naira(line.counted)}</td>
-                                            <td>{naira(line.difference)}</td>
-                                            <td>{line.debt ? naira(line.debt) : '-'}</td>
-                                        </tr>
-                                    ))}
-                                    {Number(endReview.totalPendingSales || 0) > 0 && (
-                                        <tr className="owing">
-                                            <td colSpan={4}>Sales delivered but not paid</td>
-                                            <td>{naira(endReview.totalPendingSales)}</td>
-                                        </tr>
-                                    )}
-                                </tbody>
-                                <tfoot>
-                                    <tr>
-                                        <td colSpan={4}>Debt for this session</td>
-                                        <td>{naira(endReview.debtDue)}</td>
-                                    </tr>
-                                </tfoot>
-                            </table>
-                            {endReview.unAccounted > 0 && <p className="pos-end-review-note">{naira(endReview.unAccounted)} counted above what was expected is recorded as unaccounted, not set against the debt.</p>}
-                            <div className="pos-session-actions pos-end-review-actions">
-                                <button type="button" className="pos-session-btn" onClick={() => setEndReview(null)} disabled={loading}>Back to edit</button>
-                                <button type="button" className="pos-session-btn end" onClick={() => handleEndSession()} disabled={loading}>{loading ? 'Ending...' : 'End Session'}</button>
-                            </div>
-                            </>}
-                        </div>
-                    </div>
+                            </>
+                        ) : null}
+
+                        {step === 'review' ? (
+                            <>
+                                {!seesExpectedSales && <BlindReview
+                                    debt={endReview.debtDue}
+                                    locked={countsLocked(sessionUser?.curSession)}
+                                    loading={loading}
+                                    onBack={() => setEndReview(null)}
+                                    onEnd={() => handleEndSession()}
+                                />}
+                                {seesExpectedSales && <>
+                                    <div className={Number(endReview.debtDue || 0) > 0 ? 'till-verdict is-owed' : 'till-verdict is-clear'}>
+                                        <span>{Number(endReview.debtDue || 0) > 0 ? 'Debt for this session' : 'Nothing owed'}</span>
+                                        <strong>{naira(endReview.debtDue)}</strong>
+                                        {endSessionRecord.end ? <small>{`Before the correction: ${naira(endSessionRecord.debtDue)}`}</small> : <small>Go back to change a count.</small>}
+                                    </div>
+                                    <div className='ux-table-room'>
+                                        <table className='ux-table'>
+                                            <thead>
+                                                <tr><th>Pay point</th><th className='is-number'>Expected</th><th className='is-number'>Counted</th><th className='is-number'>Difference</th><th className='is-number'>Debt</th></tr>
+                                            </thead>
+                                            <tbody>
+                                                {endReview.lines.map((line) => (
+                                                    <tr key={line.payPoint}>
+                                                        <td>{line.payPoint.toUpperCase()}</td>
+                                                        <td className='is-number'>{naira(line.expected)}</td>
+                                                        <td className='is-number'>{naira(line.counted)}</td>
+                                                        <td className='is-number'>{naira(line.difference)}</td>
+                                                        <td className={line.debt ? 'is-number is-bad' : 'is-number'}>{line.debt ? naira(line.debt) : '-'}</td>
+                                                    </tr>
+                                                ))}
+                                                {Number(endReview.totalPendingSales || 0) > 0 && (
+                                                    <tr>
+                                                        <td colSpan={4}>Sales delivered but not paid</td>
+                                                        <td className='is-number is-bad'>{naira(endReview.totalPendingSales)}</td>
+                                                    </tr>
+                                                )}
+                                            </tbody>
+                                            <tfoot>
+                                                <tr>
+                                                    <td colSpan={4}><strong>Debt for this session</strong></td>
+                                                    <td className='is-number'><strong>{naira(endReview.debtDue)}</strong></td>
+                                                </tr>
+                                            </tfoot>
+                                        </table>
+                                    </div>
+                                    {endReview.unAccounted > 0 && <p className='ux-note'>{naira(endReview.unAccounted)} counted above what was expected is recorded as unaccounted, not set against the debt.</p>}
+                                    <div className='till-dialog-actions'>
+                                        <Button onClick={() => setEndReview(null)} disabled={loading}>Back to edit</Button>
+                                        <Button variant='primary' className='till-stop' onClick={() => handleEndSession()} disabled={loading}><IoStopCircleOutline /> {loading ? 'Ending...' : (endSessionRecord.end ? 'Save the correction' : 'End session')}</Button>
+                                    </div>
+                                </>}
+                            </>
+                        ) : null}
+                    </Dialog>
                 )}
             </>
         )
     }
 
-    // The quantity keypad opens as a pop-up over the till. Inside the order
-    // panel it sat under the picked items, so on most screens Enter was out
-    // of view until the cashier scrolled. Rendered on document.body so no
-    // parent's overflow or transform can clip or shift it.
-    const closeKeypad = () => {
-        setQuantity('')
-        setSelectedProduct(null)
+    const seesAllTables = companyRecord?.status === 'admin' || companyRecord?.permissions?.includes('access_pos_sessions')
+    const handlerNow = curPosHandler || companyRecord?.emailid
+    const restaurantTill = curPosSettings?.type === 'restaurant'
+    const placeName = (name) => String(name || '').replace(/\b\w/g, (c) => c.toUpperCase())
+    const handlerLabel = () => {
+        if (!curPosHandler) return companyRecord?.access === 'admin' ? 'Super Admin' : `${getEmployeeName(companyRecord?.emailid)} (${companyRecord?.emailid})`
+        return `${getEmployeeName(curPosHandler)} (${curPosHandler})`
     }
-    const renderKeypad = () => createPortal(
-        <div className="pos-keypad-overlay" onClick={closeKeypad}>
-            <div
-                className="pos-keypad-modal"
-                role="dialog"
-                aria-modal="true"
-                aria-label={`Quantity for ${selectedProduct?.name || 'item'}`}
-                onClick={(e) => e.stopPropagation()}
-            >
-                <div className="pos-keypad-head">
-                    <div className="pos-keypad-title">
-                        <strong>{selectedProduct?.name}</strong>
-                        <span>₦{Number(wrh === 'vip' ? (selectedProduct?.vipPrice || selectedProduct?.salesPrice) : selectedProduct?.salesPrice || 0).toLocaleString()} each</span>
-                    </div>
-                    <button type="button" className="pos-keypad-close" aria-label="Close keypad" onClick={closeKeypad}>×</button>
-                </div>
-                <div className="pos-keypad-display" aria-live="polite">{quantity || '0'}</div>
-                <div className="pos-keypad-grid">
-                    {['7', '8', '9', '4', '5', '6', '1', '2', '3', 'C', '0', '.'].map(key => (
-                        <button
-                            type="button"
-                            key={key}
-                            className={`pos-keypad-key${key === 'C' ? ' clear' : ''}`}
-                            onClick={() => handleKeypadClick(key)}
-                        >
-                            {key}
-                        </button>
-                    ))}
-                    <button
-                        type="button"
-                        className="pos-keypad-key enter"
-                        onClick={() => handleKeypadEnter()}
-                        disabled={!selectedProduct || !quantity}
-                    >
-                        Enter
-                    </button>
-                </div>
-            </div>
-        </div>,
-        document.body
-    );
 
-    // A physical keyboard or a scanner keypad types into the pop-up too.
-    useEffect(() => {
-        if (!selectedProduct) return undefined
-        const onKey = (e) => {
-            if (/^[0-9]$/.test(e.key) || e.key === '.') { e.preventDefault(); handleKeypadClick(e.key) }
-            else if (e.key === 'Backspace') { e.preventDefault(); setQuantity((prev) => String(prev || '').slice(0, -1)) }
-            else if (e.key === 'Enter') { e.preventDefault(); handleKeypadEnter() }
-            else if (e.key === 'Escape') { e.preventDefault(); closeKeypad() }
-        }
-        window.addEventListener('keydown', onKey)
-        return () => window.removeEventListener('keydown', onKey)
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [selectedProduct, quantity])
+    // Stock is shown only where this place keeps stock of the category. The
+    // kitchen cooks to order, so a count there would only mislead.
+    const stockOf = (product) => {
+        if (wrh === 'kitchen' || !wrhCategories[wrh]?.includes(product.category)) return null
+        const left = product.locationStock?.[wrh]?.quantity
+        return left === undefined || left === null ? null : Number(left)
+    }
 
-    const renderOrderScreen = () => (
-        <div className="order-screen">
-            <div className="order-entry">
-                <div className="selected-items">
-                    {currentOrder.items.map(item => (
-                        <div key={item.id} className="selected-item">
-                            <span>{item.name}</span>
-                            <span>{twoDp(item.quantity)}</span>
-                            <span>₦{wrh === 'vip' ? ((item.vipPrice || item.salesPrice) * item.quantity) : (item.salesPrice * item.quantity)}</span>
-                            {['new', 'edit'].includes(currentOrder.status) && <button
-                                className="remove-btn"
-                                onClick={() => {
-                                    if (currentOrder.status === 'new') {
-                                        handleRemoveItem(item.i_d)
-                                    } else {
-                                        if (currentOrder.status === 'edit' && (companyRecord?.access === 'admin' || companyRecord?.permissions?.includes('remove_pos_items'))) {
-                                            handleRemoveItem(item.i_d)
-                                        }
-                                    }
-                                }}
-                            >
-                                ×
-                            </button>}
-                        </div>
-                    ))}
+    const leaveOrderScreen = () => {
+        setTableOrders([])
+        setActiveScreen('home')
+        setCurrentTable(null)
+        setCurrentOrder(null)
+        setPlacingOrder(false)
+        setMakingPayment(false)
+    }
+
+    // Restaurants step through tables, shops through the open orders of the till.
+    const stepTo = (name) => {
+        const e = { target: { name } }
+        if (restaurantTill) switchTable(e)
+        else switchOrder(e)
+    }
+
+    // Every warning says what to do about it.
+    const renderSessionNotices = (compact = false) => (
+        <>
+            {!isLive ? (
+                <div className='ux-message'>
+                    <Notice tone='bad' title='Not connected to the server' action={<Button small disabled={isSyncing} onClick={handleSyncOfflinePOS}>{isSyncing ? 'Syncing...' : 'Sync now'}</Button>}>
+                        {liveErrorMessages ? `${liveErrorMessages}. ` : ''}Sales are kept on this device and sent when the connection is back. Press Sync now once the network returns.
+                    </Notice>
                 </div>
-                {selectedProduct && renderKeypad()}
-                {(currentOrder.status !== 'cancelled' && ['new', 'edit'].includes(currentOrder.status)) && <button
-                    className="place-order-btn"
+            ) : null}
+            {compact ? null : renderSessionBanner()}
+        </>
+    )
+
+    // Whose session this screen is selling under, and whether it is open.
+    const mySessionState = () => {
+        if (!curSession) return loadSession ? 'checking' : 'none'
+        if (!sessionEnded) return 'live'
+        return (curSession.end || !curSession.active) ? 'ended' : 'over'
+    }
+
+    const renderSessionBanner = (compact = false) => {
+        const state = mySessionState()
+        const owner = curSession ? employees.find((employee) => employee.i_d === curSession.employee_id) : null
+        const person = curSession
+            ? (owner ? `${`${owner.firstName || ''} ${owner.lastName || ''}`.trim()} (${owner.i_d})` : curSession.employee_id)
+            : ''
+        const stopped = ['ended', 'over', 'none'].includes(state)
+        return (
+            <SessionBanner
+                state={state}
+                person={person}
+                place={curSession?.wrh ? placeName(curSession.wrh) : ''}
+                start={curSession?.start}
+                end={curSession?.end}
+                closes={curSession?.start ? getSessionEnd(curSession.start) : null}
+                now={currentTime}
+                compact={compact}
+                onOpen={compact && stopped && seesAllTables ? () => setViewSessions(true) : undefined}
+                hint={stopped && !seesAllTables ? 'Ask your supervisor to start one.' : ''}
+                action={stopped && seesAllTables ? <Button small onClick={() => setViewSessions(true)}><IoListOutline /> Open all sessions</Button> : null}
+            />
+        )
+    }
+
+    const ORDER_STATE = { new: 'not placed yet', edit: 'being changed', pending: 'placed, not paid', completed: 'paid', cancelled: 'cancelled' }
+
+    const renderOrderActions = () => {
+        const mayPrint = ((currentOrder.handlerId === (curPosHandler || companyRecord.emailid))
+            || companyRecord?.status === 'admin'
+            || companyRecord?.permissions?.includes('access_pos_sessions'))
+            && ['pending', 'completed'].includes(currentOrder.status)
+            && curPosSettings?.type === 'restaurant'
+        const showPlace = currentOrder.status !== 'cancelled' && ['new', 'edit'].includes(currentOrder.status)
+        const showPay = currentOrder.status !== 'cancelled' && currentOrder.status === 'pending'
+        const showDelivery = (currentOrder.status !== 'cancelled' && ((curPosSettings?.type === 'shop' && currentOrder.delivery === 'pending') || (curPosSettings?.type === 'restaurant' && currentOrder?.status !== 'pending')) && !['new', 'edit'].includes(currentOrder.status))
+            && (
+                currentOrder.items.filter((item) => {
+                    if (wrhCategories[wrh]?.includes(item.category)) {
+                        return Number(item?.deliveredQuantity || 0) > 0
+                    }
+                    return false
+                }).length < currentOrder.items.reduce((sum, item) => { return sum + Number(item.quantity) }, 0)
+            )
+        const printKitchen = mayPrint && currentOrder.items.find((item) => { return wrhCategories['kitchen']?.includes(item.category) })
+        const printBar = mayPrint && currentOrder.items.find((item) => { return !wrhCategories['kitchen']?.includes(item.category) })
+        const printCustomer = mayPrint && currentOrder.items?.length > 0
+        return (
+            <>
+                {showPlace && <Button
+                    variant='primary'
                     onClick={() => {
                         if (currentOrder.status === 'new') {
                             handlePlaceOrder()
-                        } else if (currentOrder.status === 'edit') {                                    
+                        } else if (currentOrder.status === 'edit') {
                             handleEditOrder()
                         }
                     }}
                     disabled={!currentOrder.items.length || placingOrder || sessionEnded || !curSession.active || curSession.wrh !== wrh}
                 >
-                    {currentOrder.status === 'new' ? `Place Order` : 'Edit Order'} (₦{currentOrder.totalSales?.toFixed(2)})
-                </button>}
-                {(currentOrder.status !== 'cancelled' && currentOrder.status === 'pending') && <button
-                    className="place-order-btn"
+                    {currentOrder.status === 'new' ? (placingOrder ? 'Placing order...' : 'Place order') : (placingOrder ? 'Saving changes...' : 'Save changes to order')}
+                </Button>}
+                {showPay && <Button
+                    variant='primary'
                     onClick={() => setShowPaymentModal(true)}
                     disabled={!currentOrder.totalSales || makingPayment || currentTable?.status === 'unavailable'}
                 >
-                    Make Payment (₦{currentOrder.totalSales?.toFixed(2)})
-                </button>}
-                {(currentOrder.status !== 'cancelled' && ((curPosSettings?.type === 'shop' && currentOrder.delivery === 'pending') || (curPosSettings?.type === 'restaurant' && currentOrder?.status !== 'pending')) && !['new', 'edit'].includes(currentOrder.status))
-                && (
-                    currentOrder.items.filter((item) => {
-                        if (wrhCategories[wrh]?.includes(item.category)) {
-                            return Number(item?.deliveredQuantity || 0) > 0
-                        }
-                        return false
-                    }).length < currentOrder.items.reduce((sum, item) => { return sum + Number(item.quantity) }, 0)
-                ) && <button
-                    className="place-order-btn"
+                    <IoCashOutline /> Take payment
+                </Button>}
+                {showDelivery && <Button
                     onClick={() => {
                         var totalItems = 0
                         var deliveredQuantity = 0
@@ -4436,7 +4348,6 @@ const PointOfSales = () => {
                             if (wrhCategories[wrh]?.includes(item.category)) {
                                 totalItems += Number(item.quantity)
                                 deliveredQuantity += Number(item?.deliveredQuantity || 0)
-                                return Number(item?.deliveredQuantity || 0) > 0
                             }
                         })
                         if (deliveredQuantity < totalItems) {
@@ -4450,111 +4361,173 @@ const PointOfSales = () => {
                     }}
                     disabled={!currentOrder.totalSales || makingPayment || currentTable?.status === 'unavailable'}
                 >
-                    Place Delivery
-                </button>}
-                {currentOrder.items.find((item) => { return wrhCategories['kitchen']?.includes(item.category) })
-                && ((currentOrder.handlerId === (curPosHandler || companyRecord.emailid))
-                    || companyRecord?.status === 'admin'
-                    || companyRecord?.permissions?.includes('access_pos_sessions')
-                ) && ['pending', 'completed'].includes(currentOrder.status)
-                && curPosSettings?.type === 'restaurant' && <button
-                    className="place-order-btn"
-                    onClick={() => printKitchenOrder(currentOrder)}
-                    disabled={!currentOrder.items.length}
-                >
-                    Print For Kitchen
-                </button>}
-                {currentOrder.items.find((item) => { return !wrhCategories['kitchen']?.includes(item.category) })
-                && ((currentOrder.handlerId === (curPosHandler || companyRecord.emailid))
-                    || companyRecord?.status === 'admin'
-                    || companyRecord?.permissions?.includes('access_pos_sessions')
-                ) && ['pending', 'completed'].includes(currentOrder.status)
-                && curPosSettings?.type === 'restaurant' && <button
-                    className="place-order-btn"
-                    onClick={() => printBarOrder(currentOrder)}
-                    disabled={!currentOrder.items.length}
-                >
-                    Print For Bar
-                </button>}
-                {currentOrder.items?.length > 0
-                && ((currentOrder.handlerId === (curPosHandler || companyRecord.emailid))
-                    || companyRecord?.status === 'admin'
-                    || companyRecord?.permissions?.includes('access_pos_sessions')
-                ) && ['pending', 'completed'].includes(currentOrder.status)
-                && curPosSettings?.type === 'restaurant' && <button
-                    className="place-order-btn"
-                    onClick={() => printCustomerOrder(currentOrder)}
-                    disabled={!currentOrder.items.length}
-                >
-                    Print Customer Order
-                </button>}
-            </div>
-            <div className="products-panel">
-                <div className="categories-bar">
-                    <input className='product-finder' placeholder='Enter ID / Barcode' value={productSearch} onChange={(e) => { setProductSearch(e.target.value) }} />
-                    <button
-                        className={`category-btn ${!activeCategory ? 'active' : ''}`}
-                        onClick={() => setActiveCategory(null)}
-                    >
-                        All
-                    </button>
-                    {categories.map(category => (
-                        <button
-                            key={category.code}
-                            className={`category-btn ${activeCategory === category.code ? 'active' : ''}`}
-                            onClick={() => setActiveCategory(category.code)}
-                        >
-                            {category.name}
-                        </button>
-                    ))}
-                </div>
-                <div className='categories-bar'>
-                    <button
-                        className={`category-btn ${!activeChar ? 'active' : ''}`}
-                        onClick={() => setActiveChar(null)}
-                    >
-                        All
-                    </button>
-                    {['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z'].map((char) => {
-                        return (
-                            <button
-                                key={char}
-                                className={`category-btn ${activeChar === char ? 'active' : ''}`}
-                                onClick={() => setActiveChar(char)}
+                    Mark items delivered
+                </Button>}
+                {(printKitchen || printBar || printCustomer) ? (
+                    <div className='till-prints'>
+                        {printKitchen && <Button small onClick={() => printKitchenOrder(currentOrder)} disabled={!currentOrder.items.length}><IoPrintOutline /> Kitchen</Button>}
+                        {printBar && <Button small onClick={() => printBarOrder(currentOrder)} disabled={!currentOrder.items.length}><IoPrintOutline /> Bar</Button>}
+                        {printCustomer && <Button small onClick={() => printCustomerOrder(currentOrder)} disabled={!currentOrder.items.length}><IoPrintOutline /> Customer</Button>}
+                    </div>
+                ) : null}
+            </>
+        )
+    }
+
+    const renderOrderScreen = () => {
+        const canChange = ['new', 'edit'].includes(currentOrder.status)
+        const total = currentOrder.totalSales ?? calculateTotal(currentOrder.items)
+        const lineCount = currentOrder.items.length
+        const shownProducts = filteredProducts.filter((pr) => pr.type === 'goods')
+        const unit = restaurantTill ? 'table' : 'order'
+        // Letters with nothing under them in this category are greyed out, so a tap never lands on an empty list.
+        const lettersWith = new Set(products
+            .filter((p) => p.type === 'goods' && (activeCategory === MOST_SOLD ? mostSoldIds.includes(p.i_d) : (!activeCategory || p.category === activeCategory)))
+            .map((p) => String(p.name || '').trim().charAt(0).toUpperCase()))
+        return (
+            <>
+                <div className='till-screen'>
+                <SectionHead
+                    title={<span className='till-title'>{currentOrder.tableName}{renderSessionBanner(true)}</span>}
+                    description={`${currentOrder.orderNumber ? `Order #${currentOrder.orderNumber}, ` : ''}${ORDER_STATE[currentOrder.status] || currentOrder.status}. ${placeName(wrh)}, handled by ${handlerLabel()}.`}
+                    actions={(
+                        <>
+                            <Button disabled={placingOrder || makingPayment} onClick={leaveOrderScreen}><IoArrowBack /> {restaurantTill ? 'Back to tables' : 'Back to sales'}</Button>
+                            <Button iconOnly aria-label={`Previous ${unit}`} title={`Previous ${unit}`} onClick={() => stepTo('prevTable')}><IoChevronBack /></Button>
+                            <Button iconOnly aria-label={`Next ${unit}`} title={`Next ${unit}`} onClick={() => stepTo('nextTable')}><IoChevronForward /></Button>
+                            <Button
+                                disabled={placingOrder || makingPayment}
+                                onClick={() => {
+                                    handleTableSelect(currentTable, 'auto')
+                                    setShowOrdersModal(true)
+                                }}
                             >
-                                {char}
-                            </button>
-                        )
-                    })}
-                </div>
-                <div className="products-grid">
-                    {filteredProducts.filter((pr)=>pr.type === 'goods').map(product => (
-                        <div
-                            key={product.i_d}
-                            className={`product-card ${selectedProduct?.i_d === product.i_d ? 'active' : ''}`}
-                            onClick={() => handleProductClick(product)}
+                                <IoReceiptOutline /> All orders
+                            </Button>
+                            <Button disabled={placingOrder || makingPayment || currentTable?.status === 'unavailable'} onClick={() => createNewOrder(currentTable)}><IoAdd /> New order</Button>
+                        </>
+                    )}
+                />
+                {renderSessionNotices(true)}
+                <div className='till-work'>
+                    <Card>
+                        <ProductPicker
+                            products={shownProducts}
+                            categories={categories}
+                            extraCategories={mostSoldIds.length ? [{ code: MOST_SOLD, name: 'Most sold' }] : []}
+                            category={activeCategory}
+                            onCategory={setActiveCategory}
+                            letter={activeChar}
+                            onLetter={setActiveChar}
+                            lettersWith={lettersWith}
+                            search={productSearch}
+                            onSearch={setProductSearch}
+                            onScan={handleScan}
+                            priceOf={priceOf}
+                            imageOf={getProductImageUrl}
+                            stockOf={stockOf}
+                            onPick={handleProductClick}
+                            money={money}
+                            disabled={!!selectedProduct || showPaymentModal || showOrdersModal}
+                        />
+                    </Card>
+                    <Card
+                        className='till-order-card'
+                        title='Order'
+                        description={lineCount ? `${lineCount} ${lineCount === 1 ? 'item' : 'items'}` : 'Nothing added yet'}
+                        actions={<Tag tone={{ pending: 'warn', completed: 'good', cancelled: 'bad' }[currentOrder.status] || 'info'}>{(ORDER_STATE[currentOrder.status] || currentOrder.status || '').replace(/^./, (c) => c.toUpperCase())}</Tag>}
+                        flush
+                    >
+                        <Ticket
+                            items={currentOrder.items}
+                            priceOf={priceOf}
+                            money={money}
+                            total={total}
+                            canAdd={canChange}
+                            mayLower={mayLowerItem}
+                            onStep={(item, by) => setItemQuantity(item.i_d, Math.max(0, Number(item.quantity || 0) + by))}
+                            onType={(item) => { setQuantity(''); setSelectedProduct(item) }}
+                            onRemove={(item) => { if (mayLowerItem()) handleRemoveItem(item.i_d) }}
+                            empty={canChange ? 'Tap a product, or scan its barcode, to add it.' : 'This order has no items.'}
                         >
-                            <div className="product-icon">
-                                {getProductImageUrl(product) ? (
-                                    <img
-                                        src={getProductImageUrl(product)}
-                                        alt={product.name}
-                                        className="product-thumb-img"
-                                    />
-                                ) : (
-                                    <MdShoppingBasket />
-                                )}
-                            </div>
-                            <div className="product-name">{product.name}</div>
-                            <div className="product-price">₦{wrh === 'vip' ? (product.vipPrice || product.salesPrice) : product.salesPrice}</div>
-                        </div>
-                    ))}
+                            {renderOrderActions()}
+                        </Ticket>
+                    </Card>
                 </div>
-            </div>
-        </div>
-    );
+                </div>
+                <Button
+                    variant='primary'
+                    className='till-see-order'
+                    onClick={() => document.querySelector('.till-order-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                >
+                    <span>See the order, {lineCount} {lineCount === 1 ? 'item' : 'items'}</span>
+                    <strong>{money(total)}</strong>
+                </Button>
+                {selectedProduct && <QtyPad
+                    title={`Quantity of ${selectedProduct.name}`}
+                    note={`Now ${Number(currentOrder.items.find((item) => item.i_d === selectedProduct.i_d)?.quantity || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}. Type the new quantity. 0 takes it off the order.`}
+                    value={quantity}
+                    onChange={setQuantity}
+                    onEnter={handleKeypadEnter}
+                    onClose={closeQtyPad}
+                    enterLabel='Set quantity'
+                />}
+            </>
+        )
+    };
 
     const [currentTime, setCurrentTime] = useState(new Date());
+
+    const loadHandlers = async () => {
+        if (!hasPosAgentPermissions || !wrh || !company) return
+        const cacheKey = `pos-handlers:${company}:${companyRecord?.emailid}:${wrh}`
+        if (!isLive) {
+            // Offline the last list from the server stands, never a wider one.
+            try {
+                const kept = JSON.parse(window.localStorage.getItem(cacheKey) || 'null')
+                if (kept) setHandlerChoices({ ...kept, loaded: true })
+            } catch { /* nothing kept */ }
+            return
+        }
+        const resp = await fetchServer('POST', { wrh, tzOffset: new Date().getTimezoneOffset() }, 'pos/handlers', server).catch(() => null)
+        if (!resp || resp.err || !resp.ok) {
+            setHandlerChoices((was) => ({ ...was, loaded: true, reason: resp?.mess || 'The list of handlers could not be loaded. Sales go under your own name until it does.' }))
+            return
+        }
+        const next = { list: Array.isArray(resp.handlers) ? resp.handlers : [], reason: resp.reason || '' }
+        setHandlerChoices({ ...next, loaded: true })
+        try { window.localStorage.setItem(cacheKey, JSON.stringify(next)) } catch { /* storage full */ }
+    }
+    useEffect(() => {
+        loadHandlers()
+        const timer = setInterval(loadHandlers, 60 * 1000)
+        return () => clearInterval(timer)
+        // Reloaded when the till, the sales point or the sessions change.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [hasPosAgentPermissions, wrh, company, isLive, curSession?.start, curSession?.end, sessionEnded, allSalesSessions, lastActiveSessions])
+    // Someone picked earlier whose session has since ended, or who lost
+    // access, cannot go on being sold for.
+    useEffect(() => {
+        if (!curPosHandler || !handlerChoices.loaded) return
+        if (handlerChoices.list.some((h) => h.emailid === curPosHandler)) return
+        const gone = curPosHandler
+        setCurPosHandler('')
+        setAlertState('info')
+        setAlert(`${getEmployeeName(gone) || gone} (${gone}) can no longer be sold for: their session is not open, or their access has changed. New orders go under your name.`)
+        setAlertTimeout(6000)
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [handlerChoices, curPosHandler])
+
+    // Opening a table, or stepping to the next one, brings the whole order
+    // screen into view: header buttons, products and the order together.
+    const orderScreenKey = activeScreen === 'order' ? `${currentOrder?.tableName || ''}|${currentOrder?.orderNumber || ''}` : ''
+    useEffect(() => {
+        if (!orderScreenKey) return
+        const frame = window.requestAnimationFrame(() => {
+            document.querySelector('.till-screen')?.scrollIntoView({ block: 'start' })
+        })
+        return () => window.cancelAnimationFrame(frame)
+    }, [orderScreenKey])
 
     useEffect(() => {
         const timer = setInterval(() => {
@@ -4572,130 +4545,257 @@ const PointOfSales = () => {
         });
     };
 
-    const renderScreen = () => {
-        switch (activeScreen) {
-            case 'home':
-                return (
-                    <>
+    // Each table's tile says what it needs next. Whether a table is taken
+    // still comes from the server's table list, as before; the amounts come
+    // from this device's orders, which is all the tile has to add.
+    const tillView = useMemo(() => {
+        const sessionDay = getSessionEnd(curSession?.start)
+        const today = (allOrders || []).filter((order) => order && order.wrh === wrh && order.status !== 'cancelled'
+            && getSessionEnd(new Date(order.createdAt || '01/01/1970').getTime()) === sessionDay)
+        const byTable = {}
+        today.forEach((order) => {
+            if (order.handlerId !== handlerNow) return
+            ;(byTable[order.tableId] = byTable[order.tableId] || []).push(order)
+        })
+        // Older orders carry createdAt as a date string, newer ones as a number.
+        const msOf = (v) => (Number.isFinite(Number(v)) ? Number(v) : new Date(v).getTime())
+        const timeOf = (ms) => new Date(ms).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })
+        const board = [...orderTables]
+            .sort((a, b) => parseInt(a.name.replace(/[^0-9]/g, '')) - parseInt(b.name.replace(/[^0-9]/g, '')))
+            .map((table) => {
+                const mine = byTable[table.i_d] || []
+                const unpaid = mine.filter((order) => order.status === 'pending')
+                const toDeliver = mine.filter((order) => order.status !== 'pending' && order.delivery === 'pending').length
+                const who = table.activeOrders > 0 && table.tableUser ? `${table.tableUser.firstName || ''} ${table.tableUser.lastName || ''}`.trim() : ''
+                let state = 'free'
+                if (table.status === 'unavailable') state = 'taken'
+                else if (table.activeOrders > 0 || unpaid.length) state = 'pay'
+                else if (toDeliver) state = 'deliver'
+                const first = unpaid.reduce((min, order) => Math.min(min, msOf(order.createdAt) || min), Infinity)
+                return {
+                    key: table.i_d ?? table.name,
+                    name: table.name,
+                    state,
+                    orders: Math.max(Number(table.activeOrders || 0), unpaid.length),
+                    toPay: state === 'taken' ? 0 : unpaid.reduce((sum, order) => sum + Number(order.totalSales || 0), 0),
+                    toDeliver: state === 'taken' ? 0 : toDeliver,
+                    who,
+                    since: state === 'pay' && Number.isFinite(first) ? timeOf(first) : '',
+                    table,
+                }
+            })
+        // A shop works from its open sales, so they lead its screen. The same
+        // people who could open them from the till before can open them here.
+        const tableIds = new Set(orderTables.map((table) => table.i_d))
+        const open = today
+            .filter((order) => order.status === 'pending' && tableIds.has(order.tableId)
+                && (seesAllTables || (order.handlerId === handlerNow && order.sessionId === curSession?.i_d)))
+            .sort((a, b) => (msOf(a.createdAt) || 0) - (msOf(b.createdAt) || 0))
+            .map((order) => ({ order, time: order.createdAt ? timeOf(msOf(order.createdAt)) : '' }))
+        const paidOrders = today.filter((order) => order.status === 'completed' && order.handlerId === handlerNow)
+        const paid = { count: paidOrders.length, total: paidOrders.reduce((sum, order) => sum + Number(order.totalSales || 0), 0) }
+        return { board, open, paid }
+        // getSessionEnd is remade every render; the session start is the real input.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [allOrders, orderTables, wrh, handlerNow, curSession?.start, curSession?.i_d, seesAllTables])
 
-                        <div className='pos-wh-cover' onClick={(e) => {
-                            const name = e.target.getAttribute('name')
-                            if (name) {
-                                setWrh(name)
-                                window.localStorage.setItem('pos-wrh', name)
-                            }
-                        }}>
-                            {
-                                wrhs.map((wh, id) => {
-                                    if (wh.productCategories?.length && (curSession?.wrh === wh.name || (sellsNow(wh) && (companyRecord?.status === 'admin' || companyRecord?.permissions.includes('access_pos_sessions'))))) {
-                                        return (posWrhAccess[wh.name] && <div key={id} className={'slprwh ' + (wrh === wh.name ? 'slprwh-clicked' : '')} name={wh.name}>{wh.name}</div>)
-                                    }
-                                    return undefined
-                                })
-                            }
+    const sessionsBusy = () => loadSession || startSession || endSession
 
-                            {
-                                <div className={'live-nav'}>
-                                    {
-                                        <div className={'live-nav'}>
-                                            {<button
-                                                className="action-btn"
-                                                onClick={handleSyncOfflinePOS}
-                                                disabled={isSyncing}
-                                            >
-                                                {isSyncing ? 'Syncing...' : 'Sync()'}
-                                            </button>}
-                                        </div>
+    const openSale = (order) => {
+        const table = orderTables.find((t) => t.i_d === order.tableId)
+        if (!table || sessionsBusy()) return
+        if (table.status !== 'available' && !seesAllTables) {
+            // handleTableSelect says who has it and stops there.
+            handleTableSelect(table)
+            return
+        }
+        handleTableSelect(table, 'auto')
+        handleOrderSelect(order)
+    }
 
-                                    }
-                                    {(companyRecord?.status === 'admin' || companyRecord?.permissions.includes('access_pos_sessions')) && <button
-                                        className="action-btn"
-                                        onClick={() => setViewSessions(true)}
-                                    >
-                                        All Sessions
-                                    </button>}
-                                    <span className={isLive ? (sessionEnded ? "session-ended" : "live-state") : "error-state"}>{isLive ? (sessionEnded ? 'Session Ended' : 'Live Session') : liveErrorMessages}</span>
-                                </div>
+    const newSale = () => {
+        if (sessionsBusy()) return
+        const sorted = tillView.board.map((t) => t.table)
+        const table = sorted.find((t) => t.status === 'available') || (seesAllTables ? sorted[0] : null)
+        if (!table) {
+            tell('Every till here is in use by someone else. Ask them to finish their sale, or ask an admin to open it.')
+            return
+        }
+        handleTableSelect(table, 'auto')
+        createNewOrder(table)
+        setActiveScreen('order')
+    }
 
-                            }
+    // Which tables the board shows; the figures above it set this too.
+    const [tableShow, setTableShow] = useState('all')
 
-                        </div>
-                        <div className="pos-time-display">
-                            <div>Session: {new Date(curSession?.start).toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</div>
-                            <p></p>
-                            <div>Date: {currentTime.toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</div>
-                            <div className="time">{formatTime(currentTime)}</div>
-                            {hasPosAgentPermissions ?
-                                <div style={{ fontWeight: 'bold' }}>Handler:
+    const renderHome = () => {
+        const places = wrhs
+            .filter((wh) => wh.productCategories?.length
+                && (curSession?.wrh === wh.name || (sellsNow(wh) && seesAllTables))
+                && posWrhAccess[wh.name])
+            .map((wh) => wh.name)
+        const dayText = (date) => date.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
+        const sessionText = curSession?.start ? dayText(new Date(curSession.start)) : 'none open'
+        const selfName = companyRecord?.access === 'admin' ? 'Super Admin' : getEmployeeName(companyRecord?.emailid)
+        const shop = curPosSettings?.type === 'shop'
+        const board = tillView.board
+        const count = (state) => board.filter((t) => t.state === state).length
+        const shown = tableShow === 'all' ? board : board.filter((t) => t.state === tableShow)
+        const toPay = board.reduce((sum, t) => sum + Number(t.toPay || 0), 0)
+        const toDeliver = board.reduce((sum, t) => sum + Number(t.toDeliver || 0), 0)
+        const noun = restaurantTill ? 'table' : 'till'
+        const showTables = (state) => () => {
+            setTableShow(state)
+            document.querySelector('.till-board-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+        }
+        return (
+            <>
+                <SectionHead
+                    title='Point of Sale'
+                    description={`${wrh ? `${placeName(wrh)}. ` : ''}Session of ${sessionText}. ${dayText(currentTime)}, ${formatTime(currentTime)}.`}
+                    actions={(
+                        <>
+                            <Button disabled={isSyncing} onClick={handleSyncOfflinePOS}><IoSyncOutline /> {isSyncing ? 'Syncing...' : 'Sync now'}</Button>
+                            {seesAllTables ? <Button onClick={() => setViewSessions(true)}><IoListOutline /> All sessions</Button> : null}
+                            {shop ? <Button variant='primary' onClick={newSale}><IoAdd /> New sale</Button> : null}
+                            {restaurantTill ? <Button variant='primary' onClick={handleAddTableClick}><IoAdd /> Add a table</Button> : null}
+                        </>
+                    )}
+                />
+                {renderSessionNotices()}
+                {places.length ? (
+                    <Tabs
+                        label='Sales point'
+                        items={places.map((name) => ({ key: name, label: placeName(name) }))}
+                        value={wrh}
+                        onChange={(name) => {
+                            setWrh(name)
+                            window.localStorage.setItem('pos-wrh', name)
+                        }}
+                    />
+                ) : null}
+                <div className='ux-stats'>
+                    <Stat
+                        label={restaurantTill ? 'Tables in use' : 'Tills in use'}
+                        value={board.length ? `${board.length - count('free')} of ${board.length}` : '-'}
+                        note={board.length ? `${count('free')} free` : `No ${noun}s set up`}
+                        onOpen={board.length ? showTables('all') : undefined}
+                        openLabel={`Show every ${noun}`}
+                    />
+                    <Stat
+                        label='Waiting to pay'
+                        value={money(toPay)}
+                        tone={toPay > 0 ? 'warn' : ''}
+                        note={count('pay') ? `${count('pay')} ${count('pay') === 1 ? noun : `${noun}s`}` : 'Nothing waiting'}
+                        onOpen={count('pay') ? showTables('pay') : undefined}
+                        openLabel={`Show the ${noun}s waiting to pay`}
+                    />
+                    <Stat
+                        label='To deliver'
+                        value={toDeliver ? `${toDeliver} ${toDeliver === 1 ? 'order' : 'orders'}` : 'None'}
+                        note='Paid, items not all given yet'
+                        onOpen={count('deliver') ? showTables('deliver') : undefined}
+                        openLabel={`Show the ${noun}s with items to deliver`}
+                    />
+                    <Stat
+                        label='Paid this session'
+                        value={money(tillView.paid.total)}
+                        note={`${tillView.paid.count} ${tillView.paid.count === 1 ? 'order' : 'orders'} handled by ${curPosHandler ? getEmployeeName(curPosHandler) : selfName}`}
+                    />
+                </div>
+                {shop ? (
+                    <Card title='Open sales' description='Placed and not yet paid, oldest first. Open one to take payment or change it.' flush>
+                        {tillView.open.length ? (
+                            <Paged rows={tillView.open} label='open sales' size={10} keepAs='pos-open-sales'>
+                                {(rows) => (
+                                    <table className='ux-table'>
+                                        <thead>
+                                            <tr><th>Order</th><th>Till</th><th className='is-number'>Amount</th><th>Started</th><th>Handled by</th><th><span className='till-sr'>Open</span></th></tr>
+                                        </thead>
+                                        <tbody>
+                                            {rows.map(({ order, time }) => (
+                                                <tr key={order.orderNumber}>
+                                                    <td>#{order.orderNumber}</td>
+                                                    <td>{order.tableName || `Till ${order.tableId}`}</td>
+                                                    <td className='is-number'>{money(order.totalSales)}</td>
+                                                    <td>{time}</td>
+                                                    <td>{getEmployeeName(order.handlerId) || 'Admin'} ({order.handlerId})</td>
+                                                    <td><Button small onClick={() => openSale(order)}>Open the sale</Button></td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                )}
+                            </Paged>
+                        ) : <Empty title='No open sales'>Press New sale to start one.</Empty>}
+                    </Card>
+                ) : null}
+                <Card
+                    className='till-board-card'
+                    title={restaurantTill ? 'Tables' : 'Tills'}
+                    description={`Open a ${noun} to see its orders or start one.`}
+                    actions={(
+                        <>
+                            <Tag tone={!isLive ? 'bad' : sessionEnded ? 'warn' : 'good'}>{!isLive ? 'Offline' : sessionEnded ? 'Session ended' : 'Live session'}</Tag>
+                            {hasPosAgentPermissions ? (
+                                <label className='till-inline'>
+                                    Handler
                                     <select
-                                        className='forminp'
+                                        className='ux-input'
                                         name='email'
-                                        type='text'
-                                        placeholder='Select POS Handler'
                                         value={curPosHandler}
-                                        onChange={(e)=>{
-                                            setCurPosHandler(e.target.value) 
+                                        title={handlerChoices.reason || 'People whose session is open today'}
+                                        onFocus={loadHandlers}
+                                        onChange={(e) => {
+                                            setCurPosHandler(e.target.value)
                                             fetchTables(company)
                                         }}
                                     >
-                                        <option value={''}>
-                                            {companyRecord?.access === 'admin' ? 'Super Admin' : getEmployeeName(companyRecord?.emailid)}
-                                        </option>
-                                        {employees.map((employee, index) => {
-                                            const profile = profiles.find((profile) => { return profile.emailid === employee.i_d })
-                                            if (!employee.dismissalDate && !(employee.i_d === companyRecord?.emailid) && profile?.permissions?.includes(`pos_${wrh}`)) {
-                                                return (
-                                                    <option key={index} value={employee.i_d}>
-                                                        {employee.firstName} {employee.lastName} {`(${employee.i_d})`}
-                                                    </option>
-                                                )
-                                            }
-                                            return undefined
-                                        })}
+                                        <option value={''}>{selfName}</option>
+                                        {handlerChoices.list.map((handler) => (
+                                            <option key={handler.emailid} value={handler.emailid}>
+                                                {`${handler.name || getEmployeeName(handler.emailid) || handler.emailid} (${handler.emailid}), live since ${new Date(Number(handler.sessionStart)).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`}
+                                            </option>
+                                        ))}
                                     </select>
-                                </div>
-                                : <div style={{ fontWeight: 'bold' }}>Handler: {companyRecord?.access === 'admin' ? 'Super Admin' : getEmployeeName(companyRecord?.emailid)}</div>
-                            }
-                        </div>
-                        <div className="pos-tables-layout">
-                            {curPosSettings?.type === 'restaurant' && <div
-                                className="add-table-box"
-                                onClick={handleAddTableClick}
-                            >
-                                <div className="plus-icon">+</div>
-                                <div className="add-text">Add Table</div>
-                            </div>}
-                            {[...orderTables]
-                                .sort((a, b) => {
-                                    const numA = parseInt(a.name.replace(/[^0-9]/g, ''));
-                                    const numB = parseInt(b.name.replace(/[^0-9]/g, ''));
-                                    return numA - numB;
-                                })
-                                .map(table => (
-                                    <div
-                                        key={table.i_d}
-                                        className={`pos-table ${table.status}`}
-                                        onClick={() => handleTableSelect(table)}
-                                    >
-                                        {table.name}
-                                        {table.activeOrders > 0 && (
-                                            <div className={table.status === 'available' ? "order-count" : "order-count table-unavailable"}>
-                                                {table.activeOrders}
-                                            </div>
-                                        )}
-                                        {table.activeOrders > 0 && (
-                                            <div className="table-user">
-                                                {`${table.tableUser.firstName} ${table.tableUser.lastName}`}
-                                            </div>
-                                        )}
-                                    </div>
-                                ))}
-                        </div>
-                    </>
-                );
+                                    {handlerChoices.loaded && !handlerChoices.list.length && handlerChoices.reason ? <small className='till-hint'>{handlerChoices.reason}</small> : null}
+                                </label>
+                            ) : <span className='till-inline'>Handler: <strong>{selfName}</strong></span>}
+                            <label className='till-inline'>
+                                Show
+                                <select className='ux-input' value={tableShow} onChange={(e) => setTableShow(e.target.value)}>
+                                    <option value='all'>All ({board.length})</option>
+                                    <option value='free'>Free ({count('free')})</option>
+                                    <option value='pay'>To pay ({count('pay')})</option>
+                                    <option value='deliver'>To deliver ({count('deliver')})</option>
+                                    <option value='taken'>In use by others ({count('taken')})</option>
+                                </select>
+                            </label>
+                        </>
+                    )}
+                >
+                    <TableBoard
+                        tables={shown}
+                        onOpen={(t) => handleTableSelect(t.table)}
+                        money={money}
+                        emptyTitle={board.length ? `No ${noun}s are ${{ free: 'free', pay: 'waiting to pay', deliver: 'waiting for delivery', taken: 'in use by others' }[tableShow] || 'here'}` : `No ${noun}s yet`}
+                        emptyText={board.length
+                            ? <Button small onClick={() => setTableShow('all')}>Show every {noun}</Button>
+                            : (places.length ? `Set the number of ${noun}s in POS settings${restaurantTill ? ', or press Add a table' : ''}.` : 'You have no sales point to sell from. Ask an admin to give you access to one, or to start a session for you.')}
+                    />
+                </Card>
+            </>
+        )
+    }
+
+    const renderScreen = () => {
+        switch (activeScreen) {
+            case 'home':
+                return renderHome();
 
             case 'order':
-                return renderOrderScreen();
+                return currentOrder ? renderOrderScreen() : null;
 
             default:
                 return null;
@@ -4705,39 +4805,38 @@ const PointOfSales = () => {
     // =========================================
     // 9. Modal Components
     // =========================================
-    const TableModal = () => (
-        <div className="modal-overlay">
-            <div className="modal-content">
-                <div className="modal-header">
-                    <h3>Create New Table</h3>
-                </div>
-
-                <div className="form-group">
-                    <label>Table Name</label>
+    // Called as a function, not mounted as <TableModal />: a component made
+    // inside the page is a new one on every render, which dropped focus from
+    // the name box after each letter.
+    const renderTableModal = () => (
+        <Dialog
+            title='Add a table'
+            onClose={() => setShowNewTableModal(false)}
+            onSubmit={handleCreateTable}
+            footer={(
+                <>
+                    <Button onClick={() => setShowNewTableModal(false)}>Cancel</Button>
+                    <Button variant='primary' type='submit'>Add the table</Button>
+                </>
+            )}
+        >
+            <div className='till-fields'>
+                <Field label='Table name'>
                     <input
                         type="text"
                         value={newTableData.name}
                         onChange={(e) => setNewTableData({ ...newTableData, name: e.target.value })}
                     />
-                </div>
-                <div className="form-group">
-                    <label>Capacity</label>
+                </Field>
+                <Field label='Seats'>
                     <input
                         type="number"
                         value={twoDp(newTableData.capacity)}
                         onChange={(e) => setNewTableData({ ...newTableData, capacity: e.target.value })}
                     />
-                </div>
-                <div className="modal-actions">
-                    <button className="modal-btn cancel" onClick={() => setShowNewTableModal(false)}>
-                        Cancel
-                    </button>
-                    <button className="modal-btn save" onClick={handleCreateTable}>
-                        Create Table
-                    </button>
-                </div>
+                </Field>
             </div>
-        </div>
+        </Dialog>
     );
 
     // =========================================
@@ -4768,9 +4867,9 @@ const PointOfSales = () => {
     // 11. Main Render
     // =========================================
     return (
-        <div className="pos-container" ref={posContainerRef}>
+        <div className="pos-container is-kit" ref={posContainerRef}>
             <SessionNotice notice={notice} onClose={() => setNotice(null)} />
-            {startOnHoldMessage && <div className="pos-start-on-hold" role="alert">{startOnHoldMessage}</div>}
+            {startOnHoldMessage && <div className='ux till-hold'><Notice tone='warn' title='Starting sessions is on hold'>{startOnHoldMessage}</Notice></div>}
             {reconcileManager && <SessionManagerReconcile
                 say={say}
                 nameOf={nameOf}
@@ -4848,88 +4947,9 @@ const PointOfSales = () => {
                     setAlertTimeout={setAlertTimeout}
                     wrhCategories={wrhCategories}
                 /> :
-                <div className="pos-main-shell">
-                    {activeScreen === 'order' && (
-                        <div className="pos-mini-header">
-                            <div className="header-info">
-                                <span className="table-name">{currentOrder.tableName}</span>
-                                {currentOrder.orderNumber && (
-                                    <span className="order-number">#{currentOrder.orderNumber}</span>
-                                )}
-                                {
-                                    <span className={isLive ? (sessionEnded ? "session-ended" : "live-state") : "error-state"}>{isLive ? (sessionEnded ? 'Session Ended' : 'Live Session') : liveErrorMessages}</span>
-                                }
-                            </div>
-                            <div className="header-actions">
-                                <button
-                                    className="action-btn"
-                                    disabled={placingOrder || makingPayment || currentTable?.status === 'unavailable'}
-                                    onClick={() => createNewOrder(currentTable)}
-                                >
-                                    New Order
-                                </button>
-                                <button
-                                    className="action-btn"
-                                    disabled={placingOrder || makingPayment}
-                                    onClick={() => {
-                                        handleTableSelect(currentTable, 'auto')
-                                        setShowOrdersModal(true)
-                                    }}
-                                >
-                                    All Orders
-                                </button>
-                                <button
-                                    name="prevTable"
-                                    className='action-btn'
-                                    onClick={
-                                        (e)=>{
-                                            if (curPosSettings?.type === 'restaurant'){
-                                                switchTable(e)
-                                            }else{
-                                                switchOrder(e)
-                                            }
-                                        }
-                                    }
-                                >
-                                    {'<'}
-                                </button>
-                                <span style={{ margin: "auto" }}>{'.'}</span>
-                                <button
-                                    name="nextTable"
-                                    className='action-btn'
-                                    onClick={
-                                        (e)=>{
-                                            if (curPosSettings?.type === 'restaurant'){
-                                                switchTable(e)
-                                            }else{
-                                                switchOrder(e)
-                                            }
-                                        }
-                                    }
-                                >
-                                    {'>'}
-                                </button>
-                                <button
-                                    className="action-btn"
-                                    disabled={placingOrder || makingPayment}
-                                    onClick={() => {
-                                        setTableOrders([])
-                                        setActiveScreen('home')
-                                        setCurrentTable(null)
-                                        setCurrentOrder(null)
-                                        setPlacingOrder(false)
-                                        setMakingPayment(false)
-                                    }}
-                                >
-                                    Back to Tables
-                                </button>
-                            </div>
-                        </div>
-                    )}
-                    <div className="pos-content">
-                        {renderScreen()}
-                    </div>
-                    {showNewTableModal && <TableModal />}
+                <main className='ux posx'>
+                    {renderScreen()}
+                    {showNewTableModal && renderTableModal()}
                     {showOrdersModal &&
                         <OrdersModal
                             tableOrders={tableOrders}
@@ -4963,17 +4983,9 @@ const PointOfSales = () => {
                             handlePayment={handlePayment}
                             paymentReceipts={paymentReceipts}
                             payPoints={payPoints}
-                            setAlert={setAlert}
-                            setAlertState={setAlertState}
-                            setAlertTimeout={setAlertTimeout}
-                            setActionMessage={setActionMessage}
-                            alert={alert}
-                            alertTimeout={alertTimeout}
-                            alertState={alertState}
-                            actionMessage={actionMessage}
                             companyRecord={companyRecord}
                         />}
-                </div>
+                </main>
             }
         </div>
     );
@@ -4988,13 +5000,16 @@ const PaymentModal = ({
     method, setMethod, wrh, curSession, defaultPaymentDetails,
     paymentDetails, setPaymentDetails, wrhCategories,
     setShowPaymentModal, handlePayment, allPaymentReceipts,
-    payPoints, setAlertState, setAlert, setAlertTimeout, setActionMessage, alert, alertState, alertTimeout, actionMessage,
-    paymentReceipts
+    payPoints, paymentReceipts
 }) => {
     const [paymentSum, setPaymentSum] = useState(0)
     const [cashAmount, setCashAmount] = useState(0)
     const [loading, setLoading] = useState(false)
     const [receipts, setReceipts] = useState({})
+    // What stops the payment, said in the box beside the amounts.
+    const [problem, setProblem] = useState('')
+    // The last look before the payment is recorded.
+    const [confirming, setConfirming] = useState(false)
 
     useEffect(() => {
         var paymentAmount = 0
@@ -5025,67 +5040,35 @@ const PaymentModal = ({
         return { isReceiptsAvailable: (voidReceipts.length === 0), voidReceipts }
     }
 
-    const validatePayment = async () => {        
-        var payPointsWithNoReceipts = []
+    const validatePayment = async () => {
+        const named = (list) => list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}` : list[0]
+        const payPointsWithNoReceipts = []
         if (!paymentDetails['cash'].amount || (Number(paymentDetails['cash'].amount || 0) < Number(currentOrder.totalSales || 0))) {
             Object.keys(paymentDetails).forEach((payPoint) => {
-                if (payPoint !== 'cash') {
-                    if (Number(paymentDetails[payPoint].amount) > 0 && !paymentDetails[payPoint]['receipt']) {
-                        payPointsWithNoReceipts.push(payPoint.toUpperCase())
-                    }
+                if (payPoint !== 'cash' && Number(paymentDetails[payPoint].amount) > 0 && !paymentDetails[payPoint]['receipt']) {
+                    payPointsWithNoReceipts.push(payPoint.toUpperCase())
                 }
             })
         }
-        if (!payPointsWithNoReceipts.length) {
-            const { isReceiptsAvailable, voidReceipts } = confirmReceiptsAvailable(receipts)
-            if (isReceiptsAvailable) {
-                if (Number(currentOrder.totalSales) > paymentSum) {
-                    const remainingDifference = Number(currentOrder.totalSales) - paymentSum
-                    setAlertState('error')
-                    setAlert(`Insufficient payment amount. Remaining ${Number(remainingDifference).toLocaleString()}!`)
-                    setAlertTimeout(3000)
-                } else if ((Number(currentOrder.totalSales) < (paymentSum - (Number(paymentDetails['cash'].change))))) {
-                    setAlertState('error')
-                    setAlert(`Payment Amount is greater than Total Sales. Total amount remaining should be 0.00`)
-                    setAlertTimeout(3000)
-                } else {
-                    var actmess = ''
-                    Object.keys(paymentDetails).forEach((payPoint, index)=>{
-                        if (paymentDetails[payPoint]?.amount){
-                            if (index) {
-                                actmess += ', '
-                            }
-                            actmess += `${payPoint.toUpperCase()}: ${Number(paymentDetails[payPoint].amount).toLocaleString()}`
-                        }
-                    })
-                    setAlertState('info')
-                    setActionMessage('Confirm Payment')
-                    setAlert(`Please Confirm That The Following Payment Details Are Correct: ${actmess}`)
-                    setAlertTimeout(10000)
-                }
-            } else {
-                setAlertState('error');
-                setAlert(`Receipt Number Already Used for the Following Pay Points: ${voidReceipts.join(', ')}!`);
-                setAlertTimeout(3000)
-            }
-        } else {
-            var errmess = ''
-            payPointsWithNoReceipts.forEach((payPoint, index) => {
-                if (!index) {
-                    errmess += String(payPoint)
-                } else {
-                    if (index === payPointsWithNoReceipts.length - 1) {
-                        errmess += ' and ' + String(payPoint)
-                    } else {
-                        errmess += ', ' + String(payPoint)
-                    }
-                }
-            })
-            console.log('no receipt number.')
-            setAlertState('error')
-            setAlert(`Please Enter Receipt Number for the following Pay Points: ${errmess} !`)
-            setAlertTimeout(3000)
+        if (payPointsWithNoReceipts.length) {
+            setProblem(`Enter the receipt number for ${named(payPointsWithNoReceipts)}. Pick the method, then type the number from its receipt.`)
+            return
         }
+        const { isReceiptsAvailable, voidReceipts } = confirmReceiptsAvailable(receipts)
+        if (!isReceiptsAvailable) {
+            setProblem(`The receipt number for ${named(voidReceipts)} was already used for another payment. Check the receipt and enter its own number.`)
+            return
+        }
+        if (Number(currentOrder.totalSales) > paymentSum) {
+            setProblem(`${money(Number(currentOrder.totalSales) - paymentSum)} is still to pay. Enter it under a method before completing the payment.`)
+            return
+        }
+        if (Number(currentOrder.totalSales) < (paymentSum - (Number(paymentDetails['cash'].change)))) {
+            setProblem('The amounts add up to more than the total. Only cash can be more, as change. Lower the card or transfer amount.')
+            return
+        }
+        setProblem('')
+        setConfirming(true)
     }
 
     const suggestSalesPoint = () => {
@@ -5111,6 +5094,7 @@ const PaymentModal = ({
     }
 
     const handleAmountChange = (e) => {
+        setProblem('')
         const name = e.target.getAttribute('name')
         const value = e.target.value;
         setAmount(value);
@@ -5152,123 +5136,185 @@ const PaymentModal = ({
         }
     };
 
-    return (
-        <div className="modal-overlay">
-            {actionMessage && <Notify
-                notifyMessage={alert}
-                notifyState={alertState}
-                timeout={alertTimeout}
-                actionMessage={actionMessage}
-                cancel={() => {
-                    setLoading(false)
-                }}
-                action={async () => {
-                    // setActionMessage('')
-                    setLoading(true)
-                    await handlePayment()
-                    setPaymentDetails(defaultPaymentDetails)
-                    setLoading(false)
-                }}
-            />}
-            <div className="modal-content payment-modal">
-                <div className="modal-header">
-                    <h3>Payment</h3>
-                    <button disabled={loading} onClick={() => setShowPaymentModal(false)}>×</button>
-                </div>
-                <div className="payment-methods">
-                    {Object.keys(payPoints).map((payMethod) => {
-                        if (!['moniepoint1', 'moniepoint3'].includes(payMethod)) {
-                            return (
-                                <button
-                                    key={payMethod}
-                                    className={`payment-method-btn ${method === payMethod ? 'active' : ''}`}
-                                    disabled={paymentDetails['cash'].amount}
-                                    onClick={() => {
-                                        setMethod(payMethod)
-                                        if (payMethod === 'cash') {
-                                            setCashAmount(currentOrder.totalSales - paymentSum)
-                                        } else {
-                                            setCashAmount(0)
-                                        }
-                                    }}
-                                >
-                                    {payMethod.toUpperCase()}
-                                </button>
-                            )
-                        }
-                        return undefined
-                    })}
-                </div>
-                <div className="form-group">
-                    <label>Total Amount Remaining: ₦{(currentOrder.totalSales - paymentSum).toFixed(2)}</label>
-                </div>
-                <div className="form-group">
-                    <label>Payment Amount:</label>
-                    <input
-                        type="number"
-                        name='amount'
-                        value={twoDp(paymentDetails[method].amount)}
-                        onChange={(e) => handleAmountChange(e)}
-                        placeholder="Enter amount"
-                    />
-                </div>
-                {method === 'cash' && amount && (
-                    <div className="form-group">
-                        <label>Change: ₦{Number(paymentDetails[method].change).toFixed(2)}</label>
-                    </div>
-                )}
-                {method !== 'cash' && Number(paymentDetails[method].amount) > 0 && (
-                    <div className="form-group">
-                        <label>Receipt No:</label>
-                        <input
-                            type="text"
-                            name='receipt'
-                            value={paymentDetails[method].receipt}
-                            onChange={(e) => handleAmountChange(e)}
-                            placeholder="Enter Receipt No"
-                        />
-                    </div>
-                )}
-                {Number(paymentDetails[method].amount) > 0 && (
-                    <div className="form-group">
-                        <label>Payment Post:</label>
-                        <select
-                            type="text"
-                            name='salesPost'
-                            value={paymentDetails[method]['salesPost']}
-                            onChange={(e) => handleAmountChange(e)}
-                            disabled={true}
-                            readOnly
-                        >
-                            <option value=''>Payment Post</option>
-                            <option value='multiple'>{'multiple'}</option>
-                            <option value={wrh}>{wrh}</option>
-                            <option value={'kitchen'}>{'kitchen'}</option>
-                        </select>
-                    </div>
-                )}
+    const money = (value) => `₦${Number(value || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+    const due = Number(currentOrder.totalSales || 0)
+    const remaining = due - paymentSum
+    // Change is figured against what was left when Cash was picked, the same
+    // figure handleAmountChange uses, so the quick buttons and the typed
+    // amount always agree.
+    const cashDue = cashAmount === 0 ? due : cashAmount
+    const quickCash = (() => {
+        if (method !== 'cash' || !(cashDue > 0)) return []
+        const up = (step) => Math.ceil(cashDue / step) * step
+        return [...new Set([cashDue, up(500), up(1000), up(5000), up(10000)])].sort((a, b) => a - b).slice(0, 4)
+    })()
+    const typeIn = (name, value) => handleAmountChange({ target: { getAttribute: () => name, value } })
+    const methods = Object.keys(payPoints).filter((payMethod) => !['moniepoint1', 'moniepoint3'].includes(payMethod))
+    const entered = methods.filter((payMethod) => Number(paymentDetails[payMethod]?.amount) > 0)
+    const lineTotal = (item) => (wrh === 'vip' ? (item.vipPrice || item.salesPrice) : item.salesPrice) * Number(item.quantity || 0)
+    const close = () => {
+        setPaymentDetails({ ...payPoints })
+        setShowPaymentModal(false)
+    }
 
-                <div className="modal-actions">
-                    <button
-                        className="modal-btn cancel"
-                        diabled={loading}
-                        onClick={() => {
-                            setPaymentDetails({ ...payPoints })
-                            setShowPaymentModal(false)
-                        }}
-                    >
-                        Cancel
-                    </button>
-                    <button
-                        disabled={loading}
-                        className="modal-btn save"
-                        onClick={validatePayment}
-                    >
-                        Complete Payment
-                    </button>
-                </div>
+    const record = async () => {
+        setLoading(true)
+        await handlePayment()
+        setPaymentDetails(defaultPaymentDetails)
+        setLoading(false)
+    }
+    const cashIn = Number(paymentDetails['cash']?.amount) > 0
+    const change = Number(paymentDetails['cash']?.change || 0)
+    const paidShare = due > 0 ? Math.min(100, Math.round((Math.min(paymentSum, due) / due) * 100)) : 0
+    const balance = remaining > 0
+        ? { tone: 'due', label: 'Still to pay', value: remaining }
+        : remaining === 0
+            ? { tone: 'paid', label: 'Paid in full', value: 0 }
+            : (cashIn && change > 0 && paymentSum - change <= due)
+                ? { tone: 'change', label: 'Change to give back', value: change }
+                : { tone: 'over', label: 'More than the total by', value: Math.abs(remaining) }
+    const post = paymentDetails[method]?.salesPost || suggestSalesPoint() || ''
+    const iconOf = (payMethod) => (payMethod === 'cash' ? <IoCashOutline /> : <IoCardOutline />)
+
+    return (
+        <Dialog
+            wide
+            className='till-pay-dialog'
+            title={(
+                <span className='till-pay-title'>
+                    {confirming ? 'Check the payment' : 'Take payment'}
+                    <small>{`${currentOrder.tableName}${currentOrder.orderNumber ? `, order #${currentOrder.orderNumber}` : ''}`}</small>
+                </span>
+            )}
+            onClose={() => { if (!loading) setShowPaymentModal(false) }}
+            footer={confirming ? (
+                <>
+                    <Button disabled={loading} onClick={() => setConfirming(false)}><IoArrowBack /> Back to the amounts</Button>
+                    <Button variant='primary' className='till-go' disabled={loading} onClick={record}><IoCheckmarkCircle /> {loading ? 'Recording payment...' : `Record payment of ${money(due)}`}</Button>
+                </>
+            ) : (
+                <>
+                    <Button variant='quiet' disabled={loading} onClick={close}>Cancel payment</Button>
+                    <Button variant='primary' className='till-go' disabled={loading || paymentSum <= 0} onClick={validatePayment}>{`Complete payment${paymentSum > 0 ? `, ${money(Math.min(paymentSum, due))}` : ''}`}</Button>
+                </>
+            )}
+        >
+            <div className='till-tender'>
+                <aside className='till-tender-sum' aria-label='Order'>
+                    <span className='till-eyebrow'>{`${currentOrder.items.length} ${currentOrder.items.length === 1 ? 'item' : 'items'}`}</span>
+                    <ul className='till-tender-lines'>
+                        {currentOrder.items.map((item) => (
+                            <li key={item.i_d}>
+                                <span>{item.name}<small>{`${Number(item.quantity || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })} x ${money(wrh === 'vip' ? (item.vipPrice || item.salesPrice) : item.salesPrice)}`}</small></span>
+                                <strong>{money(lineTotal(item))}</strong>
+                            </li>
+                        ))}
+                    </ul>
+                    <div className='till-tender-due'>
+                        <span>Amount due</span>
+                        <strong>{money(due)}</strong>
+                        <div className='till-progress' role='progressbar' aria-label='Paid so far' aria-valuemin={0} aria-valuemax={100} aria-valuenow={paidShare}><span style={{ width: `${paidShare}%` }} /></div>
+                        <small>{`${money(Math.min(paymentSum, due))} of ${money(due)} entered`}</small>
+                    </div>
+                </aside>
+
+                {confirming ? (
+                    <section className='till-tender-main'>
+                        <p className='ux-note'>Check these with the customer. Nothing is recorded until you press Record payment.</p>
+                        <ul className='till-confirm'>
+                            {entered.map((payMethod) => (
+                                <li key={payMethod}>
+                                    <span className='till-method-icon'>{iconOf(payMethod)}</span>
+                                    <span>{payMethod.toUpperCase()}{paymentDetails[payMethod].receipt ? <small>{`Receipt ${paymentDetails[payMethod].receipt}`}</small> : null}</span>
+                                    <strong>{money(paymentDetails[payMethod].amount)}</strong>
+                                </li>
+                            ))}
+                        </ul>
+                        {balance.tone === 'change' ? <div className='till-balance is-change'><span>Change to give back</span><strong>{money(change)}</strong></div> : null}
+                        <p className='ux-note'>{`Posted to ${post || 'the sales point'}, set from the items on the order.`}</p>
+                    </section>
+                ) : (
+                    <section className='till-tender-main'>
+                        {problem ? <Notice tone='bad' title='The payment is not complete yet'>{problem}</Notice> : null}
+                        <div>
+                            <span className='ux-label'>Paid by</span>
+                            <div className='till-method-grid' role='group' aria-label='Payment method'>
+                                {methods.map((payMethod) => {
+                                    const has = Number(paymentDetails[payMethod]?.amount) > 0
+                                    return (
+                                        <button
+                                            key={payMethod}
+                                            type='button'
+                                            className='till-method'
+                                            aria-pressed={method === payMethod}
+                                            disabled={cashIn && payMethod !== 'cash'}
+                                            onClick={() => {
+                                                setMethod(payMethod)
+                                                if (payMethod === 'cash') {
+                                                    setCashAmount(currentOrder.totalSales - paymentSum)
+                                                } else {
+                                                    setCashAmount(0)
+                                                }
+                                            }}
+                                        >
+                                            <span className='till-method-icon'>{iconOf(payMethod)}</span>
+                                            <strong>{payMethod.toUpperCase()}</strong>
+                                            <small>{has ? money(paymentDetails[payMethod].amount) : 'Not used'}</small>
+                                        </button>
+                                    )
+                                })}
+                            </div>
+                            {cashIn ? (
+                                <p className='till-lock'>
+                                    Cash is entered last, because the change is worked out from what is left.
+                                    {method === 'cash' ? <Button small variant='quiet' onClick={() => typeIn('amount', '')}>Clear the cash amount</Button> : null}
+                                </p>
+                            ) : null}
+                        </div>
+                        <label className='till-amount'>
+                            <span className='ux-label'>{`Amount paid by ${String(method).toUpperCase()}`}</span>
+                            <span className='till-amount-box'>
+                                <b aria-hidden='true'>₦</b>
+                                <input
+                                    type="number"
+                                    inputMode="decimal"
+                                    name='amount'
+                                    value={twoDp(paymentDetails[method].amount)}
+                                    onChange={(e) => handleAmountChange(e)}
+                                    placeholder="0.00"
+                                />
+                            </span>
+                        </label>
+                        {quickCash.length ? (
+                            <div className='till-quick' role='group' aria-label='Cash handed over'>
+                                {quickCash.map((value) => (
+                                    <button key={value} type='button' className='till-quick-btn' onClick={() => typeIn('amount', String(value))}>
+                                        <small>{value === cashDue ? 'Exact' : 'Given'}</small>
+                                        {money(value)}
+                                    </button>
+                                ))}
+                            </div>
+                        ) : null}
+                        {method !== 'cash' && Number(paymentDetails[method].amount) > 0 && (
+                            <Field label='Receipt number' hint='From the card or transfer receipt. It cannot be used for another payment.'>
+                                <input
+                                    type="text"
+                                    name='receipt'
+                                    value={paymentDetails[method].receipt}
+                                    onChange={(e) => handleAmountChange(e)}
+                                    placeholder="Receipt number"
+                                />
+                            </Field>
+                        )}
+                        <div className={`till-balance is-${balance.tone}`} aria-live='polite'>
+                            <span>{balance.tone === 'paid' ? <IoCheckmarkCircle aria-hidden='true' /> : null}{balance.label}</span>
+                            {balance.tone === 'paid' ? null : <strong>{money(balance.value)}</strong>}
+                        </div>
+                        {entered.length ? <p className='ux-note'>{`Posted to ${post || 'the sales point'}, set from the items on the order.`}</p> : null}
+                    </section>
+                )}
             </div>
-        </div>
+        </Dialog>
     );
 };
 
@@ -5299,6 +5345,9 @@ const OrdersModal = ({
     } = useContext(ContextProvider);
 
     const [cancelling, setCancelling] = useState(false);
+    const [orderKind, setOrderKind] = useState('all');
+    const [orderQuery, setOrderQuery] = useState('');
+    const [orderSort, setOrderSort] = useState('new');
 
     const handleCancelOrder = async (order) => {
 
@@ -5407,118 +5456,173 @@ const OrdersModal = ({
         }
     };
 
+    const money = (value) => `₦${Number(value || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+    const STATUS = { pending: ['Not paid', 'warn'], completed: ['Paid', 'good'], cancelled: ['Cancelled', 'bad'], new: ['Not placed', 'info'], edit: ['Being changed', 'info'] }
+    const placedBy = (order) => {
+        const person = employees.find((emp) => emp.i_d === order.handlerId)
+        return person ? `${person.firstName || ''} ${person.lastName || ''}`.trim() || person.i_d : 'Admin'
+    }
+    const whenOf = (value) => {
+        const date = new Date(Number.isFinite(Number(value)) ? Number(value) : value)
+        return Number.isNaN(date.getTime()) ? '' : date.toLocaleString()
+    }
+    const closePanel = () => { if (!cancelling) setShowOrdersModal(false) }
+    const shop = curPosSettings?.type === 'shop'
+    const list = tableOrders || []
+    // Big buttons and a search, so an order is found by touch without scrolling a long list.
+    const msOf = (v) => (Number.isFinite(Number(v)) ? Number(v) : new Date(v).getTime() || 0)
+    const KINDS = [
+        { key: 'all', label: 'All', test: () => true },
+        { key: 'pending', label: 'Not paid', test: (o) => o.status === 'pending' },
+        { key: 'deliver', label: 'To deliver', test: (o) => o.status !== 'cancelled' && o.delivery !== 'completed' },
+        { key: 'completed', label: 'Paid', test: (o) => o.status === 'completed' },
+        { key: 'cancelled', label: 'Cancelled', test: (o) => o.status === 'cancelled' },
+    ]
+    const SORTS = [
+        { key: 'new', label: 'Newest first', by: (a, b) => msOf(b.createdAt) - msOf(a.createdAt) },
+        { key: 'old', label: 'Oldest first', by: (a, b) => msOf(a.createdAt) - msOf(b.createdAt) },
+        { key: 'high', label: 'Highest amount', by: (a, b) => Number(b.totalSales || 0) - Number(a.totalSales || 0) },
+        { key: 'low', label: 'Lowest amount', by: (a, b) => Number(a.totalSales || 0) - Number(b.totalSales || 0) },
+    ]
+    const kind = KINDS.find((k) => k.key === orderKind) || KINDS[0]
+    const q = orderQuery.trim().toLowerCase()
+    const shown = list
+        .filter(kind.test)
+        .filter((order) => !q || [order.orderNumber, order.tableName, placedBy(order), order.handlerId, String(order.totalSales ?? '')]
+            .some((v) => String(v || '').toLowerCase().includes(q)))
+        .sort((SORTS.find((x) => x.key === orderSort) || SORTS[0]).by)
+
     return (
-        <div className="modal-overlay">
-            <div className="modal-content orders-modal">
-                <div className="modal-header">
-                    <h3>All Orders</h3>
-                    {cancelling && <span className='live-state' role='status'>Cancelling order. Please wait...</span>}
-                    <button
-                        disabled={cancelling}
-                        onClick={() => setShowOrdersModal(false)}
-                    >
-                        ×
-                    </button>
+        <SlideOver
+            title={shop ? 'Orders at this till' : 'Orders at this table'}
+            subtitle={`${currentOrder?.tableName || ''}${list.length ? `. ${list.length} ${list.length === 1 ? 'order' : 'orders'} in this session` : ''}`}
+            wide
+            onClose={closePanel}
+        >
+            {cancelling ? <Notice tone='info'>Cancelling the order. Please wait...</Notice> : null}
+            {list.length ? (
+                <div className='till-order-tools'>
+                    <div className='ux-search'>
+                        <IoSearch aria-hidden='true' />
+                        <input type='search' className='ux-input' placeholder='Order number, amount or who placed it' aria-label='Search orders' value={orderQuery} onChange={(e) => setOrderQuery(e.target.value)} />
+                    </div>
+                    <div className='till-strip' role='group' aria-label='Show orders'>
+                        {KINDS.map((k) => (
+                            <button key={k.key} type='button' className='till-chip' aria-pressed={orderKind === k.key} onClick={() => setOrderKind(k.key)}>
+                                {k.label}<span>{list.filter(k.test).length}</span>
+                            </button>
+                        ))}
+                    </div>
+                    <div className='till-strip' role='group' aria-label='Order of the list'>
+                        {SORTS.map((x) => (
+                            <button key={x.key} type='button' className='till-chip' aria-pressed={orderSort === x.key} onClick={() => setOrderSort(x.key)}>{x.label}</button>
+                        ))}
+                    </div>
                 </div>
-                <div className="orders-list">
-                    {tableOrders?.map((order) => (
-                        <div
-                            key={order.i_d}
-                            className={`order-card ${order.status}`}
-                        >
-                            <div onClick={() => handleOrderSelect(order)}>
-                                <div>Order: #{order.orderNumber}</div>
-                                <div>Table: {order.tableId}</div>
-                                <div>Total: ₦{order.totalSales}</div>
-                                <div>Status: {order.status}</div>
-                                <div>Delivery: {order.delivery || 'pending'}</div>
-                                <div>
-                                    Placed By:{' '}
-                                    {employees.find(
-                                        (emp) => emp.i_d === order.handlerId
-                                    )?.firstName || 'Admin'}
-                                </div>
-                                <div>
-                                    {new Date(order.createdAt).toLocaleString()}
+            ) : null}
+            {shown.length ? (
+                <Paged rows={shown} label='orders' size={10} resetKey={`${orderKind}|${orderQuery}|${orderSort}`}>
+                {(rows) => (
+                <div className='till-orders'>
+                    {rows.map((order) => {
+                        const [statusText, tone] = STATUS[order.status] || [order.status, '']
+                        return (
+                            <div key={order.i_d || order.orderNumber} className={`till-order is-${order.status}`}>
+                                <button type='button' className='till-order-open' onClick={() => handleOrderSelect(order)} aria-label={`Open order #${order.orderNumber}`}>
+                                    <strong>Order #{order.orderNumber}</strong>
+                                    <span className='till-order-amt'>{money(order.totalSales)}</span>
+                                    <span>{order.tableName || `Table ${order.tableId}`}</span>
+                                    <span className='till-order-tags'>
+                                        <Tag tone={tone}>{statusText}</Tag>
+                                        <Tag tone={order.delivery === 'completed' ? 'good' : ''}>Delivery {order.delivery || 'pending'}</Tag>
+                                    </span>
+                                    <span className='ux-note'>Placed by {placedBy(order)}{whenOf(order.createdAt) ? `, ${whenOf(order.createdAt)}` : ''}</span>
+                                </button>
+                                <div className='till-order-acts'>
+                                    {(companyRecord?.status === 'admin' ||
+                                        companyRecord?.permissions.includes(
+                                            'edit_pos_order'
+                                        )) &&
+                                        !['cancelled', 'completed'].includes(
+                                            order.status
+                                        ) && (
+                                            <Button
+                                                small
+                                                onClick={() => {
+                                                    var deliveredQuantity = 0
+                                                    order.items.forEach((item) => {
+                                                        if (wrhCategories[wrh]?.includes(item.category) && wrh !=='kitchen') {
+                                                            deliveredQuantity += Number(item?.deliveredQuantity || 0)
+                                                            return Number(item?.deliveredQuantity || 0) > 0
+                                                        }
+                                                        if (wrhCategories["kitchen"]?.includes(item.category) && curPosSettings?.automateKitchenDelivery) {
+                                                            deliveredQuantity += Number(item?.deliveredQuantity || 0)
+                                                            return Number(item?.deliveredQuantity || 0) > 0
+                                                        }
+                                                    })
+
+                                                    if (deliveredQuantity){
+                                                        handleCancelDelivery(order, 'edit')
+                                                    }
+
+                                                    const orderToEdit = {
+                                                        ...(currentOrder?.orderNumber === order.orderNumber ? currentOrder : order),
+                                                        status: 'edit'
+                                                    }
+                                                    handleOrderSelect(orderToEdit, 'edit')
+                                                }}
+                                            >
+                                                Change order
+                                            </Button>
+                                        )
+                                    }
+                                    {(companyRecord?.status === 'admin' ||
+                                        companyRecord?.permissions.includes(
+                                            'cancel_pos_order'
+                                        )) &&
+                                        !['cancelled', 'completed'].includes(
+                                            order.status
+                                        ) && (
+                                            <Button
+                                                small
+                                                variant='danger'
+                                                disabled={cancelling}
+                                                onClick={() => handleCancelOrder(order)}
+                                            >
+                                                Cancel order
+                                            </Button>
+                                        )
+                                    }
+                                    {(companyRecord?.status === 'admin' ||
+                                        companyRecord?.permissions.includes(
+                                            'cancel_paid_orders'
+                                        )) &&
+                                        ['completed'].includes(
+                                            order.status
+                                        ) && (
+                                            <Button
+                                                small
+                                                variant='danger'
+                                                disabled={cancelling}
+                                                onClick={() => handleCancelOrder(order)}
+                                            >
+                                                {cancelling ? 'Cancelling...' : 'Cancel paid order'}
+                                            </Button>
+                                        )
+                                    }
                                 </div>
                             </div>
-                            {(companyRecord?.status === 'admin' ||
-                                companyRecord?.permissions.includes(
-                                    'edit_pos_order'
-                                )) &&
-                                !['cancelled', 'completed'].includes(
-                                    order.status
-                                ) && (
-                                    <button
-                                        className="edit-order-btn"
-                                        onClick={() => {
-                                            var deliveredQuantity = 0
-                                            order.items.forEach((item) => {
-                                                if (wrhCategories[wrh]?.includes(item.category) && wrh !=='kitchen') {
-                                                    deliveredQuantity += Number(item?.deliveredQuantity || 0)
-                                                    return Number(item?.deliveredQuantity || 0) > 0
-                                                }
-                                                if (wrhCategories["kitchen"]?.includes(item.category) && curPosSettings?.automateKitchenDelivery) {
-                                                    deliveredQuantity += Number(item?.deliveredQuantity || 0)
-                                                    return Number(item?.deliveredQuantity || 0) > 0
-                                                }
-                                            })
-
-                                            if (deliveredQuantity){
-                                                handleCancelDelivery(order, 'edit')
-                                            }
-                                            
-                                            const orderToEdit = {
-                                                ...(currentOrder?.orderNumber === order.orderNumber ? currentOrder : order),
-                                                status: 'edit'
-                                            }
-                                            handleOrderSelect(orderToEdit, 'edit')
-                                        }}
-                                        title="Edit Order"
-                                    >
-                                        Edit
-                                    </button>
-                                )
-                            }
-                            {(companyRecord?.status === 'admin' ||
-                                companyRecord?.permissions.includes(
-                                    'cancel_pos_order'
-                                )) &&
-                                !['cancelled', 'completed'].includes(
-                                    order.status
-                                ) && (
-                                    <button
-                                        disabled={cancelling}
-                                        className="cancel-order-btn"
-                                        onClick={() => handleCancelOrder(order)}
-                                        title="Cancel Order"
-                                    >
-                                        🗑️
-                                    </button>
-                                )
-                            }
-                            {(companyRecord?.status === 'admin' ||
-                                companyRecord?.permissions.includes(
-                                    'cancel_paid_orders'
-                                )) &&
-                                ['completed'].includes(
-                                    order.status
-                                ) && (
-                                    <button
-                                        disabled={cancelling}
-                                        className="edit-order-btn"
-                                        onClick={() => handleCancelOrder(order)}
-                                        title="Cancel Order"
-                                    >
-                                        {cancelling ? 'Cancelling...' : 'Cancel Order'}
-                                    </button>
-                                )
-                            }
-                        </div>
-                    ))}
+                        )
+                    })}
                 </div>
-            </div>
-        </div>
+                )}
+                </Paged>
+            ) : list.length ? (
+                <Empty title='No orders match'><Button small onClick={() => { setOrderKind('all'); setOrderQuery('') }}>Show every order</Button></Empty>
+            ) : (
+                <Empty title={shop ? 'No orders at this till yet' : 'No orders at this table yet'}>Close this and press New order to start one.</Empty>
+            )}
+        </SlideOver>
     );
 };
 
@@ -5531,7 +5635,7 @@ const POSDashboard = ({
     setAlertState, setAlert, setAlertTimeout, fetchTables, tables, wrhCategories, glDeepLink, startOnHoldMessage, managerStartMessage,
     managerFromEarlierDay, runManagerRepair, startTodayRepair, say, nameOf, unfinishedIn
 }) => {
-    const { getPendingSalesDates, fetchServer, server, company, wrhs, formatDateToDefault, settings, sessionManagerRequired, sessionManagerStopRequired, getSessionStart } = useContext(ContextProvider);
+    const { getPendingSalesDates, fetchServer, server, company, wrhs, formatDateToDefault, settings, sessionManagerRequired, sessionManagerStopRequired, getSessionStart, allowBacklogs } = useContext(ContextProvider);
 
     const canRunSessionManager = companyRecord?.status === 'admin' || companyRecord?.permissions?.includes('manage_session_manager')
     // Admin sessions are hidden from everyone but the Super Admin. This lets
@@ -5597,6 +5701,17 @@ const POSDashboard = ({
     const [activeSessions, setActiveSessions] = useState([])
     const [filteredSessions, setFilteredSessions] = useState(null);
     const [sessionsState, setSessionsState] = useState('general');
+    const [peopleQuery, setPeopleQuery] = useState('');
+    // Correcting ended sessions: the days to load, and the range shown.
+    const dayOf = (value) => {
+        const d = new Date(value)
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    }
+    const [correctFrom, setCorrectFrom] = useState(() => dayOf(Date.now()))
+    const [correctTo, setCorrectTo] = useState(() => dayOf(Date.now()))
+    const [correctRange, setCorrectRange] = useState(null)
+    const [correctLoading, setCorrectLoading] = useState(false)
+    const [peopleShow, setPeopleShow] = useState('all');
 
     const Navigate = useNavigate()
 
@@ -5813,34 +5928,298 @@ const POSDashboard = ({
         say(next)
     }
     
-    return (
-        <>
-            <div className='pos-session-board'>
-                <div className='pos-session-board-nav'>
-                    <div className={'live-nav'}>
-                        {(companyRecord?.status === 'admin' || companyRecord?.permissions.includes('export_pos_report')) && <select
-                            className="action-btn"
-                            value={sessionsState}
-                            onChange={(e) => {
-                                const val = e.target.value
-                                setSessionsState(val)
-                                if (val === 'general') {
-                                    setFilteredSessions(null)
+    // One row per person who sells, or who still has a session open. The
+    // rules for who is listed are the ones the session cards used.
+    const peopleRows = (profiles || []).map((profile) => {
+        if (!(profile.status !== 'admin' || companyRecord.status === 'admin' || canEndAdminSessions)) return null
+        var hasPosSalesAccess = false
+        let wrhsPosObj = {}
+        let wrhsDeliveryObj = {}
+        wrhs.forEach((wrh) => {
+            if (!soldFrom(wrh)) return
+            wrhsPosObj[wrh.name] = (profile.permissions.includes(`pos_${wrh.name}`) || profile.permissions.includes('all'))
+            wrhsDeliveryObj[wrh.name] = (profile.permissions.includes(`delivery_${wrh.name}`) || profile.permissions.includes('all'))
+        })
+        const userSalesWrhAccess = { ...wrhsPosObj }
+        Object.keys(userSalesWrhAccess).forEach((wrh) => {
+            if (userSalesWrhAccess[wrh]) {
+                hasPosSalesAccess = true
+                return
+            }
+        })
+        // Someone with a session still open is listed even without POS
+        // permissions (dismissed, or access changed mid-session), so the
+        // session can still be ended and the Session Manager is not held up by
+        // a session nobody can see.
+        const hasOpenSession = (filteredSessions || stableSalesSessions || []).some((session) => session.employee_id === profile.emailid && !session.end)
+        if (!((profile?.permissions.includes('pos') && hasPosSalesAccess) || profile?.permissions.includes('all') || hasOpenSession)) return null
+        const { firstName, lastName } = ((profile.status === 'admin' && profile.access === 'admin') ? {
+            firstName: 'Admin', lastName: ''
+        } : (employees.find(employee => { return employee.i_d === profile.emailid }) || { firstName: profile.emailid, lastName: '' }))
+
+        const employeeSessions = (filteredSessions || stableSalesSessions)?.filter(session => {
+            return (
+                session.employee_id === profile.emailid
+            )
+        }).sort((a, b) => a.start - b.start)
+        var employeeSession = null
+        var sessionLive = false
+        if (employeeSessions.length > 0) {
+            employeeSession = employeeSessions.find((session) => { return !session.end })
+            if ([null, undefined].includes(employeeSession)) {
+                employeeSession = employeeSessions[employeeSessions.length - 1]
+            }
+            if (((new Date().getTime()) >= getSessionEnd(employeeSession.start)) || employeeSession.end) {
+                sessionLive = false
+            } else {
+                sessionLive = true
+            }
+        }
+        const none = [null, undefined].includes(employeeSession)
+        // Who may not start a session, by the rules the server applies
+        // (wageserver POS/posAccess.js). Their open session can still be
+        // ended; a new one cannot be started.
+        const record = employees.find((employee) => employee.i_d === profile.emailid)
+        const dismissedOn = record?.dismissalDate ? String(record.dismissalDate).slice(0, 10) : ''
+        const blocked = profile.access === 'admin' ? ''
+            : profile.enableLogin === false ? 'Login switched off'
+                : (dismissedOn && dismissedOn <= new Date().toISOString().slice(0, 10)) ? `Dismissed on ${dismissedOn}`
+                    : !(hasPosSalesAccess || profile?.permissions.includes('all')) ? 'No POS sales point' : ''
+        const openNow = !none && !employeeSession.end
+        const state = (blocked && !openNow && !Array.isArray(filteredSessions)) ? 'blocked'
+            : none ? 'none' : (sessionLive ? 'live' : (employeeSession.end ? 'ended' : 'over'))
+        const actionLabel = sessionLive ? 'End Session' : (none ? 'Start Session' : (employeeSession.end ? (Array.isArray(filteredSessions) ? 'End Session' : 'Start Session') : 'End Session'))
+        return { profile, firstName, lastName, employeeSession, sessionLive, state, actionLabel, blocked, name: `${firstName} ${lastName}`.trim() }
+    }).filter(Boolean)
+
+    // The same rule as View reports: without admin status or backlog access,
+    // only the current business day can be opened.
+    const backlogFree = companyRecord?.status === 'admin' || allowBacklogs
+    const mayCorrect = companyRecord?.status === 'admin' || companyRecord?.permissions?.includes('edit_ended_sessions')
+    const showCorrection = async () => {
+        let range
+        if (backlogFree) {
+            const [from, to] = correctFrom <= correctTo ? [correctFrom, correctTo] : [correctTo, correctFrom]
+            range = { start: new Date(`${from}T00:00:00`), end: new Date(`${to}T23:59:59.999`) }
+        } else {
+            range = { start: new Date(getSessionStart(Date.now())), end: new Date(getSessionEnd(Date.now())) }
+        }
+        setCorrectLoading(true)
+        try {
+            await Promise.all([
+                fetchSessionsByRange(company, companyRecord, range),
+                fetchOrdersByRange(company, companyRecord, range),
+            ])
+            setCorrectRange(range)
+        } finally {
+            setCorrectLoading(false)
+        }
+    }
+    useEffect(() => {
+        if (sessionsState !== 'edit' || !correctRange) return
+        const from = correctRange.start.getTime()
+        const to = correctRange.end.getTime()
+        setFilteredSessions((stableSalesSessions || []).filter((session) => session?.i_d && Number(session.start) >= from && Number(session.start) <= to))
+    }, [sessionsState, correctRange, stableSalesSessions])
+
+    const actOn = async ({ profile, employeeSession, sessionLive, state, blocked }) => {
+        if (state === 'blocked') {
+            say({ title: `${nameOf(profile.emailid)} cannot start a session`, message: `${blocked}.`, next: 'Give them their login and POS access back in Settings, Team Access, then start the session.' })
+            return
+        }
+        const endingOpenSession = !!employeeSession && !employeeSession.end
+        if (profile.status !== 'admin' || companyRecord.status === 'admin' || (canEndAdminSessions && endingOpenSession)) {
+            var viewModal = true
+            const validateUserSession = async () => {
+                if (!allSessionOrders.length) {
+                    viewModal = false
+                    say({ tone: 'info', title: 'Loading the orders', message: 'The orders are needed to check this session and have not loaded on this device yet. They are being fetched now.', next: 'This message changes when they are ready.' })
+                    const orderDays = 31 * 24 * 60 * 60 * 1000
+                    const allowedFromDays = Date.now() - orderDays
+                    const ordersResponse = await fetchServer("POST", {
+                        database: company,
+                        collection: "Orders",
+                        prop: {
+                            createdAt: { $gte: allowedFromDays }
+                        }
+                    }, "getDocsDetails", server);
+                    if (ordersResponse.err) {
+                        say({ title: 'The orders did not load', message: `Without them this session cannot be checked or ended. ${ordersResponse.mess || ''}`.trim(), next: 'Check the internet connection and press End Session again.' })
+                        return
+                    } else {
+                        if (ordersResponse.record && Array.isArray(ordersResponse.record)) {
+                            mergeAndPersistOrders(ordersResponse.record)
+                            say({ tone: 'info', title: 'The orders have loaded', message: `${nameOf(profile.emailid)}'s session can be checked now.`, next: 'Press End Session again.' })
+                        }
+                    }
+                } else {
+                    if (sessionManagerStopRequired && currSessionManager && currSessionManager?.active) {
+                        viewModal = false
+                        say({
+                            title: 'Stop the Session Manager first',
+                            message: `It has been running since ${whenText(currSessionManager.start)}, started by ${nameOf(currSessionManager.startedBy)}. Sessions are ended after it is stopped.`,
+                            next: canRunSessionManager ? 'Press Stop under Session Manager on this page, then end the session.' : 'Ask an admin, or someone who runs the Session Manager, to stop it. Then end the session.',
+                        })
+                        return
+                    }
+                    const allUserOrders = allSessionOrders.filter((order) => {
+                        return ((getSessionEnd(order.sessionId) === getSessionEnd(employeeSession.i_d)) && (order.handlerId === profile.emailid))
+                    })
+                    const {
+                        totalUnattendedSales,
+                        totalPendngDeliveries
+                    } = getSessionSales(allUserOrders)
+                    if (totalUnattendedSales || totalPendngDeliveries) {
+                        viewModal = false
+                        say(unfinishedOrdersNotice(allUserOrders, nameOf(profile.emailid), nameOf))
+                    }
+                    // Waited for: the box used to open before this answer
+                    // came back, so it never stopped anyone.
+                    if (viewModal && reconciliationEnabled && reconciliationRequiredLocations.length) {
+                        const allowed = await reconciliationAllowsEnd(
+                            { settings, fetchServer, server, formatDateToDefault, session: employeeSession },
+                            { isAdmin: companyRecord?.status === 'admin', say },
+                        )
+                        if (!allowed) viewModal = false
+                    }
+                }
+            }
+            if (sessionLive) {
+                await validateUserSession()
+            } else {
+                if (![null, undefined].includes(employeeSession)) {
+                    if (!employeeSession.end) {
+                        await validateUserSession()
+                    }
+                }
+            }
+            if (viewModal) {
+                if (sessionLive) {
+                    setSessionUser({
+                        profile: profile,
+                        curSession: employeeSession
+                    })
+                    setEndSession(true)
+                } else {
+                    const managerBlock = managerStartMessage(currSessionManager)
+                    const canStartSession = !managerBlock
+                    setSessionUser({
+                        profile: profile,
+                    })
+                    if ([null, undefined].includes(employeeSession)) {
+                        if (pendingSessions.length) {
+                            showPendingSessionAlert()
+                        } else {
+                            if (!Array.isArray(filteredSessions)) {
+                                if (canStartSession){
+                                    setWrh('')
+                                    setStartSession(true)
+                                }else{
+                                    say({ title: 'The session was not started', message: managerBlock })
                                 }
-                            }}
-                            disabled={!companyRecord?.status === 'admin' && !companyRecord?.permissions.includes('edit_ended_sessions')}
-                        >
-                            <option value={'general'}>General</option>
-                            <option value={'edit'}>Edit</option>
-                        </select>}
-                        {(companyRecord?.status === 'admin' || companyRecord?.permissions.includes('export_pos_report')) && <button
-                            className="action-btn"
-                            onClick={() => setShowReports(true)}
-                        >
-                            View Reports
-                        </button>}
-                        {(companyRecord?.status === 'admin' || companyRecord?.permissions.includes('access_pos_sessions')) && <button
-                            className="action-btn"
+                            }
+                        }
+                    } else {
+                        if (employeeSession.end) {
+                            if (pendingSessions.length) {
+                                showPendingSessionAlert()
+                            } else {
+                                if (Array.isArray(filteredSessions)) {
+                                    setSessionUser({
+                                        profile: profile,
+                                        curSession: employeeSession
+                                    })
+                                    setEndSession(true)
+                                } else {
+                                    if (!Array.isArray(filteredSessions)) {
+                                        if(canStartSession){
+                                            setWrh('')
+                                            setStartSession(true)
+                                        }else{
+                                            say({ title: 'The session was not started', message: managerBlock })
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            setSessionUser({
+                                profile: profile,
+                                curSession: employeeSession
+                            })
+                            setEndSession(true)
+                        }
+                    }
+                }
+            }
+        } else {
+            say({
+                title: 'This is an admin session',
+                message: canEndAdminSessions ? 'You can end an admin session while it is open. Only the Super Admin can start one.' : 'Only the Super Admin can start or end it.',
+                next: 'Ask the Super Admin to do this.',
+            })
+        }
+    }
+
+    const toggleSessionManager = () => {
+        if ((currSessionManager === null || currSessionManager?.end)){
+            if (!activeSessions.length){
+                if (canUpdateSession){
+                    createSessionManager()
+                }else{
+                    const days = getPendingSalesDates?.(sales) || []
+                    const dayList = days.length ? ` Days without posted sales: ${[...days].sort().join(', ')}.` : ''
+                    say({ title: 'Earlier sales have to be posted first', message: `Today's Session Manager starts once the sales of the days before it are posted.${dayList}`, next: 'Taking you to Sales, where they are posted automatically.' })
+                    window.localStorage.setItem('auto-sales', `Posting the sales of earlier days. Keep this page open until it finishes.${dayList}`)
+                    setTimeout(() => {
+                        Navigate('/sales')
+                    }, 1500)
+                }
+            }else{
+                say({
+                    title: 'Sessions have to be ended first',
+                    message: 'The Session Manager cannot start while sessions are still open.',
+                    lists: [
+                        { title: `${activeSessions.length} open session${activeSessions.length === 1 ? '' : 's'}`, lines: sessionLines(activeSessions, nameOf, allSessionOrders || []) },
+                        ...unfinishedIn(activeSessions),
+                    ],
+                    next: 'End each session, then start the Session Manager.',
+                })
+            }
+        }else{
+            // A running manager can be stopped with no session open. Where
+            // sessions may end before the manager stops (POS Settings), they
+            // often all have, and the manager used to be left running for
+            // good because Stop asked for an open session first.
+            if (managerFromEarlierDay){
+                // Stopped now, it would claim to have run over the days after its own.
+                say({ title: 'This Session Manager is from an earlier business day', message: `It was started ${whenText(currSessionManager?.start)} by ${nameOf(currSessionManager?.startedBy)}.`, next: 'Stop it from "Session Manager needs putting right" above, at the time that day closed.' })
+            }else if (currSessionManager && Array.isArray(activeSessions)){
+                stopSessionManager(activeSessions)
+            }else{
+                say({ tone: 'info', title: 'The sessions are still loading', message: 'The Session Manager can be stopped once the open sessions are known.', next: 'Wait a moment and press Stop again.' })
+            }
+        }
+    }
+
+    const STATE_TAG = { live: 'Live', ended: 'Ended', over: 'Past closing hour', none: 'No session yet', blocked: 'Cannot start' }
+    const q = peopleQuery.trim().toLowerCase()
+    const shownPeople = peopleRows
+        .filter((row) => peopleShow === 'all' || row.state === peopleShow || (peopleShow === 'open' && (row.state === 'live' || row.state === 'over')))
+        .filter((row) => !q || `${row.name} ${row.profile.emailid} ${row.employeeSession?.wrh || ''}`.toLowerCase().includes(q))
+    const countState = (key) => peopleRows.filter((row) => (key === 'open' ? (row.state === 'live' || row.state === 'over') : row.state === key)).length
+    const managerRunning = !(currSessionManager === null || currSessionManager?.end)
+    const showsManagerStrip = sessionManagerRequired ? (companyRecord?.status === 'admin' || companyRecord?.permissions?.includes('manage_session_manager')) : companyRecord?.status === 'admin'
+    const mayReport = companyRecord?.status === 'admin' || companyRecord?.permissions.includes('export_pos_report')
+    const timeText = (value) => (value ? new Date(value).toLocaleString() : '')
+
+    return (
+        <main className='ux posx'>
+            <SectionHead
+                title='POS sessions'
+                description={`Start and end each person's session${sessionManagerRequired ? ', and run the Session Manager for the business day' : ''}.`}
+                actions={(
+                    <>
+                        {(companyRecord?.status === 'admin' || companyRecord?.permissions.includes('access_pos_sessions')) && <Button
                             onClick={() => {
                                 var wrhAccess = Object.keys(posWrhAccess).filter((wrh) => {
                                     return posWrhAccess[wrh]
@@ -5850,406 +6229,262 @@ const POSDashboard = ({
                                 fetchTables(company)
                             }}
                         >
-                            POS Tables
-                        </button>}
-                        <span
-                            className={isLive ? (sessionEnded ? "session-ended" : "live-state") : "error-state"}>
-                            {isLive ? (sessionEnded ? 'Session Ended' : 'Live Session') : liveErrorMessages}
-                        </span>
-                    </div>
-                </div>
-                {seesAllTills && (
-                    <UnsyncedDevices
-                        tills={unsynced.tills}
-                        refused={unsynced.refused}
-                        canClear={companyRecord?.status === 'admin'}
-                        onClear={clearDeviceList}
-                    />
+                            <IoArrowBack /> Back to the tables
+                        </Button>}
+                        {mayReport && <Button variant='primary' onClick={() => setShowReports(true)}><IoDocumentTextOutline /> View reports</Button>}
+                    </>
                 )}
-                {sessionManagerRequired && canRunSessionManager && (
-                    <SessionManagerRepair
-                        sessions={lastActiveSessions}
-                        onRepair={runManagerRepair}
-                        onStartToday={startTodayRepair}
-                    />
-                )}
-                <div className='pos-session-board-view'>
-                    {(sessionManagerRequired ? (companyRecord?.status === 'admin' || companyRecord?.permissions?.includes('manage_session_manager')) : companyRecord?.status === 'admin') && <div className='pos-session-manager-panel'>
-                        <label className='pos-session-manager-label'>{sessionManagerRequired ? 'Session Manager' : 'Account Clearing'}</label>
-                        {sessionManagerRequired && <div 
-                            className='pos-session-manager-toggle'
-                            onClick={()=>{
-                                if ((currSessionManager === null || currSessionManager?.end)){
-                                    if (!activeSessions.length){
-                                        if (canUpdateSession){
-                                            createSessionManager()
-                                        }else{
-                                            const days = getPendingSalesDates?.(sales) || []
-                                            const dayList = days.length ? ` Days without posted sales: ${[...days].sort().join(', ')}.` : ''
-                                            say({ title: 'Earlier sales have to be posted first', message: `Today's Session Manager starts once the sales of the days before it are posted.${dayList}`, next: 'Taking you to Sales, where they are posted automatically.' })
-                                            window.localStorage.setItem('auto-sales', `Posting the sales of earlier days. Keep this page open until it finishes.${dayList}`)
-                                            setTimeout(() => {
-                                                Navigate('/sales')
-                                            }, 1500)
-                                        }
-                                    }else{
-                                        say({
-                                            title: 'Sessions have to be ended first',
-                                            message: 'The Session Manager cannot start while sessions are still open.',
-                                            lists: [
-                                                { title: `${activeSessions.length} open session${activeSessions.length === 1 ? '' : 's'}`, lines: sessionLines(activeSessions, nameOf, allSessionOrders || []) },
-                                                ...unfinishedIn(activeSessions),
-                                            ],
-                                            next: 'End each session, then start the Session Manager.',
-                                        })
-                                    }
-                                }else{
-                                    // A running manager can be stopped with no
-                                    // session open. Where sessions may end before
-                                    // the manager stops (POS Settings), they often
-                                    // all have, and the manager used to be left
-                                    // running for good because Stop asked for an
-                                    // open session first.
-                                    if (managerFromEarlierDay){
-                                        // Stopped now, it would claim to have run
-                                        // over the days after its own.
-                                        say({ title: 'This Session Manager is from an earlier business day', message: `It was started ${whenText(currSessionManager?.start)} by ${nameOf(currSessionManager?.startedBy)}.`, next: 'Stop it from "Session Manager needs putting right" above, at the time that day closed.' })
-                                    }else if (currSessionManager && Array.isArray(activeSessions)){
-                                        stopSessionManager(activeSessions)
-                                    }else{
-                                        say({ tone: 'info', title: 'The sessions are still loading', message: 'The Session Manager can be stopped once the open sessions are known.', next: 'Wait a moment and press Stop again.' })
-                                    }
+            />
+            {!isLive ? <div className='ux-message'><Notice tone='bad' title='Not connected to the server'>{liveErrorMessages ? `${liveErrorMessages}. ` : ''}Sessions shown may be out of date until the connection is back.</Notice></div> : null}
+            <div className='ux-stats'>
+                <Stat label='Open sessions' value={countState('open')} tone={countState('over') ? 'warn' : ''} note={countState('over') ? `${countState('over')} past the closing hour` : 'Selling now'} onOpen={() => setPeopleShow('open')} openLabel='Show the open sessions' />
+                <Stat label='Ended' value={countState('ended')} note='Most recent session ended' onOpen={() => setPeopleShow('ended')} openLabel='Show the ended sessions' />
+                <Stat label='No session yet' value={countState('none')} note='Can be started' onOpen={() => setPeopleShow('none')} openLabel='Show who has no session' />
+                <Stat label={sessionManagerRequired ? 'Session Manager' : 'This device'} value={sessionManagerRequired ? (managerRunning ? 'Running' : 'Stopped') : (isLive ? 'Online' : 'Offline')} tone={sessionManagerRequired && !managerRunning ? 'warn' : ''} note={sessionManagerRequired && currSessionManager?.start ? `Started ${whenText(currSessionManager.start)}` : (isLive ? (sessionEnded ? 'Your session has ended' : 'Live session') : 'Not connected')} />
+            </div>
+            {seesAllTills && (
+                <UnsyncedDevices
+                    tills={unsynced.tills}
+                    refused={unsynced.refused}
+                    canClear={companyRecord?.status === 'admin'}
+                    onClear={clearDeviceList}
+                />
+            )}
+            {sessionManagerRequired && canRunSessionManager && (
+                <SessionManagerRepair
+                    sessions={lastActiveSessions}
+                    onRepair={runManagerRepair}
+                    onStartToday={startTodayRepair}
+                />
+            )}
+            {showsManagerStrip && (
+                <Card
+                    title={sessionManagerRequired ? 'Session Manager and account clearing' : 'Account clearing'}
+                    description={sessionManagerRequired
+                        ? 'The Session Manager opens and closes the business day. Account clearing moves what each auto-clear payment method received to its receiving account.'
+                        : 'Moves what each auto-clear payment method received to its receiving account (Settings > Payment Methods). It shows what it will post first.'}
+                    actions={(
+                        <>
+                            {sessionManagerRequired && <Tag tone={managerRunning ? 'good' : 'warn'}>{managerRunning ? 'Running' : 'Stopped'}</Tag>}
+                            {sessionManagerRequired && <Button variant={managerRunning ? 'danger' : 'primary'} onClick={toggleSessionManager}>{managerRunning ? 'Stop the Session Manager' : 'Start the Session Manager'}</Button>}
+                            {/* The day's own clearing: once every session has ended, or the
+                                Session Manager is stopped (or was never started), or the
+                                workspace does not use it. While people are still selling
+                                there is more to come, so it waits. */}
+                            {(!sessionManagerRequired || !currSessionManager || currSessionManager?.end || !activeSessions?.length) && <Button
+                                disabled={clearingLoading}
+                                onClick={() => openClearingPreview('day')}
+                                title="Moves what each auto-clear payment method received on the current business day to its receiving account (Settings > Payment Methods). Shows what it will post before posting."
+                            >
+                                {clearingLoading && clearingScope === 'day' ? 'Checking...' : 'Run account clearing'}
+                            </Button>}
+                            {/* Money still on the accounts from before the current business
+                                day. Offered whatever the sessions or the Session Manager are
+                                doing, for as long as there is any. */}
+                            {earlierUncleared.length > 0 && <Button
+                                disabled={clearingLoading}
+                                onClick={() => openClearingPreview('earlier')}
+                                title='Moves what is still on the auto-clear accounts from earlier days to their receiving accounts. Shows what it will post before posting.'
+                            >
+                                {`Clear ₦${Math.round(earlierUncleared.reduce((sum, row) => sum + Number(row.amount || 0), 0)).toLocaleString()} left from earlier days`}
+                            </Button>}
+                        </>
+                    )}
+                />
+            )}
+            {showClearingModal && (
+                <Dialog
+                    wide
+                    title={clearingScope === 'earlier' ? `Clear money left from before ${clearingPostingDate}` : `Account clearing for ${clearingPostingDate}`}
+                    onClose={() => { if (!clearingLoading) setShowClearingModal(false) }}
+                    footer={(
+                        <>
+                            <Button disabled={clearingLoading} onClick={() => setShowClearingModal(false)}>{clearingFinishedAt ? 'Close' : 'Cancel'}</Button>
+                            {!!clearingPreview.length && !clearingFinishedAt && (
+                                <Button variant='primary' disabled={clearingLoading} onClick={confirmClearing}>
+                                    {clearingLoading ? 'Posting...' : 'Confirm and post'}
+                                </Button>
+                            )}
+                        </>
+                    )}
+                >
+                    {!clearingPreview.length ? (
+                        <p>{clearingScope === 'earlier'
+                            ? 'Nothing is left from earlier days. Every auto-clear payment method had already been cleared up to the day before.'
+                            : `Nothing to clear for ${clearingPostingDate}. No auto-clear payment method has received anything that day that is still on its account, or none are set up (Settings > Payment Methods).`}</p>
+                    ) : (
+                        <>
+                            <p className='ux-note'>
+                                {clearingScope === 'earlier'
+                                    ? `This moves everything still on each account below from before ${clearingPostingDate}, whenever it came in. One journal entry is posted per payment method, dated the day before, so the figures for ${clearingPostingDate} are left alone.`
+                                    : `This moves what each payment method below received on ${clearingPostingDate}. One journal entry is posted per payment method, dated that day.`}
+                                {' '}Each entry debits the receiving account and credits the payment method's own account.
+                            </p>
+                            <div className='ux-table-room'>
+                                <table className='ux-table'>
+                                    <thead>
+                                        <tr>
+                                            <th>Payment method</th>
+                                            <th>Debit (Dr)</th>
+                                            <th>Credit (Cr)</th>
+                                            <th className='is-number'>Amount</th>
+                                            <th>Progress</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {(clearingSteps.length ? clearingSteps : clearingPreview).map((row, index) => (
+                                            <tr key={index}>
+                                                <td>{row.method}</td>
+                                                <td>{`${row.debitAccountCode} ${row.debitAccountName}`}</td>
+                                                <td>{`${row.creditAccountCode} ${row.creditAccountName}`}</td>
+                                                <td className='is-number'>{'₦' + Number(row.amount || 0).toLocaleString()}</td>
+                                                <td className={row.state === 'failed' ? 'is-bad' : (row.state === 'posted' ? 'is-good' : '')}>
+                                                    {row.state ? row.note : 'Not started'}
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                    <tfoot>
+                                        <tr>
+                                            <td colSpan={3}><strong>Total</strong></td>
+                                            <td className='is-number'><strong>{'₦' + (clearingSteps.length ? clearingSteps : clearingPreview).reduce((sum, row) => sum + Number(row.amount || 0), 0).toLocaleString()}</strong></td>
+                                            <td></td>
+                                        </tr>
+                                    </tfoot>
+                                </table>
+                            </div>
+                            {clearingSteps.length > 0 && (
+                                <p role='status' className='till-status-line'>
+                                    {clearingFinishedAt
+                                        ? `Finished at ${new Date(clearingFinishedAt).toLocaleTimeString()}: ${clearingSteps.filter((row) => row.state === 'posted').length} posted (₦${clearingSteps.filter((row) => row.state === 'posted').reduce((sum, row) => sum + Number(row.amount || 0), 0).toLocaleString()}), ${clearingSteps.filter((row) => row.state === 'nothing').length} with nothing left, ${clearingSteps.filter((row) => row.state === 'failed').length} failed.`
+                                        : `Posting ${clearingSteps.filter((row) => ['posted', 'nothing', 'failed'].includes(row.state)).length + 1} of ${clearingSteps.length}. Keep this window open until it finishes.`}
+                                </p>
+                            )}
+                        </>
+                    )}
+                </Dialog>
+            )}
+            <Card
+                title='People'
+                description={sessionsState === 'edit'
+                    ? 'Sessions from the days picked below. Press Correct and end again on one to count it again. Switch back to Current sessions when done.'
+                    : 'Everyone who sells at a sales point. Start a session before they sell; end it after the money is counted.'}
+                actions={(mayReport || mayCorrect) ? (
+                    <label className='till-inline'>
+                        Sessions shown
+                        <select
+                            className='ux-input'
+                            value={sessionsState}
+                            onChange={(e) => {
+                                const val = e.target.value
+                                setSessionsState(val)
+                                if (val === 'general') {
+                                    setFilteredSessions(null)
+                                    setCorrectRange(null)
                                 }
                             }}
                         >
-                            {((currSessionManager === null || currSessionManager?.end)) ? 'Start' : 'Stop'}
-                        </div>}
-                        {/* Only once there's an actual stopped Session Manager to clear
-                            for, clearing sweeps that manager's own day (still its
-                            `start` date even after stopping), so there's nothing
-                            meaningful to run while it's still active or before one has
-                            ever been started. */}
-                        {/* The day's own clearing: once every session has ended, or the
-                            Session Manager is stopped (or was never started), or
-                            the workspace does not use it. While people are still
-                            selling there is more to come, so it waits. */}
-                        {(!sessionManagerRequired || !currSessionManager || currSessionManager?.end || !activeSessions?.length) && <button
-                            className='pos-session-board-btn'
-                            style={{ marginTop: '12px' }}
-                            disabled={clearingLoading}
-                            onClick={() => openClearingPreview('day')}
-                            title="Moves what each auto-clear payment method received on the current business day to its receiving account (Settings > Payment Methods). Shows what it will post before posting."
-                        >
-                            {clearingLoading && clearingScope === 'day' ? 'Checking...' : 'Run Account Clearing'}
-                        </button>}
-                        {/* Money still on the accounts from before the current
-                            business day. Offered whatever the sessions or the
-                            Session Manager are doing, for as long as there is any. */}
-                        {earlierUncleared.length > 0 && <button
-                            className='pos-session-board-btn'
-                            style={{ marginTop: '12px' }}
-                            disabled={clearingLoading}
-                            onClick={() => openClearingPreview('earlier')}
-                            title='Moves what is still on the auto-clear accounts from earlier days to their receiving accounts. Shows what it will post before posting.'
-                        >
-                            {`Clear ₦${Math.round(earlierUncleared.reduce((sum, row) => sum + Number(row.amount || 0), 0)).toLocaleString()} left from earlier days`}
-                        </button>}
-                    </div>}
-                    {showClearingModal && (
-                        <div className='closingsession' onClick={() => { if (!clearingLoading) setShowClearingModal(false) }}>
-                            <div className='modal-content' onClick={(e) => e.stopPropagation()}>
-                                <div className='modal-header'>
-                                    <h2>{clearingScope === 'earlier' ? `Clear money left from before ${clearingPostingDate}` : `Account Clearing (${clearingPostingDate})`}</h2>
-                                    <button className='close-btn' disabled={clearingLoading} onClick={() => setShowClearingModal(false)}>×</button>
-                                </div>
-                                {!clearingPreview.length ? (
-                                    <p>{clearingScope === 'earlier'
-                                        ? 'Nothing is left from earlier days. Every auto-clear payment method had already been cleared up to the day before.'
-                                        : `Nothing to clear for ${clearingPostingDate}. No auto-clear payment method has received anything that day that is still on its account, or none are set up (Settings > Payment Methods).`}</p>
-                                ) : (
-                                    <>
-                                        <p>
-                                            {clearingScope === 'earlier'
-                                                ? `This moves everything still on each account below from before ${clearingPostingDate}, whenever it came in. One journal entry is posted per payment method, dated the day before, so the figures for ${clearingPostingDate} are left alone.`
-                                                : `This moves what each payment method below received on ${clearingPostingDate}. One journal entry is posted per payment method, dated that day.`}
-                                            {' '}Each entry debits the receiving account and credits the payment method's own account.
-                                        </p>
-                                        <div style={{ overflowX: 'auto' }}>
-                                            <table className='dd-table'>
-                                                <thead>
-                                                    <tr>
-                                                        <th>Payment Method</th>
-                                                        <th>Debit (Dr)</th>
-                                                        <th>Credit (Cr)</th>
-                                                        <th>Amount</th>
-                                                        <th>Progress</th>
-                                                    </tr>
-                                                </thead>
-                                                <tbody>
-                                                    {(clearingSteps.length ? clearingSteps : clearingPreview).map((row, index) => (
-                                                        <tr key={index}>
-                                                            <td>{row.method}</td>
-                                                            <td>{`${row.debitAccountCode} - ${row.debitAccountName}`}</td>
-                                                            <td>{`${row.creditAccountCode} - ${row.creditAccountName}`}</td>
-                                                            <td>{'₦' + Number(row.amount || 0).toLocaleString()}</td>
-                                                            <td style={{ color: row.state === 'failed' ? '#b91c1c' : (row.state === 'posted' ? '#15803d' : undefined), fontWeight: row.state === 'posting' ? 700 : undefined }}>
-                                                                {row.state ? row.note : 'Not started'}
-                                                            </td>
-                                                        </tr>
-                                                    ))}
-                                                    <tr>
-                                                        <td colSpan={3}><strong>Total</strong></td>
-                                                        <td><strong>{'₦' + (clearingSteps.length ? clearingSteps : clearingPreview).reduce((sum, row) => sum + Number(row.amount || 0), 0).toLocaleString()}</strong></td>
-                                                        <td></td>
-                                                    </tr>
-                                                </tbody>
-                                            </table>
-                                        </div>
-                                        {clearingSteps.length > 0 && (
-                                            <p role='status' style={{ marginTop: '12px', fontWeight: 600 }}>
-                                                {clearingFinishedAt
-                                                    ? `Finished at ${new Date(clearingFinishedAt).toLocaleTimeString()}: ${clearingSteps.filter((row) => row.state === 'posted').length} posted (₦${clearingSteps.filter((row) => row.state === 'posted').reduce((sum, row) => sum + Number(row.amount || 0), 0).toLocaleString()}), ${clearingSteps.filter((row) => row.state === 'nothing').length} with nothing left, ${clearingSteps.filter((row) => row.state === 'failed').length} failed.`
-                                                    : `Posting ${clearingSteps.filter((row) => ['posted', 'nothing', 'failed'].includes(row.state)).length + 1} of ${clearingSteps.length}. Keep this window open until it finishes.`}
-                                            </p>
-                                        )}
-                                    </>
-                                )}
-                                <div style={{ display: 'flex', gap: '10px', marginTop: '20px' }}>
-                                    <button className='pos-session-board-btn' disabled={clearingLoading} onClick={() => setShowClearingModal(false)}>{clearingFinishedAt ? 'Close' : 'Cancel'}</button>
-                                    {!!clearingPreview.length && !clearingFinishedAt && (
-                                        <button className='pos-session-board-btn' disabled={clearingLoading} onClick={confirmClearing}>
-                                            {clearingLoading ? 'Posting...' : 'Confirm & Post'}
-                                        </button>
-                                    )}
-                                </div>
-                            </div>
+                            <option value={'general'}>Current sessions</option>
+                            {/* Correcting changes money already counted; the server allows it to admins and edit_ended_sessions only. */}
+                            <option value={'edit'} disabled={!mayCorrect}>{mayCorrect ? 'Correct ended sessions' : 'Correct ended sessions (needs Edit ended sessions)'}</option>
+                        </select>
+                    </label>
+                ) : null}
+                flush
+            >
+                {sessionsState === 'edit' ? (
+                    <div className='till-correct'>
+                        <div className='till-correct-row'>
+                            {backlogFree ? (
+                                <>
+                                    <Field label='From'>
+                                        <input type='date' className='ux-input' value={correctFrom} max={dayOf(Date.now())} onChange={(e) => setCorrectFrom(e.target.value)} />
+                                    </Field>
+                                    <Field label='To'>
+                                        <input type='date' className='ux-input' value={correctTo} max={dayOf(Date.now())} onChange={(e) => setCorrectTo(e.target.value)} />
+                                    </Field>
+                                </>
+                            ) : <p className='ux-note'>Sessions of the current business day. Earlier days need admin status or backlog access.</p>}
+                            <Button variant='primary' onClick={showCorrection} disabled={correctLoading}>{correctLoading ? 'Loading the sessions...' : 'Show sessions'}</Button>
                         </div>
-                    )}
-                    <div className='pos-session-card-list' style={{ display: 'flex', flexWrap: 'wrap' }}>
-                        {profiles?.map((profile) => {
-                            if (profile.status !== 'admin' || companyRecord.status === 'admin' || canEndAdminSessions) {
-                                var hasPosSalesAccess = false
-                                let wrhsPosObj = {}
-                                let wrhsDeliveryObj = {}
-                                wrhs.forEach((wrh) => {
-                                    if (!soldFrom(wrh)) return
-                                    wrhsPosObj[wrh.name] = (profile.permissions.includes(`pos_${wrh.name}`) || profile.permissions.includes('all'))
-                                    wrhsDeliveryObj[wrh.name] = (profile.permissions.includes(`delivery_${wrh.name}`) || profile.permissions.includes('all'))
-                                })
-                                const userSalesWrhAccess = { ...wrhsPosObj }
-                                Object.keys(userSalesWrhAccess).forEach((wrh) => {
-                                    if (userSalesWrhAccess[wrh]) {
-                                        hasPosSalesAccess = true
-                                        return
-                                    }
-                                })
-                                // Someone with a session still open is listed even
-                                // without POS permissions (dismissed, or access
-                                // changed mid-session), so the session can still be
-                                // ended and the Session Manager is not held up by
-                                // a session nobody can see.
-                                const hasOpenSession = (filteredSessions || stableSalesSessions || []).some((session) => session.employee_id === profile.emailid && !session.end)
-                                if ((profile?.permissions.includes('pos') && hasPosSalesAccess) || profile?.permissions.includes('all') || hasOpenSession) {
-                                    const { firstName, lastName } = ((profile.status === 'admin' && profile.access === 'admin') ? {
-                                        firstName: 'Admin', lastName: ''
-                                    } : (employees.find(employee => { return employee.i_d === profile.emailid }) || { firstName: profile.emailid, lastName: '' }))
-
-                                    const employeeSessions = (filteredSessions || stableSalesSessions)?.filter(session => {
-                                        return (
-                                            session.employee_id === profile.emailid
-                                        )
-                                    }).sort((a, b) => a.start - b.start)
-                                    var employeeSession = null
-                                    var sessionLive = false
-                                    if (employeeSessions.length > 0) {
-                                        employeeSession = employeeSessions.find((session) => { return !session.end })
-                                        if ([null, undefined].includes(employeeSession)) {
-                                            employeeSession = employeeSessions[employeeSessions.length - 1]
-                                        }
-                                        if (((new Date().getTime()) >= getSessionEnd(employeeSession.start)) || employeeSession.end) {
-                                            sessionLive = false
-                                        } else {
-                                            sessionLive = true
-                                        }
-                                    }
-                                    return (
-                                        <div className='pos-session-card' key={profile.emailid}>
-                                            <span className='pos-session-card-name'>{`${firstName} ${lastName} ${employeeSession ? `(${employeeSession.wrh})` : ''}`}</span>
-                                            <span className='pos-session-card-time'>{([null, undefined].includes(employeeSession)) ? 'No Sessions' : (sessionLive ? `Started: ${new Date(employeeSession.start).toLocaleString()}` : (employeeSession.end ? `Ended: ${new Date(employeeSession.end).toLocaleString()}` : `Started: ${new Date(employeeSession.start).toLocaleString()}`))}</span>
-                                            <div>
-                                                <h4 className='pos-session-card-status'>{([null, undefined].includes(employeeSession)) ? 'No Sessions' : (sessionLive ? 'Session Live' : 'Session Ended')}</h4>
-                                                <div
-                                                    className='pos-session-card-action'
-                                                    onClick={async () => {
-                                                        const endingOpenSession = !!employeeSession && !employeeSession.end
-                                                        if (profile.status !== 'admin' || companyRecord.status === 'admin' || (canEndAdminSessions && endingOpenSession)) {
-                                                            var viewModal = true
-                                                            const validateUserSession = async () => {
-                                                                if (!allSessionOrders.length) {
-                                                                    viewModal = false
-                                                                    say({ tone: 'info', title: 'Loading the orders', message: 'The orders are needed to check this session and have not loaded on this device yet. They are being fetched now.', next: 'This message changes when they are ready.' })
-                                                                    const orderDays = 31 * 24 * 60 * 60 * 1000
-                                                                    const allowedFromDays = Date.now() - orderDays
-                                                                    const ordersResponse = await fetchServer("POST", {
-                                                                        database: company,
-                                                                        collection: "Orders",
-                                                                        prop: {
-                                                                            createdAt: { $gte: allowedFromDays }
-                                                                        }
-                                                                    }, "getDocsDetails", server);
-                                                                    if (ordersResponse.err) {
-                                                                        say({ title: 'The orders did not load', message: `Without them this session cannot be checked or ended. ${ordersResponse.mess || ''}`.trim(), next: 'Check the internet connection and press End Session again.' })
-                                                                        return
-                                                                    } else {
-                                                                        if (ordersResponse.record && Array.isArray(ordersResponse.record)) {
-                                                                            mergeAndPersistOrders(ordersResponse.record)
-                                                                            say({ tone: 'info', title: 'The orders have loaded', message: `${nameOf(profile.emailid)}'s session can be checked now.`, next: 'Press End Session again.' })
-                                                                        }
-                                                                    }
-                                                                } else {
-                                                                    if (sessionManagerStopRequired && currSessionManager && currSessionManager?.active) {
-                                                                        viewModal = false
-                                                                        say({
-                                                                            title: 'Stop the Session Manager first',
-                                                                            message: `It has been running since ${whenText(currSessionManager.start)}, started by ${nameOf(currSessionManager.startedBy)}. Sessions are ended after it is stopped.`,
-                                                                            next: canRunSessionManager ? 'Press Stop under Session Manager on this page, then end the session.' : 'Ask an admin, or someone who runs the Session Manager, to stop it. Then end the session.',
-                                                                        })
-                                                                        return
-                                                                    }
-                                                                    const allUserOrders = allSessionOrders.filter((order) => {
-                                                                        return ((getSessionEnd(order.sessionId) === getSessionEnd(employeeSession.i_d)) && (order.handlerId === profile.emailid))
-                                                                    })
-                                                                    const {
-                                                                        totalUnattendedSales,
-                                                                        totalPendngDeliveries
-                                                                    } = getSessionSales(allUserOrders)
-                                                                    if (totalUnattendedSales || totalPendngDeliveries) {
-                                                                        viewModal = false
-                                                                        say(unfinishedOrdersNotice(allUserOrders, nameOf(profile.emailid), nameOf))
-                                                                    }
-                                                                    // Waited for: the box used to open before this
-                                                                    // answer came back, so it never stopped anyone.
-                                                                    if (viewModal && reconciliationEnabled && reconciliationRequiredLocations.length) {
-                                                                        const allowed = await reconciliationAllowsEnd(
-                                                                            { settings, fetchServer, server, formatDateToDefault, session: employeeSession },
-                                                                            { isAdmin: companyRecord?.status === 'admin', say },
-                                                                        )
-                                                                        if (!allowed) viewModal = false
-                                                                    }
-                                                                }
-                                                            }
-                                                            if (sessionLive) {
-                                                                await validateUserSession()
-                                                            } else {
-                                                                if (![null, undefined].includes(employeeSession)) {
-                                                                    if (!employeeSession.end) {
-                                                                        await validateUserSession()
-                                                                    }
-                                                                }
-                                                            }
-                                                            if (viewModal) {
-                                                                if (sessionLive) {
-                                                                    setSessionUser({
-                                                                        profile: profile,
-                                                                        curSession: employeeSession
-                                                                    })
-                                                                    setEndSession(true)
-                                                                } else {
-                                                                    const managerBlock = managerStartMessage(currSessionManager)
-                                                                    const canStartSession = !managerBlock
-                                                                    setSessionUser({
-                                                                        profile: profile,
-                                                                    })
-                                                                    if ([null, undefined].includes(employeeSession)) {
-                                                                        if (pendingSessions.length) {
-                                                                            showPendingSessionAlert()
-                                                                        } else {
-                                                                            if (!Array.isArray(filteredSessions)) {
-                                                                                if (canStartSession){
-                                                                                    setWrh('')
-                                                                                    setStartSession(true)
-                                                                                }else{
-                                                                                    say({ title: 'The session was not started', message: managerBlock })
-                                                                                }
-                                                                            }
-                                                                        }
-                                                                    } else {
-                                                                        if (employeeSession.end) {
-                                                                            if (pendingSessions.length) {
-                                                                                showPendingSessionAlert()
-                                                                            } else {
-                                                                                if (Array.isArray(filteredSessions)) {
-                                                                                    setSessionUser({
-                                                                                        profile: profile,
-                                                                                        curSession: employeeSession
-                                                                                    })
-                                                                                    setEndSession(true)
-                                                                                } else {
-                                                                                    if (!Array.isArray(filteredSessions)) {
-                                                                                        if(canStartSession){
-                                                                                            setWrh('')
-                                                                                            setStartSession(true)
-                                                                                        }else{
-                                                                                            say({ title: 'The session was not started', message: managerBlock })
-                                                                                        }
-                                                                                    }
-                                                                                }
-                                                                            }
-                                                                        } else {
-                                                                            setSessionUser({
-                                                                                profile: profile,
-                                                                                curSession: employeeSession
-                                                                            })
-                                                                            setEndSession(true)
-                                                                        }
-                                                                    }
-                                                                }
-                                                            }                                                            
-                                                        } else {
-                                                            say({
-                                                                title: 'This is an admin session',
-                                                                message: canEndAdminSessions ? 'You can end an admin session while it is open. Only the Super Admin can start one.' : 'Only the Super Admin can start or end it.',
-                                                                next: 'Ask the Super Admin to do this.',
-                                                            })
-                                                        }
-                                                    }}
-                                                >{sessionLive ? 'End Session' : ([null, undefined].includes(employeeSession) ? 'Start Session' : (employeeSession.end ? (Array.isArray(filteredSessions) ? 'End Session' : 'Start Session') : 'End Session'))}</div>
-                                            </div>
-                                        </div>
-                                    )
-                                }
-                            }
-                            return undefined
-                        })}
+                        {correctRange ? (
+                            <p className='ux-note'>{`${(filteredSessions || []).length} session${(filteredSessions || []).length === 1 ? '' : 's'} started ${correctRange.start.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })} to ${correctRange.end.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}. Each person shows their session from these days.`}</p>
+                        ) : <p className='ux-note'>Pick the days and press Show sessions. View reports can also pick them, as before.</p>}
+                    </div>
+                ) : null}
+                <div className='till-people-tools'>
+                    <SearchBox label='Search by name, ID or sales point' value={peopleQuery} onChange={(e) => setPeopleQuery(e.target.value)} />
+                    <div className='till-strip' role='group' aria-label='Show people'>
+                        {[['all', 'Everyone', peopleRows.length], ['open', 'Open', countState('open')], ['ended', 'Ended', countState('ended')], ['none', 'No session yet', countState('none')], ['blocked', 'Cannot start', countState('blocked')]].map(([key, label, n]) => (
+                            <button key={key} type='button' className='till-chip' aria-pressed={peopleShow === key} onClick={() => setPeopleShow(key)}>{label}<span>{n}</span></button>
+                        ))}
                     </div>
                 </div>
-                {showReports && (
-                    <TransactionReports
-                        key={glDeepLink?.asked || 'reports'}
-                        type="sales"
-                        sessions={stableSalesSessions}
-                        setFilteredSessions={(processedData) => {
-                            if (sessionsState === 'edit') {
-                                setFilteredSessions(processedData)
-                            }
-                        }}                        
-                        orders={allSessionOrders}
-                        tables={tables}
-                        employees={employees}
-                        onClose={() => setShowReports(false)}
-                        wrhCategories={wrhCategories}
-                        fetchSessionsByRange = {(range)=>{
-                            fetchSessionsByRange(company, companyRecord, range)
-                        }}
-                        fetchOrdersByRange = {(range)=>{
-                            fetchOrdersByRange(company, companyRecord, range)
-                        }}
-                        initialOrderId={glDeepLink?.sourceType === 'Orders' ? glDeepLink.sourceId : null}
-                        initialSessionSourceId={glDeepLink?.sourceType === 'POSSessions' ? glDeepLink.sourceId : null}
-                        initialDateHint={glDeepLink?.postingDate || null}
-                    />
+                {shownPeople.length ? (
+                    <Paged rows={shownPeople} label='people' size={20} resetKey={`${peopleShow}|${peopleQuery}`} keepAs='pos-sessions-people'>
+                        {(rows) => (
+                            <table className='ux-table till-people'>
+                                <thead>
+                                    <tr><th>Person</th><th>Sales point</th><th>State</th><th>Started</th><th>Ended</th><th><span className='till-sr'>Action</span></th></tr>
+                                </thead>
+                                <tbody>
+                                    {rows.map((row) => {
+                                        const stateText = STATE_TAG[row.state]
+                                        const session = row.employeeSession
+                                        const isEnd = row.actionLabel === 'End Session'
+                                        return (
+                                            <tr key={row.profile.emailid} className={`till-person is-${row.state}`}>
+                                                <td className='till-person-name'>{row.name} ({row.profile.emailid})</td>
+                                                <td data-label='Sales point' className='till-person-wrh'>{session?.wrh || '-'}</td>
+                                                <td className='till-person-state'><span className={`till-state is-${row.state}`}>{row.state === 'live' ? <span className='till-pulse' aria-hidden='true' /> : null}{stateText}</span></td>
+                                                <td data-label='Started' className='till-when'>{session ? timeText(session.start) : '-'}{row.state === 'live' ? <small>running {runningFor(session.start, Date.now())}</small> : null}</td>
+                                                <td data-label='Ended' className='till-when'>{session?.end ? timeText(session.end) : '-'}</td>
+                                                <td className='till-act'>
+                                                    {row.state === 'blocked' ? (
+                                                        <span className='till-blocked'>{row.blocked}</span>
+                                                    ) : (
+                                                        <Button small variant={isEnd ? 'danger' : 'primary'} className={isEnd ? 'till-end-btn' : 'till-go'} onClick={() => actOn(row)}>
+                                                            {isEnd ? <IoStopCircleOutline /> : <IoPlayCircleOutline />} {isEnd ? (Array.isArray(filteredSessions) && session?.end ? 'Correct and end again' : 'End session') : 'Start session'}
+                                                        </Button>
+                                                    )}
+                                                </td>
+                                            </tr>
+                                        )
+                                    })}
+                                </tbody>
+                            </table>
+                        )}
+                    </Paged>
+                ) : (
+                    <Empty title={peopleRows.length ? 'Nobody matches' : 'Nobody sells at a sales point yet'}>
+                        {peopleRows.length
+                            ? <Button small onClick={() => { setPeopleShow('all'); setPeopleQuery('') }}>Show everyone</Button>
+                            : 'Give people POS access to a sales point in Settings, then they are listed here.'}
+                    </Empty>
                 )}
-            </div>
-        </>
+            </Card>
+            {showReports && (
+                <TransactionReports
+                    key={glDeepLink?.asked || 'reports'}
+                    type="sales"
+                    sessions={stableSalesSessions}
+                    setFilteredSessions={(processedData) => {
+                        if (sessionsState === 'edit') {
+                            setFilteredSessions(processedData)
+                        }
+                    }}
+                    orders={allSessionOrders}
+                    tables={tables}
+                    employees={employees}
+                    onClose={() => setShowReports(false)}
+                    wrhCategories={wrhCategories}
+                    fetchSessionsByRange={(range) => fetchSessionsByRange(company, companyRecord, range)}
+                    fetchOrdersByRange={(range) => fetchOrdersByRange(company, companyRecord, range)}
+                    initialOrderId={glDeepLink?.sourceType === 'Orders' ? glDeepLink.sourceId : null}
+                    initialSessionSourceId={glDeepLink?.sourceType === 'POSSessions' ? glDeepLink.sourceId : null}
+                    initialDateHint={glDeepLink?.postingDate || null}
+                />
+            )}
+        </main>
     )
 }

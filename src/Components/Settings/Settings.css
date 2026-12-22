@@ -371,3 +371,15 @@ input:checked + .slider:before {
 .ux .settings-wf-person small, .ux .settings-wf-chip small { color: var(--ux-muted, #5d6c63); font-size: 12px; }
 .ux .settings-wf-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .ux .settings-wf-chip { display: inline-flex; align-items: baseline; gap: 4px; padding: 2px 8px; border: 1px solid var(--brand-border, #dfe7e2); border-radius: 999px; background: var(--brand-bg-soft, #f6faf7); font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+
+/* Settings, Receipts: the form beside a preview at the slip's own width. */
+.ux .rcpt-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 360px); gap: 16px; align-items: start; margin-top: 16px; }
+.ux .rcpt-form { display: grid; gap: 16px; min-width: 0; }
+.ux .rcpt-switches { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 4px 16px; margin-bottom: 12px; }
+.ux .rcpt-preview { position: sticky; top: 88px; }
+.ux .rcpt-frame { display: block; margin: 0 auto; width: calc(80mm + 16px); max-width: 100%; height: 620px; border: 1px solid var(--ux-line, #e3e6ea); border-radius: 8px; background: #fff; }
+.ux .rcpt-frame.is-58mm { width: calc(58mm + 16px); }
+@media (max-width: 960px) {
+    .ux .rcpt-layout { grid-template-columns: minmax(0, 1fr); }
+    .ux .rcpt-preview { position: static; }
+}

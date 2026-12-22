@@ -1,0 +1,78 @@
+/* View Reports, drawn with the kit (Shared/ui/kit.css). Sessions keep the
+   colours the POS board uses: green while live, red once ended. */
+.ux.trx .ux-panel.is-wide { width: min(1180px, 100%); }
+.ux.trx .ux-panel-body { background: var(--gray-50, #f6f8f7); }
+.ux .trx-body { display: flex; flex-direction: column; gap: 16px; }
+.ux .trx-toolbar { display: flex; flex-wrap: wrap; gap: 8px; }
+.ux .trx-inline-actions { display: inline-flex; flex-wrap: wrap; gap: 8px; }
+.ux .trx-filter-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 16px; }
+.ux .trx-filter-grid.is-more { margin-top: 14px; padding-top: 14px; border-top: 1px dashed var(--ux-line-strong); }
+.ux .trx-filter-grid .react-datepicker-wrapper { display: block; width: 100%; }
+/* The kit sizes a search box for a row; in a column its flex basis turned into height. */
+.ux .trx-filter-grid .ux-search { flex: none; max-width: none; }
+.ux.trx .react-datepicker-popper { z-index: 40; }
+.ux .trx-stats { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.ux .trx-split { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.ux .trx-split > .ux-card { margin-top: 0; }
+.ux .trx-body > .ux-card + .ux-card { margin-top: 0; }
+.ux .trx-split tfoot td, .ux .trx-items tfoot td { font-weight: 600; }
+.ux .trx-split tr.is-total td, .ux .trx-items tr.is-total td { border-top: 2px solid var(--ux-line-strong); }
+
+.ux .trx-sessions { display: flex; flex-direction: column; gap: 10px; }
+.ux .trx-session { border: 1px solid var(--ux-line); border-left-width: 5px; border-radius: 10px; background: #fff; overflow: hidden; }
+.ux .trx-session.is-live { border-left-color: #1d7a46; }
+.ux .trx-session.is-ended { border-left-color: #b42318; }
+.ux .trx-session-head, .ux .trx-order-head { display: flex; align-items: center; gap: 16px; width: 100%; padding: 12px 14px; border: 0; background: transparent; color: var(--ux-ink); font: inherit; text-align: left; cursor: pointer; }
+.ux .trx-session-head:hover, .ux .trx-order-head:hover { background: #f4f7f5; }
+.ux .trx-session-head:focus-visible, .ux .trx-order-head:focus-visible { outline: 2px solid var(--brand-secondary); outline-offset: -2px; }
+.ux .trx-session-who { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.ux .trx-session-title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ux .trx-session-title strong { font-size: 15px; overflow-wrap: anywhere; }
+.ux .trx-session-who > small, .ux .trx-order-id small { font-size: 12px; color: var(--ux-muted); overflow-wrap: anywhere; }
+.ux .trx-session-figures { display: flex; gap: 18px; flex: none; }
+.ux .trx-session-figures > span, .ux .trx-order-sum { display: flex; flex-direction: column; align-items: flex-end; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ux .trx-session-figures small, .ux .trx-order-sum small { font-size: 11px; font-weight: 500; color: var(--ux-muted); }
+.ux .trx-session-figures .is-main { font-size: 16px; }
+.ux .trx-chevron { flex: none; font-size: 18px; color: var(--ux-muted); transition: transform 0.15s; }
+.ux .is-open > button > .trx-chevron { transform: rotate(180deg); }
+.ux .trx-session-body { display: flex; flex-direction: column; gap: 14px; padding: 4px 14px 16px; border-top: 1px solid var(--ux-line); }
+.ux .trx-session-body h4 { margin: 0 0 8px; font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ux-muted); }
+.ux .trx-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 1px; margin: 10px 0 0; border: 1px solid var(--ux-line); border-radius: 8px; overflow: hidden; background: var(--ux-line); }
+.ux .trx-facts > div { padding: 8px 12px; background: #fff; }
+.ux .trx-facts dt { font-size: 12px; color: var(--ux-muted); }
+.ux .trx-facts dd { margin: 2px 0 0; font-weight: 600; overflow-wrap: anywhere; }
+.ux .trx-facts > .trx-pay-fact { grid-column: span 2; }
+.ux .trx-pays { list-style: none; margin: 2px 0 0; padding: 0; display: grid; gap: 4px; }
+.ux .trx-pays li { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.ux .trx-pays small { display: block; font-weight: 400; color: var(--ux-muted); font-size: 12px; }
+.ux .trx-pays b { font-variant-numeric: tabular-nums; white-space: nowrap; }
+@media (max-width: 560px) { .ux .trx-facts > .trx-pay-fact { grid-column: auto; } }
+.ux .trx-ledgers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.ux .trx-ledger { margin: 0; border: 1px solid var(--ux-line); border-radius: 8px; overflow: hidden; }
+.ux .trx-ledger > div { display: flex; justify-content: space-between; gap: 12px; padding: 7px 12px; border-bottom: 1px solid var(--ux-line); font-variant-numeric: tabular-nums; }
+.ux .trx-ledger > div:last-child { border-bottom: 0; }
+.ux .trx-ledger dt { color: var(--ux-soft-ink); }
+.ux .trx-ledger dd { margin: 0; font-weight: 500; }
+.ux .trx-ledger > .is-total { background: var(--gray-50, #f6f8f7); font-weight: 600; }
+.ux .trx-ledger > .is-total dd { font-weight: 700; }
+.ux .trx-ledger > .is-bad dd { color: #a32020; }
+.ux .trx-corrections ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.ux .trx-corrections li { display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; border-radius: 8px; background: #fff4e0; color: #5c3a00; font-size: 13px; }
+.ux .trx-orders { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.ux .trx-order { border: 1px solid var(--ux-line); border-radius: 8px; background: #fff; }
+.ux .trx-order-head { gap: 14px; padding: 10px 12px; }
+.ux .trx-order-id { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ux .trx-order-table { flex: none; min-width: 90px; color: var(--ux-soft-ink); }
+.ux .trx-order-tags { display: inline-flex; gap: 6px; flex: none; }
+.ux .trx-order-body { display: flex; flex-direction: column; gap: 12px; padding: 0 12px 12px; }
+.ux .trx-highlight { box-shadow: 0 0 0 3px #f2b84b; }
+@media (max-width: 1000px) {
+    .ux .trx-filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .ux .trx-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .ux .trx-split, .ux .trx-ledgers { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 640px) {
+    .ux .trx-filter-grid { grid-template-columns: minmax(0, 1fr); }
+    .ux .trx-session-head, .ux .trx-order-head { flex-wrap: wrap; }
+    .ux .trx-session-figures { width: 100%; justify-content: space-between; }
+}

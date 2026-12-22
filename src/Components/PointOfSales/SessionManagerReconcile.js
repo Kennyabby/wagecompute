@@ -4,6 +4,8 @@ import PaymentReceiptsModal from '../DashView/PaymentReceiptsModal'
 import { humanise, whenText } from '../../Resources/sessionNotices'
 import { loadReconciliation, totalsOf, businessDateOf } from '../../Resources/reconciliationData'
 import { confirmAction } from '../../Resources/confirmAction'
+import { Button, Loading, Notice } from '../Shared/ui/kit'
+import { IoCheckmarkCircle, IoCloseCircleOutline } from 'react-icons/io5'
 
 // The last step before a Session Manager starts: the money taken and the
 // debts and shortages incurred over the business day(s) the stopped Session
@@ -97,12 +99,12 @@ const SessionManagerReconcile = ({ manager, onApproved, onClose, say, nameOf }) 
                 Approve to start today&apos;s Session Manager. Decline to hold starting for everyone until it is resolved.
             </p>
             {previous?.status === 'declined' && (
-                <p className='sm-reconcile-declined'>
-                    {`Declined by ${previous.by} at ${new Date(previous.at).toLocaleString()}${previous.note ? `: ${previous.note}` : '.'}`}
-                </p>
+                <Notice tone='bad' title='Declined earlier'>
+                    {`Declined by ${previous.by} at ${new Date(previous.at).toLocaleString()}${previous.note ? `: ${previous.note}` : '.'} Check the figures again, then approve to start.`}
+                </Notice>
             )}
-            {!data && !loadError && <p>Loading the figures...</p>}
-            {loadError && <p className='sm-reconcile-declined'>{loadError}</p>}
+            {!data && !loadError && <Loading label='Loading the figures' rows={1} />}
+            {loadError && <Notice tone='bad' title='The figures did not load'>{`${loadError} Close this and press Start Session Manager again.`}</Notice>}
         </div>
     )
 
@@ -120,12 +122,12 @@ const SessionManagerReconcile = ({ manager, onApproved, onClose, say, nameOf }) 
                 <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} maxLength={1000} placeholder='For example: bank shows 12,000 less on transfers' />
             </label>
             <div className='sm-reconcile-actions'>
-                <button type='button' className='sm-reconcile-decline' disabled={!!saving || !data} onClick={() => decide('declined')}>
-                    {saving === 'declined' ? 'Declining...' : 'Decline'}
-                </button>
-                <button type='button' className='sm-reconcile-approve' disabled={!!saving || !data} onClick={() => decide('approved')}>
-                    {saving === 'approved' ? 'Approving...' : 'Approve and start'}
-                </button>
+                <Button variant='danger' className='till-end-btn' disabled={!!saving || !data} onClick={() => decide('declined')}>
+                    <IoCloseCircleOutline /> {saving === 'declined' ? 'Declining...' : 'Decline and hold starting'}
+                </Button>
+                <Button variant='primary' className='till-go' disabled={!!saving || !data} onClick={() => decide('approved')}>
+                    <IoCheckmarkCircle /> {saving === 'approved' ? 'Approving...' : 'Approve and start'}
+                </Button>
             </div>
         </div>
     )

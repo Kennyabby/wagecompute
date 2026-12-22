@@ -75,7 +75,7 @@ const CountsTab = ({ snap, may, minDate, kept, act, busy, problem, setProblem, o
         }
     }
 
-    if (!may.count) return <Empty title='Stock counts need the Adjustments permission'>Ask a workspace admin for Adjustments or Reconcile Inventory to count stock.</Empty>
+    if (!may.count) return <Empty title='Stock counts need the Adjustments permission'>Ask a workspace admin to tick Adjustments for you in Settings, Team Access. Closing counts for POS are done from Delivery, Reconcile Inventory.</Empty>
     const post = () => act('inventory/postAdjustment', { mode, location: place, postingDate: date, reason, notes, lines: entered.map((r) => (mode === 'count' ? { productId: r.key, counted: Number(r.raw) } : { productId: r.key, change: Number(r.raw) })) }, 'The count could not be sent.', (resp) => { setConfirming(false); setFigures({}); setNotes(''); if (resp?.requested && onSent) onSent() })
 
     return (

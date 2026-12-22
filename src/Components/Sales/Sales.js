@@ -41,7 +41,7 @@ const Sales = () => {
         companyRecord, centralCompany, posSettings,
         company, recoveryVal, allowBacklogs, getSessionStart,
         employees, getEmployees, getPendingSalesDates,
-        sales, setSales, getSales, months, years, initialYear,
+        sales, reversedSales, setSales, getSales, months, years, initialYear,
         allSessions, getSessionEnd, fetchAllSessions,
         sessionManagers, sessionManagerRequired,
         accommodations, getAccommodations,
@@ -2870,7 +2870,7 @@ const Sales = () => {
     }
 
     // confirmed: asked in a dialog. Without it, a second press within 12s confirms.
-    const deleteSales = async (sale, confirmed = false) => {
+    const deleteSales = async (sale, confirmed = false, reason = '') => {
         // const today = new Date()
         // let postDate = new Date(sale.postingDate).toISOString().slice(0, 10)
         // if (postDate < new Date(today.setDate(today.getDate()-1)).toISOString().slice(0, 10) && (!companyRecord?.access === 'admin' || !companyRecord?.permissions.includes('edit_ended_sessions'))){
@@ -2882,13 +2882,15 @@ const Sales = () => {
 
         if (confirmed || deleteCount === sale.createdAt) {
             setAlertState('info')
-            setAlert('Reversing Sales...')
-            const resps = await postWithResumability({
+            setAlert('Reversing the sales day...')
+            setAlertTimeout(100000)
+            // The day is kept and marked reversed; its entries are reversed
+            // on the server. Nothing is deleted.
+            const resps = await fetchServer("POST", {
                 database: company,
-                collection: "Sales",
-                update: { createdAt: sale.createdAt }
-            }, "removeDoc", server)
-            setSalesPostingOperationId(resps.operationId || null)
+                saleId: sale._id || sale.createdAt,
+                reason,
+            }, "sales/reverseSalesDay", server)
             if (resps.err) {
                 console.log(resps.mess)
                 setAlertState('info')
@@ -2906,9 +2908,9 @@ const Sales = () => {
                 setIsDebtSales(false)
                 setRecoveryEmployeeId('')
                 setAlertState('success')
-                setAlert('Sales Deleted Successfully!')
+                setAlert(`The sales day ${getDate(sale.postingDate)} is reversed and kept under Reversed sales days. It can be posted again.`)
                 setDeleteCount(0)
-                setAlertTimeout(1000)
+                setAlertTimeout(5000)
                 getSales(company)
             }
         } else {
@@ -3605,6 +3607,7 @@ const Sales = () => {
     const sort = sorts[view] || FIRST_SORT
     const setSort = (next) => setSorts((was) => ({ ...was, [view]: next }))
     const words = keyOf(query).split(/\s+/).filter(Boolean)
+    const reversedShown = (reversedSales || []).filter((sale) => inDates(sale.postingDate, saleFrom, saleTo))
     const tabRows = rowsOf[view] || []
     const shownRows = listing ? inOrder(tabRows.filter((row) => matches(row, words) && (!stateFilter || row.state === stateFilter)), sort) : []
     const narrowed = !!query.trim() || !!stateFilter
@@ -3908,6 +3911,25 @@ const Sales = () => {
                     ) : null}
                     <Field label='Debt recovered'><input name='debtRecovered' type='number' value={cents(field.debtRecovered)} disabled readOnly /></Field>
                 </div>
+                {Array.isArray(field.adjustments) && field.adjustments.length ? (
+                    <div className='sx-history'>
+                        <p className='ux-note sx-note'>A session on this line was corrected after the day was posted. The figures above include these changes, and each one has its own ledger entry.</p>
+                        <ul className='sx-history-list'>
+                            {field.adjustments.map((adjustment) => (
+                                <li key={adjustment.key}>
+                                    <span>{adjustment.postingDate}</span>
+                                    <strong>{`Debt ${Number(adjustment.debt) >= 0 ? '+' : '-'}${naira(Math.abs(Number(adjustment.debt || 0)))}`}</strong>
+                                    <span>{[
+                                        Number(adjustment.unAccountedSales) ? `Not accounted for ${Number(adjustment.unAccountedSales) > 0 ? '+' : '-'}${naira(Math.abs(Number(adjustment.unAccountedSales)))}` : '',
+                                        adjustment.by ? `by ${who(adjustment.by)}` : '',
+                                        adjustment.onSalesDay === false ? 'dated on the first open day, as the sales day is in a closed period' : '',
+                                        Number(adjustment.overRecovered) > 0 ? `${naira(adjustment.overRecovered)} paid back above the corrected debt` : '',
+                                    ].filter(Boolean).join(', ')}</span>
+                                </li>
+                            ))}
+                        </ul>
+                    </div>
+                ) : null}
                 {field.recoverdList !== undefined ? (
                     <div className='sx-history'>
                         <Button small onClick={() => {
@@ -4506,6 +4528,26 @@ const Sales = () => {
                     ) : null}
                     {saleEmployee && view === 'sales' ? <p className='ux-note sx-note'>{`Every sale by ${who(saleEmployee)} in these dates, put together as one record.`}</p> : null}
                     {view === 'recovery' ? <p className='ux-note sx-note'>Posted recoveries show on each sales day and in the debt report. Requests waiting or approved are listed here.</p> : null}
+                    {view === 'sales' && reversedShown.length ? (
+                        <details className='ux-card sx-reversed'>
+                            <summary>{`Reversed sales days in these dates (${reversedShown.length})`}</summary>
+                            <div className='ux-table-room'>
+                                <table className='ux-table'>
+                                    <thead><tr><th>Sales day</th><th>Document</th><th>Reversed</th><th>By</th><th>Why</th><th className='is-number'>Debt it held</th></tr></thead>
+                                    <tbody>{reversedShown.map((sale) => (
+                                        <tr key={String(sale._id || sale.createdAt)}>
+                                            <td data-label='Sales day'>{getDate(sale.postingDate)}</td>
+                                            <td data-label='Document'>{sale.documentNo || '-'}</td>
+                                            <td data-label='Reversed'>{sale.reversed?.at ? new Date(sale.reversed.at).toLocaleString() : '-'}</td>
+                                            <td data-label='By'>{sale.reversed?.by ? who(sale.reversed.by) : '-'}</td>
+                                            <td data-label='Why'>{sale.reversed?.reason || '-'}</td>
+                                            <td data-label='Debt it held' className='is-number'>{naira(sale.reversedTotals?.totalDebt || 0)}</td>
+                                        </tr>
+                                    ))}</tbody>
+                                </table>
+                            </div>
+                        </details>
+                    ) : null}
                     <Card flush>
                         {shownRows.length ? (
                             <Paged rows={shownRows} label={view === 'sales' ? 'sales days' : view === 'rentals' ? 'rental payments' : 'requests'} keepAs={`sales-${view}`} resetKey={`${view}|${query}|${stateFilter}|${saleFrom}|${saleTo}|${saleEmployee}|${sort.key}${sort.down}`}>{(page) => (
@@ -4541,8 +4583,11 @@ const Sales = () => {
             {panel === 'recovery' && !showDebtReport ? recoveryPanel() : null}
 
             {asking?.kind === 'reverse' ? (
-                <Dialog title={`Reverse the sales day ${getDate(asking.item.postingDate)}?`} onClose={() => setAsking(null)} onSubmit={() => { const sale = asking.item; setAsking(null); deleteSales(sale, true) }} footer={<><Button onClick={() => setAsking(null)}>Keep it</Button><Button variant='danger' type='submit'>Reverse sales day</Button></>}>
-                    <p>Its postings come out of the accounts and the day can be posted again. This cannot be undone.</p>
+                <Dialog title={`Reverse the sales day ${getDate(asking.item.postingDate)}?`} onClose={() => setAsking(null)} onSubmit={() => { const sale = asking.item; const why = asking.reason || ''; setAsking(null); deleteSales(sale, true, why) }} footer={<><Button onClick={() => setAsking(null)}>Keep it</Button><Button variant='danger' type='submit'>Reverse sales day</Button></>}>
+                    <p>Reversing entries are posted for everything this day posted, and the day can be posted again. The record is kept, marked reversed, with what it held. A day with money already paid back against it cannot be reversed; correct the session instead.</p>
+                    <Field label='Why it is reversed'>
+                        <textarea className='ux-input' rows={3} maxLength={500} value={asking.reason || ''} onChange={(e) => setAsking({ ...asking, reason: e.target.value })} placeholder='For example: posted before the sessions were corrected' />
+                    </Field>
                 </Dialog>
             ) : null}
             {asking?.kind === 'rental' ? (

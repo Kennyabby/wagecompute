@@ -1,4 +1,6 @@
 import React from 'react'
+import { Button } from '../Shared/ui/kit'
+import { IoStopCircleOutline } from 'react-icons/io5'
 
 // The End Session screens for anyone who is not an admin. They count without
 // being told what the system expects: shown the expected figures, a cashier
@@ -43,55 +45,51 @@ export const takeCount = (session, counted, payPoints, { by, at }) => {
 const digital = (payPoints) => payPoints.filter((payPoint) => payPoint !== 'cash')
 
 export const BlindCountFields = ({ payPoints, counted, onChange, disabled, locked }) => {
-    const field = (payPoint, placeholder) => (
-        <input
-            id={`count-${payPoint}`}
-            type="number"
-            name={payPoint}
-            value={counted[payPoint] ?? ''}
-            placeholder={placeholder}
-            onChange={onChange}
-            disabled={disabled || locked}
-        />
+    const field = (payPoint, label, placeholder) => (
+        <div className='ux-field' key={payPoint}>
+            <label htmlFor={`count-${payPoint}`}>{label}</label>
+            <input
+                id={`count-${payPoint}`}
+                className='ux-input'
+                type='number'
+                inputMode='decimal'
+                name={payPoint}
+                value={counted[payPoint] ?? ''}
+                placeholder={placeholder}
+                onChange={onChange}
+                disabled={disabled || locked}
+            />
+        </div>
     )
     return (
         <>
-            <p className="pos-end-review-note">
+            <p className='ux-note'>
                 {locked
                     ? 'These counts are locked. If one is wrong, ask an admin to correct it and end the session.'
                     : 'Enter what you counted for each pay point. One left empty is taken as 0.'}
             </p>
-            {digital(payPoints).length > 0 && <div className="entry-row">
-                <label>Digital Sales</label>
-                <div className="pos-count-grid">{digital(payPoints).map((payPoint) => (
-                    <div key={payPoint}>
-                        <label htmlFor={`count-${payPoint}`} style={{ fontSize: '0.75rem', opacity: 0.8 }}>{payPoint.toUpperCase()}</label>
-                        <div className="session-entry-inputs">{field(payPoint, 'Counted')}</div>
-                    </div>
-                ))}</div>
-            </div>}
-            {payPoints.includes('cash') && <div className="entry-row">
-                <label htmlFor="count-cash">Cash, including the opening cash</label>
-                <div className="session-entry-inputs">{field('cash', 'Counted Cash')}</div>
-            </div>}
+            <div className='till-fields'>
+                {digital(payPoints).map((payPoint) => field(payPoint, payPoint.toUpperCase(), 'Counted'))}
+                {payPoints.includes('cash') ? field('cash', 'Cash, including the opening cash', 'Counted cash') : null}
+            </div>
         </>
     )
 }
 
 export const BlindReview = ({ debt, locked, loading, onBack, onEnd }) => (
     <>
-        <p className="pos-end-review-total">
+        <div className={debt > 0 ? 'till-sum is-over' : 'till-sum'}>
             <span>Total debt if this session is ended now</span>
-            <strong className={debt > 0 ? 'owing' : ''}>{`₦${Number(debt || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}`}</strong>
-        </p>
-        <p className="pos-end-review-note">
+            <strong>{`₦${Number(debt || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}`}</strong>
+        </div>
+        <p className='ux-note'>
             {locked
                 ? 'The counts are now locked. If one is wrong, ask an admin to correct it and end the session.'
                 : 'You can correct your counts once. After that they are locked.'}
         </p>
-        <div className="pos-session-actions pos-end-review-actions">
-            <button type="button" className="pos-session-btn" onClick={onBack} disabled={loading}>{locked ? 'Close' : 'Back to edit'}</button>
-            <button type="button" className="pos-session-btn end" onClick={onEnd} disabled={loading}>{loading ? 'Ending...' : 'End Session'}</button>
+        <div className='till-dialog-actions'>
+            <Button onClick={onBack} disabled={loading}>{locked ? 'Close' : 'Back to edit'}</Button>
+            <Button variant='primary' className='till-stop' onClick={onEnd} disabled={loading}><IoStopCircleOutline /> {loading ? 'Ending...' : 'End session'}</Button>
         </div>
     </>
 )

@@ -1,3 +1,4 @@
+import { Button } from '../Shared/ui/kit'
 // Devices still holding POS changes the server has not received, listed by
 // order: whether each order is on the server, and what is still waiting for
 // it (the order itself, a payment, a delivery, an edit, a cancellation).
@@ -38,7 +39,7 @@ const UnsyncedDevices = ({ tills = [], refused = [], canClear, onClear }) => {
         refused.length ? `${plural(refused.length, 'change')} refused` : '',
     ].filter(Boolean).join(', ')
     return (
-        <details className='pos-unsynced' role='status'>
+        <details className='ux-card till-unsynced' role='status'>
             <summary><strong>Sales not yet on the server:</strong> {headline}</summary>
             {tills.map((till) => (
                 <div className='pos-unsynced-till' key={`${till.user}-${till.terminalId}`}>
@@ -65,9 +66,9 @@ const UnsyncedDevices = ({ tills = [], refused = [], canClear, onClear }) => {
                     {Object.keys(till.other || {}).length > 0 && <p>{`Also waiting: ${waitingFor(till.other)}.`}</p>}
                     {(till.errors || []).length > 0 && <p className='pos-unsynced-error'>{`Last error: ${String(till.errors[0]).slice(0, 180)}`}</p>}
                     {canClear && till.offline && (
-                        <button type='button' className='pos-unsynced-clear' onClick={() => onClear(till)}>
+                        <Button small onClick={() => onClear(till)}>
                             Clear this device&apos;s list
-                        </button>
+                        </Button>
                     )}
                 </div>
             ))}

@@ -67,3 +67,8 @@
     .ux .sx-places .ux-field { margin-left: 0; width: 100%; }
     .ux .sx-auto-log li { grid-template-columns: 1fr; }
 }
+
+/* Reversed sales days: kept and listed under the days, closed until opened. */
+.ux .sx-reversed { margin: 0 0 14px; }
+.ux .sx-reversed > summary { padding: 12px 16px; cursor: pointer; font-weight: 600; }
+.ux .sx-reversed[open] > summary { border-bottom: 1px solid var(--ux-line); }
