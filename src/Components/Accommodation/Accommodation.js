@@ -690,8 +690,9 @@ const Accommodation = () => {
             ) : null}
             <div className='ux-stats'>
                 <Stat label='Rooms in use today' value={totals.rooms ? `${totals.inUse} of ${totals.rooms}` : '-'} loading={loading} note={totals.rooms ? `${Math.round((totals.inUse / totals.rooms) * 100)}% full` : 'No rooms set up'} onOpen={() => { setBoardDay(today()); setTab('rooms') }} openLabel='See the rooms' />
-                <Stat label='Booked' value={money(totals.amount)} loading={loading} note={`${countOf(rows.length, 'booking', 'bookings')}, ${money(totals.paid)} paid`} />
-                <Stat label='Still owed by guests' value={money(totals.owed)} loading={loading} tone={totals.owed > 0 ? 'warn' : ''} note={totals.owing ? countOf(totals.owing, 'booking', 'bookings') : 'Nothing owed'} onOpen={totals.owing ? () => { setTab('bookings'); setFilters({ ...NO_FILTERS, guest: filters.guest, state: 'unpaid' }); setFiltersOpen(true) } : undefined} openLabel='Show the unpaid bookings' />
+                {/* Front desk screens can face guests, so booking money stays with admins. */}
+                {admin ? <Stat label='Booked' value={money(totals.amount)} loading={loading} note={`${countOf(rows.length, 'booking', 'bookings')}, ${money(totals.paid)} paid`} /> : null}
+                {admin ? <Stat label='Still owed by guests' value={money(totals.owed)} loading={loading} tone={totals.owed > 0 ? 'warn' : ''} note={totals.owing ? countOf(totals.owing, 'booking', 'bookings') : 'Nothing owed'} onOpen={totals.owing ? () => { setTab('bookings'); setFilters({ ...NO_FILTERS, guest: filters.guest, state: 'unpaid' }); setFiltersOpen(true) } : undefined} openLabel='Show the unpaid bookings' /> : null}
                 <Stat label='Payment approvals' value={countOf(livePending.length, 'waiting', 'waiting')} tone={livePending.length ? 'warn' : ''} note={approvedMine.length ? `${approvedMine.length} approved, not yet posted` : 'For approval'} onOpen={livePending.length || approvedMine.length ? () => { setTab('bookings'); setFilters({ ...NO_FILTERS, state: livePending.length ? 'waiting' : 'approved' }); setFiltersOpen(true) } : undefined} openLabel='Show the payments for approval' />
             </div>
 

@@ -4683,14 +4683,15 @@ const PointOfSales = () => {
                         onOpen={board.length ? showTables('all') : undefined}
                         openLabel={`Show every ${noun}`}
                     />
-                    <Stat
+                    {/* Cashier screens often face the customer, so till money stays with admins. */}
+                    {companyRecord?.status === 'admin' ? <Stat
                         label='Waiting to pay'
                         value={money(toPay)}
                         tone={toPay > 0 ? 'warn' : ''}
                         note={count('pay') ? `${count('pay')} ${count('pay') === 1 ? noun : `${noun}s`}` : 'Nothing waiting'}
                         onOpen={count('pay') ? showTables('pay') : undefined}
                         openLabel={`Show the ${noun}s waiting to pay`}
-                    />
+                    /> : null}
                     <Stat
                         label='To deliver'
                         value={toDeliver ? `${toDeliver} ${toDeliver === 1 ? 'order' : 'orders'}` : 'None'}
@@ -4698,11 +4699,11 @@ const PointOfSales = () => {
                         onOpen={count('deliver') ? showTables('deliver') : undefined}
                         openLabel={`Show the ${noun}s with items to deliver`}
                     />
-                    <Stat
+                    {companyRecord?.status === 'admin' ? <Stat
                         label='Paid this session'
                         value={money(tillView.paid.total)}
                         note={`${tillView.paid.count} ${tillView.paid.count === 1 ? 'order' : 'orders'} handled by ${curPosHandler ? getEmployeeName(curPosHandler) : selfName}`}
-                    />
+                    /> : null}
                 </div>
                 {shop ? (
                     <Card title='Open sales' description='Placed and not yet paid, oldest first. Open one to take payment or change it.' flush>
