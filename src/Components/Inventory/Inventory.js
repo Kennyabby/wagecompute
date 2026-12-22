@@ -25,6 +25,7 @@ import ProductionTab, { BomForm } from './ProductionTab'
 import UnitsTab from './UnitsTab'
 import Postings from './Postings'
 import ReconcileStock from './ReconcileStock'
+import ReconciliationReports from './ReconciliationReports'
 import { FIRST, NO_PRODUCT_FILTERS } from './inventoryPlace'
 import { PRODUCT_COLUMNS, countOf, money, nameOf, productRow, showDate, today } from './inventoryFields'
 import './InventoryPage.css'
@@ -88,6 +89,12 @@ const Inventory = () => {
     const [adjView, setAdjView] = useKept('adjView', 'past')
     const [trView, setTrView] = useKept('trView', 'orders')
     const [trOlder, setTrOlder] = useKept('trOlder', null)
+    // Reconciliation has two views: counting and saving, and the reports
+    // where counts are recomputed, charged and posted.
+    const [recView, setRecView] = useKept('recView', 'count')
+    const [recLink, setRecLink] = useState(null)
+    // A new ledger link starts the reports afresh; clearing a used one does not.
+    const [recLinkNo, setRecLinkNo] = useState(0)
     const [highlight, setHighlight] = useState(null)
     const [editing, setEditing] = useState(null)
     const [bomFor, setBomFor] = useState(null)
@@ -104,6 +111,8 @@ const Inventory = () => {
     const { asked: askedTab, done: doneTab } = useAskedFor('tab')
     const { asked: askedGl, done: doneGl } = useAskedFor('openGlSource')
     const { asked: askedGlDate } = useAskedFor('openGlDate')
+    const { asked: askedGlHandler } = useAskedFor('openGlHandler')
+    const { asked: askedView } = useAskedFor('view')
 
     useEffect(() => {
         storePath('inventory')
@@ -203,7 +212,7 @@ const Inventory = () => {
             if (seesTransfers) { setTab('transfers'); if (order) setTOpen(order._id) }
             doneTransfer()
         }
-        if (askedTab) { if ((askedTab !== 'transfers' || seesTransfers) && (askedTab !== 'reconcile' || mayReconcile)) setTab(askedTab); doneTab() }
+        if (askedTab && askedTab !== 'reconcile') { if (askedTab !== 'transfers' || seesTransfers) setTab(askedTab); doneTab() }
         const [type, id] = String(askedGl || '').split(':')
         if (id && type === 'InventoryTransactions') {
             const around = aroundDay(askedGlDate)
@@ -340,9 +349,33 @@ const Inventory = () => {
         { key: 'transfers', sheet: 'Transfer orders', label: 'Transfer orders', note: countOf((snap?.transfers || []).length, 'order', 'orders'), make: () => ({ columns: [{ name: 'transferNo', heading: 'Order' }, { name: 'postingDate', heading: 'Date', type: 'date' }, { name: 'from', heading: 'From' }, { name: 'to', heading: 'To' }, { name: 'status', heading: 'Status' }, { name: 'createdBy', heading: 'Written by' }, { name: 'decidedBy', heading: 'Decided by' }, { name: 'value', heading: 'Value', type: 'number' }], rows: snap?.transfers || [] }) },
     ]
 
-    // The closing count for POS places, moved here from Delivery.
-    const mayReconcile = companyRecord?.status === 'admin' || (companyRecord?.permissions || []).some((p) => p === 'all' || p === 'reconcile_inventory')
-    useEffect(() => { if (tab === 'reconcile' && !mayReconcile) setTab('overview') }, [tab, mayReconcile]) // eslint-disable-line react-hooks/exhaustive-deps
+    // The closing count for POS places and its reports, both moved here from
+    // Delivery. Each view has its own permission; the tab shows if either is held.
+    const holds = (name) => companyRecord?.status === 'admin' || (companyRecord?.permissions || []).some((p) => p === 'all' || p === name)
+    const mayReconcile = holds('reconcile_inventory')
+    const mayReview = holds('review_inventory_reconciliation')
+    const seesReconciliation = mayReconcile || mayReview
+    const shownRecView = recView === 'reports' ? (mayReview ? 'reports' : 'count') : (mayReconcile ? 'count' : 'reports')
+    useEffect(() => { if (tab === 'reconcile' && !seesReconciliation) setTab('overview') }, [tab, seesReconciliation]) // eslint-disable-line react-hooks/exhaustive-deps
+    // Links into Reconciliation do not wait for the Inventory snapshot, which
+    // someone who only counts stock may not be allowed to load.
+    useEffect(() => {
+        const [type, id] = String(askedGl || '').split(':')
+        if (type === 'POSSessions') {
+            if (mayReview) {
+                setTab('reconcile'); setRecView('reports')
+                setRecLink({ sourceId: id || '', postingDate: askedGlDate || '', employeeId: askedGlHandler || '' })
+                setRecLinkNo((n) => n + 1)
+            }
+            doneGl()
+            return
+        }
+        if (askedTab === 'reconcile') {
+            if (seesReconciliation) { setTab('reconcile'); if (askedView === 'reports' || askedView === 'count') setRecView(askedView) }
+            doneTab()
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [askedGl, askedTab, askedView])
     // A kept or linked Transfer orders tab falls back to the Overview for someone who may not see it.
     useEffect(() => { if (snap && tab === 'transfers' && !seesTransfers) setTab('overview') }, [snap, tab, seesTransfers]) // eslint-disable-line react-hooks/exhaustive-deps
     const tabs = [
@@ -353,7 +386,7 @@ const Inventory = () => {
         { key: 'counts', label: awaiting.adjustments ? `Adjustments (${awaiting.adjustments} for you)` : 'Adjustments' },
         ...(seesTransfers ? [{ key: 'transfers', label: waiting ? `Transfer orders (${waiting} waiting${forYou(awaiting.transfers)})` : 'Transfer orders' }] : []),
         { key: 'production', label: (awaiting.production || 0) + (awaiting.damage || 0) ? `Production (${(awaiting.production || 0) + (awaiting.damage || 0)} for you)` : 'Production' },
-        ...(mayReconcile ? [{ key: 'reconcile', label: 'Reconcile stock' }] : []),
+        ...(seesReconciliation ? [{ key: 'reconcile', label: 'Reconciliation' }] : []),
         { key: 'units', label: 'Units and settings' },
     ]
     const keptState = {
@@ -364,8 +397,19 @@ const Inventory = () => {
     }
 
     const body = () => {
-        // Reads its own sheet, so it does not wait for the Inventory snapshot.
-        if (tab === 'reconcile' && mayReconcile) return <ReconcileStock />
+        // Both views read their own routes, so they do not wait for the Inventory snapshot.
+        if (tab === 'reconcile' && seesReconciliation) {
+            const views = [...(mayReconcile ? [['count', 'Count and save']] : []), ...(mayReview ? [['reports', 'Reports']] : [])]
+            return (
+                <>
+                    {views.length > 1 ? <ViewSwitch label='Reconciliation' items={views} value={shownRecView} onChange={setRecView} /> : null}
+                    <p className='ux-note'>{shownRecView === 'count'
+                        ? 'Count the closing stock at each POS place, add a photo of the count, and save it. The records are compared at the end of the day.'
+                        : 'Saved counts by day and place. Admins recompute them, charge a shortage to the sessions of the day, post the difference as a stock adjustment, and record money recovered.'}</p>
+                    {shownRecView === 'count' ? <ReconcileStock /> : <ReconciliationReports key={recLinkNo} linkTo={recLink} onLinkUsed={() => setRecLink(null)} />}
+                </>
+            )
+        }
         if (failed && !snap) return <LoadFailed onRetry={load}>{failed}</LoadFailed>
         if (!snap) return <Loading label='Loading inventory' rows={6} />
         if (tab === 'products') return <ProductsTab rows={rows} snap={snap} may={may} kept={keptState} ask={ask} reload={load} onOpen={(id) => { setProblem(''); setOpenPlace(''); setOpenId(id) }} onNew={() => { setProblem(''); setEditing({ start: null }) }} onCost={setCostOf} onExport={() => setMoving(true)} onPriceList={priceList} onSettings={() => setTab('units')} />

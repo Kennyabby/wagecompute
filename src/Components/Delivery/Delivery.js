@@ -1,9 +1,17 @@
-import './Delivery.css'
-
 import React, { useState, useEffect, useContext, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import {
+    IoArrowBack, IoChevronBack, IoChevronForward, IoSyncOutline, IoListOutline, IoPlayCircleOutline,
+    IoStopCircleOutline, IoCheckmarkCircle, IoCheckmarkDoneOutline, IoClose, IoAdd, IoRemove, IoSearch,
+    IoClipboardOutline, IoDocumentTextOutline,
+} from 'react-icons/io5';
 import ContextProvider from '../../Resources/ContextProvider';
-import '../PointOfSales/PointOfSales.css'
+import { Button, Card, Dialog, Empty, Field, Loading, Notice, Paged, SearchBox, SectionHead, Stat, Tabs, Tag } from '../Shared/ui/kit';
+import TableBoard from '../PointOfSales/parts/TableBoard';
+import QtyPad from '../PointOfSales/parts/QtyPad';
+import SessionBanner, { dayClockText, runningFor } from '../PointOfSales/parts/SessionBanner';
+import '../PointOfSales/parts/posParts.css';
+import './Delivery.css';
 import SessionNotice from '../Shared/SessionNotice/SessionNotice'
 import { namesFrom, orderLines, sessionLines, humanise } from '../../Resources/sessionNotices'
 import TransactionReports from '../Shared/TransactionReports/TransactionReports';
@@ -25,8 +33,6 @@ import {
 import { syncPendingChanges, submitChange as queuePendingChange, getChangeResult } from '../../Resources/offlineSync';
 import { businessDayOf, deliveryBusinessFields } from '../../Resources/businessDay';
 import { getTerminalId } from '../../Resources/clientTxnId';
-import ReconciliationReview from './ReconciliationReview';
-import './Reconciliation.css';
 import { confirmAction } from '../../Resources/confirmAction'
 import { sellsNow, soldFrom } from '../../Resources/locations'
 import { twoDp } from '../../Resources/twoDp';
@@ -56,36 +62,24 @@ const Delivery = () => {
     const [, setOpeningCash] = useState(0);
     const [, setCountedSales] = useState({})
     const [, setPosSalesDifference] = useState({})
-    const [reviewOpen, setReviewOpen] = useState(false)
-    const [reviewDeepLink, setReviewDeepLink] = useState(null)
-    // Deep-link from the General Ledger table (Journals module): every
-    // POSSessions-sourced GL entry is an inventory shortage charge/recovery
-    // (deriveInventoryShortageRecoveryEntries), so it belongs here, not on
-    // the live POS terminal. This outer component mounts the instant
-    // /delivery loads, so detection lives here, it opens the reconciliation
-    // review directly (it isn't gated behind another screen the way
-    // POSDashboard is on /pos) and hands the target down so it can select
-    // the right posting date and expand the location holding the matching
-    // employee's shortage charge.
+    // Counting stock and the reconciliation reports moved to Inventory,
+    // Reconciliation. Links that still ask for them here, including General
+    // Ledger links to a shortage recovery saved before the move, are sent on
+    // with what they asked for, so the same record opens there.
     const deepLinkLocation = useLocation()
     const navigateTo = useNavigate()
     useEffect(() => {
         const params = new URLSearchParams(deepLinkLocation.search)
-        // The stock count moved to Inventory, Reconcile stock. Old links
-        // that asked for it here are sent there.
-        if (params.get('open') === 'reconcile') {
-            navigateTo('/inventory?tab=reconcile', { replace: true })
+        const open = params.get('open')
+        if (open === 'reconcile' || open === 'review') {
+            navigateTo(`/inventory?tab=reconcile&view=${open === 'review' ? 'reports' : 'count'}`, { replace: true })
             return;
         }
         const openGlSource = params.get('openGlSource')
-        if (!openGlSource) return;
-        const [sourceType] = openGlSource.split(':')
-        if (sourceType !== 'POSSessions') return;
-        setReviewDeepLink({
-            postingDate: params.get('openGlDate') || '',
-            employeeId: params.get('openGlHandler') || '',
-        })
-        setReviewOpen(true)
+        if (!openGlSource || openGlSource.split(':')[0] !== 'POSSessions') return;
+        const onward = new URLSearchParams({ openGlSource, openGlDate: params.get('openGlDate') || '' })
+        if (params.get('openGlHandler')) onward.set('openGlHandler', params.get('openGlHandler'))
+        navigateTo(`/inventory?${onward.toString()}`, { replace: true })
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [])
     const [startSession, setStartSession] = useState(false);
@@ -1760,18 +1754,6 @@ const Delivery = () => {
     // =========================================
     // 7. UI Interaction Handlers
     // =========================================
-    const handleKeypadClick = (value) => {
-        if (value === 'C') {
-            setQuantity('');
-        } else if (value === '.') {
-            if (!quantity.includes('.')) {
-                setQuantity(prev => prev + value);
-            }
-        } else {
-            setQuantity(prev => prev + value);
-        }
-    };
-
     const handleKeypadEnter = () => {
         if (selectedProduct && quantity) {
             handleAddItem(selectedProduct, parseFloat(quantity));
@@ -1842,12 +1824,6 @@ const Delivery = () => {
                     posDeliveryAccess.push(wrh)
                 }
             })
-        } else {
-            // wrhs.forEach((wrh)=>{
-            //     if (deliveryWrhAccess[wrh.name] && !wrh.purchase){
-            //         posDeliveryAccess.push(wrh.name)
-            //     }
-            // })
         }
 
         var salesShortages = 0
@@ -1871,255 +1847,140 @@ const Delivery = () => {
                         })
                     })
                 }
-                return ((order.sessionId === (sessionUser.curSession).i_d) && (order.handlerId === (sessionUser.profile).emailid))
             }
-
-            // else{
-            //     if (getSessionEnd(new Date(order.createdAt).getTime()) === getSessionEnd(curSession.start)
-            //         && order.delivery !== 'completed'
-            //     ){                    
-            //         order.items.forEach((item)=>{
-            //             posDeliveryAccess.forEach((posWrh)=>{
-            //                 if (item.delivery !== 'completed' && wrhCategories[posWrh].includes(item.category)){
-            //                     salesShortages += (Number(item.quantity) - Number(item.deliveredQuantity || 0)) * (order.wrh === 'vip' ? Number(item.vipPrice || item.salesPrice) : Number(item.salesPrice))
-            //                 }
-            //             })
-            //         })
-            //     }
-            // }
         })
+
+        // Name (ID) of the person whose session this is.
+        const sessionPerson = (fallback) => {
+            const id = (sessionUser === null) ? curSession?.employee_id : sessionUser.profile.emailid
+            const person = employees.find((employee) => employee.i_d === id)
+            // Someone with no employee record, such as the owner, is still named by their ID.
+            if (person) return `${`${person.firstName || ''} ${person.lastName || ''}`.trim()} (${person.i_d})`
+            return id && fallback ? `${fallback} (${id})` : fallback
+        }
+        const runsSessions = companyRecord.status === 'admin' || companyRecord.permissions?.includes('access_pos_deliveries')
+        const startPlaces = sessionUser === null
+            ? wrhs.filter((warehouse) => deliveryWrhAccess[warehouse.name] && sellsNow(warehouse)).map((warehouse) => warehouse.name)
+            : posDeliveryAccess
+        const closeStart = () => {
+            setStartSession(false)
+            setSessionUser(null)
+        }
+        const closeEnd = () => {
+            setEndSession(false)
+            setSessionUser(null)
+            setCountedSales({})
+            setPosSalesDifference({})
+        }
+        const endRecord = sessionUser?.curSession || curSession
+        const startFor = sessionPerson(curSession === null ? '' : 'Admin')
 
         return (
             <>
                 {loadSession && (
-                    <div className='openingsession' style={{ color: 'white', fontSize: '1.2rem', fontWeight: '600' }}>
-                        Loading Session...
+                    <div className='ux till-wait' role='status'>
+                        <div className='ux-card'><Loading label='Loading the session' rows={1} /></div>
                     </div>
                 )}
                 {startSession && (
-                    <div className='openingsession'>
-                        <div className="pos-session-entry">
-                            <div className="modal-header">
-                                <h2>Start Session {
-                                    [''].map((args) => {
-                                        const userProfile = employees.find((employee) => { return (employee.i_d === ((sessionUser === null) ? curSession?.employee_id : sessionUser.profile.emailid)) })
-                                        return (userProfile ? <span>{`(${userProfile.firstName})`}</span> : <span>{(curSession === null) ? '' : `(Admin)`}</span>)
-                                    })
-                                }</h2>
-                                {(companyRecord.status === 'admin' || companyRecord.permissions?.includes('access_pos_deliveries')) &&
-                                    <button
-                                        className="close-btn"
-                                        onClick={() => {
-                                            setStartSession(false)
-                                            setSessionUser(null)
-                                        }}
-                                    >×</button>
-                                }
-                            </div>
-                            <div className="form-group">
-                                <div className='entry-row'>
-                                    <label>Sales Post</label>
-                                    <select
-                                        value={wrh}
-                                        onChange={(e) => {
-                                            setWrh(e.target.value)
-                                            window.localStorage.setItem('pos-wrh', e.target.value)
-                                        }}
-                                        disabled={loading}
-                                    >
-                                        <option value={''}>Select Sales Post</option>
-                                        {sessionUser === null ? wrhs.map((warehouse, index) => (
-                                            deliveryWrhAccess[warehouse.name] && sellsNow(warehouse) && <option key={index} value={warehouse.name}>
-                                                {warehouse.name}
-                                            </option>
-                                        )) :
-                                            posDeliveryAccess.map((warehouse, index) => (
-                                                <option key={index} value={warehouse}>
-                                                    {warehouse}
-                                                </option>
-                                            ))
-                                        }
-                                    </select>
-                                </div>
-                            </div>
-                            <div className="pos-session-actions">
-                                <button
-                                    className="pos-session-btn start"
-                                    onClick={handleStartSession}
-                                    disabled={loading}
-                                >
-                                    {loading ? 'Starting...' : 'Start Session'}
-                                </button>
+                    <Dialog
+                        className='till-start-dialog'
+                        title={`Start a delivery session${startFor ? ` for ${startFor}` : ''}`}
+                        onClose={runsSessions ? closeStart : undefined}
+                        footer={(
+                            <>
+                                {runsSessions ? <Button variant='quiet' disabled={loading} onClick={closeStart}>Cancel</Button> : null}
+                                <Button variant='primary' className='till-go' onClick={handleStartSession} disabled={loading || !wrh}><IoPlayCircleOutline /> {loading ? 'Starting...' : `Start session${wrh ? ` at ${wrh}` : ''}`}</Button>
+                            </>
+                        )}
+                    >
+                        <div className='till-hero is-start'>
+                            <IoPlayCircleOutline aria-hidden='true' />
+                            <div>
+                                <strong>Not delivering yet</strong>
+                                <small>{`Once started, ${sessionPerson('this person') || 'this person'} can deliver orders${wrh ? ` at ${wrh}` : ''}.`}</small>
                             </div>
                         </div>
-                    </div>
+                        <dl className='till-facts'>
+                            <div><dt>Delivers</dt><dd>{sessionPerson('Admin') || 'You'}</dd></div>
+                            <div><dt>Sales post</dt><dd>{wrh || 'Not picked yet'}</dd></div>
+                            <div><dt>Closes by itself at</dt><dd>{dayClockText(getSessionEnd(currentTime.getTime()))}</dd></div>
+                        </dl>
+                        <div>
+                            <span className='ux-label'>Sales post</span>
+                            {startPlaces.length ? (
+                                <div className='till-method-grid' role='group' aria-label='Sales post'>
+                                    {startPlaces.map((name) => (
+                                        <button
+                                            key={name}
+                                            type='button'
+                                            className='till-method is-place'
+                                            aria-pressed={wrh === name}
+                                            disabled={loading}
+                                            onClick={() => {
+                                                setWrh(name)
+                                                window.localStorage.setItem('pos-wrh', name)
+                                            }}
+                                        >
+                                            <strong>{name}</strong>
+                                            <small>{wrh === name ? 'Delivering here' : 'Tap to pick'}</small>
+                                        </button>
+                                    ))}
+                                </div>
+                            ) : (
+                                <Notice tone='warn' title='No sales post is open to this person'>Give them Delivery access to a sales post in Settings, Users, then start the session again.</Notice>
+                            )}
+                        </div>
+                    </Dialog>
                 )}
-                {endSession && (sessionUser?.curSession || curSession) && (
-                    <div className='closingsession'>
-                        <div className="pos-session-entry">
-                            <div className="modal-header">
-                                <h2>End Session {
-                                    [''].map((args) => {
-                                        const userProfile = employees.find((employee) => { return (employee.i_d === ((sessionUser === null) ? curSession?.employee_id : sessionUser.profile.emailid)) })
-                                        return (userProfile ? <span>{`(${userProfile.firstName})`}</span> : <span>(Admin)</span>)
-                                    })
-                                }</h2>
-                                <button
-                                    className="close-btn"
-                                    onClick={() => {
-                                        setEndSession(false)
-                                        setSessionUser(null)
-                                        setCountedSales({})
-                                        setPosSalesDifference({})
-                                    }}
-                                >×</button>
-                            </div>
-                            <div className="form-group">
-                                <div className='entry-row'>
-                                    <label>Total Product Shortages</label>
-                                    <input
-                                        style={{ cursor: 'not-allowed' }}
-                                        type="number"
-                                        value={twoDp(salesShortages)}
-                                        disabled={true}
-                                        readOnly
-                                    />
-                                </div>
-                                {shortOrders.size > 0 && (
-                                    <div className="pos-pending-orders">
-                                        <h4>{`${shortOrders.size} order${shortOrders.size === 1 ? '' : 's'} not fully delivered`}</h4>
-                                        <p>These make up the shortage above.</p>
-                                        <button type="button" className="pos-session-btn" onClick={() => say({
-                                            tone: 'info',
-                                            title: `${shortOrders.size} order${shortOrders.size === 1 ? '' : 's'} not fully delivered`,
-                                            message: 'The amount on each is what is still to be delivered.',
-                                            lists: [{ title: 'Orders to deliver', lines: orderLines([...shortOrders.values()], nameOf) }],
-                                            next: 'To clear one, close the End Session box and deliver it from POS Tables.',
-                                        })}>View the orders</button>
-                                    </div>
-                                )}
-                            </div>
-                            <div className="pos-session-actions">
-                                <button
-                                    className="pos-session-btn end"
-                                    onClick={() => {
-                                        handleEndSession(salesShortages)
-                                    }}
-                                    disabled={loading}
-                                >
-                                    {loading ? 'Ending...' : 'End Session'}
-                                </button>
+                {endSession && endRecord && (
+                    <Dialog
+                        title={`End the delivery session for ${sessionPerson('Admin') || 'Admin'}`}
+                        onClose={closeEnd}
+                        footer={(
+                            <>
+                                <Button disabled={loading} onClick={closeEnd}>Cancel</Button>
+                                <Button variant='primary' className='till-stop' onClick={() => handleEndSession(salesShortages)} disabled={loading}><IoStopCircleOutline /> {loading ? 'Ending...' : 'End session'}</Button>
+                            </>
+                        )}
+                    >
+                        <div className='till-hero is-end'>
+                            <span className='till-pulse' aria-hidden='true' />
+                            <div>
+                                <strong>Session live</strong>
+                                <small>{`${endRecord.wrh ? `${endRecord.wrh}. ` : ''}Started ${dayClockText(endRecord.start)}, running ${runningFor(endRecord.start, currentTime)}. Ending it stops deliveries until a session is started again.`}</small>
                             </div>
                         </div>
-                    </div>
+                        <div className='till-sums'>
+                            <div className={salesShortages > 0 ? 'till-sum is-over' : 'till-sum'}>
+                                <span>Not delivered, product shortage</span>
+                                <strong>{money(salesShortages)}</strong>
+                            </div>
+                            <div className='till-sum'>
+                                <span>Orders not fully delivered</span>
+                                <strong>{shortOrders.size}</strong>
+                            </div>
+                        </div>
+                        {shortOrders.size > 0 ? (
+                            <Notice
+                                tone='warn'
+                                title={`${shortOrders.size} order${shortOrders.size === 1 ? '' : 's'} not fully delivered`}
+                                action={<Button small onClick={() => say({
+                                    tone: 'info',
+                                    title: `${shortOrders.size} order${shortOrders.size === 1 ? '' : 's'} not fully delivered`,
+                                    message: 'The amount on each is what is still to be delivered.',
+                                    lists: [{ title: 'Orders to deliver', lines: orderLines([...shortOrders.values()], nameOf) }],
+                                    next: 'To clear one, close the End Session box and deliver it from the tables.',
+                                })}>View the orders</Button>}
+                            >
+                                These make up the shortage above. To clear it, cancel this and deliver them from the tables.
+                            </Notice>
+                        ) : <p className='ux-note'>Everything ordered at this person's sales posts has been delivered.</p>}
+                    </Dialog>
                 )}
             </>
         );
     };
-
-    const renderKeypad = () => (
-        <div className="keypad-section">
-            <div className="quantity-display">{quantity || '0'}</div>
-            <div className="keypad-grid">
-                {['7', '8', '9', '4', '5', '6', '1', '2', '3', 'C', '0', '.'].map(key => (
-                    <button
-                        key={key}
-                        className="keypad-btn"
-                        onClick={() => handleKeypadClick(key)}
-                    >
-                        {key}
-                    </button>
-                ))}
-                <button
-                    className="keypad-btn enter"
-                    onClick={() => handleKeypadEnter()}
-                    disabled={!selectedProduct || !quantity}
-                >
-                    Enter
-                </button>
-            </div>
-        </div>
-    );
-
-    const renderOrderScreen = () => (
-        <div className="order-screen">
-            <div className="order-entry">
-                <div className="selected-items">
-                    {currentOrder.items.map(item => (
-                        (item.delivery !== 'completed') && wrhCategories[wrh].includes(item.category) &&
-                        <div
-                            key={item.id}
-                            className="selected-item"
-                            onClick={() => {
-                                if (selectedProduct?.i_d !== item.i_d) {
-                                    setSelectedProduct(item)
-                                }
-                            }}
-                        >
-                            <span>{`[${item.i_d}] ${item.name}`}</span>
-                            <span>{Number(item.orderQuantity || (item.remainingQuantity || item.quantity))}</span>
-                            {/* {!curSession.type === 'delivery' && <span>₦{wrh === 'vip' ? ((item.vipPrice || item.salesPrice) * item.quantity) : (item.salesPrice * item.quantity)}</span>} */}
-                            {(currentOrder.status === 'new' || currentOrder.delivery === 'pending') && <button
-                                className="remove-btn"
-                                onClick={() => {
-                                    if (selectedProduct?.i_d === item.i_d) {
-                                        handleRemoveItem(item.i_d)
-                                    }
-                                }}
-                            >
-                                ×
-                            </button>}
-                        </div>
-                    ))}
-                </div>
-                {selectedProduct && renderKeypad()}
-                {(currentOrder.delivery !== 'cancelled' && currentOrder.delivery !== 'completed')
-                    && <button
-                        className="place-order-btn"
-                        onClick={() => {
-                            var totalItems = 0
-                            var deliveredQuantity = 0
-                            currentOrder.items.forEach((item) => {
-                                if (wrhCategories[wrh].includes(item.category)) {
-                                    totalItems += Number(item.quantity)
-                                    deliveredQuantity += Number(item?.deliveredQuantity || 0)
-                                    return Number(item?.deliveredQuantity || 0) > 0
-                                }
-                            })
-                            if (deliveredQuantity < totalItems) {
-                                handleOrderDelivery(currentOrder, posCurrentOrder)
-                            } else {
-                                setAlertState('error')
-                                setAlert('Nothing to Post. You Have Completed Your Delivery!')
-                                setAlertTimeout(3000)
-                            }
-                        }}
-                        disabled={currentOrder?.items.length === 0 || placingOrder || ((companyRecord?.status !== 'admin' && !companyRecord?.permissions.includes('access_pos_sessions')) && (curSession.wrh !== wrh)) || !curSession.active || currentOrder.status === 'cancelled'}
-                    >
-                        Place Delivery (#{currentOrder.orderNumber})
-                    </button>}
-            </div>
-            <div className="products-panel">
-
-                <div className="orders-grid">
-                    <OrdersModal
-                        tableOrders={tableOrders}
-                        handleOrderSelect={handleOrderSelect}
-                        tables={tables}
-                        wrh={wrh}
-                        wrhCategories={wrhCategories}
-                        currentOrder={currentOrder}
-                        setCurrentOrder={setCurrentOrder}
-                        curSession={curSession}
-                        employees={employees}
-                        updateInventory={updateInventory}
-                        cancelling={cancelling}
-                        setCancelling={setCancelling}
-                    />
-                </div>
-            </div>
-        </div>
-    );
 
     const [currentTime, setCurrentTime] = useState(new Date());
 
@@ -2139,94 +2000,343 @@ const Delivery = () => {
         });
     };
 
+    const money = (value) => `₦${Number(value || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+    const placeName = (name) => String(name || '').replace(/\b\w/g, (c) => c.toUpperCase())
+    const seesAllSessions = companyRecord?.status === 'admin' || companyRecord?.permissions?.includes('access_pos_deliveries')
+    const selfName = companyRecord?.access === 'admin' ? 'Super Admin' : `${getEmployeeName(companyRecord?.emailid)} (${companyRecord?.emailid})`
+
+    const leaveOrderScreen = () => {
+        fetchTables(company)
+        setTableOrders([])
+        setActiveScreen('home')
+        setCurrentTable(null)
+        setCurrentOrder(null)
+        setPlacingOrder(false)
+        setMakingPayment(false)
+        setDeliveryCompleted(false)
+    }
+
+    // Every warning says what to do about it.
+    const renderSessionNotices = (compact = false) => (
+        <>
+            {!isLive ? (
+                <div className='ux-message'>
+                    <Notice tone='bad' title='Not connected to the server' action={<Button small disabled={isSyncing} onClick={handleSyncOfflineDelivery}>{isSyncing ? 'Syncing...' : 'Sync now'}</Button>}>
+                        {liveErrorMessages ? `${liveErrorMessages}. ` : ''}Deliveries are kept on this device and sent when the connection is back. Press Sync now once the network returns.
+                    </Notice>
+                </div>
+            ) : null}
+            {compact ? null : renderSessionBanner()}
+        </>
+    )
+
+    const mySessionState = () => {
+        if (!curSession) return loadSession ? 'checking' : 'none'
+        if (!sessionEnded) return 'live'
+        return (curSession.end || !curSession.active) ? 'ended' : 'over'
+    }
+
+    const renderSessionBanner = (compact = false) => {
+        const state = mySessionState()
+        const owner = curSession ? employees.find((employee) => employee.i_d === curSession.employee_id) : null
+        const person = curSession
+            ? (owner ? `${`${owner.firstName || ''} ${owner.lastName || ''}`.trim()} (${owner.i_d})` : curSession.employee_id)
+            : ''
+        const stopped = ['ended', 'over', 'none'].includes(state)
+        return (
+            <SessionBanner
+                state={state}
+                person={person}
+                place={curSession?.wrh ? placeName(curSession.wrh) : ''}
+                start={curSession?.start}
+                end={curSession?.end}
+                closes={curSession?.start ? getSessionEnd(curSession.start) : null}
+                now={currentTime}
+                compact={compact}
+                onOpen={compact && stopped && seesAllSessions ? () => setViewSessions(true) : undefined}
+                hint={stopped && !seesAllSessions ? 'Ask your supervisor to start one.' : ''}
+                action={stopped && seesAllSessions ? <Button small onClick={() => setViewSessions(true)}><IoListOutline /> Open all sessions</Button> : null}
+            />
+        )
+    }
+
+    // How many of an item this delivery takes, and how many are still owed.
+    const takeOf = (item) => Number(item.orderQuantity || (item.remainingQuantity || item.quantity))
+    const leftOf = (item) => {
+        const placed = (posCurrentOrder?.items || []).find((itm) => itm.i_d === item.i_d) || item
+        return Number(placed.quantity || 0) - Number(placed.deliveredQuantity || 0)
+    }
+    const setTake = (item, next) => {
+        if (next <= 0) handleRemoveItem(item.i_d)
+        else handleAddItem(item, next)
+    }
+    const closeQtyPad = () => {
+        setSelectedProduct(null)
+        setQuantity('')
+    }
+    const enterQty = () => {
+        // 0 takes the item off this delivery, as the minus button does.
+        if (selectedProduct && quantity !== '' && Number(quantity) <= 0) {
+            handleRemoveItem(selectedProduct.i_d)
+            closeQtyPad()
+            return
+        }
+        handleKeypadEnter()
+    }
+
+    const placeDelivery = () => {
+        var totalItems = 0
+        var deliveredQuantity = 0
+        currentOrder.items.forEach((item) => {
+            if (wrhCategories[wrh].includes(item.category)) {
+                totalItems += Number(item.quantity)
+                deliveredQuantity += Number(item?.deliveredQuantity || 0)
+            }
+        })
+        if (deliveredQuantity < totalItems) {
+            handleOrderDelivery(currentOrder, posCurrentOrder)
+        } else {
+            setAlertState('error')
+            setAlert('Nothing to Post. You Have Completed Your Delivery!')
+            setAlertTimeout(3000)
+        }
+    }
+
+    const DELIVERY_STATE = { pending: 'waiting for delivery', completed: 'delivered', cancelled: 'cancelled' }
+
+    const renderOrderScreen = () => {
+        const lines = currentOrder.items.filter((item) => item.delivery !== 'completed' && wrhCategories[wrh]?.includes(item.category))
+        const canChange = currentOrder.status === 'new' || currentOrder.delivery === 'pending'
+        const deliverable = currentOrder.delivery !== 'cancelled' && currentOrder.delivery !== 'completed'
+        const blocked = currentOrder?.items.length === 0 || placingOrder
+            || ((companyRecord?.status !== 'admin' && !companyRecord?.permissions.includes('access_pos_sessions')) && (curSession.wrh !== wrh))
+            || !curSession.active || currentOrder.status === 'cancelled'
+        const taking = lines.reduce((sum, item) => sum + takeOf(item), 0)
+        const deliveryText = currentOrder.status === 'new' ? 'no order picked' : (DELIVERY_STATE[currentOrder.delivery] || currentOrder.delivery || 'not started')
+        return (
+            <>
+                <div className='till-screen'>
+                    <SectionHead
+                        title={<span className='till-title'>{currentOrder.tableName}{renderSessionBanner(true)}</span>}
+                        description={`${currentOrder.orderNumber ? `Order #${currentOrder.orderNumber}, ` : ''}${deliveryText}. ${placeName(wrh)}, delivered by ${selfName}.`}
+                        actions={(
+                            <>
+                                <Button disabled={placingOrder} onClick={leaveOrderScreen}><IoArrowBack /> Back to tables</Button>
+                                <Button iconOnly aria-label='Previous table' title='Previous table' onClick={() => switchTable({ target: { name: 'prevTable' } })}><IoChevronBack /></Button>
+                                <Button iconOnly aria-label='Next table' title='Next table' onClick={() => switchTable({ target: { name: 'nextTable' } })}><IoChevronForward /></Button>
+                                {(companyRecord?.status === 'admin' || companyRecord?.permissions.includes('place_multiple_deliveries')) && (
+                                    <Button disabled={placingOrder} onClick={() => postAllDeliveries()} title='Delivers what is left on every order at this table'>
+                                        <IoCheckmarkDoneOutline /> Deliver every order here
+                                    </Button>
+                                )}
+                            </>
+                        )}
+                    />
+                    {renderSessionNotices(true)}
+                    <div className='till-work'>
+                        <Card title='Orders at this table' description='Pick an order to deliver what is left on it.' flush>
+                            <OrdersModal
+                                tableOrders={tableOrders}
+                                handleOrderSelect={handleOrderSelect}
+                                tables={tables}
+                                wrh={wrh}
+                                wrhCategories={wrhCategories}
+                                currentOrder={currentOrder}
+                                setCurrentOrder={setCurrentOrder}
+                                curSession={curSession}
+                                employees={employees}
+                                updateInventory={updateInventory}
+                                cancelling={cancelling}
+                                setCancelling={setCancelling}
+                            />
+                        </Card>
+                        <Card
+                            className='till-order-card'
+                            title='To deliver'
+                            description={lines.length ? `${lines.length} ${lines.length === 1 ? 'item' : 'items'} from ${placeName(wrh)}` : 'Nothing left here'}
+                            actions={currentOrder.orderNumber && currentOrder.status !== 'new'
+                                ? <Tag tone={{ pending: 'warn', completed: 'good', cancelled: 'bad' }[currentOrder.delivery] || 'info'}>{deliveryText.replace(/^./, (c) => c.toUpperCase())}</Tag>
+                                : null}
+                            flush
+                        >
+                            <div className='till-ticket'>
+                                <div className='till-lines'>
+                                    {lines.length ? lines.map((item) => {
+                                        const take = takeOf(item)
+                                        const left = leftOf(item)
+                                        return (
+                                            <div key={item.i_d} className='till-line'>
+                                                <div className='till-line-name'>
+                                                    <strong>{item.name}</strong>
+                                                    <span className='ux-note'>{`${item.i_d}. ${left.toLocaleString(undefined, { maximumFractionDigits: 2 })} of ${Number(item.quantity || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })} still to deliver`}</span>
+                                                </div>
+                                                {canChange ? (
+                                                    <div className='till-step' role='group' aria-label={`Quantity of ${item.name} to deliver`}>
+                                                        <Button small iconOnly aria-label={`One less ${item.name}`} title={take <= 1 ? 'Take it off this delivery' : 'One less'} onClick={() => setTake(item, take - 1)}><IoRemove /></Button>
+                                                        <button type='button' className='till-qty' aria-label={`Type how many ${item.name} to deliver`} title='Type a quantity' onClick={() => { setQuantity(''); setSelectedProduct(item) }}>{take.toLocaleString(undefined, { maximumFractionDigits: 2 })}</button>
+                                                        <Button small iconOnly aria-label={`One more ${item.name}`} title={take >= left ? 'That is all that is left to deliver' : 'One more'} disabled={take >= left} onClick={() => setTake(item, take + 1)}><IoAdd /></Button>
+                                                    </div>
+                                                ) : <span className='till-qty is-fixed'>x {take.toLocaleString(undefined, { maximumFractionDigits: 2 })}</span>}
+                                                {canChange ? <Button small iconOnly variant='quiet' aria-label={`Leave ${item.name} out of this delivery`} title='Leave out of this delivery' onClick={() => handleRemoveItem(item.i_d)}><IoClose /></Button> : null}
+                                            </div>
+                                        )
+                                    }) : (
+                                        <Empty title={currentOrder.status === 'new' ? 'Pick an order' : 'Nothing left to deliver here'}>
+                                            {currentOrder.status === 'new'
+                                                ? 'Pick one from the orders at this table to see what is left to deliver.'
+                                                : `Every item from ${placeName(wrh)} on this order has been delivered, or was left out. Pick the order again to bring back an item you left out.`}
+                                        </Empty>
+                                    )}
+                                </div>
+                                <div className='till-foot'>
+                                    <div className='till-total'><span>Delivering now</span><strong>{taking.toLocaleString(undefined, { maximumFractionDigits: 2 })} {taking === 1 ? 'item' : 'items'}</strong></div>
+                                    {deliverable && currentOrder.orderNumber && currentOrder.status !== 'new' ? <small className='dlv-foot-note'>Order #{currentOrder.orderNumber}</small> : null}
+                                    {deliverable ? (
+                                        <Button variant='primary' className='till-go' onClick={placeDelivery} disabled={blocked}>
+                                            <IoCheckmarkCircle /> {placingOrder ? 'Delivering...' : 'Deliver this order'}
+                                        </Button>
+                                    ) : null}
+                                    {deliverable && !curSession.active ? <small className='dlv-foot-note'>Your session has ended. Ask your supervisor to start one before delivering.</small> : null}
+                                </div>
+                            </div>
+                        </Card>
+                    </div>
+                </div>
+                <Button
+                    variant='primary'
+                    className='till-see-order'
+                    onClick={() => document.querySelector('.till-order-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                >
+                    <span>See what to deliver</span>
+                    <strong>{taking.toLocaleString(undefined, { maximumFractionDigits: 2 })} {taking === 1 ? 'item' : 'items'}</strong>
+                </Button>
+                {selectedProduct && <QtyPad
+                    title={`How many ${selectedProduct.name} to deliver`}
+                    note={`Up to ${leftOf(selectedProduct).toLocaleString(undefined, { maximumFractionDigits: 2 })} are left to deliver. 0 leaves it out of this delivery.`}
+                    value={quantity}
+                    onChange={setQuantity}
+                    onEnter={enterQty}
+                    onClose={closeQtyPad}
+                    enterLabel='Set quantity'
+                />}
+            </>
+        )
+    };
+
+    // Opening a table, or stepping to the next one, brings the whole order
+    // screen into view: header buttons, orders and what to deliver together.
+    const orderScreenKey = activeScreen === 'order' ? `${currentOrder?.tableName || ''}|${currentOrder?.orderNumber || ''}` : ''
+    useEffect(() => {
+        if (!orderScreenKey) return
+        const frame = window.requestAnimationFrame(() => {
+            document.querySelector('.till-screen')?.scrollIntoView({ block: 'start' })
+        })
+        return () => window.cancelAnimationFrame(frame)
+    }, [orderScreenKey])
+
+    // Which tables the board shows; the figures above it set this too.
+    const [tableShow, setTableShow] = useState('all')
+
+    const renderHome = () => {
+        const places = wrhs
+            .filter((wh) => wh?.productCategories?.length
+                && (curSession?.wrh === wh.name || (sellsNow(wh) && (companyRecord?.status === 'admin' || companyRecord?.permissions.includes('access_pos_sessions'))))
+                && deliveryWrhAccess[wh.name])
+            .map((wh) => wh.name)
+        const dayText = (date) => date.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
+        const sessionText = curSession?.start ? dayText(new Date(curSession.start)) : 'none open'
+        const board = [...orderTables]
+            .sort((a, b) => parseInt(a.name.replace(/[^0-9]/g, '')) - parseInt(b.name.replace(/[^0-9]/g, '')))
+            .map((table) => {
+                const who = table.activeOrders > 0 && table.tableUser ? `${table.tableUser.firstName || ''} ${table.tableUser.lastName || ''}`.trim() : ''
+                const state = table.status !== 'available' ? 'taken' : (table.activeOrders > 0 ? 'deliver' : 'free')
+                return { key: table.i_d ?? table.name, name: table.name, state, toDeliver: state === 'taken' ? 0 : Number(table.activeOrders || 0), who, table }
+            })
+        const count = (state) => board.filter((t) => t.state === state).length
+        const shown = tableShow === 'all' ? board : board.filter((t) => t.state === tableShow)
+        const ordersWaiting = board.reduce((sum, t) => sum + Number(t.toDeliver || 0), 0)
+        const itemsWaiting = orderTables.reduce((sum, table) => sum + (table.pendingItems || []).reduce((n, item) => n + Math.max(0, Number(item.quantity || 0) - Number(item.deliveredQuantity || 0)), 0), 0)
+        const showTables = (state) => () => {
+            setTableShow(state)
+            document.querySelector('.till-board-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+        }
+        return (
+            <>
+                <SectionHead
+                    title='Delivery'
+                    description={`${wrh ? `${placeName(wrh)}. ` : ''}Session of ${sessionText}. ${dayText(currentTime)}, ${formatTime(currentTime)}. Signed in as ${selfName}.`}
+                    actions={(
+                        <>
+                            <Button disabled={isSyncing} onClick={handleSyncOfflineDelivery}><IoSyncOutline /> {isSyncing ? 'Syncing...' : 'Sync now'}</Button>
+                            {seesAllSessions ? <Button onClick={() => setViewSessions(true)}><IoListOutline /> All sessions</Button> : null}
+                        </>
+                    )}
+                />
+                {renderSessionNotices()}
+                {places.length ? (
+                    <Tabs
+                        label='Sales post'
+                        items={places.map((name) => ({ key: name, label: placeName(name) }))}
+                        value={wrh}
+                        onChange={(name) => {
+                            setWrh(name)
+                            window.localStorage.setItem('pos-wrh', name)
+                        }}
+                    />
+                ) : null}
+                <div className='ux-stats'>
+                    <Stat
+                        label='Tables waiting'
+                        value={board.length ? `${count('deliver')} of ${board.length}` : '-'}
+                        tone={count('deliver') ? 'warn' : ''}
+                        note={count('deliver') ? 'Have items to deliver' : 'Nothing waiting'}
+                        onOpen={count('deliver') ? showTables('deliver') : undefined}
+                        openLabel='Show the tables waiting for delivery'
+                    />
+                    <Stat label='Orders to deliver' value={ordersWaiting || 'None'} note={`From ${placeName(wrh) || 'this sales post'}`} onOpen={count('deliver') ? showTables('deliver') : undefined} openLabel='Show the tables waiting for delivery' />
+                    <Stat label='Items to deliver' value={itemsWaiting ? itemsWaiting.toLocaleString(undefined, { maximumFractionDigits: 2 }) : 'None'} note='Ordered, not yet given' />
+                    <Stat label='This device' value={isLive ? 'Online' : 'Offline'} tone={isLive ? '' : 'bad'} note={isLive ? (sessionEnded ? 'Your session has ended' : 'Live session') : 'Not connected'} />
+                </div>
+                <Card
+                    className='till-board-card'
+                    title='Tables'
+                    description='Open a table to deliver what was ordered there.'
+                    actions={(
+                        <>
+                            <Tag tone={!isLive ? 'bad' : sessionEnded ? 'warn' : 'good'}>{!isLive ? 'Offline' : sessionEnded ? 'Session ended' : 'Live session'}</Tag>
+                            <label className='till-inline'>
+                                Show
+                                <select className='ux-input' value={tableShow} onChange={(e) => setTableShow(e.target.value)}>
+                                    <option value='all'>All ({board.length})</option>
+                                    <option value='deliver'>To deliver ({count('deliver')})</option>
+                                    <option value='free'>Nothing to deliver ({count('free')})</option>
+                                    <option value='taken'>In use by others ({count('taken')})</option>
+                                </select>
+                            </label>
+                        </>
+                    )}
+                >
+                    <TableBoard
+                        tables={shown}
+                        onOpen={(t) => handleTableSelect(t.table)}
+                        money={money}
+                        emptyTitle={board.length ? `No tables are ${{ deliver: 'waiting for delivery', free: 'clear', taken: 'in use by others' }[tableShow] || 'here'}` : 'No tables yet'}
+                        emptyText={board.length
+                            ? <Button small onClick={() => setTableShow('all')}>Show every table</Button>
+                            : (places.length ? 'Set the number of tables in POS settings.' : 'You have no sales post to deliver from. Ask an admin to give you access to one, or to start a session for you.')}
+                    />
+                </Card>
+            </>
+        )
+    }
+
     const renderScreen = () => {
         switch (activeScreen) {
             case 'home':
-                return (
-                    <>
-                        <div className='pos-wh-cover' onClick={(e) => {
-                            const name = e.target.getAttribute('name')
-                            if (name) {
-                                setWrh(name)
-                                window.localStorage.setItem('pos-wrh', name)
-                            }
-                        }}>
-                            {
-                                wrhs.map((wh, id) => {
-                                    if (wh?.productCategories?.length && (curSession?.wrh === wh.name || (sellsNow(wh) && (companyRecord?.status === 'admin' || companyRecord?.permissions.includes('access_pos_sessions'))))) {
-                                        return (deliveryWrhAccess[wh.name] && <div key={id} className={'slprwh ' + (wrh === wh.name ? 'slprwh-clicked' : '')} name={wh.name}>{wh.name}</div>)
-                                    }
-                                    return undefined
-                                })
-                            }
-
-                            {
-                                <div className={'live-nav'}>
-                                    {<button
-                                        className="delivery-page-action-btn"
-                                        onClick={handleSyncOfflineDelivery}
-                                        disabled={isSyncing}
-                                    >
-                                        {isSyncing ? 'Syncing...' : 'Sync()'}
-                                    </button>}
-                                    {(companyRecord?.status === 'admin' || companyRecord?.permissions.includes('access_pos_deliveries')) && <button
-                                        className="delivery-page-action-btn"
-                                        onClick={() => setViewSessions(true)}
-                                    >
-                                        All Sessions
-                                    </button>}
-                                    <span className={isLive ? (sessionEnded ? "session-ended" : "live-state") : "error-state"}>{isLive ? (sessionEnded ? 'Session Ended' : 'Live Session') : liveErrorMessages}</span>
-                                </div>
-                            }
-
-
-                        </div>
-                        <div className="pos-time-display">
-                            <div>Session: {new Date(curSession?.start).toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</div>
-                            <p></p>
-                            <div>Date: {currentTime.toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</div>
-                            <div className="time">{formatTime(currentTime)}</div>
-                            <div style={{ fontWeight: 'bold' }}>User: {companyRecord?.access === 'admin' ? 'Super Admin' : getEmployeeName(companyRecord?.emailid)}</div>
-                        </div>
-                        <div className="pos-tables-layout">
-                            {/* <div 
-                                className="add-table-box"
-                                onClick={handleAddTableClick}
-                            >
-                                <div className="plus-icon">+</div>
-                                <div className="add-text">Add Table</div>
-                            </div> */}
-                            {[...orderTables]
-                                .sort((a, b) => {
-                                    const numA = parseInt(a.name.replace(/[^0-9]/g, ''));
-                                    const numB = parseInt(b.name.replace(/[^0-9]/g, ''));
-                                    return numA - numB;
-                                })
-                                .map(table => (
-                                    <div
-                                        key={table.i_d}
-                                        className={`pos-table1 tables-${table.status}`}
-                                        onClick={() => handleTableSelect(table)}
-                                    >
-                                        {table.name}
-                                        {table.activeOrders > 0 && (
-                                            <div className={table.status === 'available' ? "order-count" : "order-count table-unavailable"}>
-                                                {table.activeOrders}
-                                            </div>
-                                        )}
-                                        {table.activeOrders > 0 && (
-                                            <div className="table-user">
-                                                {`${table.tableUser.firstName} ${table.tableUser.lastName}`}
-                                            </div>
-                                        )}
-                                    </div>
-                                ))}
-                        </div>
-                    </>
-                );
+                return renderHome();
 
             case 'order':
-                return renderOrderScreen();
+                return currentOrder ? renderOrderScreen() : null;
 
             default:
                 return null;
@@ -2236,39 +2346,29 @@ const Delivery = () => {
     // =========================================
     // 9. Modal Components
     // =========================================
-    const TableModal = () => (
-        <div className="modal-overlay">
-            <div className="modal-content">
-                <div className="modal-header">
-                    <h3>Create New Table</h3>
-                </div>
-
-                <div className="form-group">
-                    <label>Table Name</label>
-                    <input
-                        type="text"
-                        value={newTableData.name}
-                        onChange={(e) => setNewTableData({ ...newTableData, name: e.target.value })}
-                    />
-                </div>
-                <div className="form-group">
-                    <label>Capacity</label>
-                    <input
-                        type="number"
-                        value={twoDp(newTableData.capacity)}
-                        onChange={(e) => setNewTableData({ ...newTableData, capacity: e.target.value })}
-                    />
-                </div>
-                <div className="modal-actions">
-                    <button className="modal-btn cancel" onClick={() => setShowNewTableModal(false)}>
-                        Cancel
-                    </button>
-                    <button className="modal-btn save" onClick={handleCreateTable}>
-                        Create Table
-                    </button>
-                </div>
+    // Called as a function, not mounted as a component made inside the page,
+    // which would be a new one on every render and drop focus after each letter.
+    const renderTableModal = () => (
+        <Dialog
+            title='Add a table'
+            onClose={() => setShowNewTableModal(false)}
+            onSubmit={handleCreateTable}
+            footer={(
+                <>
+                    <Button onClick={() => setShowNewTableModal(false)}>Cancel</Button>
+                    <Button variant='primary' type='submit'>Add the table</Button>
+                </>
+            )}
+        >
+            <div className='till-fields'>
+                <Field label='Table name'>
+                    <input type="text" value={newTableData.name} onChange={(e) => setNewTableData({ ...newTableData, name: e.target.value })} />
+                </Field>
+                <Field label='Seats'>
+                    <input type="number" value={twoDp(newTableData.capacity)} onChange={(e) => setNewTableData({ ...newTableData, capacity: e.target.value })} />
+                </Field>
             </div>
-        </div>
+        </Dialog>
     );
 
 
@@ -2300,21 +2400,9 @@ const Delivery = () => {
     // 11. Main Render
     // =========================================
     return (
-        <div className="pos-container" ref={posContainerRef}>
+        <div className="pos-container is-kit" ref={posContainerRef}>
             <SessionNotice notice={notice} onClose={() => setNotice(null)} />
             {(loadSession || startSession || endSession) && renderSessionEntry()}
-            {reviewOpen && <ReconciliationReview
-                companyRecord={companyRecord}
-                getEmployeeName={getEmployeeName}
-                allSessions={allSessions}
-                allDeliverySessions={allDeliverySessions}
-                setReviewOpen={(open) => { setReviewOpen(open); if (!open) setReviewDeepLink(null); }}
-                setAlert={setAlert}
-                setAlertState={setAlertState}
-                setAlertTimeout={setAlertTimeout}
-                initialPostingDate={reviewDeepLink?.postingDate || null}
-                initialEmployeeId={reviewDeepLink?.employeeId || null}
-            />}
             {viewSesions ?
                 <DeliveryDashboard
                     say={say}
@@ -2347,79 +2435,29 @@ const Delivery = () => {
                     deliveryWrhAccess={deliveryWrhAccess}
                     allSessionOrders={allSessionOrders}
                     getPosOrders={getPosOrders}
-                    setReviewOpen={setReviewOpen}
                     getSessionSales={getSessionSales}
                     setAlertState={setAlertState}
                     setAlert={setAlert}
                     setAlertTimeout={setAlertTimeout}
                 /> :
-                <div>
-                    {activeScreen === 'order' && (
-                        <div className="pos-mini-header">
-                            <div className="header-info">
-                                <span className="table-name">{currentOrder.tableName}</span>
-                                {currentOrder.orderNumber && (
-                                    <span className="order-number">#{currentOrder.orderNumber}</span>
-                                )}
-                                {
-                                    <span className={isLive ? (sessionEnded ? "session-ended" : "live-state") : "error-state"}>{isLive ? (sessionEnded ? 'Session Ended' : 'Live Session') : liveErrorMessages}</span>
-                                }
-                            </div>
-                            <div className="header-actions">
-                                {(companyRecord?.status === 'admin' || companyRecord?.permissions.includes('place_multiple_deliveries')) && <button
-                                    className="delivery-page-action-btn"
-                                    disabled={placingOrder}
-                                    onClick={() => {
-                                        postAllDeliveries()
-                                    }}
-                                >
-                                    Post All Deliveries
-                                </button>}
-                                <button
-                                    name="prevTable"
-                                    className='delivery-page-action-btn'
-                                    onClick={switchTable}
-                                >
-                                    {'<'}
-                                </button>
-                                <span style={{ margin: "auto" }}>{'.'}</span>
-                                <button
-                                    name="nextTable"
-                                    className='delivery-page-action-btn'
-                                    onClick={switchTable}
-                                >
-                                    {'>'}
-                                </button>
-                                <button
-                                    className="delivery-page-action-btn"
-                                    // disabled={makingPayment}
-                                    onClick={() => {
-                                        fetchTables(company)
-                                        setTableOrders([])
-                                        setActiveScreen('home')
-                                        setCurrentTable(null)
-                                        setCurrentOrder(null)
-                                        setPlacingOrder(false)
-                                        setMakingPayment(false)
-                                        setDeliveryCompleted(false)
-                                    }}
-                                >
-                                    Back to Tables
-                                </button>
-                            </div>
-                        </div>
-                    )}
-                    <div className="pos-content">
-                        {renderScreen()}
-                    </div>
-                    {showNewTableModal && <TableModal />}
-                </div>
+                <main className='ux posx'>
+                    {renderScreen()}
+                    {showNewTableModal && renderTableModal()}
+                </main>
             }
         </div>
     );
 };
 
 export default Delivery;
+
+const ORDER_KINDS = [
+    { key: 'all', label: 'All', test: () => true },
+    { key: 'pending', label: 'To deliver', test: (order) => order.delivery === 'pending' && order.status !== 'cancelled' },
+    { key: 'completed', label: 'Delivered', test: (order) => order.delivery === 'completed' },
+    { key: 'cancelled', label: 'Cancelled', test: (order) => order.status === 'cancelled' },
+]
+const PAYMENT = { new: ['Not placed', ''], pending: ['Not paid', 'warn'], completed: ['Paid', 'good'], cancelled: ['Cancelled', 'bad'] }
 
 const OrdersModal = ({ tableOrders, wrh, wrhCategories, handleOrderSelect,
     tables, currentOrder, setCurrentOrder, curSession, employees,
@@ -2435,6 +2473,8 @@ const OrdersModal = ({ tableOrders, wrh, wrhCategories, handleOrderSelect,
         company,
     } = useContext(ContextProvider);
     const [pendingDeliveries, setPendingDeliveries] = useState([])
+    const [kind, setKind] = useState('all')
+    const [query, setQuery] = useState('')
     useEffect(() => {
         setPendingDeliveries(tableOrders.filter((tableOrder) => {
             return tableOrder.delivery === 'pending'
@@ -2446,6 +2486,11 @@ const OrdersModal = ({ tableOrders, wrh, wrhCategories, handleOrderSelect,
         );
         if (!cancelOrder) return;
 
+        // The order whose button was pressed. It used to read whichever order
+        // was open on the right, so a cancel pressed on another card undid
+        // the wrong order's items under this order's number.
+        const target = currentOrder?.orderNumber === order.orderNumber ? currentOrder : order
+
         setCancelling(true);
         setAlertState('info');
         setAlert('Cancelling Delivery...');
@@ -2454,7 +2499,7 @@ const OrdersModal = ({ tableOrders, wrh, wrhCategories, handleOrderSelect,
         let orderItemsQuantity = 0;
         let deliveredItemsQuantity = 0;
 
-        const deliveredItems = currentOrder.items.filter((item) => {
+        const deliveredItems = target.items.filter((item) => {
             orderItemsQuantity += Number(item.quantity);
             if (wrhCategories[wrh].includes(item.category)) {
                 deliveredItemsQuantity += Number(item.deliveredQuantity || 0);
@@ -2469,23 +2514,23 @@ const OrdersModal = ({ tableOrders, wrh, wrhCategories, handleOrderSelect,
             // 1) If everything was delivered, reset table delivery status locally
             if (orderItemsQuantity === deliveredItemsQuantity) {
                 const prevTable = tables.find(
-                    (table) => table['wrh'] === currentOrder.wrh
+                    (table) => table['wrh'] === target.wrh
                 );
                 if (prevTable) {
                     const activeTablesUpdate = [
                         ...(prevTable.activeTables || []).filter((table) => {
                             return !(
-                                table.tableId === currentOrder.tableId &&
-                                table.sessionId === currentOrder.sessionId &&
-                                table.orderNumber === currentOrder.orderNumber
+                                table.tableId === target.tableId &&
+                                table.sessionId === target.sessionId &&
+                                table.orderNumber === target.orderNumber
                             );
                         }),
                         {
                             ...(prevTable.activeTables || []).find((table) => {
                                 return (
-                                    table.tableId === currentOrder.tableId &&
-                                    table.sessionId === currentOrder.sessionId &&
-                                    table.orderNumber === currentOrder.orderNumber
+                                    table.tableId === target.tableId &&
+                                    table.sessionId === target.sessionId &&
+                                    table.orderNumber === target.orderNumber
                                 );
                             }),
                             delivery: 'pending',
@@ -2520,7 +2565,7 @@ const OrdersModal = ({ tableOrders, wrh, wrhCategories, handleOrderSelect,
             const deliveryUpdate = {
                 delivery: 'pending',
                 cancelDetails: [
-                    ...(currentOrder?.cancelDetails || []),
+                    ...(target?.cancelDetails || []),
                     {
                         items: itemsToCancel.deliveredItems,
                         deliveryCancelledBy: companyRecord.emailid,
@@ -2531,7 +2576,7 @@ const OrdersModal = ({ tableOrders, wrh, wrhCategories, handleOrderSelect,
                 lastCancelledAt: new Date().getTime(),
             };
 
-            const itemUpdate = currentOrder.items.map((item) => {
+            const itemUpdate = target.items.map((item) => {
                 const deliveredItem = [...deliveredItems].find(
                     (itm) => itm.i_d === item.i_d
                 );
@@ -2547,7 +2592,7 @@ const OrdersModal = ({ tableOrders, wrh, wrhCategories, handleOrderSelect,
             deliveryUpdate.items = itemUpdate;
 
             const updatedOrder = {
-                ...currentOrder,
+                ...target,
                 ...deliveryUpdate,
             };
 
@@ -2556,7 +2601,9 @@ const OrdersModal = ({ tableOrders, wrh, wrhCategories, handleOrderSelect,
                 await putOrder(company, companyRecord.emailid, updatedOrder);
             }
 
-            setCurrentOrder(updatedOrder);
+            // Opened on the right with its delivered counts cleared, so a
+            // delivery made next starts from what is really left.
+            handleOrderSelect(updatedOrder);
 
             // 4) Queue order update for sync
             if (company && companyRecord?.emailid) {
@@ -2591,7 +2638,7 @@ const OrdersModal = ({ tableOrders, wrh, wrhCategories, handleOrderSelect,
                     'cancel',
                     itemsToCancel.deliveredItems,
                     deliveryUpdate,
-                    currentOrder
+                    target
                 );
             }, 1000);
 
@@ -2606,79 +2653,85 @@ const OrdersModal = ({ tableOrders, wrh, wrhCategories, handleOrderSelect,
         }
     };
 
+    const placedBy = (order) => {
+        const person = employees.find((emp) => emp.i_d === order.handlerId)
+        const name = person ? `${person.firstName || ''} ${person.lastName || ''}`.trim() : 'Admin'
+        return order.handlerId ? `${name} (${order.handlerId})` : name
+    }
+    const counts = (order) => {
+        let totalItems = 0;
+        let deliveredQuantity = 0;
+        order.items.forEach((item) => {
+            if (wrhCategories[wrh].includes(item.category)) {
+                totalItems += Number(item.quantity);
+                deliveredQuantity += Number(item.deliveredQuantity || 0);
+            }
+        });
+        return { totalItems, deliveredQuantity }
+    }
+    const mayCancel = companyRecord?.status === 'admin' || companyRecord?.permissions.includes('cancel_delivery_order')
+    const test = (ORDER_KINDS.find((k) => k.key === kind) || ORDER_KINDS[0]).test
+    const q = query.trim().toLowerCase()
+    const shown = (tableOrders || [])
+        .filter(test)
+        .filter((order) => !q || [order.orderNumber, order.tableName, placedBy(order)].some((v) => String(v || '').toLowerCase().includes(q)))
+
     return (
-        <div>
-            <div className="modal-header">
-                <h3>{`All Orders (${pendingDeliveries.length} Pending)`}</h3>
-            </div>
-            <div className="orders-list">
-                {tableOrders?.map((order) => {
-                    let totalItems = 0;
-                    let deliveredQuantity = 0;
-                    order.items.forEach((item) => {
-                        if (wrhCategories[wrh].includes(item.category)) {
-                            totalItems += Number(item.quantity);
-                            deliveredQuantity += Number(
-                                item.deliveredQuantity || 0
-                            );
-                            return Number(item.deliveredQuantity || 0) > 0;
-                        }
-                        return false;
-                    });
-                    return (
-                        <div
-                            key={order.i_d}
-                            className={`order-card ${order.status === 'cancelled'
-                                ? order.status
-                                : order.delivery
-                                } ${order.orderNumber === currentOrder.orderNumber
-                                    ? 'selected-delivery'
-                                    : ''
-                                }`}
-                        >
-                            <div
-                                onClick={() => {
-                                    handleOrderSelect(order);
-                                }}
-                            >
-                                <div>Order: #{order.orderNumber}</div>
-                                <div>{`Placed Delivery (${deliveredQuantity}/${totalItems}): `}{`${order.delivery}`}</div>
-                                <div>Payment: {order.status}</div>
-                                <div>Table: {order.tableId}</div>
-                                <div>
-                                    Placed By:{' '}
-                                    {employees.find(
-                                        (emp) => emp.i_d === order.handlerId
-                                    )?.firstName || 'Admin'}
-                                </div>
-                                <div>
-                                    {new Date(order.createdAt).toLocaleString()}
-                                </div>
-                            </div>
-                            {(companyRecord?.status === 'admin' ||
-                                companyRecord?.permissions.includes(
-                                    'cancel_delivery_order'
-                                )) &&
-                                deliveredQuantity > 0 &&
-                                !['completed'].includes(order.status) &&
-                                curSession.active && (
-                                    <button
-                                        disabled={cancelling}
-                                        style={{
-                                            padding: '5px',
-                                            borderRadius: '5px',
-                                        }}
-                                        className="cancel-order-btn cancel-delivery-btn"
-                                        onClick={() => handleCancelDelivery(order)}
-                                        title="Cancel Delivery"
-                                    >
-                                        Cancel Delivery
-                                    </button>
-                                )}
+        <div className='dlv-orders'>
+            {cancelling ? <Notice tone='info'>Cancelling the delivery. Please wait...</Notice> : null}
+            {tableOrders?.length ? (
+                <div className='till-order-tools'>
+                    <div className='ux-search'>
+                        <IoSearch aria-hidden='true' />
+                        <input type='search' className='ux-input' placeholder='Order number or who placed it' aria-label='Search orders' value={query} onChange={(e) => setQuery(e.target.value)} />
+                    </div>
+                    <div className='till-strip' role='group' aria-label='Show orders'>
+                        {ORDER_KINDS.map((k) => (
+                            <button key={k.key} type='button' className='till-chip' aria-pressed={kind === k.key} onClick={() => setKind(k.key)}>
+                                {k.label}<span>{k.key === 'pending' ? pendingDeliveries.length : tableOrders.filter(k.test).length}</span>
+                            </button>
+                        ))}
+                    </div>
+                </div>
+            ) : null}
+            {shown.length ? (
+                <Paged rows={shown} label='orders' size={10} resetKey={`${kind}|${query}`}>
+                    {(rows) => (
+                        <div className='till-orders'>
+                            {rows.map((order) => {
+                                const { totalItems, deliveredQuantity } = counts(order)
+                                const picked = order.orderNumber === currentOrder.orderNumber
+                                const [payText, payTone] = PAYMENT[order.status] || [order.status, '']
+                                return (
+                                    <div key={order.i_d || order.orderNumber} className={`till-order is-${order.status === 'cancelled' ? 'cancelled' : order.delivery}${picked ? ' is-picked' : ''}`}>
+                                        <button type='button' className='till-order-open' aria-current={picked ? 'true' : undefined} onClick={() => handleOrderSelect(order)} aria-label={`Open order #${order.orderNumber}`}>
+                                            <strong>Order #{order.orderNumber}</strong>
+                                            <span className='till-order-amt'>{`${deliveredQuantity.toLocaleString(undefined, { maximumFractionDigits: 2 })} of ${totalItems.toLocaleString(undefined, { maximumFractionDigits: 2 })} delivered`}</span>
+                                            <span>{order.tableName || `Table ${order.tableId}`}</span>
+                                            <span className='till-order-tags'>
+                                                <Tag tone={order.delivery === 'completed' ? 'good' : order.delivery === 'pending' ? 'warn' : ''}>Delivery {order.delivery || 'not started'}</Tag>
+                                                <Tag tone={payTone}>{payText}</Tag>
+                                            </span>
+                                            <span className='ux-note'>Placed by {placedBy(order)}, {new Date(order.createdAt).toLocaleString()}</span>
+                                        </button>
+                                        {mayCancel && deliveredQuantity > 0 && !['completed'].includes(order.status) && curSession.active ? (
+                                            <div className='till-order-acts'>
+                                                <Button small variant='danger' disabled={cancelling} onClick={() => handleCancelDelivery(order)} title='Puts the delivered items back in stock and marks them not delivered'>
+                                                    {cancelling ? 'Cancelling...' : 'Cancel delivery'}
+                                                </Button>
+                                            </div>
+                                        ) : null}
+                                    </div>
+                                )
+                            })}
                         </div>
-                    );
-                })}
-            </div>
+                    )}
+                </Paged>
+            ) : tableOrders?.length ? (
+                <Empty title='No orders match'><Button small onClick={() => { setKind('all'); setQuery('') }}>Show every order</Button></Empty>
+            ) : (
+                <Empty title='No orders at this table yet'>Orders placed on POS for this table in this session show here.</Empty>
+            )}
         </div>
     );
 };
@@ -2688,13 +2741,15 @@ const DeliveryDashboard = ({
     isLive, liveErrorMessages, sessionEnded, setEndSession, setStartSession, wrhs,
     setViewSessions, deliveryWrhAccess, allSessions, setAllSessions, setAllSessionOrders, setSessionUser, getSessionEnd,
     setWrh, allSessionOrders, getPosOrders, getSessionSales, curSession,
-    setAlertState, setAlert, setAlertTimeout, tables, setReviewOpen, mergeAndPersistOrders, mergeAndPersistSessions, say, nameOf,
+    setAlertState, setAlert, setAlertTimeout, tables, mergeAndPersistOrders, mergeAndPersistSessions, say, nameOf,
     fetchSessionsByRange, fetchOrdersByRange,
 }) => {
     const { fetchServer, server, company } = useContext(ContextProvider)
     const navigateTo = useNavigate()
     const [pendingSessions, setPendingSessions] = useState([])
     const [showReports, setShowReports] = useState(false);
+    const [peopleQuery, setPeopleQuery] = useState('')
+    const [peopleShow, setPeopleShow] = useState('all')
     useEffect(() => {
         var pendingSessions = allDeliverySessions?.filter((session) => {
             return (session.employee_id !== 'theplantainplanet22@gmail.com' &&
@@ -2740,28 +2795,137 @@ const DeliveryDashboard = ({
             next: 'End each one on this page, then start the new one.',
         })
     }
+
+    // Everyone who delivers, by the same rules as before: someone with
+    // Delivery and a delivery sales post, or every permission. Admin profiles
+    // are listed to admins only.
+    const peopleRows = (profiles || []).map((profile) => {
+        if (!(profile.status !== 'admin' || companyRecord.status === 'admin')) return null
+        var hasPosDeliveryAccess = false
+        let wrhsDeliveryObj = {}
+        wrhs.forEach((wrh) => {
+            if (!soldFrom(wrh)) return
+            wrhsDeliveryObj[wrh.name] = (profile.permissions.includes(`delivery_${wrh.name}`) || profile.permissions.includes('all'))
+        })
+        Object.keys(wrhsDeliveryObj).forEach((wrh) => {
+            if (wrhsDeliveryObj[wrh]) hasPosDeliveryAccess = true
+        })
+        if (!((profile.permissions.includes('delivery') && hasPosDeliveryAccess) || profile.permissions.includes('all'))) return null
+        const { firstName, lastName } = ((profile.status === 'admin' && profile.access === 'admin') ? {
+            firstName: 'Admin', lastName: ''
+        } : (employees.find(employee => { return employee.i_d === profile.emailid }) || { firstName: profile.emailid, lastName: '' }))
+
+        const employeeSessions = (allDeliverySessions || []).filter(session => session.employee_id === profile.emailid).sort((a, b) => a.start - b.start)
+        var employeeSession = null
+        var sessionLive = false
+        if (employeeSessions.length > 0) {
+            employeeSession = employeeSessions.find((session) => { return !session.end })
+            if ([null, undefined].includes(employeeSession)) {
+                employeeSession = employeeSessions[employeeSessions.length - 1]
+            }
+            sessionLive = !((new Date().getTime()) >= getSessionEnd(employeeSession.start) || employeeSession.end)
+        }
+        const none = [null, undefined].includes(employeeSession)
+        const state = none ? 'none' : (sessionLive ? 'live' : (employeeSession.end ? 'ended' : 'over'))
+        const isEnd = sessionLive || (!none && !employeeSession.end)
+        return { profile, employeeSession, sessionLive, state, isEnd, name: `${firstName} ${lastName}`.trim() }
+    }).filter(Boolean)
+
+    const actOn = ({ profile, employeeSession, sessionLive }) => {
+        if (profile.status !== 'admin' || companyRecord?.status === 'admin') {
+            var viewModal = true
+            const validateUserSession = async () => {
+                if (!allSessionOrders.length) {
+                    viewModal = false
+                    say({ tone: 'info', title: 'Loading the orders', message: 'The orders are needed to check this session and have not loaded on this device yet. They are being fetched now.', next: 'This message changes when they are ready.' })
+                    const orderDays = 31 * 24 * 60 * 60 * 1000
+                    const allowedFromDays = Date.now() - orderDays
+                    const ordersResponse = await fetchServer("POST", {
+                        database: company,
+                        collection: "Orders",
+                        prop: {
+                            createdAt: { $gte: allowedFromDays }
+                        }
+                    }, "getDocsDetails", server);
+                    if (ordersResponse.err) {
+                        say({ title: 'The orders did not load', message: `Without them this session cannot be checked or ended. ${ordersResponse.mess || ''}`.trim(), next: 'Check the internet connection and press End Session again.' })
+                        return
+                    } else {
+                        if (![null, undefined].includes(ordersResponse.record && Array.isArray(ordersResponse.record))) {
+                            mergeAndPersistOrders(ordersResponse.record)
+                            say({ tone: 'info', title: 'The orders have loaded', message: `${nameOf(profile.emailid)}'s session can be checked now.`, next: 'Press End Session again.' })
+                        }
+                    }
+                }
+            }
+            if (sessionLive) {
+                validateUserSession()
+            } else {
+                if (![null, undefined].includes(employeeSession)) {
+                    if (!employeeSession.end) {
+                        validateUserSession()
+                    }
+                }
+            }
+            if (viewModal) {
+                if (sessionLive) {
+                    setSessionUser({
+                        profile: profile,
+                        curSession: employeeSession
+                    })
+                    setEndSession(true)
+                } else {
+                    setSessionUser({
+                        profile: profile,
+                    })
+                    if ([null, undefined].includes(employeeSession)) {
+                        if (pendingSessions.length) {
+                            showPendingSessionAlert()
+                        } else {
+                            setWrh('')
+                            setStartSession(true)
+                        }
+                    } else {
+                        if (employeeSession.end) {
+                            if (pendingSessions.length) {
+                                showPendingSessionAlert()
+                            } else {
+                                setWrh('')
+                                setStartSession(true)
+                            }
+                        } else {
+                            setSessionUser({
+                                profile: profile,
+                                curSession: employeeSession
+                            })
+                            setEndSession(true)
+                        }
+                    }
+                }
+            }
+        } else {
+            say({ title: 'This is an admin session', message: 'Only the Super Admin can start or end it.', next: 'Ask the Super Admin to do this.' })
+        }
+    }
+
+    const STATE_TAG = { live: 'Live', ended: 'Ended', over: 'Past closing hour', none: 'No session yet' }
+    const q = peopleQuery.trim().toLowerCase()
+    const shownPeople = peopleRows
+        .filter((row) => peopleShow === 'all' || row.state === peopleShow || (peopleShow === 'open' && (row.state === 'live' || row.state === 'over')))
+        .filter((row) => !q || `${row.name} ${row.profile.emailid} ${row.employeeSession?.wrh || ''}`.toLowerCase().includes(q))
+    const countState = (key) => peopleRows.filter((row) => (key === 'open' ? (row.state === 'live' || row.state === 'over') : row.state === key)).length
+    const timeText = (value) => (value ? new Date(value).toLocaleString() : '')
+    const mayCount = companyRecord?.status === 'admin' || companyRecord?.permissions.includes('reconcile_inventory')
+    const mayReview = companyRecord?.status === 'admin' || companyRecord?.permissions.includes('review_inventory_reconciliation')
+
     return (
-        <>
-            <div className='pos-container'>
-                <div className='pos-session-board-nav'>
-                    <div className={'live-nav'}>
-                        {(companyRecord?.status === 'admin' || companyRecord?.permissions.includes('reconcile_inventory')) && <button
-                            className="action-btn"
-                            onClick={() => navigateTo('/inventory?tab=reconcile', { state: { from: 'Delivery' } })}
-                            style={{ marginRight: '10px' }}
-                            title='The stock count is now in Inventory'
-                        >
-                            Reconcile stock in Inventory
-                        </button>}
-                        {(companyRecord?.status === 'admin' || companyRecord?.permissions.includes('review_inventory_reconciliation')) && <button
-                            className="action-btn"
-                            onClick={() => setReviewOpen(true)}
-                            style={{ marginRight: '10px' }}
-                        >
-                            Review Reconciliations
-                        </button>}
-                        {(companyRecord?.status === 'admin' || companyRecord?.permissions.includes('access_pos_deliveries')) && <button
-                            className="action-btn"
+        <main className='ux posx'>
+            <SectionHead
+                title='Delivery sessions'
+                description="Start and end each person's delivery session. Stock counts and their reports are in Inventory, Reconciliation."
+                actions={(
+                    <>
+                        {(companyRecord?.status === 'admin' || companyRecord?.permissions.includes('access_pos_deliveries')) && <Button
                             onClick={() => {
                                 var wrhAccess = Object.keys(deliveryWrhAccess).filter((wrh) => {
                                     return deliveryWrhAccess[wrh]
@@ -2770,166 +2934,89 @@ const DeliveryDashboard = ({
                                 setViewSessions(false)
                             }}
                         >
-                            POS Tables
-                        </button>}
-                        <span
-                            className={isLive ? (sessionEnded ? "session-ended" : "live-state") : "error-state"}>
-                            {isLive ? (sessionEnded ? 'Session Ended' : 'Live Session') : liveErrorMessages}
-                        </span>
-                    </div>
-                </div>
-
-                <div className='pos-session-board-view'>
-                    <div className='pos-session-card-list'>
-                        {profiles?.map((profile) => {
-                            if (profile.status !== 'admin' || companyRecord.status === 'admin') {
-                                var hasPosDeliveryAccess = false
-                                let wrhsPosObj = {}
-                                let wrhsDeliveryObj = {}
-                                wrhs.forEach((wrh) => {
-                                    if (!soldFrom(wrh)) return
-                                    wrhsPosObj[wrh.name] = (profile.permissions.includes(`pos_${wrh.name}`) || profile.permissions.includes('all'))
-                                    wrhsDeliveryObj[wrh.name] = (profile.permissions.includes(`delivery_${wrh.name}`) || profile.permissions.includes('all'))
-                                })
-                                const userDeliveryWrhAccess = { ...wrhsDeliveryObj }
-                                Object.keys(userDeliveryWrhAccess).forEach((wrh) => {
-                                    if (userDeliveryWrhAccess[wrh]) {
-                                        hasPosDeliveryAccess = true
-                                        return
-                                    }
-                                })
-                                if ((profile.permissions.includes('delivery') && hasPosDeliveryAccess) || profile.permissions.includes('all')) {
-                                    const { firstName, lastName } = ((profile.status === 'admin' && profile.access === 'admin') ? {
-                                        firstName: 'Admin', lastName: ''
-                                    } : employees.find(employee => { return employee.i_d === profile.emailid }))
-
-                                    const employeeSessions = allDeliverySessions?.filter(session => {
-                                        return (
-                                            session.employee_id === profile.emailid
-                                        )
-                                    }).sort((a, b) => a.start - b.start)
-                                    var employeeSession = null
-                                    var sessionLive = false
-                                    if (employeeSessions.length > 0) {
-                                        employeeSession = employeeSessions.find((session) => { return !session.end })
-                                        if ([null, undefined].includes(employeeSession)) {
-                                            employeeSession = employeeSessions[employeeSessions.length - 1]
-                                        }
-
-                                        if ((new Date().getTime()) >= getSessionEnd(employeeSession.start) || employeeSession.end) {
-                                            sessionLive = false
-                                        } else {
-                                            sessionLive = true
-
-                                        }
-                                    }
-                                    return (
-                                        <div className='pos-session-card' key={profile.emailid}>
-                                            <span className='pos-session-card-name'>{`${firstName} ${lastName} ${employeeSession ? `(${employeeSession.wrh})` : ''}`}</span>
-                                            <span className='pos-session-card-time'>{([null, undefined].includes(employeeSession)) ? 'No Sessions' : (sessionLive ? `Started: ${new Date(employeeSession.start).toLocaleString()}` : (employeeSession.end ? `Ended: ${new Date(employeeSession.end).toLocaleString()}` : `Started: ${new Date(employeeSession.start).toLocaleString()}`))}</span>
-                                            <div>
-                                                <h4 className='pos-session-card-status'>{([null, undefined].includes(employeeSession)) ? 'No Sessions' : (sessionLive ? 'Session Live' : 'Session Ended')}</h4>
-                                                <div
-                                                    className='pos-session-card-action'
-                                                    onClick={() => {
-                                                        if (profile.status !== 'admin' || companyRecord?.status === 'admin') {
-                                                            var viewModal = true
-                                                            const validateUserSession = async () => {
-                                                                if (!allSessionOrders.length) {
-                                                                    viewModal = false
-                                                                    say({ tone: 'info', title: 'Loading the orders', message: 'The orders are needed to check this session and have not loaded on this device yet. They are being fetched now.', next: 'This message changes when they are ready.' })
-                                                                    const orderDays = 31 * 24 * 60 * 60 * 1000
-                                                                    const allowedFromDays = Date.now() - orderDays
-                                                                    const ordersResponse = await fetchServer("POST", {
-                                                                        database: company,
-                                                                        collection: "Orders",
-                                                                        prop: {
-                                                                            createdAt: { $gte: allowedFromDays }
-                                                                        }
-                                                                    }, "getDocsDetails", server);
-                                                                    if (ordersResponse.err) {
-                                                                        say({ title: 'The orders did not load', message: `Without them this session cannot be checked or ended. ${ordersResponse.mess || ''}`.trim(), next: 'Check the internet connection and press End Session again.' })
-                                                                        return
-                                                                    } else {
-                                                                        if (![null, undefined].includes(ordersResponse.record && Array.isArray(ordersResponse.record))) {
-                                                                            mergeAndPersistOrders(ordersResponse.record)
-                                                                            say({ tone: 'info', title: 'The orders have loaded', message: `${nameOf(profile.emailid)}'s session can be checked now.`, next: 'Press End Session again.' })
-                                                                        }
-                                                                    }
-                                                                }
-                                                            }
-                                                            if (sessionLive) {
-                                                                validateUserSession()
-                                                            } else {
-                                                                if (![null, undefined].includes(employeeSession)) {
-                                                                    if (!employeeSession.end) {
-                                                                        validateUserSession()
-                                                                    }
-                                                                }
-                                                            }
-                                                            if (viewModal) {
-                                                                if (sessionLive) {
-                                                                    setSessionUser({
-                                                                        profile: profile,
-                                                                        curSession: employeeSession
-                                                                    })
-                                                                    setEndSession(true)
-                                                                } else {
-                                                                    setSessionUser({
-                                                                        profile: profile,
-                                                                    })
-                                                                    if ([null, undefined].includes(employeeSession)) {
-                                                                        if (pendingSessions.length) {
-                                                                            showPendingSessionAlert()
-                                                                        } else {
-                                                                            setWrh('')
-                                                                            setStartSession(true)
-                                                                        }
-                                                                    } else {
-                                                                        if (employeeSession.end) {
-                                                                            if (pendingSessions.length) {
-                                                                                showPendingSessionAlert()
-                                                                            } else {
-                                                                                setWrh('')
-                                                                                setStartSession(true)
-                                                                            }
-                                                                        } else {
-                                                                            setSessionUser({
-                                                                                profile: profile,
-                                                                                curSession: employeeSession
-                                                                            })
-                                                                            setEndSession(true)
-                                                                        }
-                                                                    }
-                                                                }
-                                                            }
-                                                        } else {
-                                                            say({ title: 'This is an admin session', message: 'Only the Super Admin can start or end it.', next: 'Ask the Super Admin to do this.' })
-                                                        }
-                                                    }}
-                                                >{sessionLive ? 'End Session' : ([null, undefined].includes(employeeSession) ? 'Start Session' : (employeeSession.end ? 'Start Session' : 'End Session'))}</div>
-                                            </div>
-                                        </div>
-                                    )
-                                }
-                            }
-                            return undefined
-                        })}
-                    </div>
-                </div>
-                {showReports && (
-                    <TransactionReports
-                        type="delivery"
-                        sessions={allDeliverySessions}
-                        orders={allSessionOrders}
-                        tables={tables}
-                        employees={employees}
-                        onClose={() => setShowReports(false)}
-                        fetchSessionsByRange={fetchSessionsByRange}
-                        fetchOrdersByRange={fetchOrdersByRange}
-                    />
+                            <IoArrowBack /> Back to the tables
+                        </Button>}
+                        {mayCount && <Button onClick={() => navigateTo('/inventory?tab=reconcile&view=count', { state: { from: 'Delivery' } })} title='Counting stock moved to Inventory, Reconciliation'>
+                            <IoClipboardOutline /> Count stock in Inventory
+                        </Button>}
+                        {mayReview && <Button onClick={() => navigateTo('/inventory?tab=reconcile&view=reports', { state: { from: 'Delivery' } })} title='The reconciliation reports moved to Inventory, Reconciliation'>
+                            <IoDocumentTextOutline /> Reconciliation reports in Inventory
+                        </Button>}
+                    </>
                 )}
+            />
+            {!isLive ? <div className='ux-message'><Notice tone='bad' title='Not connected to the server'>{liveErrorMessages ? `${liveErrorMessages}. ` : ''}Sessions shown may be out of date until the connection is back.</Notice></div> : null}
+            <div className='ux-stats'>
+                <Stat label='Open sessions' value={countState('open')} tone={countState('over') ? 'warn' : ''} note={countState('over') ? `${countState('over')} past the closing hour` : 'Delivering now'} onOpen={() => setPeopleShow('open')} openLabel='Show the open sessions' />
+                <Stat label='Ended' value={countState('ended')} note='Most recent session ended' onOpen={() => setPeopleShow('ended')} openLabel='Show the ended sessions' />
+                <Stat label='No session yet' value={countState('none')} note='Can be started' onOpen={() => setPeopleShow('none')} openLabel='Show who has no session' />
+                <Stat label='This device' value={isLive ? 'Online' : 'Offline'} tone={isLive ? '' : 'bad'} note={isLive ? (sessionEnded ? 'Your session has ended' : 'Live session') : 'Not connected'} />
             </div>
-        </>
+            {pendingSessions.length ? (
+                <div className='ux-message'>
+                    <Notice tone='warn' title={`${pendingSessions.length} delivery session${pendingSessions.length === 1 ? '' : 's'} from an earlier day still open`} action={<Button small onClick={() => setPeopleShow('open')}>Show the open sessions</Button>}>
+                        No new delivery session can start until these are ended.
+                    </Notice>
+                </div>
+            ) : null}
+            <Card title='People' description='Everyone who delivers at a sales post. Start a session before they deliver; end it at the close of the day.' flush>
+                <div className='till-people-tools'>
+                    <SearchBox label='Search by name, ID or sales post' value={peopleQuery} onChange={(e) => setPeopleQuery(e.target.value)} />
+                    <div className='till-strip' role='group' aria-label='Show people'>
+                        {[['all', 'Everyone', peopleRows.length], ['open', 'Open', countState('open')], ['ended', 'Ended', countState('ended')], ['none', 'No session yet', countState('none')]].map(([key, label, n]) => (
+                            <button key={key} type='button' className='till-chip' aria-pressed={peopleShow === key} onClick={() => setPeopleShow(key)}>{label}<span>{n}</span></button>
+                        ))}
+                    </div>
+                </div>
+                {shownPeople.length ? (
+                    <Paged rows={shownPeople} label='people' size={20} resetKey={`${peopleShow}|${peopleQuery}`} keepAs='delivery-sessions-people'>
+                        {(rows) => (
+                            <table className='ux-table till-people'>
+                                <thead>
+                                    <tr><th>Person</th><th>Sales post</th><th>State</th><th>Started</th><th>Ended</th><th><span className='till-sr'>Action</span></th></tr>
+                                </thead>
+                                <tbody>
+                                    {rows.map((row) => {
+                                        const session = row.employeeSession
+                                        return (
+                                            <tr key={row.profile.emailid} className={`till-person is-${row.state}`}>
+                                                <td className='till-person-name'>{row.name} ({row.profile.emailid})</td>
+                                                <td data-label='Sales post' className='till-person-wrh'>{session?.wrh || '-'}</td>
+                                                <td className='till-person-state'><span className={`till-state is-${row.state}`}>{row.state === 'live' ? <span className='till-pulse' aria-hidden='true' /> : null}{STATE_TAG[row.state]}</span></td>
+                                                <td data-label='Started' className='till-when'>{session ? timeText(session.start) : '-'}{row.state === 'live' ? <small>running {runningFor(session.start, Date.now())}</small> : null}</td>
+                                                <td data-label='Ended' className='till-when'>{session?.end ? timeText(session.end) : '-'}</td>
+                                                <td className='till-act'>
+                                                    <Button small variant={row.isEnd ? 'danger' : 'primary'} className={row.isEnd ? 'till-end-btn' : 'till-go'} onClick={() => actOn(row)}>
+                                                        {row.isEnd ? <IoStopCircleOutline /> : <IoPlayCircleOutline />} {row.isEnd ? 'End session' : 'Start session'}
+                                                    </Button>
+                                                </td>
+                                            </tr>
+                                        )
+                                    })}
+                                </tbody>
+                            </table>
+                        )}
+                    </Paged>
+                ) : (
+                    <Empty title={peopleRows.length ? 'Nobody matches' : 'Nobody delivers at a sales post yet'}>
+                        {peopleRows.length
+                            ? <Button small onClick={() => { setPeopleShow('all'); setPeopleQuery('') }}>Show everyone</Button>
+                            : 'Give people Delivery access to a sales post in Settings, then they are listed here.'}
+                    </Empty>
+                )}
+            </Card>
+            {showReports && (
+                <TransactionReports
+                    type="delivery"
+                    sessions={allDeliverySessions}
+                    orders={allSessionOrders}
+                    tables={tables}
+                    employees={employees}
+                    onClose={() => setShowReports(false)}
+                    fetchSessionsByRange={fetchSessionsByRange}
+                    fetchOrdersByRange={fetchOrdersByRange}
+                />
+            )}
+        </main>
     )
 }

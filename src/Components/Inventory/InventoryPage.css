@@ -148,3 +148,24 @@
 .ux .inv-photo img { width: 100%; height: 112px; object-fit: cover; display: block; }
 .ux .inv-photo.is-pending { border-style: dashed; }
 .ux .inv-photo .inv-photo-file { padding: 8px; font-size: var(--ux-small, 12px); text-align: center; word-break: break-word; }
+
+/* Reconciliation reports: room between the day, the figures and each place,
+   and the place summary and charges laid out as separate items, not run together. */
+.ux .inv-rec { display: flex; flex-direction: column; gap: 16px; }
+.ux .inv-rec > .ux-card, .ux .inv-rec > .ux-stats, .ux .inv-rec > .ux-message { margin: 0; }
+.ux .inv-rec-places { display: flex; flex-direction: column; gap: 16px; }
+.ux .inv-rec-places .ux-card { margin: 0; }
+.ux .inv-rec-summary { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.ux .inv-rec-summary span { display: inline-flex; align-items: baseline; gap: 6px; padding: 6px 12px; border-radius: 999px; background: var(--brand-bg-soft, #f0f6f2); font-size: var(--ux-label); color: var(--ux-muted); }
+.ux .inv-rec-summary strong { color: var(--ux-ink); font-variant-numeric: tabular-nums; }
+.ux .inv-rec-actions { margin: 16px 0 12px; padding-top: 16px; border-top: 1px solid var(--ux-line); }
+.ux .inv-rec-charges { display: flex; flex-direction: column; gap: 8px; margin: 4px 0 16px; }
+.ux .inv-rec-charge { display: grid; grid-template-columns: minmax(180px, 1.2fr) minmax(0, 1.6fr) minmax(120px, auto) auto; align-items: center; gap: 8px 18px; padding: 12px 14px; border: 1px solid var(--ux-line); border-radius: 10px; background: #fff; }
+.ux .inv-rec-charge > span { font-variant-numeric: tabular-nums; }
+.ux .inv-rec-owed { color: #a93226; font-weight: 600; font-size: var(--ux-label); }
+.ux .inv-rec-table tr.inv-rec-total td { background: var(--brand-bg-soft, #f0f6f2); }
+.ux .inv-rec-table tr.is-over td { color: #1d7a46; }
+.ux .inv-rec-table tr.is-short td { color: #a93226; }
+@media (max-width: 760px) {
+    .ux .inv-rec-charge { grid-template-columns: minmax(0, 1fr); }
+}

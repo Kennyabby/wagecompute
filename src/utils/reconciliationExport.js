@@ -5,7 +5,7 @@ import { loadPdfImage } from './pdfLogo';
 import { drawHeading, fileName, numberPages, printedOn, tableLook } from './pdfStyle';
 import { letterheadFor } from './exportAddress';
 
-// Every column the on-screen reconciliation table shows (ReconciliationReview.js's
+// Every column the on-screen reconciliation table shows (Inventory/ReconciliationReports.js's
 // <table className='reconcile-review-table'>), in the same order, so the
 // export is never missing a column the user can already see on screen.
 // Product Id is kept as an extra reference column even though the on-screen
@@ -30,7 +30,7 @@ const RECONCILIATION_COLUMNS = [
 
 const round2 = (value) => Math.round((Number(value || 0) + Number.EPSILON) * 100) / 100;
 
-// Mirrors ReconciliationReview.js's table row rendering exactly (same
+// Mirrors Inventory/ReconciliationReports.js's table row rendering exactly (same
 // fallbacks/abs/rounding per column) so the export always matches what's on
 // screen.
 const toReportRow = (line = {}) => ({

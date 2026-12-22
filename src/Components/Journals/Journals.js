@@ -45,10 +45,16 @@ const GL_SOURCE_ROUTE_MAP = {
     VendorBills: '/business-partners',
     VendorPayments: '/business-partners',
     InventoryTransactions: '/inventory',
-    // Every POSSessions-sourced GL entry is an inventory shortage charge or
-    // recovery (deriveInventoryShortageRecoveryEntries), its home is the
-    // Inventory Reconciliation review, not the live POS terminal.
-    POSSessions: '/delivery',
+    // Every POSSessions-sourced GL entry is a shortage recovery
+    // (deriveInventoryShortageRecoveryEntries). Its count lives in Inventory,
+    // Reconciliation, Reports, which moved there from Delivery.
+    POSSessions: '/inventory',
+    // Vendor payments made against a purchase carry its createdAt.
+    Purchase: '/purchase',
+}
+// Pages that take their own link instead of openGlSource.
+const GL_SOURCE_LINK = {
+    Purchase: (row) => ({ purchase: String(row.sourceId || '') }),
 }
 
 const ACCOUNTING_UI_CACHE_VERSION = 6
@@ -2285,10 +2291,12 @@ const Journals = () => {
             setAlertTimeout(4000)
             return;
         }
-        const params = new URLSearchParams({ openGlSource: `${row.source}:${row.sourceId || ''}`, openGlDate: row.postingDate || '' })
-        // A shortage charge/recovery is identified in the reconciliation record
-        // by which employee it's charged to, not by the GL entry's sourceId.
-        // Delivery.js/ReconciliationReview.js match on this instead.
+        const params = new URLSearchParams(GL_SOURCE_LINK[row.source]
+            ? GL_SOURCE_LINK[row.source](row)
+            : { openGlSource: `${row.source}:${row.sourceId || ''}`, openGlDate: row.postingDate || '' })
+        // A recovery's own date is the day the money came back; Inventory
+        // finds the count from the sourceId, and the person is a fallback for
+        // entries whose session can no longer be found.
         if (row.source === 'POSSessions' && row.handlerId) {
             params.set('openGlHandler', row.handlerId)
         }
@@ -2386,7 +2394,7 @@ const Journals = () => {
     const balanced = Math.abs(allTotals.net) < 0.01
     const figure = (value) => (balancesWaiting ? '...' : money(value))
 
-    const sourceModule = { '/pos': 'POS', '/accommodations': 'Accommodation', '/sales': 'Sales', '/expenses': 'Expenses', '/assets': 'Assets', '/business-partners': 'Customers and Vendors', '/inventory': 'Inventory', '/delivery': 'Delivery' }
+    const sourceModule = { '/pos': 'POS', '/accommodations': 'Accommodation', '/sales': 'Sales', '/expenses': 'Expenses', '/assets': 'Assets', '/business-partners': 'Customers and Vendors', '/inventory': 'Inventory', '/delivery': 'Delivery', '/purchase': 'Purchase' }
     const sourceRoute = (row) => {
         const route = GL_SOURCE_ROUTE_MAP[row?.source]
         return route && maySee(route.slice(1)) ? route : ''
