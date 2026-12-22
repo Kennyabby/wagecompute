@@ -315,7 +315,7 @@ const PurchasePanel = ({
             ) : null}
             {asking === 'reverse' ? (
                 <Dialog title={`Reverse the receipt of ${row.id || 'this purchase'}?`} onClose={() => setAsking('')} onSubmit={() => { setAsking(''); onReverse() }} footer={<><Button onClick={() => setAsking('')}>Keep</Button><Button variant='danger' type='submit'>Reverse receipt</Button></>}>
-                    <p>The {countOf(receivedLines, 'product', 'products')} received go back out of stock, and the purchase waits for its goods again. It can then be received again or deleted.{row.paid > 0 ? ` The ${money(row.paid)} already paid stays recorded against it.` : ''}</p>
+                    <p>The {countOf(receivedLines, 'product', 'products')} received go back out of stock, and the purchase waits for its goods again. It can then be received again. It stays on record with its stock history, so it cannot be deleted afterwards.{row.paid > 0 ? ` The ${money(row.paid)} already paid stays recorded against it.` : ''}</p>
                 </Dialog>
             ) : null}
             {asking === 'waybill' ? (

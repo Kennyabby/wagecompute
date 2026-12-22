@@ -1308,7 +1308,7 @@ const PointOfSales = () => {
             // is where the Session Manager of the day is required.
             sessionManagerBlocksStart(justStartedManager),
             company
-                ? fetchServer("POST", { database: company, collection: "POSSessions", prop: { employee_id: forUser, type: 'sales', end: { $in: [null, ''] } } }, "getDocsDetails", server).catch(() => null)
+                ? fetchServer("POST", { database: company, collection: "POSSessions", prop: { employee_id: forUser, type: 'sales', end: { $in: [null, ''] } }, project: { orders: 0 } }, "getDocsDetails", server).catch(() => null)
                 : null,
         ])
         if (managerBlock) {
@@ -1521,32 +1521,31 @@ const PointOfSales = () => {
             setEndReview(sessionSettlement(sessionUser.curSession, sessionOrders, countedSales))
             return
         }
+        // The server works the debt out and keeps the try. This device is
+        // not sent what the system expects, so it could not work it out
+        // anyway (wageserver POS/openSessionSales.js).
         const session = withLatestCount(sessionUser.curSession, (allSalesSessions || []).find((entry) => entry.start === sessionUser.curSession.start))
-        const { counts, closingCount } = takeCount(session, countedSales, Object.keys(payPoints), { by: companyRecord?.emailid, at: Date.now() })
-        const counted = closingCount ? { ...session, closingCount } : session
-        if (closingCount) {
-            // Saved before the debt is shown, or a reload would give the try back.
-            setLoading(true)
-            try {
-                // Only the count is sent. The whole session, from a till that
-                // had not heard it was ended elsewhere, would open it again.
-                await queuePendingChange(company, companyRecord.emailid, {
-                    entityType: 'session',
-                    op: 'update',
-                    clientId: session.start,
-                    payload: { start: session.start, closingCount },
-                })
-                await mergeAndPersistSessions([counted])
-            } catch (e) {
-                say({ title: 'Your counts were not saved', message: 'The total debt is shown only once your counts are saved. What you typed is still in the boxes.', next: 'Check the internet connection and press Confirm & End Session again.' })
+        setLoading(true)
+        try {
+            // The session has to be on the server before it can be counted there.
+            await syncPendingChanges(company, companyRecord.emailid, fetchServer, server).catch(() => null)
+            const resp = await fetchServer('POST', { start: session.start, counts: countedSales, tzOffset: new Date().getTimezoneOffset() }, 'pos/sessions/countReview', server)
+            if (!resp?.ok) {
+                say({ title: 'Your counts were not checked', message: resp?.mess || 'The server could not be reached.', next: 'What you typed is still in the boxes. Check the internet connection and press the button again.' })
                 return
-            } finally {
-                setLoading(false)
             }
+            // The same try the server kept, so this device shows the lock too.
+            const { closingCount } = takeCount(session, resp.counts, Object.keys(payPoints), { by: companyRecord?.emailid, at: Date.now() })
+            const counted = closingCount ? { ...session, closingCount } : session
+            if (closingCount) await mergeAndPersistSessions([counted])
+            setSessionUser((user) => (user ? { ...user, curSession: counted } : user))
+            setCountedSales(resp.counts)
+            setEndReview({ debtDue: Number(resp.debt || 0) })
+        } catch (e) {
+            say({ title: 'Your counts were not checked', message: 'The connection dropped.', next: 'What you typed is still in the boxes. Press the button again.' })
+        } finally {
+            setLoading(false)
         }
-        setSessionUser((user) => (user ? { ...user, curSession: counted } : user))
-        setCountedSales(counts)
-        setEndReview(sessionSettlement(counted, sessionOrders, counts))
     }
 
     const stopSession = async (session, sessionOrders) => {
@@ -3830,10 +3829,12 @@ const PointOfSales = () => {
         }
         if (companyRecord.status === 'admin' || companyRecord.permissions.includes('access_pos_sessions')) {
             if (sessionUser !== null) {
-                setWrh('')
                 setLoading(true);
                 await createSession(sessionUser);
                 setLoading(false)
+                // Cleared afterwards: cleared first, the open dialog said no
+                // sales point was picked for as long as the start took.
+                setWrh('')
             } else {
                 setLoading(true);
                 await createSession();
@@ -5810,7 +5811,9 @@ const POSDashboard = ({
                 prop: {
                     type: 'sales',
                     start: { $gte: allowedFromDays1 }
-                }
+                },
+                // Without orders; View Reports fetches them for the dates it shows.
+                project: { orders: 0 }
             }, "getDocsDetails", server);
             if (!sessionsResponse.err && Array.isArray(sessionsResponse?.record)) {
                 setStableSalesSessions(sessionsResponse.record)

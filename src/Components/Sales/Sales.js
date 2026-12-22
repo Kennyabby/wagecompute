@@ -2,7 +2,7 @@ import './Sales.css'
 import PaymentReceiptsModal from '../DashView/PaymentReceiptsModal';
 import { currentDayWindow } from '../../Resources/viewWindow';
 import heic2any from "heic2any";
-import { useState, useEffect, useContext, useRef } from 'react'
+import { useState, useEffect, useContext, useRef, useMemo } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom';
 import useOpenApproval from '../../Resources/useOpenApproval'
 import WaitingApprovals from '../Shared/ui/WaitingApprovals'
@@ -34,6 +34,10 @@ import {
 } from './salesFields'
 import './SalesPage.css'
 
+// The recovery point for paying a debt from the debtor's own staff credit;
+// the server matches it without regard to case (staffDebt.js isStaffCredit).
+const STAFF_CREDIT = 'Staff credit'
+
 const Sales = () => {
     const { storePath,
         fetchServer, paymentMethods,
@@ -42,7 +46,7 @@ const Sales = () => {
         company, recoveryVal, allowBacklogs, getSessionStart,
         employees, getEmployees, getPendingSalesDates,
         sales, reversedSales, setSales, getSales, months, years, initialYear,
-        allSessions, getSessionEnd, fetchAllSessions,
+        allSessions, getSessionEnd, fetchAllSessions, mergeAndPersistSessions,
         sessionManagers, sessionManagerRequired,
         accommodations, getAccommodations,
         rentals, setRentals, getRentals,
@@ -517,6 +521,60 @@ const Sales = () => {
         // rerun this each render. The listed values are the real triggers.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [accommodations, postingDate, isView, saleEmployee])
+
+    // The session lists the app keeps carry no orders: with them a month of
+    // sessions was several megabytes and starting or ending a till waited for
+    // it. The day being posted is read here in full. It is read again when one
+    // of that day's sessions starts, ends or changes state, so orders taken
+    // after the page opened are counted.
+    const dayWindow = useMemo(() => {
+        if (!postingDate || typeof getSessionEnd !== 'function') return null
+        const salesEndDate = new Date(postingDate)
+        salesEndDate.setDate(salesEndDate.getDate() + 1)
+        const end = getSessionEnd(salesEndDate)
+        // Two days back from the day's end is wider than any session day, so
+        // a session the calculation below counts is never missed.
+        return { from: end - 2 * 24 * 60 * 60 * 1000, to: end }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [postingDate, posSettings])
+    const daySignature = useMemo(() => (dayWindow ? (allSessions || [])
+        .filter((session) => Number(session?.start) >= dayWindow.from && Number(session?.start) < dayWindow.to)
+        .map((session) => `${session.start}:${session.active ? 1 : 0}:${session.end || ''}`)
+        .sort()
+        .join('|') : ''), [allSessions, dayWindow])
+    const [fullDay, setFullDay] = useState({ key: '', state: 'idle', tries: 0 })
+    const fullDayKey = dayWindow ? `${company}:${dayWindow.from}:${dayWindow.to}` : ''
+    useEffect(() => {
+        if (!company || !dayWindow || isView) return undefined
+        let cancelled = false
+        setFullDay((prev) => ({ ...prev, key: fullDayKey, state: 'loading' }))
+        fetchServer('POST', { database: company, collection: 'POSSessions', prop: { start: { $gte: dayWindow.from, $lt: dayWindow.to } } }, 'getDocsDetails', server)
+            .then(async (resp) => {
+                if (cancelled) return
+                if (!resp || resp.err || !Array.isArray(resp.record)) {
+                    setFullDay((prev) => ({ ...prev, key: fullDayKey, state: 'failed' }))
+                    return
+                }
+                if (resp.record.length) await mergeAndPersistSessions(resp.record)
+                if (!cancelled) setFullDay((prev) => ({ ...prev, key: fullDayKey, state: 'ready' }))
+            })
+            .catch(() => { if (!cancelled) setFullDay((prev) => ({ ...prev, key: fullDayKey, state: 'failed' })) })
+        return () => { cancelled = true }
+        // fetchServer and mergeAndPersistSessions are remade on every render.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [company, fullDayKey, daySignature, isView, fullDay.tries])
+    const dayReady = isView || (fullDay.key === fullDayKey && fullDay.state === 'ready')
+    // Stops a post or approval request built from sessions without their
+    // orders, which would leave the POS sales out of the day.
+    const sessionDayNotReady = () => {
+        if (dayReady) return false
+        setAlertState(fullDay.state === 'failed' ? 'error' : 'info')
+        setAlert(fullDay.state === 'failed'
+            ? 'The POS sessions for this day could not be loaded. Press Try again under the posting date, then post.'
+            : 'Still loading the POS sessions for this day. Post again in a moment.')
+        setAlertTimeout(5000)
+        return true
+    }
 
     useEffect(() => {
         calculatePOSSessionSales(allSessions, postingDate, isView, saleEmployee)
@@ -2426,6 +2484,7 @@ const Sales = () => {
     }
 
     const handleProductSales = async () => {
+        if (curSale === null && sessionDayNotReady()) { setAddingProducts(false); return }
         const timestamp = Date.now()
         setPostCount(postedProducts.length)
         var totalAmount = 0
@@ -2610,6 +2669,7 @@ const Sales = () => {
     };
 
     const addSales = async (reference) => {
+        if (sessionDayNotReady()) return
         if (postingDate) {
             setAlertState('info')
             setAlert('Posting Sales...')
@@ -3227,37 +3287,32 @@ const Sales = () => {
             setRentalsStatus('Post Rentals')
         }
     }
-    const deleteRental = async (rent, confirmed = false) => {
-        if (confirmed || deleteCount === rent.createdAt) {
-            setAlertState('info')
-            setAlert('Deleting...')
-            const resps = await postWithResumability({
-                database: company,
-                collection: "Rentals",
-                update: { createdAt: rent.createdAt }
-            }, "removeDoc", server)
-            setRentalPostingOperationId(resps.operationId || null)
-            if (resps.err) {
-                console.log(resps.mess)
-                setAlertState('info')
-                setAlert(resps.mess)
-                setAlertTimeout(5000)
-            } else {
-                setIsView(false)
-                setCurRent(null)
-                setRentalFields({ ...defaultRentalFields })
-                setAlertState('success')
-                setAlert('Rental Sales Deleted Successfully!')
-                setDeleteCount(0)
-                setAlertTimeout(1000)
-                getRentals(company)
-            }
-        } else {
-            setDeleteCount(rent.createdAt)
-            setTimeout(() => {
-                setDeleteCount(0)
-            }, 12000)
+    // A posted rental payment is in the books, so it is reversed and kept,
+    // never deleted. The server reverses its entries (records/reverse).
+    const reverseRental = async (rent, reason) => {
+        setAlertState('info')
+        setAlert('Reversing the rental payment...')
+        setAlertTimeout(100000)
+        const resps = await fetchServer('POST', {
+            database: company,
+            collection: 'Rentals',
+            id: rent._id,
+            createdAt: rent.createdAt,
+            reason,
+        }, 'records/reverse', server)
+        if (resps.err) {
+            setAlertState('error')
+            setAlert(resps.mess || 'The rental payment could not be reversed. Try again.')
+            setAlertTimeout(8000)
+            return
         }
+        setIsView(false)
+        setCurRent(null)
+        setRentalFields({ ...defaultRentalFields })
+        setAlertState('success')
+        setAlert('Rental payment reversed. It stays in the list, marked Reversed.')
+        setAlertTimeout(4000)
+        getRentals(company)
     }
 
     const handleRentalReceiptSelect = async (e) => {
@@ -3495,6 +3550,10 @@ const Sales = () => {
     const viewDays = getViewDays()
     const who = (id) => personLabel(employees, id)
     const naira = (value) => money(value)
+    // What is left of the debtor's staff credit (money they paid back on a
+    // stay the guest also paid, kept for them; see staffDebt.js on the server).
+    const creditLeft = round2((employees.find((person) => person.i_d === recoveryEmployeeId)?.staffCredits || [])
+        .reduce((sum, credit) => sum + Number(credit.amount || 0) - Number(credit.used || 0), 0))
 
     const tabKeys = ['sales', 'rentals', 'recovery', ...(mayDocs ? ['documents'] : []), 'reports']
     const changeView = (key) => {
@@ -3711,6 +3770,7 @@ const Sales = () => {
 
     const postSalesDay = () => {
         if (!(fields.length || (accommodationRecords.length || sessionSalesRecords.length))) return
+        if (sessionDayNotReady()) return
         var rt = 0
         var ct = 0
         var wt = 0
@@ -3780,7 +3840,8 @@ const Sales = () => {
         var requiredNo = recoveryFields.length
         recoveryFields.forEach((recoveryField) => {
             const { recoveryReason, recoveryReceipt, recoveryAmount, recoveryDate, recoveryPoint, recoveryLocation } = recoveryField
-            if (recoveryReceipt) ct++
+            // Staff credit is not money taken now, so it has no receipt.
+            if (recoveryReceipt || recoveryPoint === STAFF_CREDIT) ct++
             if (recoveryAmount) ct1++
             if (recoveryDate) ct2++
             if (recoveryPoint) ct3++
@@ -3941,12 +4002,12 @@ const Sales = () => {
                         {field.viewHistory ? (
                             <ul className='sx-history-list'>
                                 {field.recoverdList.map((reclist, hIndex) => {
-                                    const { recoveryAmount, recoveryPoint, recoveryReceipt, recoveryTransferId, recoveryDate } = reclist
+                                    const { recoveryAmount, recoveryPoint, recoveryReceipt, recoveryTransferId, recoveryDate, settledByStaffCredit, settledByGuestPayment } = reclist
                                     return (
                                         <li key={hIndex}>
                                             <span>{recoveryDate}</span>
                                             <strong>{naira(recoveryAmount)}</strong>
-                                            <span>{recoveryTransferId ? `Moved to ${who(recoveryTransferId)}` : `Paid to ${String(recoveryPoint || '').toUpperCase()}${admin ? ` (${recoveryReceipt})` : ''}`}</span>
+                                            <span>{recoveryTransferId ? `Moved to ${who(recoveryTransferId)}` : settledByStaffCredit ? 'Paid from staff credit' : settledByGuestPayment ? 'Paid by the guest at Accommodation' : `Paid to ${String(recoveryPoint || '').toUpperCase()}${admin ? ` (${recoveryReceipt})` : ''}`}</span>
                                         </li>
                                     )
                                 })}
@@ -3984,7 +4045,10 @@ const Sales = () => {
                         else { setAlertState('error'); setAlert('You cannot set the posting date in the future!'); setAlertTimeout(5000) }
                     }} />
                 </Field>
-                <Button variant='primary' disabled={!canPost} title={canPost ? undefined : 'Add a sales person first'} onClick={postSalesDay}>{label}</Button>
+                <Button variant='primary' disabled={!canPost || !dayReady} title={!dayReady ? 'Loading the POS sessions for this day' : canPost ? undefined : 'Add a sales person first'} onClick={postSalesDay}>{label}</Button>
+                {!dayReady && fullDay.state === 'failed'
+                    ? <span className='ux-note'>The POS sessions for this day did not load. <Button small onClick={() => setFullDay((prev) => ({ ...prev, tries: prev.tries + 1 }))}>Try again</Button></span>
+                    : !dayReady ? <span className='ux-note'>Loading the POS sessions for this day...</span> : null}
                 {progressNote(salesPostingProgress)}
             </div>
         ) : progressNote(salesPostingProgress)
@@ -4143,6 +4207,7 @@ const Sales = () => {
                             <option value=''>Choose the recovery point</option>
                             {Object.keys(payPoints).map((paypoint) => <option key={paypoint} value={paypoint}>{`${payPointAccounts[paypoint]}`}</option>)}
                             <option key='em001' value='Employee'>EMPLOYEE</option>
+                            {!field.isInventoryShortage && (creditLeft > 0 || field.recoveryPoint === STAFF_CREDIT) ? <option value={STAFF_CREDIT}>{`STAFF CREDIT (${naira(creditLeft)} left)`}</option> : null}
                         </>
                     )
                     const transferTo = field.recoveryPoint === 'Employee' ? (
@@ -4153,7 +4218,7 @@ const Sales = () => {
                             </select>
                         </Field>
                     ) : null
-                    const receipt = field.recoveryPoint ? receiptBlock({
+                    const receipt = field.recoveryPoint && field.recoveryPoint !== STAFF_CREDIT ? receiptBlock({
                         title: field.isInventoryShortage ? 'Recovery receipt' : 'Payment receipt',
                         src: field?.imgId ? fileSrc(field.imgId) : '',
                         viewLink: field?.viewLink,
@@ -4166,8 +4231,8 @@ const Sales = () => {
                     }) : null
                     const remove = !isView ? <Button small variant='quiet' onClick={() => setRecoveryFields((all) => all.filter((ftrfield) => ftrfield !== field))}>Remove</Button> : null
                     const receiptNo = (
-                        <Field label='Receipt number' hint={field.recoveryPoint === 'Employee' ? 'A move to another employee has no receipt.' : undefined}>
-                            <input name='recoveryReceipt' type='text' value={field.recoveryReceipt} disabled={field.recoveryPoint === 'Employee' || !canEditReceipt} onChange={(e) => handleRecoveryFieldChange({ index, e })} />
+                        <Field label='Receipt number' hint={field.recoveryPoint === 'Employee' ? 'A move to another employee has no receipt.' : field.recoveryPoint === STAFF_CREDIT ? 'Paid from staff credit, so there is no receipt.' : undefined}>
+                            <input name='recoveryReceipt' type='text' value={field.recoveryReceipt} disabled={field.recoveryPoint === 'Employee' || field.recoveryPoint === STAFF_CREDIT || !canEditReceipt} onChange={(e) => handleRecoveryFieldChange({ index, e })} />
                         </Field>
                     )
                     if (field.isInventoryShortage) {
@@ -4271,9 +4336,12 @@ const Sales = () => {
                 onClose={closePanel}
             >
                 {requestNote}
+                {curRent?.reversed ? (
+                    <Notice title='Reversed'>{`Reversed ${new Date(curRent.reversed.at).toLocaleString()} by ${who(curRent.reversed.by) || curRent.reversed.by || 'an admin'}: ${curRent.reversed.reason || 'no reason given'}. It had ${naira(curRent.reversedRecord?.paymentAmount)} paid of ${naira(curRent.reversedRecord?.expectedPayment)}. Its entries were reversed, so it no longer counts anywhere.`}</Notice>
+                ) : null}
                 <div className='sx-buttons'>
                     {isView && curRent ? <Button onClick={() => setShowReceipt(true)}><IoReceiptOutline /> Print rental receipt</Button> : null}
-                    {curRent && admin && !saleEmployee ? <Button variant='danger' onClick={() => setAsking({ kind: 'rental', item: curRent })}>Delete rental payment</Button> : null}
+                    {curRent && admin && !saleEmployee && !curRent.reversed ? <Button variant='danger' onClick={() => setAsking({ kind: 'rental', item: curRent })}>Reverse rental payment</Button> : null}
                     {curApproval && mayRemoveRequest ? <Button variant='danger' onClick={() => setAsking({ kind: 'request', item: curApproval, section: 'postrentals' })}>Delete request</Button> : null}
                 </div>
                 <div className='sx-fields'>
@@ -4591,8 +4659,11 @@ const Sales = () => {
                 </Dialog>
             ) : null}
             {asking?.kind === 'rental' ? (
-                <Dialog title='Delete this rental payment?' onClose={() => setAsking(null)} onSubmit={() => { const rent = asking.item; setAsking(null); deleteRental(rent, true) }} footer={<><Button onClick={() => setAsking(null)}>Keep it</Button><Button variant='danger' type='submit'>Delete rental payment</Button></>}>
-                    <p>{`${asking.item.rentalSpace || 'The space'}, ${asking.item.paymentMonth || ''}, ${naira(asking.item.paymentAmount)}. Its postings come out of the accounts. This cannot be undone.`}</p>
+                <Dialog title='Reverse this rental payment?' onClose={() => setAsking(null)} onSubmit={() => { const rent = asking.item; const why = (asking.reason || '').trim(); if (why.length < 3) return; setAsking(null); reverseRental(rent, why) }} footer={<><Button onClick={() => setAsking(null)}>Keep it</Button><Button variant='danger' type='submit' disabled={(asking.reason || '').trim().length < 3}>Reverse rental payment</Button></>}>
+                    <p>{`${asking.item.rentalSpace || 'The space'}, ${asking.item.paymentMonth || ''}, ${naira(asking.item.paymentAmount)}. Reversing entries are posted for everything it put in the books. The record stays, marked Reversed, with what it held. Record the payment again if it was entered wrongly.`}</p>
+                    <Field label='Why it is reversed'>
+                        <textarea className='ux-input' rows={3} maxLength={500} value={asking.reason || ''} onChange={(e) => setAsking({ ...asking, reason: e.target.value })} placeholder='For example: entered twice' />
+                    </Field>
                 </Dialog>
             ) : null}
             {asking?.kind === 'request' ? (

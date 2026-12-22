@@ -30,7 +30,7 @@ const SessionManagerReconcile = ({ manager, onApproved, onClose, say, nameOf }) 
     useEffect(() => {
         let cancelled = false
         const end = manager.end || Date.now()
-        fetchServer('POST', { database: company, collection: 'POSSessions', prop: { start: { $gte: manager.start, $lte: end } } }, 'getDocsDetails', server)
+        fetchServer('POST', { database: company, collection: 'POSSessions', prop: { start: { $gte: manager.start, $lte: end } }, project: { orders: 0 } }, 'getDocsDetails', server)
             .catch(() => null)
             .then((resp) => {
                 const days = (Array.isArray(resp?.record) ? resp.record : []).map((s) => businessDateOf(s.start, getSessionStart))

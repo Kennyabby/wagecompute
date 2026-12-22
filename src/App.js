@@ -74,6 +74,7 @@ import {
   putOrder,
   putTable,
   putSession,
+  mergeSession,
   sweepStaleAppCache,
 } from './Resources/offlineDb';
 
@@ -2116,7 +2117,12 @@ function App() {
       const sessionsResponse = await fetchServer("POST", {
         database: company,
         collection: "POSSessions",
-        prop: {start: { $gte: lastSessionStart }}
+        prop: {start: { $gte: lastSessionStart }},
+        // Orders are left out of every session list. With them a month of
+        // sessions came to several megabytes, and starting or ending a till
+        // waited for that download. Sales and the reports fetch the full
+        // sessions for the dates they show.
+        project: { orders: 0 }
       }, "getDocsDetails", SERVER);
 
       if (!sessionsResponse.err){
@@ -2246,7 +2252,8 @@ function App() {
       const sessionsResponse = await fetchServer("POST", {
         database: company,
         collection: "POSSessions",
-        prop: { type: type, employee_id: companyRecord.emailid }
+        prop: { type: type, employee_id: companyRecord.emailid },
+        project: { orders: 0 }
       }, "getDocsDetails", SERVER);
 
       if (!sessionsResponse.err) {
@@ -2276,7 +2283,7 @@ function App() {
             if (company && companyRecord?.emailid && Array.isArray(sessionsResponse.record)) {
               for (const s of sessionsResponse.record) {
                 if (s && s.start != null) {
-                  await putSession(company, companyRecord.emailid, s);
+                  await mergeSession(company, companyRecord.emailid, s);
                 }
               }
             }
@@ -2309,53 +2316,9 @@ function App() {
         // }
       }
 
-      const sessionDays = 30 * 24 * 60 * 60 * 1000
-      const allowedFromDays = Date.now() - sessionDays
-
-      // An array, not an object: destructured as one, all three were
-      // undefined and every session this fetched was thrown away.
-      const [resp, resp1, sessionsResponse] = await Promise.all([
-        await fetchServer("POST", {
-          database: company,
-          collection: "POSSessions",
-          prop: {
-            type: 'delivery',
-            start: { $gte: allowedFromDays }
-          }
-        }, "getDocsDetails", SERVER),
-
-        await fetchServer("POST", {
-          database: company,
-          collection: "POSSessions",
-          prop: {
-            type: 'sales',
-            start: { $gte: allowedFromDays }
-          }
-        }, "getDocsDetails", SERVER),
-
-        await getAllSessions(company)
-      ])
-
-      if (resp?.record && Array.isArray(resp.record)) {
-        // console.log('fetched deliveries', resp.record)
-        // setAllDeliverySessions(resp.record)
-        // setCached(company, 'allDeliverySessions', resp.record, companyRecord?.emailid)                            
-        // for (const s of resp.record) {
-        //   await putSession(company, companyRecord?.emailid, s).catch(()=>{});
-        // }
-        mergeAndPersistSessions(resp.record)
-      }
-
-      if (resp1?.record && Array.isArray(resp1.record)) {
-        // console.log('fetched sales', resp1.record)
-        // setAllSalesSessions(resp1.record)
-        // setAllSessions(resp1.record)            
-        // setCached(company, 'allSalesSessions', resp1.record, companyRecord?.emailid)                           
-        // for (const s of resp1.record) {
-        //   await putSession(company, companyRecord?.emailid, s).catch(()=>{});
-        // }
-        mergeAndPersistSessions(resp1.record)
-      }
+      // It used to also read the last 30 days once per session type, which
+      // getAllSessions below already covers, so every session came down twice.
+      const sessionsResponse = await getAllSessions(company)
 
       if (Array.isArray(sessionsResponse)) {
         // Sort all sessions by start time (newest first)
@@ -2771,8 +2734,9 @@ function App() {
       setAllSalesSessions(into((session) => session.type === 'sales'))
       setAllDeliverySessions(into((session) => session.type === 'delivery'))
       for (const session of server) {
+        const write = 'orders' in session ? putSession : mergeSession
         // eslint-disable-next-line no-await-in-loop
-        await putSession(company, companyRecord.emailid, session).catch(() => { })
+        await write(company, companyRecord.emailid, session).catch(() => { })
       }
       return [...docs].sort(byStart)
     } catch (e) {
@@ -2814,7 +2778,7 @@ function App() {
     setLastActiveSessions(into((doc) => Number(doc.start) >= weekAgo))
     setSalesSessions(into((doc) => doc.type === 'sales' && doc.employee_id === me))
     setDeliverySessions(into((doc) => doc.type === 'delivery' && doc.employee_id === me))
-    if (company && me) docs.forEach((doc) => putSession(company, me, doc).catch(() => { }))
+    if (company && me) docs.forEach((doc) => ('orders' in doc ? putSession : mergeSession)(company, me, doc).catch(() => { }))
   }
 
   const applyLiveOrders = async (payload) => {
@@ -2882,7 +2846,8 @@ function App() {
         fetchServer("POST", {
           database: company,
           collection: "POSSessions",
-          prop: { start: { $gte: from, $lt: to } }
+          prop: { start: { $gte: from, $lt: to } },
+          project: { orders: 0 }
         }, "getDocsDetails", SERVER)
           .then(async (resp) => {
             if (resp.record && Array.isArray(resp.record)) {

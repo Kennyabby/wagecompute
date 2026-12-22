@@ -14,6 +14,7 @@ import Sales from '../Sales/Sales'
 import PointOfSales from '../PointOfSales/PointOfSales'
 import Delivery from '../Delivery/Delivery'
 import Inventory from '../Inventory/Inventory'
+import ReconcileStock from '../Inventory/ReconcileStock'
 import Assets from '../Assets/Assets'
 import Accommodation from '../Accommodation/Accommodation'
 import Purchase from '../Purchase/Purchase'
@@ -126,6 +127,10 @@ const Dashboard = ()=>{
                 setView(guardPage(path, <BusinessPartners/>))
             }else if (path === 'inventory' && may('inventory')){
                 setView(guardPage(path, <Inventory/>))
+            }else if (path === 'inventory' && may('reconcile_inventory')){
+                // Reconcile inventory opens the stock count and nothing else
+                // in Inventory. The server refuses the rest to them as well.
+                setView(guardPage(path, <ReconcileStock standalone/>))
             }else if (path === 'assets' && may('assets')){
                 setView(guardPage(path, <Assets/>))
             }else if (path === 'accommodations' && may('accommodations')){

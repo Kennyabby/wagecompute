@@ -78,7 +78,8 @@ const isRoom = (roomNo) => roomNo && roomNo !== SHORT_REST
 export const roomsInUse = (bookings, day) => {
     const held = {}
     ;(bookings || []).forEach((booking) => {
-        if (!isRoom(booking.roomNo) || !booking.arrivalDate) return
+        // A reversed booking no longer holds its room.
+        if (booking.reversed || !isRoom(booking.roomNo) || !booking.arrivalDate) return
         if (booking.arrivalDate <= day && day < lastDayOf(booking)) {
             const before = held[booking.roomNo]
             if (!before || before.createdAt < booking.createdAt) held[booking.roomNo] = booking
@@ -91,7 +92,7 @@ export const roomsInUse = (bookings, day) => {
 export const clashesWith = (bookings, { roomNo, arrivalDate, departureDate }, except = null) => {
     if (!isRoom(roomNo) || !arrivalDate) return []
     const mine = { arrivalDate, departureDate: departureDate || arrivalDate }
-    return (bookings || []).filter((booking) => booking.createdAt !== except && booking.roomNo === roomNo && booking.arrivalDate
+    return (bookings || []).filter((booking) => !booking.reversed && booking.createdAt !== except && booking.roomNo === roomNo && booking.arrivalDate
         && booking.arrivalDate < lastDayOf(mine) && mine.arrivalDate < lastDayOf(booking))
 }
 
@@ -123,8 +124,10 @@ export const STATUS = {
     waiting: { key: 'waiting', label: 'Payment waiting for approval', tone: 'warn' },
     approved: { key: 'approved', label: 'Payment approved, not posted', tone: 'good' },
     declined: { key: 'declined', label: 'Payment declined', tone: 'bad' },
+    reversed: { key: 'reversed', label: 'Reversed', tone: '' },
 }
 export const statusOf = (booking, approval) => {
+    if (booking?.reversed) return STATUS.reversed
     if (approval?.approved) return STATUS.approved
     if (approval?.message) return STATUS.declined
     if (approval) return STATUS.waiting

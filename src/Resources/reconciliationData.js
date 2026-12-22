@@ -22,7 +22,8 @@ const businessStartOf = (day, getSessionStart) => {
 export const businessDateOf = (timestamp, getSessionStart) => localDate(getSessionStart(Number(timestamp)))
 
 export const loadReconciliation = async ({ fetchServer, server, company, from, to, getSessionStart, getSessionEnd }) => {
-  const read = (collection, prop) => fetchServer('POST', { database: company, collection, prop }, 'getDocsDetails', server)
+  // Orders are read on their own below, so the sessions come without theirs.
+  const read = (collection, prop) => fetchServer('POST', { database: company, collection, prop, ...(collection === 'POSSessions' ? { project: { orders: 0 } } : {}) }, 'getDocsDetails', server)
     .then((resp) => (resp && !resp.err && Array.isArray(resp.record) ? resp.record : Promise.reject(new Error(resp?.mess || `Could not load ${collection}.`))))
   const startTs = businessStartOf(from, getSessionStart)
   const endTs = getSessionEnd(businessStartOf(to, getSessionStart))

@@ -728,7 +728,7 @@ const Purchase = () => {
                     loadLines={loadLines}
                     loadTrack={loadTrack}
                     loadMoves={loadMoves}
-                    onReconcile={linkTo('delivery', { open: 'reconcile' }, 'Purchase')}
+                    onReconcile={linkTo('inventory', { tab: 'reconcile' }, 'Purchase', null, ['reconcile_inventory'])}
                     products={products}
                     uoms={uoms}
                     fileSrc={fileSrc}

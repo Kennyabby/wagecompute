@@ -8,7 +8,7 @@ import { money, nightsBetween, owedOf, paymentsOf, payPointLabel, roomLabel, sta
  */
 const BookingPanel = ({
     booking, row, guest, approval, points, may, who, busy, problem, progress, fileSrc, from, onBack,
-    onOpenGuest, onOpenPerson, onPay, onOpenApproval, onDelete, onRegistration, onReceipt, onShowReceipts, onClose, getDate,
+    onOpenGuest, onOpenPerson, onPay, onOpenApproval, onReverse, onRegistration, onReceipt, onShowReceipts, onClose, getDate,
 }) => {
     const owed = owedOf(booking)
     const payments = paymentsOf(booking)
@@ -35,7 +35,7 @@ const BookingPanel = ({
     if (approval?.approved) payLabel = 'Post the approved payment'
     else if (approval?.message) payLabel = 'See why it was declined'
     else if (approval) payLabel = may.approve ? 'Approve or decline the payment' : 'See the payment sent'
-    else if (owed > 0 && may.pay) payLabel = 'Take a payment'
+    else if (owed > 0 && may.pay && !booking.reversed) payLabel = 'Take a payment'
 
     return (
         <SlideOver
@@ -47,13 +47,14 @@ const BookingPanel = ({
             footer={(
                 <>
                     {from ? <Button onClick={onBack}><IoArrowBack /> Back to {from}</Button> : null}
-                    {may.delete ? <Button variant='danger' className='ux-push' disabled={busy} onClick={onDelete}>Delete booking</Button> : <span className='ux-push' />}
+                    {may.reverse && !booking.reversed ? <Button variant='danger' className='ux-push' disabled={busy} onClick={onReverse}>Reverse booking</Button> : <span className='ux-push' />}
                     <Button disabled={busy} onClick={onRegistration}>Registration form</Button>
                     {payments.length ? <Button disabled={busy} onClick={onReceipt}>Payment receipt</Button> : null}
                     {payLabel ? <Button variant='primary' disabled={busy} onClick={approval ? onOpenApproval : onPay}>{payLabel}</Button> : null}
                 </>
             )}
         >
+            {booking.reversed ? <div className='ux-message'><Notice title='Reversed'>{`Reversed ${new Date(booking.reversed.at).toLocaleString()} by ${who(booking.reversed.by) || booking.reversed.by || 'an admin'}: ${booking.reversed.reason || 'no reason given'}. It was ${money(booking.reversedRecord?.accommodationAmount)}, with ${money(booking.reversedRecord?.paymentAmount)} paid. Its entries were reversed, so it no longer counts anywhere and the room is free.`}</Notice></div> : null}
             {problem ? <div className='ux-message'><Notice tone='warn' title='This needs your attention'><span role='alert'>{problem}</span></Notice></div> : null}
             {progress ? <p className='ux-note' role='status'>{progress}</p> : null}
             {approval ? (

@@ -357,6 +357,13 @@ const SideNav = () => {
             badge: inventoryApprovals.length + (newAwaiting.inventory || 0),
             approvedBadge: inventoryApproved.length
         },
+        // Only the stock count, for someone who may reconcile but not use Inventory.
+        !hasModuleAccess('inventory') && (enabledModules || []).includes('inventory') && hasPermission('reconcile_inventory') && {
+            name: 'inventory',
+            label: 'Reconcile stock',
+            meta: 'Stock count',
+            icon: MdInventory,
+        },
         hasModuleAccess('assets') && { name: 'assets', label: 'Assets', meta: 'Fixed assets', icon: FaBoxes, badge: newAwaiting.assets || 0 },
         hasModuleAccess('sales') && {
             name: 'sales',

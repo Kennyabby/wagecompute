@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { formatDateTime } from './bcFormat'
 import { TableRoom } from '../Shared/ui/kit'
 import { twoDp } from '../../Resources/twoDp'
+import { useBCAccess } from './bcAccess'
 
 const GROUP_LABEL = { ledger: 'Ledgers', master: 'Master data', document: 'Open documents', postedDocument: 'Posted documents' }
 const GROUP_ORDER = ['ledger', 'master', 'document', 'postedDocument']
@@ -93,6 +94,9 @@ const sharedFrom = (source) => (source ? Object.fromEntries(SHARED_FIELDS.filter
  * from, and `onCreated` is told the new connection's id once it is saved.
  */
 const BCConnection = ({ api, connection, datasets, secretsConfigured, syncRunning, onChanged, notify, adding = false, template = null, onCreated, onCancel }) => {
+    // Correcting entries posted without a branch is the Super Admin's
+    // setting; the server keeps it as it was for anyone else.
+    const superAdmin = !!useBCAccess()?.superAdmin
     const [sameServer, setSameServer] = useState(adding && !!template)
     const [form, setForm] = useState(() => (adding ? { ...emptyForm, ...(template ? sharedFrom(template) : {}) } : formFrom(connection)))
     const [companies, setCompanies] = useState(connection?.company ? [connection.company] : [])
@@ -290,7 +294,7 @@ const BCConnection = ({ api, connection, datasets, secretsConfigured, syncRunnin
                             <option value='dim2'>Global Dimension 2</option>
                         </select>
                     </label>
-                    {form.branchDimension !== 'none' && (
+                    {form.branchDimension !== 'none' && superAdmin && (
                         <label className='ux-check bc-field-wide' title='From the other lines of the same document, then from the location'>
                             <input type='checkbox' checked={form.inferBranch !== false} onChange={(event) => set({ inferBranch: event.target.checked })} />
                             <span>Work out the branch for entries posted without one, from their document or location</span>

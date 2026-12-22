@@ -1,7 +1,7 @@
 import './Delivery.css'
 
 import React, { useState, useEffect, useContext, useRef } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import ContextProvider from '../../Resources/ContextProvider';
 import '../PointOfSales/PointOfSales.css'
 import SessionNotice from '../Shared/SessionNotice/SessionNotice'
@@ -24,9 +24,7 @@ import {
 // the full order, so the server can rebuild an order that never reached it.
 import { syncPendingChanges, submitChange as queuePendingChange, getChangeResult } from '../../Resources/offlineSync';
 import { businessDayOf, deliveryBusinessFields } from '../../Resources/businessDay';
-import { getTerminalId, generateClientTxnId } from '../../Resources/clientTxnId';
-import { uploadFile, UPLOAD_ACCEPT } from '../../Resources/ClientServerAPIConn/API/fileCrudApi';
-import { exportReconciliationExcel, exportReconciliationPDF } from '../../utils/reconciliationExport';
+import { getTerminalId } from '../../Resources/clientTxnId';
 import ReconciliationReview from './ReconciliationReview';
 import './Reconciliation.css';
 import { confirmAction } from '../../Resources/confirmAction'
@@ -46,7 +44,7 @@ const Delivery = () => {
         fetchTables, tables, setTables, fetchSessions, fetchAllSessions, posOrders, getPosOrders,
         getSessionEnd, getSessionStart, allSessions, setAllSessions, isLive, setIsLive, liveErrorMessages, setLiveErrorMessages,
         deliverySessions, allDeliverySessions, setAllDeliverySessions, setDeliverySessions,
-        mergeAndPersistOrders, mergeAndPersistSessions,
+        mergeAndPersistOrders, mergeAndPersistSessions, fetchSessionsByRange, fetchOrdersByRange,
     } = useContext(ContextProvider);
 
     // Core States
@@ -55,12 +53,9 @@ const Delivery = () => {
     const [activeScreen, setActiveScreen] = useState('home');
     const [orderTables, setOrderTables] = useState([]);
     const [currentTable, setCurrentTable] = useState(null)
-    const [categories, setCategories] = useState([]);
     const [, setOpeningCash] = useState(0);
     const [, setCountedSales] = useState({})
     const [, setPosSalesDifference] = useState({})
-    const [countedStockList, setCountedStockList] = useState([])
-    const [productAdd, setProductAdd] = useState(false)
     const [reviewOpen, setReviewOpen] = useState(false)
     const [reviewDeepLink, setReviewDeepLink] = useState(null)
     // Deep-link from the General Ledger table (Journals module): every
@@ -73,13 +68,13 @@ const Delivery = () => {
     // the right posting date and expand the location holding the matching
     // employee's shortage charge.
     const deepLinkLocation = useLocation()
+    const navigateTo = useNavigate()
     useEffect(() => {
         const params = new URLSearchParams(deepLinkLocation.search)
-        // Other pages send people here to count stock (a purchase whose
-        // opening stock is below zero, for one). The server still checks
-        // reconcile_inventory when the count is posted.
-        if (params.get('open') === 'reconcile' && (companyRecord?.status === 'admin' || companyRecord?.permissions?.includes('reconcile_inventory'))) {
-            setProductAdd(true)
+        // The stock count moved to Inventory, Reconcile stock. Old links
+        // that asked for it here are sent there.
+        if (params.get('open') === 'reconcile') {
+            navigateTo('/inventory?tab=reconcile', { replace: true })
             return;
         }
         const openGlSource = params.get('openGlSource')
@@ -93,7 +88,6 @@ const Delivery = () => {
         setReviewOpen(true)
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [])
-    const [addingProducts, setAddingProducts] = useState(false)
     const [startSession, setStartSession] = useState(false);
     const [endSession, setEndSession] = useState(false);
     // What is stopping a session from opening or closing (SessionNotice).
@@ -1021,9 +1015,6 @@ const Delivery = () => {
             delete uomSetFilt[0]?._id
             setUoms(uomSetFilt[0].name ? [...uomSetFilt[0].mearsures] : [])
 
-            const catSetFilt = settings.filter(setting => setting.name === 'product_categories');
-            delete catSetFilt[0]?._id;
-            setCategories(catSetFilt[0].name ? [...catSetFilt[0].categories] : []);
 
             const wrhSetFilt = settings.filter((setting) => {
                 return setting.name === 'warehouses'
@@ -2312,21 +2303,6 @@ const Delivery = () => {
         <div className="pos-container" ref={posContainerRef}>
             <SessionNotice notice={notice} onClose={() => setNotice(null)} />
             {(loadSession || startSession || endSession) && renderSessionEntry()}
-            {productAdd && <AddProduct
-                companyRecord={companyRecord}
-                products={products}
-                setProductAdd={setProductAdd}
-                uoms={uoms}
-                categories={categories}
-                wrhs={wrhs}
-                countedStockList={countedStockList}
-                setCountedStockList={setCountedStockList}
-                addingProducts={addingProducts}
-                setAddingProducts={setAddingProducts}
-                setAlert={setAlert}
-                setAlertState={setAlertState}
-                setAlertTimeout={setAlertTimeout}
-            />}
             {reviewOpen && <ReconciliationReview
                 companyRecord={companyRecord}
                 getEmployeeName={getEmployeeName}
@@ -2352,6 +2328,8 @@ const Delivery = () => {
                     setAllDeliverySessions={setAllDeliverySessions}
                     mergeAndPersistOrders={mergeAndPersistOrders}
                     mergeAndPersistSessions={mergeAndPersistSessions}
+                    fetchSessionsByRange={(range) => fetchSessionsByRange(company, companyRecord, range)}
+                    fetchOrdersByRange={(range) => fetchOrdersByRange(company, companyRecord, range)}
                     allSessions={allSessions}
                     setAllSessions={setAllSessions}
                     setAllSessionOrders={setAllSessionOrders}
@@ -2369,7 +2347,6 @@ const Delivery = () => {
                     deliveryWrhAccess={deliveryWrhAccess}
                     allSessionOrders={allSessionOrders}
                     getPosOrders={getPosOrders}
-                    setProductAdd={setProductAdd}
                     setReviewOpen={setReviewOpen}
                     getSessionSales={getSessionSales}
                     setAlertState={setAlertState}
@@ -2706,440 +2683,16 @@ const OrdersModal = ({ tableOrders, wrh, wrhCategories, handleOrderSelect,
     );
 };
 
-const AddProduct = ({
-    products, setProductAdd, categories, uoms, wrhs,
-    countedStockList, setCountedStockList,
-    companyRecord, addingProducts, setAddingProducts,
-    setAlertState, setAlert, setAlertTimeout,
-}) => {
-    const { fetchServer, server, company, centralCompany, allowBacklogs, settings, fileSrc } = useContext(ContextProvider)
-    const isAdmin = companyRecord?.status === 'admin'
-    const canBacklog = isAdmin || allowBacklogs
-    const todayStr = new Date().toISOString().slice(0, 10)
-
-    // Configured in Settings > General Config > POS Reconciliation. Falls
-    // back to all non-purchase warehouses while that setting hasn't loaded
-    // yet, so the modal isn't briefly empty on first render.
-    const posReconciliationSetting = settings.find((setting) => setting.name === 'posReconciliation')
-    const configuredLocations = posReconciliationSetting?.locations
-    const reconciliationWrhs = wrhs.filter((wh) => soldFrom(wh) && (!Array.isArray(configuredLocations) || configuredLocations.includes(wh.name)))
-
-    const [category, setCategory] = useState('all')
-    const [wrh1, setWrh1] = useState(reconciliationWrhs[0]?.name || 'default')
-    const [postingDate, setPostingDate] = useState(todayStr)
-    const [reconciliationRecord, setReconciliationRecord] = useState(null)
-    const [loadingRecord, setLoadingRecord] = useState(false)
-    const [pendingImages, setPendingImages] = useState({})
-    const [uploadingImage, setUploadingImage] = useState(false)
-    const [saving, setSaving] = useState(false)
-    const [exporting, setExporting] = useState(false)
-
-    const currentLocationRecord = reconciliationRecord?.locations?.find((loc) => loc.location === wrh1) || null
-    const isLocationLocked = !!currentLocationRecord?.locked
-    const isReadOnlyForUser = !!currentLocationRecord && !isAdmin
-    const savedImages = currentLocationRecord?.images || []
-    const pendingImagesForLoc = pendingImages[wrh1] || []
-    const entryLocked = isLocationLocked || isReadOnlyForUser
-
-    const buildFreshEntries = () => {
-        const allEntries = {}
-        const wrhEntries = [...products].map((product, index) => {
-            const uom1 = uoms.filter((uom) => {
-                return uom.code === product.purchaseUom
-            })
-            return {
-                productId: product.i_d,
-                index: index,
-                name: product.name,
-                category: product.category,
-                countedQuantity: '',
-                baseQuantity: 0,
-                salesUom: product.salesUom,
-                baseUom: uom1[0]?.base,
-                costPrice: Number(product.costPrice),
-                salesPrice: product.salesPrice,
-                vipPrice: product.vipPrice,
-                totalSales: '',
-            }
-        })
-        reconciliationWrhs.forEach((wh) => {
-            allEntries[wh.name] = [...wrhEntries]
-        })
-        return allEntries
-    }
-
-    const resetSalesEntries = () => {
-        setCountedStockList(buildFreshEntries())
-    }
-
-    const applyRecordToEntries = (record) => {
-        const base = buildFreshEntries()
-        ;(record?.locations || []).forEach((loc) => {
-            if (!base[loc.location]) return
-            base[loc.location] = (loc.lines || []).map((line, index) => {
-                const uom2 = uoms.filter((u) => u.code === line.salesUom)
-                const multiple = Number(uom2[0]?.multiple) || 1
-                const hasCounted = line.countedQuantity !== null && line.countedQuantity !== undefined
-                return {
-                    productId: line.productId,
-                    index,
-                    name: line.name,
-                    category: line.category,
-                    countedQuantity: hasCounted ? Math.round((line.countedQuantity / multiple) * 100) / 100 : '',
-                    baseQuantity: hasCounted ? line.countedQuantity : 0,
-                    salesUom: line.salesUom,
-                    baseUom: line.baseUom,
-                    costPrice: line.costPrice,
-                    salesPrice: line.salesPrice,
-                    vipPrice: line.vipPrice,
-                    totalSales: hasCounted ? line.countedSalesValue : '',
-                }
-            })
-        })
-        setCountedStockList(base)
-    }
-
-    const fetchExistingReconciliation = async (date) => {
-        setLoadingRecord(true)
-        try {
-            const resp = await fetchServer("POST", { postingDate: date }, "inventoryReconciliation/getForDate", server)
-            if (resp?.err) {
-                setAlertState('error')
-                setAlert(resp?.mess || 'Failed to load reconciliation for this date.')
-                setAlertTimeout(4000)
-                setReconciliationRecord(null)
-                resetSalesEntries()
-                return
-            }
-            if (resp?.exists) {
-                setReconciliationRecord(resp.record)
-                applyRecordToEntries(resp.record)
-            } else {
-                setReconciliationRecord(null)
-                resetSalesEntries()
-            }
-        } finally {
-            setLoadingRecord(false)
-        }
-    }
-
-    useEffect(() => {
-        setAddingProducts(false)
-        fetchExistingReconciliation(postingDate)
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [postingDate])
-
-    useEffect(() => {
-        if (reconciliationWrhs.length && !reconciliationWrhs.some((wh) => wh.name === wrh1)) {
-            setWrh1(reconciliationWrhs[0].name)
-        }
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [reconciliationWrhs.map((wh) => wh.name).join(',')])
-
-    const handleSalesUdpate = (e, index) => {
-        const name = e.target.getAttribute('name')
-        const value = e.target.value
-        if (name && !entryLocked) {
-            if (name === 'countedQuantity') {
-                const uom2 = uoms.filter((uom) => {
-                    return uom.code === countedStockList[wrh1][index].salesUom
-                })
-                const originalEntries = structuredClone({ countedStockList })
-                var updatedWrh = [...countedStockList[wrh1]]
-                updatedWrh[index][name] = value === '' ? '' : Number(value)
-                updatedWrh[index].baseQuantity = value === '' ? 0 : Number(value) * Number(uom2[0]?.multiple || 1)
-                if (wrh1 === 'vip') {
-                    updatedWrh[index].totalSales = updatedWrh[index].baseQuantity * (Number(updatedWrh[index].vipPrice) || Number(updatedWrh[index].salesPrice))
-                } else {
-                    updatedWrh[index].totalSales = updatedWrh[index].baseQuantity * Number(updatedWrh[index].salesPrice)
-                }
-                setCountedStockList({ ...(originalEntries.countedStockList), [wrh1]: updatedWrh })
-            }
-        }
-    }
-
-    const handleImageFilesSelected = async (fileList) => {
-        if (!fileList?.length || entryLocked) return
-        setUploadingImage(true)
-        try {
-            const uploaded = []
-            for (const file of Array.from(fileList)) {
-                const folderPath = `${company}/Inventory Reconciliation/${postingDate}/${wrh1}`
-                const uniqueMarker = `reconciliation-${postingDate}-${wrh1}-${Date.now()}-${Math.random().toString(36).slice(2)}`
-                // eslint-disable-next-line no-await-in-loop
-                const res = await uploadFile(file, folderPath, uniqueMarker, company, 'InventoryReconciliations', server)
-                if (res?.err || (!res?.imgId && !res?.downloadLink)) {
-                    setAlertState('error')
-                    setAlert(res?.mess || `Failed to upload ${file.name}`)
-                    setAlertTimeout(4000)
-                    continue
-                }
-                uploaded.push({
-                    imgId: res.imgId || '',
-                    downloadLink: res.downloadLink || '',
-                    viewLink: res.viewLink || '',
-                    webViewLink: res.webViewLink || '',
-                    fileName: file.name,
-                    mimeType: file.type,
-                    uploadedBy: companyRecord?.emailid || '',
-                    uploadedAt: Date.now(),
-                })
-            }
-            if (uploaded.length) {
-                setPendingImages((prev) => ({ ...prev, [wrh1]: [...(prev[wrh1] || []), ...uploaded] }))
-                setAlertState('success')
-                setAlert(`${uploaded.length} file(s) ready to save.`)
-                setAlertTimeout(2000)
-            }
-        } finally {
-            setUploadingImage(false)
-        }
-    }
-
-    const handleSaveReconciliation = async () => {
-        if (saving || entryLocked) return
-        const entries = countedStockList[wrh1] || []
-        const totalImages = savedImages.length + pendingImagesForLoc.length
-        if (!totalImages) {
-            setAlertState('error')
-            setAlert('Please upload at least one photo or file of the counted stock before saving.')
-            setAlertTimeout(4000)
-            return
-        }
-        const countedLines = entries
-            .filter((entry) => entry.countedQuantity !== '' && entry.countedQuantity !== undefined && entry.countedQuantity !== null)
-            .map((entry) => ({ productId: entry.productId, countedQuantity: entry.baseQuantity }))
-        if (!countedLines.length) {
-            setAlertState('error')
-            setAlert('Enter at least one counted quantity before saving.')
-            setAlertTimeout(4000)
-            return
-        }
-        setSaving(true)
-        setAlertState('info')
-        setAlert('Saving reconciliation...')
-        setAlertTimeout(60000)
-        try {
-            const resp = await fetchServer("POST", {
-                postingDate,
-                location: wrh1,
-                newImages: pendingImagesForLoc,
-                countedLines,
-                clientTxnId: generateClientTxnId(),
-            }, "inventoryReconciliation/save", server)
-            if (resp?.err) {
-                setAlertState('error')
-                setAlert(resp?.mess || 'Failed to save reconciliation.')
-                setAlertTimeout(5000)
-                return
-            }
-            setReconciliationRecord(resp.record)
-            setPendingImages((prev) => ({ ...prev, [wrh1]: [] }))
-            const totals = resp.totals || {}
-            setAlertState('success')
-            setAlert(`Saved. Over: ${Number(totals.positiveDifferenceQty || 0)} / Short: ${Math.abs(Number(totals.negativeDifferenceQty || 0))}`)
-            setAlertTimeout(5000)
-        } catch (e) {
-            setAlertState('error')
-            setAlert('Network error while saving reconciliation.')
-            setAlertTimeout(4000)
-        } finally {
-            setSaving(false)
-        }
-    }
-
-    const handleExport = async (format) => {
-        if (!currentLocationRecord) return
-        setExporting(true)
-        try {
-            const fn = format === 'excel' ? exportReconciliationExcel : exportReconciliationPDF
-            await fn({
-                companyInfo: { name: company, logoUrl: centralCompany?.logoUrl || null },
-                postingDate,
-                location: wrh1,
-                lines: currentLocationRecord.lines || [],
-            })
-        } finally {
-            setExporting(false)
-        }
-    }
-
-    return (
-        <>
-            <div className='reconcileproduct'>
-                <div className='add-products'>
-                    <div className='reconcile-date-row'>
-                        <label>Posting Date</label>
-                        <input
-                            type='date'
-                            value={postingDate}
-                            disabled={!canBacklog}
-                            min={!canBacklog ? todayStr : undefined}
-                            max={!canBacklog ? todayStr : undefined}
-                            onChange={(e) => {
-                                if (!canBacklog) return
-                                setPostingDate(e.target.value)
-                            }}
-                        />
-                        {loadingRecord && <span className='reconcile-loading-tag'>Loading...</span>}
-                        {isLocationLocked && <span className='reconcile-locked-tag'>Locked ({currentLocationRecord?.lockedReason})</span>}
-                        {isReadOnlyForUser && !isLocationLocked && <span className='reconcile-readonly-tag'>Already saved, read only</span>}
-                    </div>
-                    <div className='slprwh-cover' onClick={(e) => {
-                        const name = e.target.getAttribute('name')
-                        if (name) {
-                            setCategory('all')
-                            setWrh1(name)
-                        }
-                    }}>
-                        {
-                            reconciliationWrhs.map((wh, id) => (
-                                <div key={id} className={'slprwh ' + (wrh1 === wh.name ? 'slprwh-clicked' : '')} name={wh.name}>{wh.name}</div>
-                            ))
-                        }
-                        {!entryLocked && <div
-                            className='slprwh-print'
-                            onClick={() => {
-                                resetSalesEntries()
-                            }}
-                        >Reset</div>}
-                    </div>
-                    <div className='reconcile-image-section'>
-                        <div className='reconcile-image-list'>
-                            {savedImages.map((img, idx) => (
-                                <a key={`saved-${idx}`} href={(img.imgId && fileSrc(img.imgId)) || img.viewLink || img.downloadLink} target='_blank' rel='noreferrer' className='reconcile-image-thumb saved'>{img.fileName || 'File'}</a>
-                            ))}
-                            {pendingImagesForLoc.map((img, idx) => (
-                                <span key={`pending-${idx}`} className='reconcile-image-thumb pending'>{img.fileName || 'File'} (unsaved)</span>
-                            ))}
-                        </div>
-                        {!entryLocked && <label className='reconcile-upload-btn'>
-                            {uploadingImage ? 'Uploading...' : 'Upload Closing Stock Photo(s) or File(s)'}
-                            <input
-                                type='file'
-                                accept={UPLOAD_ACCEPT}
-                                multiple
-                                disabled={uploadingImage}
-                                style={{ display: 'none' }}
-                                onChange={(e) => { handleImageFilesSelected(e.target.files); e.target.value = '' }}
-                            />
-                        </label>}
-                    </div>
-                    <div className='add-products-button'>
-                        {!entryLocked && <div
-                            className='add-products-button-add'
-                            style={{ cursor: (saving || addingProducts) ? 'not-allowed' : 'pointer' }}
-                            onClick={() => { if (!saving) handleSaveReconciliation() }}
-                        >{saving ? 'Saving...' : 'Save'}</div>}
-                        {currentLocationRecord && <div
-                            className='add-products-button-add'
-                            style={{ cursor: exporting ? 'not-allowed' : 'pointer' }}
-                            onClick={() => handleExport('excel')}
-                        >Export Excel</div>}
-                        {currentLocationRecord && <div
-                            className='add-products-button-add'
-                            style={{ cursor: exporting ? 'not-allowed' : 'pointer' }}
-                            onClick={() => handleExport('pdf')}
-                        >Export PDF</div>}
-                        <div
-                            className='add-products-button-cancel'
-                            onClick={() => {
-                                setProductAdd(false)
-                                setCountedStockList({})
-                            }}
-                        >Close</div>
-                    </div>
-                    <div>
-                        <select
-                            className='add-products-category-select'
-                            type='text'
-                            name='category'
-                            value={category}
-                            onChange={(e) => { setCategory(e.target.value) }}
-                        >
-                            <option value={'all'}>Filter Products</option>
-                            {categories.map((cat, id) => {
-                                return (wrhs.find((wh) => { return wh.name === wrh1 })?.productCategories?.includes(cat.code) && <option key={id} value={cat.code}>{cat.name}</option>)
-                            })}
-                        </select>
-                    </div>
-                    <div className='add-products-title slprwh-add'>Enter Counted Closing Stock</div>
-                    <div className='add-products-content-wrapper'>
-                        <div className='add-products-content-header'>
-                            <div>Product Name</div>
-                            <div>Product ID</div>
-                            <div>Counted Quantity</div>
-                            <div>Sales UOM</div>
-                            <div>{
-                                `Counted Sales Value (${countedStockList[wrh1]?.reduce((sum, entry) => sum + Math.abs(Number(entry.totalSales || 0)), 0).toLocaleString()})`
-                            }</div>
-                        </div>
-                        {Object.keys(countedStockList).length === 0 && <div className='load-products'><span>Loading Products...</span></div>}
-                        {countedStockList[wrh1]?.filter((flent) => {
-                            if (flent.salesPrice || flent.vipPrice) {
-                                if (category === 'all') {
-                                    if (wrhs.find((wh) => { return wh.name === wrh1 })?.productCategories?.includes(flent.category)) {
-                                        return flent
-                                    }
-                                } else {
-                                    return flent.category === category
-                                }
-                            }
-                            return false
-                        }).sort((a, b) => {
-                            const numA = parseInt(a.productId.replace("PD", ""), 10);
-                            const numB = parseInt(b.productId.replace("PD", ""), 10);
-                            return numA - numB;
-                        }).map((entry, index) => {
-                            return (
-                                <div key={index} className='add-products-content-entry'>
-                                    <div>{entry.name}</div>
-                                    <div>{entry.productId}</div>
-                                    <div>
-                                        <input
-                                            type='number'
-                                            name='countedQuantity'
-                                            placeholder={entry.name}
-                                            value={twoDp(entry.countedQuantity)}
-                                            onChange={(e) => { handleSalesUdpate(e, entry.index) }}
-                                            disabled={entryLocked}
-                                        />
-                                    </div>
-                                    <div>
-                                        <select
-                                            name='salesUom'
-                                            value={entry.salesUom}
-                                            onChange={(e) => { handleSalesUdpate(e, entry.index) }}
-                                            disabled={true}
-                                        >
-                                            {uoms.map((uom, idx) => {
-                                                return (
-                                                    <option key={idx} value={uom.code}>{uom.name}</option>
-                                                )
-                                            })}
-                                        </select>
-                                    </div>
-                                    <div>
-                                        {Number(entry.totalSales || 0).toLocaleString()}
-                                    </div>
-                                </div>
-                            )
-                        })}
-                    </div>
-                </div>
-            </div>
-        </>
-    )
-}
-
 const DeliveryDashboard = ({
     sessions, allDeliverySessions, setAllDeliverySessions, profiles, employees, companyRecord,
     isLive, liveErrorMessages, sessionEnded, setEndSession, setStartSession, wrhs,
     setViewSessions, deliveryWrhAccess, allSessions, setAllSessions, setAllSessionOrders, setSessionUser, getSessionEnd,
     setWrh, allSessionOrders, getPosOrders, getSessionSales, curSession,
-    setAlertState, setAlert, setAlertTimeout, tables, setProductAdd, setReviewOpen, mergeAndPersistOrders, mergeAndPersistSessions, say, nameOf,
+    setAlertState, setAlert, setAlertTimeout, tables, setReviewOpen, mergeAndPersistOrders, mergeAndPersistSessions, say, nameOf,
+    fetchSessionsByRange, fetchOrdersByRange,
 }) => {
     const { fetchServer, server, company } = useContext(ContextProvider)
+    const navigateTo = useNavigate()
     const [pendingSessions, setPendingSessions] = useState([])
     const [showReports, setShowReports] = useState(false);
     useEffect(() => {
@@ -3165,7 +2718,9 @@ const DeliveryDashboard = ({
                 prop: {
                     type: 'delivery',
                     start: { $gte: allowedFromDays }
-                }
+                },
+                // Without orders; View Reports fetches them for the dates it shows.
+                project: { orders: 0 }
             }, "getDocsDetails", server);
             if (!sessionsResponse?.err && Array.isArray(sessionsResponse?.record)) {
                 mergeAndPersistSessions(sessionsResponse.record)
@@ -3192,10 +2747,11 @@ const DeliveryDashboard = ({
                     <div className={'live-nav'}>
                         {(companyRecord?.status === 'admin' || companyRecord?.permissions.includes('reconcile_inventory')) && <button
                             className="action-btn"
-                            onClick={() => setProductAdd(true)}
+                            onClick={() => navigateTo('/inventory?tab=reconcile', { state: { from: 'Delivery' } })}
                             style={{ marginRight: '10px' }}
+                            title='The stock count is now in Inventory'
                         >
-                            Reconcile Inventory
+                            Reconcile stock in Inventory
                         </button>}
                         {(companyRecord?.status === 'admin' || companyRecord?.permissions.includes('review_inventory_reconciliation')) && <button
                             className="action-btn"
@@ -3369,6 +2925,8 @@ const DeliveryDashboard = ({
                         tables={tables}
                         employees={employees}
                         onClose={() => setShowReports(false)}
+                        fetchSessionsByRange={fetchSessionsByRange}
+                        fetchOrdersByRange={fetchOrdersByRange}
                     />
                 )}
             </div>

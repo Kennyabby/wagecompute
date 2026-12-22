@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { IoArrowBack } from 'react-icons/io5'
-import { Button, Dialog, Empty, Notice, Paged, SlideOver, Tag } from '../Shared/ui/kit'
+import { Button, Dialog, Empty, Field, Notice, Paged, SlideOver, Tag } from '../Shared/ui/kit'
 import { showDate } from '../Employees/employeeFields'
 import { KINDS, legsOf, lineAmount, linesOf, linesTotal, money, stateOf } from './expenseFields'
 
@@ -32,9 +32,11 @@ const Lines = ({ lines }) => {
  */
 const ExpensePanel = ({
     row, whoIs = (login) => login, handlerLink, vendorLink, admin, approver, mine, mayPrint, busy, problem, progress, from, onBack,
-    onDelete, onPrint, onApprove, onPost, onResend, onRemoveRequest, onOpenAttendance, onClose,
+    onReverse, onPrint, onApprove, onPost, onResend, onRemoveRequest, onOpenAttendance, onClose,
 }) => {
     const [asking, setAsking] = useState('')
+    const [reason, setReason] = useState('')
+    const reversed = row.record?.reversed || null
     const approval = row.approval || null
     const record = row.record || null
     const salary = row.kind === 'salary'
@@ -112,11 +114,12 @@ const ExpensePanel = ({
                 ) : (
                     <>
                         {from ? <Button onClick={onBack}><IoArrowBack /> Back to {from}</Button> : null}
-                        {admin ? <Button variant='danger' className='ux-push' disabled={busy} onClick={() => setAsking('delete')}>Delete expense</Button> : <span className='ux-push' />}
+                        {admin && !reversed ? <Button variant='danger' className='ux-push' disabled={busy} onClick={() => setAsking('reverse')}>Reverse expense</Button> : <span className='ux-push' />}
                         <Button variant='primary' onClick={onClose}>Close</Button>
                     </>
                 )}
             >
+                {reversed ? <div className='ux-message'><Notice title='Reversed'>{`Reversed ${new Date(reversed.at).toLocaleString()} by ${whoIs(reversed.by) || reversed.by || 'an admin'}: ${reversed.reason || 'no reason given'}. It was ${money(row.record?.reversedRecord?.expensesAmount)}. Its entries were reversed, so it no longer counts anywhere.`}</Notice></div> : null}
                 {problem ? <div className='ux-message'><Notice tone='warn' title='This needs your attention'><span role='alert'>{problem}</span></Notice></div> : null}
                 {progress ? <div className='ux-message'><Notice title={progress.kind === 'removeDoc_reversal' ? 'Reversing the ledger entries' : 'Posting the ledger entries'}>{progress.completed || 0} of {progress.total || 0} done. Keep this open until it finishes.</Notice></div> : null}
                 {approval && state.key === 'rejected' ? <div className='ux-message'><Notice tone='warn' title='Rejected' action={mine ? <Button small onClick={onResend}>Change and send again</Button> : null}>{approval.message}</Notice></div> : null}
@@ -148,9 +151,12 @@ const ExpensePanel = ({
                 ) : null}
             </SlideOver>
 
-            {asking === 'delete' ? (
-                <Dialog title={`Delete ${row.id || 'this expense'}?`} onClose={() => setAsking('')} onSubmit={() => { setAsking(''); onDelete() }} footer={<><Button onClick={() => setAsking('')}>Keep</Button><Button variant='danger' type='submit'>Delete expense</Button></>}>
-                    <p>Its ledger entries are reversed first, so the {money(row.amount)} goes back to {legs.map((leg) => leg.payPoint).filter(Boolean).join(' and ') || 'where it was paid from'}. It cannot be brought back.</p>
+            {asking === 'reverse' ? (
+                <Dialog title={`Reverse ${row.id || 'this expense'}?`} onClose={() => setAsking('')} onSubmit={() => { const why = reason.trim(); if (why.length < 3) return; setAsking(''); onReverse(why) }} footer={<><Button onClick={() => setAsking('')}>Keep</Button><Button variant='danger' type='submit' disabled={reason.trim().length < 3}>Reverse expense</Button></>}>
+                    <p>Reversing entries are posted, so the {money(row.amount)} goes back to {legs.map((leg) => leg.payPoint).filter(Boolean).join(' and ') || 'where it was paid from'}. The record stays, marked Reversed, with what it held. Record the expense again if it was entered wrongly.</p>
+                    <Field label='Why it is reversed'>
+                        <textarea className='ux-input' rows={3} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} placeholder='For example: wrong vendor' />
+                    </Field>
                 </Dialog>
             ) : null}
             {asking === 'remove' ? (

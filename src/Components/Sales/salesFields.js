@@ -25,6 +25,7 @@ export const STATES = {
     approved: { key: 'approved', label: 'Approved, not posted', tone: 'info' },
     rejected: { key: 'rejected', label: 'Sent back', tone: 'bad' },
     posted: { key: 'posted', label: 'Posted', tone: 'good' },
+    reversed: { key: 'reversed', label: 'Reversed', tone: '' },
 }
 
 /** Where a request stands. A message means an approver sent it back. */
@@ -169,9 +170,9 @@ export const rentRow = (rent, { employees } = {}) => {
         balance: num(rent.balanceRemaining),
         from: rent.receivedFrom || '',
         receipt: rent.rentalReceipt || '',
-        state: 'posted',
-        stateLabel: STATES.posted.label,
-        tone: STATES.posted.tone,
+        state: rent.reversed ? 'reversed' : 'posted',
+        stateLabel: rent.reversed ? STATES.reversed.label : STATES.posted.label,
+        tone: rent.reversed ? STATES.reversed.tone : STATES.posted.tone,
         by: '',
         message: '',
     }

@@ -8,8 +8,8 @@ import { SHORT_REST, guestName, money, roomLabel, roomsInUse, today } from './st
 const RoomBoard = ({ rooms, bookings, guests, day, onDay, onOpen, onBook, mayBook, getDate }) => {
     const keys = Object.keys(rooms).filter((key) => key !== SHORT_REST)
     const used = roomsInUse(bookings, day)
-    const arriving = (bookings || []).filter((booking) => booking.arrivalDate === day).length
-    const leaving = (bookings || []).filter((booking) => booking.departureDate === day && booking.roomNo !== SHORT_REST).length
+    const arriving = (bookings || []).filter((booking) => !booking.reversed && booking.arrivalDate === day).length
+    const leaving = (bookings || []).filter((booking) => !booking.reversed && booking.departureDate === day && booking.roomNo !== SHORT_REST).length
     const taken = keys.filter((key) => used[key]).length
     return (
         <Card

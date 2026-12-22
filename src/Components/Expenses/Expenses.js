@@ -6,7 +6,6 @@ import ContextProvider from '../../Resources/ContextProvider'
 import useOpenApproval from '../../Resources/useOpenApproval'
 import { canSeeBacklog, currentDayWindow } from '../../Resources/viewWindow'
 import { getQueueSummary, syncPendingChanges } from '../../Resources/offlineSync'
-import { postWithResumability, usePostingOperationProgress } from '../../Resources/postingOperations'
 import ApprovalBox from '../../Resources/ApprovalBox/ApprovalBox'
 import { Button, Card, Empty, Field, LoadFailed, Loading, Notice, Paged, SearchBox, SectionHead, Stat, Tabs, Tag } from '../Shared/ui/kit'
 import { ApplyFilters, useDraft } from '../Shared/ui/draft'
@@ -69,8 +68,6 @@ const Expenses = () => {
     const [saving, setSaving] = useState(false)
     const [syncing, setSyncing] = useState(false)
     const [problem, setProblem] = useState('')
-    const [operationId, setOperationId] = useState(null)
-    const progress = usePostingOperationProgress(operationId)
     const turn = useRef(0)
     const { asked, from, back, done } = useAskedFor('expense')
     const linkTo = useModuleLink()
@@ -302,14 +299,15 @@ const Expenses = () => {
         say('Request removed.')
         return ''
     })
-    const remove = () => during(async () => {
-        const resp = await postWithResumability({ database: company, collection: 'Expenses', update: { createdAt: record.createdAt } }, 'removeDoc', server)
-        setOperationId(resp?.operationId || null)
-        if (resp?.err) return resp.mess || 'It could not be deleted. Nothing was changed. Please try again.'
+    // A posted expense is in the books, so it is reversed and kept, never
+    // deleted. The server reverses its entries (records/reverse).
+    const reverse = (reason) => during(async () => {
+        const resp = await ask('records/reverse', { database: company, collection: 'Expenses', id: record._id, createdAt: record.createdAt, reason })
+        if (resp?.err) return resp.mess || 'It could not be reversed. Nothing was changed. Please try again.'
         const name = record.documentNo || 'The expense'
         close()
         await changed()
-        say(`${name} deleted, and its ledger entries reversed.`)
+        say(`${name} reversed. It stays in the list, marked Reversed.`)
         return ''
     })
     const addAccount = (account) => during(async () => {
@@ -532,7 +530,7 @@ const Expenses = () => {
                                     <tbody>
                                         {page.map((row) => (
                                             <tr key={row.key} className={`is-link${openKey === row.key ? ' is-selected' : ''}${row.kind === 'salary' ? ' exp-salary' : ''}`} onClick={() => open(row)}>
-                                                <td data-label='ID' className='ux-id'>{row.kind === 'salary' ? <Tag tone='info'>Salaries</Tag> : row.id || '-'}</td>
+                                                <td data-label='ID' className='ux-id'>{row.kind === 'salary' ? <Tag tone='info'>Salaries</Tag> : row.id || '-'}{row.record?.reversed ? <> <Tag>Reversed</Tag></> : null}</td>
                                                 <td data-label='Expense date' className='ux-date'>{showDate(row.date) || '-'}</td>
                                                 <td data-label='Approved' className='ux-date'>{row.kind === 'salary' ? '-' : showDate(row.approved) || 'Not recorded'}</td>
                                                 <td data-label='Recorded' className='ux-date'>{showDate(row.recorded) || '-'}</td>
@@ -563,10 +561,9 @@ const Expenses = () => {
                     mayPrint={mayPrint}
                     busy={saving}
                     problem={problem}
-                    progress={progress?.status === 'in-progress' ? progress : null}
                     from={asked || glId ? from : ''}
                     onBack={back}
-                    onDelete={remove}
+                    onReverse={reverse}
                     onPrint={print}
                     onApprove={() => { setProblem(''); setApprovalStatus(true); setApprovalMessage(''); setAnswering(true) }}
                     onPost={postRequest}

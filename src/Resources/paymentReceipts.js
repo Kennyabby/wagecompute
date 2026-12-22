@@ -26,6 +26,8 @@ export const buildPaymentReceipts = ({ sales = [], accommodations = [], orders =
 
   ;(sales || []).forEach((sale) => {
     (sale.recoveryList || []).forEach((recovery) => {
+      // Paid from staff credit: no money came in.
+      if (recovery.settledByStaffCredit) return
       // No longer gated on "is this payPoint one of the CURRENTLY
       // configured payment method names", a payment method renamed in
       // Settings (e.g. adding an account number suffix) after this

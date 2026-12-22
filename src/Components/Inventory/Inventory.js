@@ -24,6 +24,7 @@ import useOpenApproval from '../../Resources/useOpenApproval'
 import ProductionTab, { BomForm } from './ProductionTab'
 import UnitsTab from './UnitsTab'
 import Postings from './Postings'
+import ReconcileStock from './ReconcileStock'
 import { FIRST, NO_PRODUCT_FILTERS } from './inventoryPlace'
 import { PRODUCT_COLUMNS, countOf, money, nameOf, productRow, showDate, today } from './inventoryFields'
 import './InventoryPage.css'
@@ -202,7 +203,7 @@ const Inventory = () => {
             if (seesTransfers) { setTab('transfers'); if (order) setTOpen(order._id) }
             doneTransfer()
         }
-        if (askedTab) { if (askedTab !== 'transfers' || seesTransfers) setTab(askedTab); doneTab() }
+        if (askedTab) { if ((askedTab !== 'transfers' || seesTransfers) && (askedTab !== 'reconcile' || mayReconcile)) setTab(askedTab); doneTab() }
         const [type, id] = String(askedGl || '').split(':')
         if (id && type === 'InventoryTransactions') {
             const around = aroundDay(askedGlDate)
@@ -339,6 +340,9 @@ const Inventory = () => {
         { key: 'transfers', sheet: 'Transfer orders', label: 'Transfer orders', note: countOf((snap?.transfers || []).length, 'order', 'orders'), make: () => ({ columns: [{ name: 'transferNo', heading: 'Order' }, { name: 'postingDate', heading: 'Date', type: 'date' }, { name: 'from', heading: 'From' }, { name: 'to', heading: 'To' }, { name: 'status', heading: 'Status' }, { name: 'createdBy', heading: 'Written by' }, { name: 'decidedBy', heading: 'Decided by' }, { name: 'value', heading: 'Value', type: 'number' }], rows: snap?.transfers || [] }) },
     ]
 
+    // The closing count for POS places, moved here from Delivery.
+    const mayReconcile = companyRecord?.status === 'admin' || (companyRecord?.permissions || []).some((p) => p === 'all' || p === 'reconcile_inventory')
+    useEffect(() => { if (tab === 'reconcile' && !mayReconcile) setTab('overview') }, [tab, mayReconcile]) // eslint-disable-line react-hooks/exhaustive-deps
     // A kept or linked Transfer orders tab falls back to the Overview for someone who may not see it.
     useEffect(() => { if (snap && tab === 'transfers' && !seesTransfers) setTab('overview') }, [snap, tab, seesTransfers]) // eslint-disable-line react-hooks/exhaustive-deps
     const tabs = [
@@ -349,6 +353,7 @@ const Inventory = () => {
         { key: 'counts', label: awaiting.adjustments ? `Adjustments (${awaiting.adjustments} for you)` : 'Adjustments' },
         ...(seesTransfers ? [{ key: 'transfers', label: waiting ? `Transfer orders (${waiting} waiting${forYou(awaiting.transfers)})` : 'Transfer orders' }] : []),
         { key: 'production', label: (awaiting.production || 0) + (awaiting.damage || 0) ? `Production (${(awaiting.production || 0) + (awaiting.damage || 0)} for you)` : 'Production' },
+        ...(mayReconcile ? [{ key: 'reconcile', label: 'Reconcile stock' }] : []),
         { key: 'units', label: 'Units and settings' },
     ]
     const keptState = {
@@ -359,6 +364,8 @@ const Inventory = () => {
     }
 
     const body = () => {
+        // Reads its own sheet, so it does not wait for the Inventory snapshot.
+        if (tab === 'reconcile' && mayReconcile) return <ReconcileStock />
         if (failed && !snap) return <LoadFailed onRetry={load}>{failed}</LoadFailed>
         if (!snap) return <Loading label='Loading inventory' rows={6} />
         if (tab === 'products') return <ProductsTab rows={rows} snap={snap} may={may} kept={keptState} ask={ask} reload={load} onOpen={(id) => { setProblem(''); setOpenPlace(''); setOpenId(id) }} onNew={() => { setProblem(''); setEditing({ start: null }) }} onCost={setCostOf} onExport={() => setMoving(true)} onPriceList={priceList} onSettings={() => setTab('units')} />

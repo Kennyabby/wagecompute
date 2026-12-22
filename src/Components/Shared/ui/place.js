@@ -101,9 +101,11 @@ export const useModuleLink = () => {
     const place = useContext(PlaceContext)
     const navigate = useNavigate()
     const { companyRecord, enabledModules } = useContext(ContextProvider)
-    return (page, params = {}, from = '', keep = null) => {
+    // `alsoBy` names narrower permissions that open the page asked for, such
+    // as reconcile_inventory for the stock count in Inventory.
+    return (page, params = {}, from = '', keep = null, alsoBy = []) => {
         const may = companyRecord?.permissions || []
-        const allowed = (companyRecord?.status === 'admin' || may.includes('all') || may.includes(page)) && (enabledModules || []).includes(page)
+        const allowed = (companyRecord?.status === 'admin' || may.includes('all') || may.includes(page) || alsoBy.some((p) => may.includes(p))) && (enabledModules || []).includes(page)
         if (!allowed) return undefined
         return () => {
             if (place && keep) Object.assign(place.values, keep)

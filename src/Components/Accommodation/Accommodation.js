@@ -85,6 +85,7 @@ const Accommodation = () => {
     const [importing, setImporting] = useState(false)
     const [showReceipts, setShowReceipts] = useState(false)
     const [busy, setBusy] = useState(false)
+    const [reverseWhy, setReverseWhy] = useState('')
     const [problem, setProblem] = useState('')
     const [syncing, setSyncing] = useState(false)
     const [offline, setOffline] = useState(0)
@@ -340,19 +341,24 @@ const Accommodation = () => {
         setPaying(true)
     }
 
-    const removeBooking = async () => {
+    // A booking is in the books from the moment it is made, so it is reversed
+    // and kept, never deleted. The server reverses its entries and closes any
+    // payment request on it (records/reverse).
+    const reverseBooking = async () => {
         if (!open) return
+        const why = reverseWhy.trim()
+        if (why.length < 3) { setProblem('Say why the booking is being reversed.'); return }
         setBusy(true)
         setProblem('')
-        const resp = await postWithResumability({ database: company, collection: 'Accommodations', update: { createdAt: open.createdAt } }, 'removeDoc', server)
-        setOperationId(resp.operationId || null)
+        const resp = await ask('records/reverse', { database: company, collection: 'Accommodations', id: open._id, createdAt: open.createdAt, reason: why })
         setBusy(false)
-        if (resp.err) { setProblem(resp.mess || 'The booking could not be deleted.'); return }
-        if (openApproval) removeApproval(company, 'accommodation', SECTION, { createdAt: openApproval.createdAt, postingDate: openApproval.postingDate })
+        if (resp?.err) { setProblem(resp.mess || 'The booking could not be reversed.'); return }
         setAsking('')
+        setReverseWhy('')
         closeBooking()
         loadStays()
-        say('Booking deleted. What it put in the books was reversed.')
+        if (openApproval) getApprovals(company, companyRecord)
+        say('Booking reversed. It stays in the list, marked Reversed, and the room is free.')
     }
 
     // ---------- payments ----------
@@ -777,7 +783,7 @@ const Accommodation = () => {
                     guest={guests.get(open.customerId)}
                     approval={openApproval}
                     points={points}
-                    may={{ delete: may.delete, pay: may.work, approve: isApprover, seeRequest: may.seeRequest }}
+                    may={{ reverse: may.delete, pay: may.work, approve: isApprover, seeRequest: may.seeRequest }}
                     who={who}
                     busy={busy}
                     problem={problem}
@@ -789,7 +795,7 @@ const Accommodation = () => {
                     onOpenPerson={personLink(open.employeeId)}
                     onPay={() => { setProblem(''); setPaying(true) }}
                     onOpenApproval={() => { setProblem(''); setPaying(true) }}
-                    onDelete={() => { setProblem(''); setAsking('deleteBooking') }}
+                    onReverse={() => { setProblem(''); setReverseWhy(''); setAsking('reverseBooking') }}
                     onRegistration={() => registrationPdf({ booking: open, guest: guests.get(open.customerId), companyRecord, centralCompany, getDate })}
                     onReceipt={() => receiptPdf({ booking: open, guest: guests.get(open.customerId), companyRecord, centralCompany, points, who, getDate })}
                     onShowReceipts={() => setShowReceipts(true)}
@@ -879,11 +885,14 @@ const Accommodation = () => {
                 />
             ) : null}
 
-            {asking === 'deleteBooking' && open ? (
-                <Dialog title={`Delete ${open.documentNo || 'this booking'}?`} onClose={() => setAsking('')} onSubmit={removeBooking} footer={<><Button onClick={() => setAsking('')}>Keep it</Button><Button variant='danger' type='submit' disabled={busy}>{busy ? 'Deleting...' : 'Delete booking'}</Button></>}>
-                    {problem ? <Notice tone='warn' title='Not deleted'>{problem}</Notice> : null}
-                    <p>{roomLabel(open.roomNo)} for {openRow.guest}, {money(open.accommodationAmount)}. Deleting it reverses the charge{Number(open.paymentAmount) > 0 ? ` and the ${money(open.paymentAmount)} paid` : ''} in the books. This cannot be undone.</p>
-                    {openApproval ? <p>The payment request on it is removed too.</p> : null}
+            {asking === 'reverseBooking' && open ? (
+                <Dialog title={`Reverse ${open.documentNo || 'this booking'}?`} onClose={() => setAsking('')} onSubmit={reverseBooking} footer={<><Button onClick={() => setAsking('')}>Keep it</Button><Button variant='danger' type='submit' disabled={busy || reverseWhy.trim().length < 3}>{busy ? 'Reversing...' : 'Reverse booking'}</Button></>}>
+                    {problem ? <Notice tone='warn' title='Not reversed'>{problem}</Notice> : null}
+                    <p>{roomLabel(open.roomNo)} for {openRow.guest}, {money(open.accommodationAmount)}. Reversing entries are posted for the charge{Number(open.paymentAmount) > 0 ? ` and the ${money(open.paymentAmount)} paid` : ''}. The booking stays, marked Reversed, and the room is free again. A stay charged to staff cannot be reversed until that is settled.</p>
+                    {openApproval ? <p>The payment request on it is closed too.</p> : null}
+                    <Field label='Why it is reversed'>
+                        <textarea className='ux-input' rows={3} maxLength={500} value={reverseWhy} onChange={(e) => setReverseWhy(e.target.value)} placeholder='For example: the guest cancelled before arriving' />
+                    </Field>
                 </Dialog>
             ) : null}
             {asking === 'deleteGuest' && openGuest ? (

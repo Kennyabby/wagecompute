@@ -352,6 +352,25 @@ export function putSession(company, userId, session) {
   });
 }
 
+// For sessions read without their orders. A plain put would replace the
+// stored copy and drop the orders a full read saved earlier.
+export function mergeSession(company, userId, session) {
+  return withStore(company, userId, SESSIONS_STORE, 'readwrite', (store, resolve, reject) => {
+    try {
+      const getReq = store.get(session.start);
+      getReq.onsuccess = () => {
+        const old = getReq.result;
+        const putReq = store.put(old ? { ...old, ...session } : session);
+        putReq.onsuccess = () => resolve();
+        putReq.onerror = (e) => reject(putReq.error || e);
+      };
+      getReq.onerror = (e) => reject(getReq.error || e);
+    } catch (e) {
+      reject(e);
+    }
+  });
+}
+
 export function loadAllTables(company, userId) {
   return withStore(company, userId, TABLES_STORE, 'readonly', (store, resolve, reject) => {
     const req = store.getAll();

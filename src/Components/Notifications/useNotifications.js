@@ -57,7 +57,8 @@ const useNotifications = () => {
         if (!company || !me || running.current) return
         running.current = true
         setChecking(true)
-        const ask = (collection, prop) => latest.current.fetchServer('POST', { database: company, collection, prop }, 'getDocsDetails', server)
+        // Only the session start is used here, so its orders are not downloaded.
+        const ask = (collection, prop) => latest.current.fetchServer('POST', { database: company, collection, prop, ...(collection === 'POSSessions' ? { project: { orders: 0 } } : {}) }, 'getDocsDetails', server)
             .then((resp) => (resp && !resp.err && Array.isArray(resp.record) ? resp.record : null)).catch(() => null)
         const now = Date.now()
         const today = localDate(now)

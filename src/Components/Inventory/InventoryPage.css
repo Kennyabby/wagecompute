@@ -141,3 +141,10 @@
 .ux .ux-table tr.inv-why-row td { background: var(--gray-50, #f6f7f6); color: var(--ux-soft-ink); font-size: var(--ux-label); white-space: normal; line-height: 1.5; }
 /* The row spans the whole scrolling table; its text stays in view at the left. */
 .ux .ux-table tr.inv-why-row .inv-why-text { position: sticky; left: 16px; max-width: min(620px, 80vw); margin: 0; }
+
+/* Reconcile stock: photos of the count */
+.ux .inv-photos { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
+.ux .inv-photo { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; width: 112px; min-height: 112px; border: 1px solid var(--ux-line); border-radius: 8px; overflow: hidden; background: #fff; text-decoration: none; color: inherit; }
+.ux .inv-photo img { width: 100%; height: 112px; object-fit: cover; display: block; }
+.ux .inv-photo.is-pending { border-style: dashed; }
+.ux .inv-photo .inv-photo-file { padding: 8px; font-size: var(--ux-small, 12px); text-align: center; word-break: break-word; }
