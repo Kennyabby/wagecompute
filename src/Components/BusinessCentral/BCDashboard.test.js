@@ -3,6 +3,13 @@ import BCDashboard from './BCDashboard'
 import { BCAccessProvider, makeAccess } from './bcAccess'
 import BCFilterBar from './BCFilterBar'
 
+// The printout is checked in bcDashboardPdf.test.js. Here only what the
+// dashboard hands to it matters.
+// Plain functions where a value is needed: the test setup resets jest.fn
+// implementations before each test.
+jest.mock('./bcDashboardPdf', () => ({ downloadDashboardPdf: jest.fn() }))
+jest.mock('../../utils/exportAddress', () => ({ letterheadFor: async () => ({ name: 'Sample Company Ltd' }) }))
+
 // The chart library measures its container, which the test environment has
 // no way to do.
 global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} }
@@ -255,7 +262,8 @@ test('an admin arranges the dashboard: a tile hidden, sections reordered, and sa
     // Untick the first tile, and move the lists to the top of the sections.
     fireEvent.click(screen.getByRole('checkbox', { name: firstTile.label }))
     // Up past every other section to the top.
-    for (let step = 0; step < 7; step += 1) fireEvent.click(screen.getByRole('button', { name: 'Move Reorder and idle stock lists up' }))
+    const up = () => screen.getByRole('button', { name: 'Move Reorder and idle stock lists up' })
+    while (!up().disabled) fireEvent.click(up())
     fireEvent.click(screen.getByRole('button', { name: 'Save the layout' }))
     await waitFor(() => expect(saved).not.toBeNull())
     expect(saved.hidden).toEqual([`tile:${firstTile.key}`])
@@ -271,4 +279,84 @@ test('someone not allowed to arrange the dashboard does not see the button', asy
     render(<BCAccessProvider value={viewer}><BCDashboard api={api} lookups={{ hasBranch: false, locations: [] }} live onOpenReport={() => {}} /></BCAccessProvider>)
     await screen.findByText(dashboard.kpis[0].label)
     expect(screen.queryByRole('button', { name: 'Arrange dashboard' })).toBeNull()
+})
+
+const sectionLink = (extra = {}) => ({ report: 'accountSection', params: { from: '2026-09-01', to: '2026-09-30', branches: [], section: 'expenses', ...extra } })
+const withBreakdowns = {
+    ...dashboard,
+    params: { from: '2026-09-01', to: '2026-09-30' },
+    comparedWith: { from: '2026-08-02', to: '2026-08-31', days: 30 },
+    breakdowns: {
+        expenses: {
+            total: 60000, ofRevenue: 13.33, link: sectionLink(),
+            groups: [{ label: 'Staff costs', amount: 40000, share: 66.67, link: sectionLink({ accounts: ['6000', '6010'] }) }, { label: 'Utilities', amount: 20000, share: 33.33, link: sectionLink({ accounts: ['6100'] }) }],
+            accounts: [{ no: '6000', name: 'Salaries', group: 'Staff costs', amount: 30000, share: 50, link: sectionLink({ accounts: ['6000'] }) }],
+            chart: { key: 'expensesByGroup', title: 'Expenses by group', type: 'horizontalBar', xKey: 'label', format: 'money', series: [{ key: 'amount', label: 'Expenses' }], data: [{ label: 'Staff costs', amount: 40000 }], link: sectionLink() },
+        },
+        costOfSales: {
+            note: 'Worked out from the item ledger.',
+            lines: [
+                { key: 'opening', label: 'Stock at the start', sign: 'start', amount: 100000, link: { report: 'valuation', params: { asOf: '2026-08-31' } } },
+                { key: 'sold', label: 'Cost of the items sold', sign: 'result', amount: 180000, link: { report: 'salesAnalysis', params: { from: '2026-09-01', to: '2026-09-30', groupBy: 'item' } } },
+            ],
+            ledger: { accounts: [], cogs: 179500, difference: -500, explanation: 'The gap is cost not yet posted to the general ledger.', link: sectionLink({ section: 'cogs' }) },
+            items: [],
+            chart: { key: 'cogsByItem', type: 'horizontalBar', xKey: 'label', format: 'money', series: [{ key: 'cost', label: 'Cost of items sold' }], data: [] },
+        },
+    },
+    insights: [
+        { key: 'staff', tone: 'act', area: 'Expenses', title: 'Staff costs take two thirds of expenses', detail: 'Check the salaries account first.', link: sectionLink({ accounts: ['6000', '6010'] }) },
+        { key: 'sales', tone: 'good', area: 'Sales', title: 'Sales rose on the 30 days before', detail: 'Keep the stock of the best sellers up.', link: { report: 'salesAnalysis', params: { from: '2026-09-01', to: '2026-09-30' } } },
+    ],
+}
+
+test('expenses and cost of goods sold are broken down, and each part opens the report behind it', async () => {
+    const onOpenReport = jest.fn()
+    const api = { getDashboard: jest.fn().mockResolvedValue({ dashboard: withBreakdowns }) }
+    render(<BCDashboard api={api} lookups={{ hasBranch: false, locations: [] }} live onOpenReport={onOpenReport} />)
+
+    expect(await screen.findByText('Where the money goes: expenses')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Staff costs' }))
+    expect(onOpenReport).toHaveBeenLastCalledWith('accountSection', sectionLink({ accounts: ['6000', '6010'] }).params)
+    fireEvent.click(screen.getByRole('button', { name: 'Salaries (6000)' }))
+    expect(onOpenReport).toHaveBeenLastCalledWith('accountSection', sectionLink({ accounts: ['6000'] }).params)
+
+    // How cost of goods sold was reached, line by line, beside the ledger.
+    expect(screen.getByText('Cost of goods sold: how it was worked out')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Cost of the items sold' }))
+    expect(onOpenReport).toHaveBeenLastCalledWith('salesAnalysis', { from: '2026-09-01', to: '2026-09-30', groupBy: 'item' })
+    expect(screen.getByText('Difference from the item ledger')).toBeInTheDocument()
+    expect(screen.getByText('The gap is cost not yet posted to the general ledger.')).toBeInTheDocument()
+})
+
+test('where to focus comes last, says how pressing each point is, and opens the report behind it', async () => {
+    const onOpenReport = jest.fn()
+    const api = { getDashboard: jest.fn().mockResolvedValue({ dashboard: withBreakdowns }) }
+    const { container } = render(<BCDashboard api={api} lookups={{ hasBranch: false, locations: [] }} live onOpenReport={onOpenReport} />)
+
+    const focus = await screen.findByRole('region', { name: 'Where to focus' })
+    const sections = Array.from(container.querySelectorAll('section'))
+    expect(sections[sections.length - 1]).toBe(focus)
+    expect(focus).toHaveTextContent('Act on this')
+    expect(focus).toHaveTextContent('Going well')
+    fireEvent.click(screen.getAllByRole('button', { name: 'Open the report behind this' })[0])
+    expect(onOpenReport).toHaveBeenLastCalledWith('accountSection', sectionLink({ accounts: ['6000', '6010'] }).params)
+})
+
+test('the print button hands the dashboard, its sections and its filters to the printout', async () => {
+    const { downloadDashboardPdf } = jest.requireMock('./bcDashboardPdf')
+    const api = {
+        getDashboard: jest.fn().mockResolvedValue({ dashboard: withBreakdowns }),
+        getReports: jest.fn().mockResolvedValue({ reports: [{ key: 'accountSection', title: 'Account Section' }] }),
+    }
+    render(<BCDashboard api={api} lookups={{ hasBranch: true, locations: [], branches: [] }} live onOpenReport={() => {}} />)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Print dashboard (PDF)' }))
+    await waitFor(() => expect(downloadDashboardPdf).toHaveBeenCalledTimes(1))
+    const handed = downloadDashboardPdf.mock.calls[0][0]
+    expect(handed.dashboard.insights).toHaveLength(2)
+    expect(handed.sections).toEqual(expect.arrayContaining(['section:expenses', 'section:costOfSales', 'section:tiles']))
+    expect(handed.company).toEqual({ name: 'Sample Company Ltd' })
+    expect(handed.reportTitles).toEqual({ accountSection: 'Account Section' })
+    expect(handed.filters).toEqual(expect.objectContaining({ locations: [], branches: [], source: 'Read live from Business Central' }))
 })

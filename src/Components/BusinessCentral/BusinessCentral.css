@@ -482,3 +482,34 @@ button.bc-th-card:hover { box-shadow: 0 4px 14px rgba(23, 56, 41, 0.12); transfo
 
 /* Fields set straight in a side panel need the room the card padding gave them on the page. */
 .ux.bc-panel .ux-panel-body > .bc-field { margin: var(--space-3, 12px) 0; }
+
+/* ---- Where the money goes, and where to focus ----
+   The breakdown cards hold a chart and its tables side by side, wrapping to
+   one column when the page is narrow. Charts inside them drop their own
+   frame so there is never a card inside a card. */
+.bc-breakdown { gap: 20px; }
+.bc-breakdown-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 24px; align-items: start; }
+.bc-breakdown-part { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.ux.bcx .bc-breakdown-part h4 { margin: 0; }
+.bc-card.bc-chart-plain { padding: 0; border: 0; border-radius: 0; background: none; gap: 12px; }
+.ux table.ux-table tfoot td { font-weight: 600; }
+
+/* Each insight says how pressing it is in words, with a coloured edge as a
+   second cue, so the colour never carries the meaning alone. */
+.bc-insights { gap: 14px; }
+.bc-insight-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 14px; margin: 0; padding: 0; list-style: none; }
+.bc-insight {
+    display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 14px 16px;
+    border: 1px solid var(--ux-line, var(--gray-200)); border-left-width: 4px; border-radius: var(--ux-radius-card, 8px); background: #fff;
+}
+.bc-insight.is-act { border-left-color: var(--color-error); }
+.bc-insight.is-watch { border-left-color: var(--color-warning, #a67c00); }
+.bc-insight.is-good { border-left-color: var(--color-success); }
+.bc-insight-tags { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.bc-insight-tone, .bc-insight-area { padding: 2px 8px; border-radius: 999px; font-size: var(--ux-note, 12px); font-weight: 600; line-height: 1.5; }
+.bc-insight.is-act .bc-insight-tone { background: var(--color-error-bg); color: var(--color-error); }
+.bc-insight.is-watch .bc-insight-tone { background: var(--color-warning-bg); color: var(--gray-800); }
+.bc-insight.is-good .bc-insight-tone { background: var(--color-success-bg); color: var(--color-success); }
+.bc-insight-area { background: var(--gray-100); color: var(--gray-700); }
+.bc-insight-title { font-size: var(--ux-body, 14px); line-height: 1.4; overflow-wrap: anywhere; }
+.ux.bcx p.bc-insight-detail { margin: 0; color: var(--gray-700); font-size: var(--ux-label, 13px); line-height: 1.5; overflow-wrap: anywhere; }

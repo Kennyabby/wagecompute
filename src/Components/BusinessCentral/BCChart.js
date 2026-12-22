@@ -38,7 +38,9 @@ const ChartTooltip = ({ active, payload, label, format, series }) => {
     )
 }
 
-const ChartTable = ({ chart }) => (
+// In the table every figure opens the report it comes from: the point's own
+// report for that series when it has one, otherwise the point's report.
+const ChartTable = ({ chart, onOpenLink }) => (
     <div className='bc-chart-table'>
         <table className='ux-table bc-dashboard-table'>
             <thead>
@@ -50,8 +52,21 @@ const ChartTable = ({ chart }) => (
             <tbody>
                 {chart.data.map((row, index) => (
                     <tr key={index}>
-                        <td data-label={chart.xKey === 'period' ? 'Period' : 'Name'}>{formatPeriod(row[chart.xKey])}</td>
-                        {chart.series.map((series) => <td key={series.key} data-label={series.label} className='is-num'>{formatValue(row[series.key], chart.format)}</td>)}
+                        <td data-label={chart.xKey === 'period' ? 'Period' : 'Name'}>
+                            {onOpenLink && row.link
+                                ? <button type='button' className='bc-drill' onClick={() => onOpenLink(row.link)}>{formatPeriod(row[chart.xKey])}</button>
+                                : formatPeriod(row[chart.xKey])}
+                        </td>
+                        {chart.series.map((series) => {
+                            const target = row.links?.[series.key] || row.link
+                            return (
+                                <td key={series.key} data-label={series.label} className='is-num'>
+                                    {onOpenLink && target
+                                        ? <button type='button' className='bc-drill' title={`Open the report behind ${series.label.toLowerCase()}`} onClick={() => onOpenLink(target)}>{formatValue(row[series.key], chart.format)}</button>
+                                        : formatValue(row[series.key], chart.format)}
+                                </td>
+                            )
+                        })}
                     </tr>
                 ))}
             </tbody>
@@ -59,10 +74,17 @@ const ChartTable = ({ chart }) => (
     </div>
 )
 
-const Plot = ({ chart, onOpen }) => {
+const Plot = ({ chart, onOpen, onOpenLink }) => {
     const { type, data, series, xKey, format } = chart
-    // Clicking the plot opens the report behind it, when there is one.
-    const open = onOpen ? { onClick: onOpen, style: { cursor: 'pointer' } } : {}
+    // Clicking a bar or a point opens its own report when it has one (one
+    // customer, one item, one day), otherwise the report behind the chart.
+    const pointLinks = !!onOpenLink && data.some((row) => row.link)
+    const click = (state) => {
+        const row = state?.activePayload?.[0]?.payload
+        if (pointLinks && row?.link) onOpenLink(row.link)
+        else if (onOpen) onOpen()
+    }
+    const open = onOpen || pointLinks ? { onClick: click, style: { cursor: 'pointer' } } : {}
     const tooltip = <Tooltip content={<ChartTooltip format={format} series={series} />} cursor={type === 'line' ? { stroke: 'var(--gray-300)' } : { fill: 'rgba(23, 56, 41, 0.05)' }} />
 
     if (type === 'horizontalBar') {
@@ -127,12 +149,13 @@ const Plot = ({ chart, onOpen }) => {
  * Every chart can be flipped to a table of the same numbers. With `onOpen`,
  * the chart also leads to the report its figures come from.
  */
-const BCChart = ({ chart, onOpen }) => {
+// `plain` drops the card around the chart, for a chart inside another card.
+const BCChart = ({ chart, onOpen, onOpenLink, plain = false }) => {
     const [asTable, setAsTable] = useState(false)
     const hasData = chart.data?.length > 0
 
     return (
-        <section className={`bc-card bc-chart ${chart.wide ? 'bc-chart-wide' : ''}`}>
+        <section className={`bc-card bc-chart ${chart.wide ? 'bc-chart-wide' : ''} ${plain ? 'bc-chart-plain' : ''}`}>
             <header className='bc-chart-head'>
                 <h3>{chart.title}</h3>
                 {hasData && (
@@ -152,7 +175,8 @@ const BCChart = ({ chart, onOpen }) => {
                 </div>
             )}
             {!hasData && <p className='ux-empty'>Nothing to show for this selection.</p>}
-            {hasData && (asTable ? <ChartTable chart={chart} /> : <Plot chart={chart} onOpen={onOpen} />)}
+            {hasData && (asTable ? <ChartTable chart={chart} onOpenLink={onOpenLink} /> : <Plot chart={chart} onOpen={onOpen} onOpenLink={onOpenLink} />)}
+            {hasData && onOpenLink && chart.data.some((row) => row.link) && !asTable && <p className='bc-sub'>Click a {chart.type === 'line' ? 'point' : 'bar'} to open its own figures.</p>}
         </section>
     )
 }
