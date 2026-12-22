@@ -41,8 +41,11 @@ const amount = (value) => `₦${Number(value || 0).toLocaleString(undefined, { m
 const lines = (text) => escapeHtml(String(text || '')).split('\n').map((line) => line.trim()).filter(Boolean).join('<br/>')
 const LOGO_PX = { small: 90, medium: 140, large: 200 }
 
-// Only https picture addresses reach the page.
-const safeSrc = (src) => (/^https:\/\/[^\s"'<>]+$/i.test(String(src || '')) ? String(src) : '')
+// Only web picture addresses reach the page: never javascript:, data: or
+// anything with quotes or spaces. http is allowed because the company logo
+// comes through this server's own /public/logo-proxy, which is http on a
+// local server and in the desktop app; https only dropped the logo there.
+const safeSrc = (src) => (/^https?:\/\/[^\s"'<>]+$/i.test(String(src || '')) ? String(src) : '')
 
 /**
  * The whole page for one slip.
