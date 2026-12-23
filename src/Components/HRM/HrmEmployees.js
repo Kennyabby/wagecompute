@@ -124,14 +124,14 @@ const HrmEmployees = ({ me, ask, say, fileSrc, upload, company }) => {
                                     <table className='ux-table'>
                                         <thead>
                                             <tr>
-                                                {canEdit || canLogins ? <th><input type='checkbox' aria-label='Choose everyone on this page' checked={!!allOnPage(page)} onChange={(event) => page.forEach((row) => toggle(row.i_d, event.target.checked))} /></th> : null}
+                                                {canEdit || canLogins ? <th className='hrm-tick'><input type='checkbox' aria-label='Choose everyone on this page' checked={!!allOnPage(page)} onChange={(event) => page.forEach((row) => toggle(row.i_d, event.target.checked))} /></th> : null}
                                                 <th>Employee</th><th>Staff no.</th><th>Department</th><th>Position</th><th>Level</th><th>Location</th><th>{show === 'active' ? 'Joined' : 'Left'}</th><th>Status</th>
                                             </tr>
                                         </thead>
                                         <tbody>
                                             {page.map((row) => (
                                                 <tr key={row.i_d} className={`is-link${openId === row.i_d ? ' is-selected' : ''}`} onClick={() => setOpenId(row.i_d)}>
-                                                    {canEdit || canLogins ? <td onClick={(event) => event.stopPropagation()}><input type='checkbox' aria-label={`Choose ${nameOf(row)}`} checked={picked.includes(row.i_d)} onChange={(event) => toggle(row.i_d, event.target.checked)} /></td> : null}
+                                                    {canEdit || canLogins ? <td className='hrm-tick' onClick={(event) => event.stopPropagation()}><input type='checkbox' aria-label={`Choose ${nameOf(row)}`} checked={picked.includes(row.i_d)} onChange={(event) => toggle(row.i_d, event.target.checked)} /></td> : null}
                                                     <td><div className='ux-person'><Avatar name={nameOf(row)} photo={row.profilePhotoId ? fileSrc(row.profilePhotoId, 'small') : ''} /><button type='button' className='ux-row-button'>{nameOf(row)}</button></div></td>
                                                     <td data-label='Staff no.' className='ux-id'>{row.i_d}</td>
                                                     <td data-label='Department'>{row.department || '-'}</td>

@@ -1,14 +1,16 @@
 /* HRM pages. Most of the look comes from the shared kit (Shared/ui/kit.css);
    these only space the parts the kit has no name for. */
 
+/* The page itself, the same frame as every other module. */
+.ux.hrm { min-height: 100%; padding: 20px 24px 88px; background: var(--brand-bg-soft); }
+@media (max-width: 720px) {
+    .ux.hrm { padding: 16px 12px 88px; }
+}
+
 .hrm .ux-tabs + .ux-tabs-select + .ux-tabs,
 .hrm .ux-tabs + .ux-tabs-select + .ux-toolbar,
 .hrm .ux-tabs + .ux-tabs-select + .ux-card {
     margin-top: 12px;
-}
-
-.hrm .ux-card + .ux-card {
-    margin-top: 16px;
 }
 
 .hrm-picked {
@@ -71,9 +73,13 @@
     padding: 0;
 }
 
-.hrm-key-group legend {
-    font-weight: 600;
+/* A legend has a large size of its own in some browsers; this keeps it at a label's. */
+.ux .hrm-key-group legend {
     margin-bottom: 6px;
+    padding: 0;
+    font-size: var(--ux-label);
+    font-weight: 600;
+    color: var(--ux-soft-ink);
 }
 
 .hrm-form-end {
@@ -106,10 +112,6 @@
     display: contents;
 }
 
-.hrm h3 {
-    font-size: 1rem;
-    margin: 20px 0 8px;
-}
 
 .hrm tr.is-picked td {
     background: var(--ux-surface-2, #f4f8f5);
@@ -129,14 +131,53 @@
 }
 .hrm-facts dt { color: var(--color-text-muted, #5f6b7a); }
 .hrm-facts dd { margin: 0; }
-.hrm-subhead {
-    font-size: 15px;
-    margin: 20px 0 10px;
+.ux .hrm-subhead { font-size: var(--ux-section); font-weight: 600; line-height: 1.35; margin: 24px 0 10px; }
+.ux .hrm-subhead:first-child { margin-top: 0; }
+.ux .hrm-note { max-width: 80ch; font-size: var(--ux-note); line-height: 1.45; color: var(--ux-muted); }
+
+/* ---- One rhythm for everything inside a card, as in the kit's blocks ----
+   Parts of a card body, and of a form in it, sit 16px apart. The kit gives
+   tabs and toolbars a bottom margin of their own, dropped here so the gap
+   is never doubled. Slide-overs and dialogs are fixed to the window, so a
+   margin would move them. */
+.ux.hrm .ux-card-body > * + *:not(.ux-scrim):not(.ux-dialog-scrim),
+.ux.hrm .ux-form > * + *,
+.ux.hrm .ux-card-body > form:not(.ux-grid) > * + * { margin-top: 16px; }
+.ux.hrm .ux-card-body > .ux-tabs, .ux.hrm .ux-card-body > .ux-tabs-select, .ux.hrm .ux-card-body > .ux-toolbar { margin-bottom: 0; }
+.ux.hrm .ux-card-body > .hrm-subhead + *, .ux.hrm .ux-form > .hrm-subhead + * { margin-top: 8px; }
+/* Slide-overs open outside the page (a portal into the body), so they carry
+   the hrm-overlay class to get the same rhythm. Dialogs already have the
+   kit's 12px gap. */
+.ux.hrm-overlay .ux-panel-body > * + * { margin-top: 16px; }
+.ux.hrm-overlay .ux-panel-body > .ux-tabs, .ux.hrm-overlay .ux-panel-body > .ux-tabs-select, .ux.hrm-overlay .ux-panel-body > .ux-toolbar { margin-bottom: 0; }
+.ux.hrm-overlay .ux-panel-body > .hrm-subhead + * { margin-top: 8px; }
+.ux.hrm-overlay .ux-panel-body > .hrm-facts { margin-bottom: 0; }
+/* Each part of a long settings form starts under a line, like ux-block. */
+.ux.hrm .ux-form > .hrm-subhead:not(:first-child) { margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--ux-line); }
+/* A lone picker, such as Show or Settings for, keeps a picker's width. */
+.ux.hrm .ux-card-body > .ux-field { max-width: 420px; }
+
+/* Filters above a list: side by side at a field's width. */
+.ux .hrm-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px; }
+.ux .hrm-filters > .ux-field { flex: 0 1 200px; }
+/* The rhythm above already spaces these from what follows. */
+.ux.hrm .ux-card-body > .hrm-run-actions, .ux.hrm .ux-card-body > .hrm-run-head { margin-bottom: 0; }
+.ux .hrm-filters > .ux-check { align-self: center; }
+
+/* A table in a card body runs to the card's edges, as in a flush card, so
+   its heading row is not boxed inside the padding. */
+.ux.hrm .ux-card-body > .ux-paged, .ux.hrm .ux-card-body > .ux-table-room { margin-left: -20px; margin-right: -20px; border-top: 1px solid var(--ux-line); }
+.ux.hrm .ux-card-body > .ux-paged:last-child, .ux.hrm .ux-card-body > .ux-table-room:last-child { margin-bottom: -20px; }
+@media (max-width: 640px) {
+    .ux.hrm .ux-card-body > .ux-paged, .ux.hrm .ux-card-body > .ux-table-room { margin-left: -16px; margin-right: -16px; }
+    .ux.hrm .ux-card-body > .ux-paged:last-child, .ux.hrm .ux-card-body > .ux-table-room:last-child { margin-bottom: -16px; }
+    .ux.hrm .ux-card-body > .ux-field { max-width: none; }
 }
-.hrm-note {
-    color: var(--color-text-muted, #5f6b7a);
-    margin: 8px 0 0;
-}
+/* A tick column takes only the room of its box, below the kit's least
+   column width for wide tables. Names stay on one line. */
+.ux.hrm table.ux-table th.hrm-tick, .ux.hrm table.ux-table td.hrm-tick,
+.ux.hrm .ux-table-room table.ux-table th.hrm-tick, .ux.hrm .ux-table-room table.ux-table td.hrm-tick { width: 48px; min-width: 0; padding-right: 0; }
+.ux.hrm table.ux-table td:first-child { white-space: nowrap; }
 
 /* Payroll and loans */
 .ux .hrm-run-head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; margin-bottom: 12px; }
@@ -153,14 +194,21 @@
 }
 
 /* My HR and the dashboard */
-.ux .hrm-me { display: grid; gap: var(--ux-gap, 16px); }
+.ux .hrm-me { display: grid; gap: 16px; }
 .ux .hrm-me-head { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
 .ux .hrm-me-head .hrm-subhead { margin: 0; }
 .ux .hrm-me-pay { margin-left: auto; display: grid; justify-items: end; }
 .ux .hrm-me-pay strong { font-size: 1.25rem; font-variant-numeric: tabular-nums; }
-.ux .hrm-dash { display: grid; gap: var(--ux-gap, 16px); }
+.ux .hrm-dash { display: grid; gap: 16px; }
 .ux .hrm-dash-chart.is-short { height: 220px; }
-.ux .hrm-dash-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: var(--ux-gap, 16px); align-items: start; }
+.ux .hrm-dash-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; align-items: stretch; }
+/* Cards in a grid get their room from the gap. */
+.ux .hrm-dash > .ux-card, .ux .hrm-dash-pair > .ux-card + .ux-card, .ux .hrm-me > .ux-card + .ux-card { margin-top: 0; }
+/* HRM shows three to five tiles, depending on what the person may see: as
+   many columns as fit, and lines drawn per tile so a short last row leaves
+   white, not a grey block. */
+.ux.hrm .ux-stats { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0; background: #fff; }
+.ux.hrm .ux-stats > .ux-stat { box-shadow: 1px 0 0 var(--ux-line), 0 1px 0 var(--ux-line); }
 .ux .hrm-dash-list { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
 .ux .hrm-dash-list li { display: grid; gap: 2px; padding-bottom: 10px; border-bottom: 1px solid var(--gray-100, #eef1ef); }
 .ux .hrm-dash-list li:last-child { border-bottom: 0; padding-bottom: 0; }

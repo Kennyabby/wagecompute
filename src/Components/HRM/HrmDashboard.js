@@ -81,7 +81,7 @@ const HrmDashboard = ({ ask, onOpen }) => {
     const lastPaid = payroll ? [...payroll.months].reverse().find((row) => row.net) : null
     return (
         <div className='hrm-dash'>
-            <div className='ux-stats'>
+            <div className='ux-stats hrm-stats'>
                 <Stat label='Staff' value={headcount.total.toLocaleString()} note={`${headcount.joined} joined, ${headcount.left} left this month`} onOpen={() => onOpen('employees')} openLabel='Open Employees' />
                 <Stat label='Attendance' value={`${attendance.averageDays} days`} note={`Average for ${monthLong(attendance.month)}, ${attendance.waiting ? `${attendance.waiting} waiting for approval` : `${countOf(attendance.people, 'person', 'people')} counted`}`} tone={attendance.waiting ? 'warn' : ''} onOpen={() => onOpen('attendance')} openLabel='Open Attendance' />
                 <Stat label='Leave' value={`${leave.onLeaveToday.length} away today`} note={leave.waiting ? `${countOf(leave.waiting, 'request', 'requests')} waiting` : 'No requests waiting'} tone={leave.waiting ? 'warn' : ''} onOpen={() => onOpen('leave')} openLabel='Open Leave' />
@@ -103,7 +103,7 @@ const HrmDashboard = ({ ask, onOpen }) => {
                     <Card title='Recent activity' actions={<Button small onClick={() => onOpen('access')}>Audit log</Button>}>
                         {!recent.length ? <p className='ux-note'>Nothing yet.</p> : (
                             // eslint-disable-next-line react/no-array-index-key
-                            <ul className='hrm-dash-list'>{recent.map((row, index) => <li key={`${row.at}-${index}`}><strong>{row.action[0].toUpperCase() + row.action.slice(1)} {row.entity}{row.id ? ` ${row.id.length > 12 ? '' : row.id}` : ''}</strong><span>{row.by}, {showDay(row.at)}</span></li>)}</ul>
+                            <ul className='hrm-dash-list'>{recent.slice(0, 6).map((row, index) => <li key={`${row.at}-${index}`}><strong>{row.action[0].toUpperCase() + row.action.slice(1)} {row.entity}{row.id ? ` ${row.id.length > 12 ? '' : row.id}` : ''}</strong><span>{row.by}, {showDay(row.at)}</span></li>)}</ul>
                         )}
                     </Card>
                 ) : null}

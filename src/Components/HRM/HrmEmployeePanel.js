@@ -249,9 +249,8 @@ const HrmEmployeePanel = ({ id, me, ask, say, lists, fileSrc, upload, onSaved, o
 
     return (
         <>
-            <SlideOver
+            <SlideOver className='hrm-overlay hrm-panel'
                 wide
-                className='hrm-panel'
                 title={name}
                 subtitle={isNew ? 'The staff number is given when you save, unless you enter one.' : `Staff number ${id}${exited ? `. Left on ${showDay(employee.dismissalDate)} (${employee.exitType || 'exit'})` : ''}`}
                 onClose={() => { if (!busy) onClose() }}

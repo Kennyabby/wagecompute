@@ -130,7 +130,7 @@ const Steps = ({ request }) => (
 )
 
 const RequestPanel = ({ request, onClose, actions }) => (
-    <SlideOver title={`Leave request ${request.no}`} subtitle={`${request.name} (${request.employeeId})`} onClose={onClose} footer={actions}>
+    <SlideOver className='hrm-overlay' title={`Leave request ${request.no}`} subtitle={`${request.name} (${request.employeeId})`} onClose={onClose} footer={actions}>
         <dl className='hrm-facts'>
             <dt>Leave type</dt><dd>{request.leaveType}</dd>
             <dt>Dates</dt><dd>{dates(request)}</dd>

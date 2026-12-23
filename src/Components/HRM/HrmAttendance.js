@@ -372,7 +372,7 @@ const Review = ({ ask, say, id, canImport, approver, onChanged, onClose }) => {
     const open = upload && !upload.archived && !upload.usedByRun
     const chosen = data?.people.find((entry) => entry.employeeId === person)
     return (
-        <SlideOver wide title={upload ? `Upload ${upload.no}: ${monthLabel(upload.month)}` : 'Upload'} subtitle={upload ? `${upload.locationName}, ${upload.kind === 'clock' ? 'clock file' : 'summary'}${upload.sourceName ? `, ${upload.sourceName}` : ''}` : ''} onClose={onClose}
+        <SlideOver className='hrm-overlay' wide title={upload ? `Upload ${upload.no}: ${monthLabel(upload.month)}` : 'Upload'} subtitle={upload ? `${upload.locationName}, ${upload.kind === 'clock' ? 'clock file' : 'summary'}${upload.sourceName ? `, ${upload.sourceName}` : ''}` : ''} onClose={onClose}
             footer={upload ? <>
                 <Button onClick={() => setDialog({ kind: 'export' })}><IoDownloadOutline aria-hidden='true' /> Export</Button>
                 {open && upload.status === 'waiting' && upload.kind === 'clock' && canImport ? <Button disabled={!!busy} onClick={() => act('hrm/attendance/uploads/rescore', {}, 'Counted again with the settings in force now.')}><IoRefreshOutline aria-hidden='true' /> Recount with today&apos;s settings</Button> : null}
@@ -465,7 +465,7 @@ const Uploads = ({ ask, say, me, locations }) => {
                 <Button variant='primary' onClick={() => setDialog('clock')}><IoCloudUploadOutline aria-hidden='true' /> Import a clock file</Button>
                 <Button onClick={() => setDialog('summary')}>Import a summary</Button>
             </> : null}>
-            <div className='ux-grid'>
+            <div className='ux-grid hrm-filters'>
                 <Field label='Month'><input type='month' value={month} onChange={(event) => setMonth(event.target.value)} /></Field>
                 <Check label='Show archived uploads' checked={archived} onChange={(event) => setArchived(event.target.checked)} />
             </div>
@@ -509,7 +509,7 @@ const Ledger = ({ ask, employeeId, month, company, logoUrl, onClose }) => {
         rows: data.days.map((day) => ({ c0: day.date, c1: day.weekday, c2: day.firstText, c3: day.lastText, c4: day.offsiteText, c5: day.hours, c6: day.credit, c7: dayNotes(day) })),
     })
     return (
-        <SlideOver wide title={data ? `${data.name} (${data.employeeId})` : 'Ledger'} subtitle={monthLabel(month)} onClose={onClose}
+        <SlideOver className='hrm-overlay' wide title={data ? `${data.name} (${data.employeeId})` : 'Ledger'} subtitle={monthLabel(month)} onClose={onClose}
             footer={data ? <>
                 <Button onClick={() => setExporting(true)}><IoDownloadOutline aria-hidden='true' /> Excel</Button>
                 <Button onClick={() => saveLedgerPdf({ ledger: data, company, logoUrl })}>PDF</Button>
@@ -517,14 +517,17 @@ const Ledger = ({ ask, employeeId, month, company, logoUrl, onClose }) => {
             {problem ? <Problem text={problem} /> : !data ? <Loading label='Loading the days' rows={6} /> : (
                 <>
                     {data.totals ? <p>Total credit <strong>{two(data.totals.totalCredit)}</strong>: {data.totals.fullDays} full, {data.totals.threeQuarterDays} three-quarter and {data.totals.halfDays} half days.{data.totals.pending ? ' Part of it is waiting for approval.' : ''}</p> : <p>No month counted yet.</p>}
-                    <TableRoom>
-                        <table className='ux-table'>
-                            <thead><tr><th>Date</th><th>First</th><th>Last</th><th>Offsite out</th><th>Hours</th><th>Credit</th><th>Notes</th></tr></thead>
-                            <tbody>{data.days.map((day) => (
-                                <tr key={day.id}><td>{showDay(day.date)}, {String(day.weekday).slice(0, 3)}</td><td>{day.firstText}</td><td>{day.lastText}</td><td>{day.offsiteText}</td><td>{two(day.hours)}</td><td><strong>{two(day.credit)}</strong></td><td>{dayNotes(day)}</td></tr>
-                            ))}</tbody>
-                        </table>
-                    </TableRoom>
+                    {/* A month imported as a summary has totals but no days. */}
+                    {!data.days.length ? <Empty title='No days recorded'>This month came in as a summary, or nothing was imported for it yet.</Empty> : (
+                        <TableRoom>
+                            <table className='ux-table'>
+                                <thead><tr><th>Date</th><th>First</th><th>Last</th><th>Offsite out</th><th>Hours</th><th>Credit</th><th>Notes</th></tr></thead>
+                                <tbody>{data.days.map((day) => (
+                                    <tr key={day.id}><td>{showDay(day.date)}, {String(day.weekday).slice(0, 3)}</td><td>{day.firstText}</td><td>{day.lastText}</td><td>{day.offsiteText}</td><td>{two(day.hours)}</td><td><strong>{two(day.credit)}</strong></td><td>{dayNotes(day)}</td></tr>
+                                ))}</tbody>
+                            </table>
+                        </TableRoom>
+                    )}
                 </>
             )}
             {exporting ? <SheetExport title='Export the ledger' file={`${data.name} ${month}`} onClose={() => setExporting(false)} choices={[
@@ -589,7 +592,7 @@ const Months = ({ ask, me, locations, company, logoUrl }) => {
     return (
         <Card title='Months' description='Each person&apos;s month, as payroll will read it. Open a person for their days.'
             actions={rows?.length ? <Button onClick={() => setExporting(true)}><IoDownloadOutline aria-hidden='true' /> Export</Button> : null}>
-            <div className='ux-grid'>
+            <div className='ux-grid hrm-filters'>
                 <Field label='Month'><input type='month' value={month} onChange={(event) => setMonth(event.target.value)} /></Field>
                 <LocationSelect locations={mine} value={location} onChange={setLocation} blank={me.locations ? 'All my locations' : 'All locations'} />
             </div>
@@ -749,20 +752,20 @@ const SettingsForm = ({ ask, say, locations, me }) => {
             {!form ? <Loading label='Loading the settings' rows={6} /> : (
                 <fieldset className='ux-form' disabled={!can || busy}>
                     {location && !data.own ? <Notice>This location uses the default settings. Saving here gives it its own.</Notice> : null}
-                    <h3>The month and the day</h3>
+                    <h3 className='hrm-subhead'>The month and the day</h3>
                     <div className='ux-grid'>
                         {numberField('periodStartDay', 'A month starts on day', { min: 1, max: 28, hint: '1 for the calendar month, or 20 for the 20th to the 19th.' })}
                         {numberField('fullHours', 'Hours for a full day', { step: 0.25 })}
                         {numberField('threeQuarterHours', 'Hours for a three-quarter day', { step: 0.25, hint: '0 leaves it out.' })}
                         {numberField('halfHours', 'Hours for a half day', { step: 0.25, hint: '0 leaves it out.' })}
                     </div>
-                    <h3>Grace</h3>
+                    <h3 className='hrm-subhead'>Grace</h3>
                     <p className='ux-note'>A day short of a tier by no more than its grace minutes counts as that tier, up to the days allowed each month. After that, the penalty chosen below applies.</p>
                     <div className='ux-grid'>
                         {TIERS.map(([key, label]) => <span key={key} className='hrm-pair'>{numberField(`graceMinutes.${key}`, `${label}: grace minutes`, { max: 180 })}{numberField(`graceLimit.${key}`, `${label}: days a month`, { max: 31 })}</span>)}
                         {numberField('belowHalfLimit', 'Below half: days a month spared the penalty', { max: 31 })}
                     </div>
-                    <h3>Single punch</h3>
+                    <h3 className='hrm-subhead'>Single punch</h3>
                     <div className='ux-grid'>
                         {numberField('singlePunchMinutes', 'Under this many minutes is one punch', { max: 240 })}
                         {numberField('singlePunchLimit', 'Single punches allowed a month', { max: 31 })}
@@ -772,7 +775,7 @@ const SettingsForm = ({ ask, say, locations, me }) => {
                             </select>
                         </Field>
                     </div>
-                    <h3>Off days and shifts</h3>
+                    <h3 className='hrm-subhead'>Off days and shifts</h3>
                     <div className='hrm-keys'>
                         {WEEKDAYS.map((day, index) => <Check key={day} label={day} checked={form.offDays.includes(index)} onChange={(event) => set('offDays', event.target.checked ? [...form.offDays, index] : form.offDays.filter((item) => item !== index))} />)}
                     </div>
@@ -787,7 +790,7 @@ const SettingsForm = ({ ask, say, locations, me }) => {
                         {numberField('lateLimit', 'Late days allowed a month', { max: 31 })}
                         {numberField('earlyLimit', 'Early days allowed a month', { max: 31 })}
                     </div>
-                    <h3>Penalties</h3>
+                    <h3 className='hrm-subhead'>Penalties</h3>
                     <div className='ux-grid'>
                         {CASES.map(([key, label]) => (
                             <Field key={key} label={label}>
@@ -798,7 +801,7 @@ const SettingsForm = ({ ask, say, locations, me }) => {
                             </Field>
                         ))}
                     </div>
-                    <h3>The clock&apos;s file</h3>
+                    <h3 className='hrm-subhead'>The clock&apos;s file</h3>
                     <p className='ux-note'>Column headings as the clock writes them. They are filled in on each import and can be changed there.</p>
                     <div className='ux-grid'>
                         <Field label='The file gives'><select value={form.mapping.shape} onChange={(event) => set('mapping.shape', event.target.value)}>{SHAPES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></Field>

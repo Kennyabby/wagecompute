@@ -549,6 +549,9 @@ const DocsPage = () => {
             <h3>My HR and the dashboard</h3>
             <p>Staff see their own record, payslips, attendance, leave, loans and pension, and nothing of anyone else's. HR and finance land on a dashboard of staff, attendance, leave, pay and loans; managers see their own locations.</p>
 
+            <h3>Asking Epsilon</h3>
+            <p>On a workspace moved to HRM, Epsilon reads a month of HRM attendance and the payroll runs and lines, and can explain how one payslip was worked out. It answers with the asker's own HRM access: staff hear only about their own month and approved payslips, managers only about staff at their locations, and the workplace network list still applies.</p>
+
             <h3>Moving to HRM</h3>
             <p>An admin starts the move in Settings, Billing. The check lists what carries over and changes nothing. The move needs the admin's password, keeps a copy of every employee record, carries each salary and each unpaid debt over, and pays by the same rule as basic Payroll, so nobody's pay changes until HR changes a setting. It cannot be undone.</p>
           </article>

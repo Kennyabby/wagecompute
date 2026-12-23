@@ -88,6 +88,8 @@ const TOOL_STATUS_LABELS = {
     explain_payslip: 'Reading the payslip…',
     explain_attendance_block: 'Checking attendance…',
     explain_employee_receivable: 'Checking the employee receivable…',
+    hrm_attendance_month: 'Reading HRM attendance…',
+    hrm_payroll: 'Reading HRM payroll…',
     explain_partner_aging: 'Checking partner aging…',
     check_partner_ledger_drift: 'Checking the partner ledger…',
     explain_asset_value: 'Checking asset value…',

@@ -82,7 +82,7 @@ export const RunPayslips = ({ me, ask, say, run, onClose }) => {
     const noEmail = slips.filter((slip) => !slip.email).length
     const sends = sendsPayslips(me)
     return (
-        <SlideOver title={`Payslips for run ${run.no}`} subtitle={`${monthText(run.month)}, ${run.locationName}`} wide onClose={onClose}
+        <SlideOver className='hrm-overlay' title={`Payslips for run ${run.no}`} subtitle={`${monthText(run.month)}, ${run.locationName}`} wide onClose={onClose}
             footer={sends && slips.length ? (
                 <>
                     <Button disabled={!!sending} onClick={() => send(false)}>Send to everyone again</Button>
@@ -163,10 +163,10 @@ export const PensionReport = ({ ask }) => {
                     </select>
                 </Field>
                 <Field label='Staff number (optional)'><input maxLength={40} value={filter.employeeId} onChange={set('employeeId')} /></Field>
-            </div>
-            <div className='hrm-run-actions'>
-                <Button variant='primary' disabled={busy || !filter.from} onClick={run}>{busy ? 'Working it out' : 'Show the report'}</Button>
-                {data?.rows.length ? <Button onClick={() => setExporting(true)}><IoDownloadOutline aria-hidden='true' /> Export</Button> : null}
+                <div className='ux-actions'>
+                    <Button variant='primary' disabled={busy || !filter.from} onClick={run}>{busy ? 'Working it out' : 'Show the report'}</Button>
+                    {data?.rows.length ? <Button onClick={() => setExporting(true)}><IoDownloadOutline aria-hidden='true' /> Export</Button> : null}
+                </div>
             </div>
             <Problem text={problem} />
             {!data ? <Loading rows={4} /> : (
@@ -251,7 +251,7 @@ export const BasicHistory = ({ ask }) => {
                 </Paged>
             )}
             {open ? (
-                <SlideOver title={`${monthText(open.month)}, basic Payroll`} subtitle={`Attendance post ${open.no}`} wide onClose={() => setOpen(null)}>
+                <SlideOver className='hrm-overlay' title={`${monthText(open.month)}, basic Payroll`} subtitle={`Attendance post ${open.no}`} wide onClose={() => setOpen(null)}>
                     {!slips ? <Loading rows={5} /> : !slips.length ? <Empty title='No slips you can see' /> : (
                         <TableRoom>
                             <table className='ux-table'>

@@ -150,7 +150,7 @@ const HrmLists = ({ me, ask, say }) => {
                                         <table className='ux-table'>
                                             <thead>
                                                 <tr>
-                                                    {canChange ? <th aria-label='Choose' /> : null}
+                                                    {canChange ? <th className='hrm-tick' aria-label='Choose' /> : null}
                                                     {tableFields.map((field) => <th key={field.name}>{field.label}</th>)}
                                                     <th>State</th>
                                                 </tr>
@@ -159,7 +159,7 @@ const HrmLists = ({ me, ask, say }) => {
                                                 {page.map((entry) => (
                                                     <tr key={entry.id} className='is-link' onClick={() => begin(entry)}>
                                                         {canChange ? (
-                                                            <td onClick={(event) => event.stopPropagation()}>
+                                                            <td className='hrm-tick' onClick={(event) => event.stopPropagation()}>
                                                                 <input type='checkbox' aria-label={`Choose ${entry.name || entry.code || entry.date}`} checked={picked.includes(entry.id)} onChange={(event) => setPicked((now) => (event.target.checked ? [...now, entry.id] : now.filter((id) => id !== entry.id)))} />
                                                             </td>
                                                         ) : null}
@@ -174,7 +174,7 @@ const HrmLists = ({ me, ask, say }) => {
                             )}
             </Card>
             {open ? (
-                <SlideOver
+                <SlideOver className='hrm-overlay'
                     title={open.entry ? (open.entry.name || open.entry.code || showDay(open.entry.date)) : `Add to ${title.toLowerCase()}`}
                     subtitle={open.entry?.archived ? 'Archived: kept on old records, no longer offered.' : undefined}
                     onClose={() => { if (!busy) setOpen(null) }}

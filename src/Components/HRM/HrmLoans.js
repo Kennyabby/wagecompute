@@ -128,7 +128,7 @@ const Payout = ({ ask, say, loan, methods, onDone, onClose }) => {
 }
 
 const LoanPanel = ({ loan, actions, onClose }) => (
-    <SlideOver title={`${loan.typeLabel} ${loan.no}`} subtitle={`${loan.name} (${loan.employeeId})`} onClose={onClose} footer={actions}>
+    <SlideOver className='hrm-overlay' title={`${loan.typeLabel} ${loan.no}`} subtitle={`${loan.name} (${loan.employeeId})`} onClose={onClose} footer={actions}>
         <dl className='hrm-facts'>
             <dt>Amount</dt><dd>{naira(loan.amount)}{loan.interestPercent ? `, ${loan.interestPercent}% interest` : ''}</dd>
             <dt>To repay</dt><dd>{naira(loan.total)} at {naira(loan.instalment)} a month over {loan.months} months from {loan.startMonth}</dd>
