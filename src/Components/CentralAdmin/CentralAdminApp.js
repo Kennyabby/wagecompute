@@ -10,6 +10,7 @@ import { AuthenticationPanel, BlockedIpsPanel } from './SecurityPanels'
 import QRCode from 'qrcode'
 import { passwordProblem } from '../../Resources/passwordRule'
 import { ConfirmHost, confirmAction } from '../../Resources/confirmAction'
+import HrmSwitchCard from '../Settings/HrmSwitchCard'
 import { twoDp } from '../../Resources/twoDp'
 
 // Same single source of truth as the tenant app (App.js), REACT_APP_API_URL.
@@ -1917,6 +1918,19 @@ const CentralAdminApp = () => {
                               {isSavingModules ? 'Saving...' : 'Save Modules'}
                             </button>
                           </div>
+                          {/* The same switch as the workspace's own Settings, Billing.
+                              The server asks for a fresh authenticator code too. */}
+                          {tenantDetails.hrFamily !== 'advanced' ? (
+                            <div className='ux ca-hrm-switch'>
+                              <HrmSwitchCard
+                                key={selectedTenant}
+                                database={selectedTenant}
+                                fetchServer={(method, body, endpoint) => requestAdmin(method, endpoint, body)}
+                                say={(text) => setNotice('success', text)}
+                                onMoved={() => loadTenantDetails(selectedTenant)}
+                              />
+                            </div>
+                          ) : null}
                         </div>
                       </div>
                     )}

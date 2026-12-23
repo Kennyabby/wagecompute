@@ -73,6 +73,13 @@ const Dashboard = ()=>{
                 setView(<LicenseExpired />)
                 return
             }
+            // On HRM the basic HR addresses open the matching HRM tab, so saved
+            // links and a default page set before the switch still work.
+            const HRM_TABS = { employees: 'employees', departments: 'lists', positions: 'lists', attendance: 'attendance', payroll: 'payroll' }
+            if (HRM_TABS[path] && (enabledModules || []).includes('hrm-employees')) {
+                Navigate(`/hrm?tab=${HRM_TABS[path]}`, { replace: true })
+                return
+            }
             // HRM opens with its free part, so a workspace whose HRM payment
             // lapsed still reaches its records, as basic Employees does.
             if (!(enabledModules || []).includes(path === 'hrm' ? 'hrm-employees' : path)) {

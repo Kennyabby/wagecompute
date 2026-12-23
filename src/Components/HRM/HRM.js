@@ -5,11 +5,31 @@ import { Card, Empty, LoadFailed, Loading, SectionHead, Tabs } from '../Shared/u
 import { useKept, withPlace } from '../Shared/ui/place'
 import HrmAccess from './HrmAccess'
 import HrmAttendance, { seesAttendanceTab } from './HrmAttendance'
+import HrmDashboard from './HrmDashboard'
 import HrmEmployees from './HrmEmployees'
+import HrmLeave, { seesLeaveTab } from './HrmLeave'
 import HrmLists, { LIST_TABS } from './HrmLists'
+import HrmLoans, { seesLoansTab } from './HrmLoans'
+import HrmMyHR from './HrmMyHR'
+import HrmPayroll, { readsPayroll } from './HrmPayroll'
 import HrmSalary from './HrmSalary'
 import { hasRole, holds } from './hrmShared'
 import './HRM.css'
+
+const opensDashboard = (me) => me.superAdmin || hasRole(me, 'hr_admin', 'finance_manager', 'department_manager', 'store_manager') || holds(me, 'employee_management')
+
+/**
+ * Where someone lands on their first visit (plan U7): HR and finance on the
+ * dashboard, managers on what is waiting for them, staff on My HR.
+ */
+const landingOf = (me, tabs) => {
+    const has = (key) => tabs.some((item) => item.key === key)
+    if (!me) return tabs[0]?.key
+    if ((me.superAdmin || hasRole(me, 'hr_admin', 'finance_manager')) && has('dashboard')) return 'dashboard'
+    if (hasRole(me, 'department_manager', 'store_manager')) return has('leave') ? 'leave' : has('dashboard') ? 'dashboard' : tabs[0]?.key
+    if (has('me')) return 'me'
+    return tabs[0]?.key
+}
 
 /**
  * The HRM module (wageserver/UserModule/HRM). Which tabs show comes from
@@ -17,11 +37,13 @@ import './HRM.css'
  * again, so a tab shown by mistake would still be refused.
  */
 const HRM = () => {
-    const { storePath, fetchServer, server, company, companyRecord, centralCompany, setAlert, setAlertState, setAlertTimeout, fileSrc } = useContext(ContextProvider)
+    const { storePath, fetchServer, server, company, companyRecord, centralCompany, setAlert, setAlertState, setAlertTimeout, fileSrc, paymentMethods } = useContext(ContextProvider)
     const [me, setMe] = useState(null)
     const [load, setLoad] = useState('loading')
     const [problem, setProblem] = useState('')
-    const [tab, setTab] = useKept('tab', 'employees')
+    // Blank until the person picks a tab, so the first visit lands where their
+    // template points (plan U7) and Back still returns to the tab they chose.
+    const [tab, setTab] = useKept('tab', new URLSearchParams(window.location.search).get('tab') || '')
 
     useEffect(() => {
         storePath('hrm')
@@ -41,13 +63,18 @@ const HRM = () => {
     useEffect(() => { loadMe() }, [company]) // eslint-disable-line react-hooks/exhaustive-deps
 
     const tabs = me ? [
+        ...(opensDashboard(me) ? [{ key: 'dashboard', label: 'Dashboard' }] : []),
+        ...(me.employee ? [{ key: 'me', label: 'My HR' }] : []),
         ...(holds(me, 'employee_management') || hasRole(me, 'super_admin', 'hr_admin', 'department_manager', 'store_manager') ? [{ key: 'employees', label: 'Employees' }] : []),
         ...(LIST_TABS.some((item) => holds(me, { departments: 'department_management', designations: 'designation_management', locations: 'department_management', levels: 'level_management', housingLevels: 'housing_cost_level_management', banks: 'bank_management', docTypes: 'document_type_management', leaveTypes: 'leave_type_management', holidays: 'holiday_management' }[item.key])) || hasRole(me, 'super_admin', 'hr_admin', 'finance_manager') ? [{ key: 'lists', label: 'Lists' }] : []),
         ...(seesAttendanceTab(me) ? [{ key: 'attendance', label: 'Attendance' }] : []),
+        ...(seesLeaveTab(me) ? [{ key: 'leave', label: 'Leave' }] : []),
+        ...(readsPayroll(me) ? [{ key: 'payroll', label: 'Payroll' }] : []),
+        ...(seesLoansTab(me) ? [{ key: 'loans', label: 'Loans' }] : []),
         { key: 'salary', label: 'Salary and tax' },
         ...(holds(me, 'user_management') || holds(me, 'audit_log_view') || hasRole(me, 'super_admin', 'hr_admin') ? [{ key: 'access', label: 'Access' }] : []),
     ] : []
-    const current = tabs.some((item) => item.key === tab) ? tab : tabs[0]?.key
+    const current = tabs.some((item) => item.key === tab) ? tab : landingOf(me, tabs)
 
     const props = { me, ask, say }
     return (
@@ -62,9 +89,14 @@ const HRM = () => {
                         : (
                             <>
                                 <Tabs label='HRM' items={tabs} value={current} onChange={setTab} />
-                                {current === 'employees' ? <HrmEmployees {...props} fileSrc={fileSrc} upload={upload} company={companyRecord?.name || company} />
+                                {current === 'dashboard' ? <HrmDashboard ask={ask} onOpen={setTab} />
+                                    : current === 'me' ? <HrmMyHR {...props} fileSrc={fileSrc} company={companyRecord} logoUrl={centralCompany?.logoUrl || ''} />
+                                    : current === 'employees' ? <HrmEmployees {...props} fileSrc={fileSrc} upload={upload} company={companyRecord?.name || company} />
                                     : current === 'lists' ? <HrmLists {...props} />
                                         : current === 'attendance' ? <HrmAttendance {...props} company={companyRecord} logoUrl={centralCompany?.logoUrl || ''} />
+                                        : current === 'leave' ? <HrmLeave {...props} />
+                                        : current === 'payroll' ? <HrmPayroll {...props} />
+                                        : current === 'loans' ? <HrmLoans {...props} paymentMethods={paymentMethods || []} />
                                         : current === 'salary' ? <HrmSalary {...props} />
                                             : <HrmAccess {...props} />}
                             </>

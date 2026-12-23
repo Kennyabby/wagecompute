@@ -383,3 +383,13 @@ input:checked + .slider:before {
     .ux .rcpt-layout { grid-template-columns: minmax(0, 1fr); }
     .ux .rcpt-preview { position: static; }
 }
+
+/* Move to HRM (HrmSwitchCard.js) */
+.ux .hrm-switch { display: grid; gap: 14px; }
+.ux .hrm-switch-facts { display: grid; grid-template-columns: minmax(180px, max-content) 1fr; gap: 8px 18px; margin: 0; }
+.ux .hrm-switch-facts dt { color: var(--ux-muted, #5d6c63); }
+.ux .hrm-switch-facts dd { margin: 0; overflow-wrap: anywhere; }
+@media (max-width: 600px) {
+  .ux .hrm-switch-facts { grid-template-columns: 1fr; gap: 2px; }
+  .ux .hrm-switch-facts dd { margin-bottom: 8px; }
+}

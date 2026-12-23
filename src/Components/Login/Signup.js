@@ -34,6 +34,9 @@ const Signup = () => {
   // Epsilon purchase flow (Settings > Billing) right after their first login
   // to actually pay for it.
   const [wantsEpsilon, setWantsEpsilon] = useState(false)
+  // Basic Payroll or HRM. A workspace has one or the other (wageserver
+  // moduleCatalog.js); basic is the default, as before this question existed.
+  const [hrFamily, setHrFamily] = useState('basic')
   const [epsilonSeatsRequested, setEpsilonSeatsRequested] = useState(1)
   const [isCheckingSubdomain, setIsCheckingSubdomain] = useState(false)
   const [subdomainAvailable, setSubdomainAvailable] = useState(null)
@@ -252,6 +255,7 @@ const Signup = () => {
     
     const signupResp = await fetchServer("POST", {
       ...field,
+      hrFamily,
       otp: signupOtp,
       epsilonSeatsRequested: wantsEpsilon ? Math.max(1, Math.floor(Number(epsilonSeatsRequested) || 1)) : 0
     }, "signupNewCompany", server)
@@ -538,6 +542,18 @@ const Signup = () => {
                       </div>
                     </div>
                   </div>
+
+                  <fieldset className="input-group signup-hr-choice" style={{ marginTop: '16px', border: 0, padding: 0 }}>
+                    <legend style={{ fontWeight: 600, marginBottom: '8px' }}>People and pay</legend>
+                    <label style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', cursor: 'pointer', marginBottom: '8px' }}>
+                      <input type="radio" name="hrFamily" value="basic" checked={hrFamily === 'basic'} onChange={() => setHrFamily('basic')} />
+                      <span><strong>Basic Payroll</strong>: employees, attendance from clock files, and pay for days worked.</span>
+                    </label>
+                    <label style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', cursor: 'pointer' }}>
+                      <input type="radio" name="hrFamily" value="advanced" checked={hrFamily === 'advanced'} onChange={() => setHrFamily('advanced')} />
+                      <span><strong>HRM</strong>: everything in basic, plus leave, loans, payslips by email, pension, PAYE, salary history and approvals by role. A workspace stays on HRM once it has it.</span>
+                    </label>
+                  </fieldset>
 
                   {/* Epsilon is a paid, per-seat add-on, this signup form has
                       no general module picker (that's an intentional, narrow

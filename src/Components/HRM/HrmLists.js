@@ -30,6 +30,7 @@ const shown = (field, value, names) => {
     if (field.type === 'percent') return `${value}%`
     if (field.type === 'date') return showDay(value)
     if (field.type === 'ref') return names[field.list]?.get(String(value)) || 'Not on the list'
+    if (field.type === 'choice') return (field.options || []).find(([key]) => key === value)?.[1] || String(value)
     return String(value)
 }
 
@@ -43,6 +44,7 @@ const inputFor = (field, value, onChange, options) => {
             </select>
         )
     }
+    if (field.type === 'choice') return <select {...common}>{(field.options || []).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select>
     if (field.type === 'date') return <input type='date' {...common} />
     if (['money', 'percent', 'order', 'whole'].includes(field.type)) return <input type='number' inputMode='decimal' min='0' step={field.type === 'whole' || field.type === 'order' ? '1' : '0.01'} {...common} />
     if (field.type === 'digits') return <input inputMode='numeric' maxLength={field.most || 20} {...common} />

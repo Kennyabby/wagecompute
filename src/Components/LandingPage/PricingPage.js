@@ -237,6 +237,10 @@ const PricingPage = () => {
       a: 'Six core apps are free on every workspace, forever: Dashboard, Employees, Departments, Positions, Attendance and Settings. Everything else is priced per module, so you only pay for what your business actually uses. That covers POS, Sales, Inventory, Payroll, Purchase, Delivery, Accommodations, Business Partners, and the full accounting suite of journals, COA, ledgers, Trial Balance, Balance Sheet, Profit & Loss and Reports.',
     },
     {
+      q: 'What is the difference between Payroll and HRM?',
+      a: 'Payroll is the basic HR module: employees, attendance from clock files and pay for days worked. HRM is the advanced one, priced as one module: everything in Payroll plus leave with approvals, loans and salary advances, payslips by email, PAYE and pension, salary history, a dashboard, and self-service for staff. A workspace has one or the other. An existing workspace moves from Payroll to HRM in Settings, Billing, with every employee, salary, slip and debt carried over and nobody\'s pay changed. The move is one way.',
+    },
+    {
       q: 'Can I start with a free trial first?',
       a: `Yes. New tenants get a ${liveTrialDays}-day free trial with every module unlocked, so you can test the full platform before deciding what to keep. The platform shows a warning banner as the trial approaches its end, and you choose your modules the first time you pay.`,
     },

@@ -535,6 +535,39 @@ const Ledger = ({ ask, employeeId, month, company, logoUrl, onClose }) => {
     )
 }
 
+/** The signed-in person's own days for a month (My HR). The server reads who they are from the login. */
+export const MyAttendance = ({ ask, company, logoUrl }) => {
+    const [month, setMonth] = useKept('my.att.month', thisMonth())
+    const [data, setData] = useState(null)
+    const [problem, setProblem] = useState('')
+    useEffect(() => {
+        setData(null)
+        setProblem('')
+        ask('hrm/attendance/mine', { month }).then((resp) => { if (resp.err || !resp.days) setProblem(resp.mess || 'Your attendance could not be loaded.'); else setData(resp) })
+    }, [ask, month])
+    return (
+        <Card title='My attendance' description='Each day the clock or HR recorded for you, and the credit it counts for in pay.'
+            actions={data?.days?.length ? <Button small onClick={() => saveLedgerPdf({ ledger: data, company, logoUrl })}><IoDownloadOutline aria-hidden='true' /> PDF</Button> : null}>
+            <div className='ux-grid hrm-filters'><Field label='Month'><input type='month' value={month} max={thisMonth()} onChange={(event) => setMonth(event.target.value || thisMonth())} /></Field></div>
+            {problem ? <Problem text={problem} /> : !data ? <Loading label='Loading your days' rows={5} /> : (
+                <>
+                    {data.totals ? <p>Total credit <strong>{two(data.totals.totalCredit)}</strong>: {data.totals.fullDays} full, {data.totals.threeQuarterDays} three-quarter and {data.totals.halfDays} half days.{data.totals.pending ? ' Part of it is waiting for approval.' : ''}</p> : null}
+                    {!data.days.length ? <Empty title={`Nothing recorded for ${monthLabel(month)}`}>Days show here once HR uploads the month's clock file or summary.</Empty> : (
+                        <TableRoom>
+                            <table className='ux-table'>
+                                <thead><tr><th>Date</th><th>First</th><th>Last</th><th>Offsite out</th><th>Hours</th><th>Credit</th><th>Notes</th></tr></thead>
+                                <tbody>{data.days.map((day) => (
+                                    <tr key={day.id}><td>{showDay(day.date)}, {String(day.weekday).slice(0, 3)}</td><td>{day.firstText}</td><td>{day.lastText}</td><td>{day.offsiteText}</td><td>{two(day.hours)}</td><td><strong>{two(day.credit)}</strong></td><td>{dayNotes(day)}</td></tr>
+                                ))}</tbody>
+                            </table>
+                        </TableRoom>
+                    )}
+                </>
+            )}
+        </Card>
+    )
+}
+
 const Months = ({ ask, me, locations, company, logoUrl }) => {
     const [month, setMonth] = useKept('att.months.month', thisMonth())
     const [location, setLocation] = useKept('att.months.location', '')

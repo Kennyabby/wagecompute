@@ -7,6 +7,7 @@ import MonthsPicker from '../Shared/Billing/MonthsPicker'
 import InvoiceViewer from '../Shared/Billing/InvoiceViewer'
 import RenewalModulesPicker, { renewalMonthlyNaira } from '../Shared/Billing/RenewalModulesPicker'
 import { toggleModuleSelection, neededByNote, replacedBy } from '../../Resources/moduleSelection'
+import HrmSwitchCard from './HrmSwitchCard'
 
 const BILLING_SNAPSHOT_CACHE_KEY = 'billingSettingsSnapshot'
 const BILLING_INVOICE_CACHE_KEY = 'billingSettingsInvoices'
@@ -582,6 +583,20 @@ const BillingSettingsPanel = () => {
         ))}</Paged> : pending(snapshotLoad, 'saved cards', <Empty>No reusable Paystack card is linked yet.</Empty>)}
       </Card>
 
+      {/* The server takes only workspace admins for the switch; others are not shown it. */}
+      {centralCompany && centralCompany.hrFamily !== 'advanced' && (companyRecord?.status === 'admin' || companyRecord?.access === 'admin' || companyRecord?.permissions?.includes('all')) ? (
+        <HrmSwitchCard
+          fetchServer={fetchServer}
+          server={server}
+          say={(text) => { setAlertState('success'); setAlert(text); setAlertTimeout(4000) }}
+          onMoved={async () => {
+            if (typeof refreshCentralCompany === 'function') await refreshCentralCompany()
+            // A full load, so the menu, the module list and every cached page start from HRM.
+            window.location.assign('/hrm')
+          }}
+        />
+      ) : null}
+
       <Card
         title='Add modules'
         description={`${catalogLoad === 'ready' ? `Currently enabled: ${formatMoney(currentMonthlyNaira)}/month. ` : ''}Adding modules unlocks them right away. The higher price applies starting your next renewal, with no extra charge today.`}
@@ -613,7 +628,7 @@ const BillingSettingsPanel = () => {
               )
             })}
             {selectedNewModules.includes('hrm') && (
-              <p className='ux-muted'>HRM replaces basic Payroll. Your pay slips, attendance and employee records keep working in basic Payroll until they are moved to HRM, and nothing is lost.</p>
+              <p className='ux-muted'>HRM replaces basic Payroll. Basic Payroll keeps working until you press Move to HRM above, and your pay slips, attendance and employee records all move over with nothing lost.</p>
             )}
           </div>
         ) : pending(catalogLoad, 'modules', <Empty>Every available module is already enabled for this workspace.</Empty>)}

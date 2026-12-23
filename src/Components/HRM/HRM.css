@@ -119,3 +119,52 @@
 .hrm .ux-card .ux-table-room + .ux-card {
     margin-top: 16px;
 }
+
+/* Leave, payroll and loan panels: label and value pairs, sub-headings and notes. */
+.hrm-facts {
+    display: grid;
+    grid-template-columns: minmax(120px, max-content) 1fr;
+    gap: 8px 16px;
+    margin: 0 0 16px;
+}
+.hrm-facts dt { color: var(--color-text-muted, #5f6b7a); }
+.hrm-facts dd { margin: 0; }
+.hrm-subhead {
+    font-size: 15px;
+    margin: 20px 0 10px;
+}
+.hrm-note {
+    color: var(--color-text-muted, #5f6b7a);
+    margin: 8px 0 0;
+}
+
+/* Payroll and loans */
+.ux .hrm-run-head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; margin-bottom: 12px; }
+.ux .hrm-run-head .hrm-subhead { margin: 0; }
+.ux .hrm-run-tags { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 4px; }
+.ux .hrm-run-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 16px; }
+.ux .hrm-row-actions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; white-space: nowrap; }
+.ux .hrm-pay-split { display: grid; grid-template-columns: minmax(260px, 0.9fr) minmax(0, 1.3fr); gap: 20px; align-items: start; }
+.ux .hrm-pay-split .hrm-facts dd { font-variant-numeric: tabular-nums; }
+.ux .hrm-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.ux.hrm > .ux-card .ux-stats { margin-bottom: 12px; }
+@media (max-width: 760px) {
+    .ux .hrm-pay-split { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* My HR and the dashboard */
+.ux .hrm-me { display: grid; gap: var(--ux-gap, 16px); }
+.ux .hrm-me-head { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.ux .hrm-me-head .hrm-subhead { margin: 0; }
+.ux .hrm-me-pay { margin-left: auto; display: grid; justify-items: end; }
+.ux .hrm-me-pay strong { font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+.ux .hrm-dash { display: grid; gap: var(--ux-gap, 16px); }
+.ux .hrm-dash-chart.is-short { height: 220px; }
+.ux .hrm-dash-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: var(--ux-gap, 16px); align-items: start; }
+.ux .hrm-dash-list { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.ux .hrm-dash-list li { display: grid; gap: 2px; padding-bottom: 10px; border-bottom: 1px solid var(--gray-100, #eef1ef); }
+.ux .hrm-dash-list li:last-child { border-bottom: 0; padding-bottom: 0; }
+.ux .hrm-dash-list span { color: var(--ux-muted, #5d6c63); font-size: var(--ux-label, 0.875rem); }
+@media (max-width: 600px) {
+    .ux .hrm-me-pay { margin-left: 0; justify-items: start; }
+}

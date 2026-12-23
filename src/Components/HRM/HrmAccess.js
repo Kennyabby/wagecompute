@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
-import { IoAdd } from 'react-icons/io5'
+import { IoAdd, IoDownloadOutline } from 'react-icons/io5'
 import { Button, Card, Check, Dialog, Empty, Field, LoadFailed, Loading, Notice, Paged, SearchBox, Switch, Tabs, TableRoom, Tag } from '../Shared/ui/kit'
 import { useKept } from '../Shared/ui/place'
+import SheetExport from '../Shared/lists/SheetExport'
 import { countOf, hasRole, holds, showDay } from './hrmShared'
 
 // Who holds what in HRM (plan section 4, appendix P, S and A). Each part
@@ -39,6 +40,7 @@ const Grants = ({ me, ask, say, keys, templates, locations }) => {
     const [problem, setProblem] = useState('')
     const [query, setQuery] = useKept('grantQuery', '')
     const [editing, setEditing] = useState(null)
+    const [exporting, setExporting] = useState(false)
     const refresh = async () => {
         const resp = await ask('hrm/grants/list', {})
         if (resp.err) { setProblem(resp.mess || 'The list could not be loaded.'); return }
@@ -60,7 +62,11 @@ const Grants = ({ me, ask, say, keys, templates, locations }) => {
             <div className='ux-toolbar'>
                 <SearchBox label='Search by sign-in or name' value={query} onChange={(event) => setQuery(event.target.value)} />
                 <span className='ux-count' role='status'>{countOf(shown.length, 'sign-in', 'sign-ins')}</span>
+                {rows?.length ? <Button small onClick={() => setExporting(true)}><IoDownloadOutline aria-hidden='true' /> Export</Button> : null}
             </div>
+            {/* Turning a sign-in off lives in one place, Team Access, because that
+                switch also ends the person's open sessions straight away. */}
+            <p className='hrm-note'>Staff get a sign-in from the Employees tab: tick them and press Give sign-ins, or open one person and press Give a sign-in. To turn a sign-in off, or to reset its password, use Settings, Team Access, so their open sessions end at once.</p>
             <Card flush>
                 {problem ? <LoadFailed onRetry={refresh}>{problem}</LoadFailed> : !rows ? <Loading label='Loading the sign-ins' rows={5} /> : !shown.length ? <Empty title='Nothing matches' /> : (
                     <Paged rows={shown} label='sign-ins' keepAs='grants' resetKey={query}>{(page) => (
@@ -84,6 +90,19 @@ const Grants = ({ me, ask, say, keys, templates, locations }) => {
                     )}</Paged>
                 )}
             </Card>
+            {exporting ? (
+                <SheetExport title='Export who holds what' file='hrm access' onClose={() => setExporting(false)} choices={[
+                    { key: 'all', label: 'Every sign-in shown', note: 'One row per sign-in with its templates, permissions and locations.', sheet: 'Access', make: async () => ({
+                        columns: ['Sign-in', 'Name', 'Templates', 'Extra permissions', 'Locations', 'Changed on', 'Changed by'].map((heading, index) => ({ name: `c${index}`, heading })),
+                        rows: shown.map((row) => ({
+                            c0: row.emailid, c1: row.name || '',
+                            c2: row.holdsEverything ? 'Everything' : row.templates.map((key) => names.get(key) || key).join(', '),
+                            c3: row.keys.join(', '), c4: row.locations.map((id) => locations.get(id) || id).join(', '),
+                            c5: row.updatedAt ? showDay(row.updatedAt) : '', c6: row.updatedBy || '',
+                        })),
+                    }) },
+                ]} />
+            ) : null}
             {editing ? (
                 <Dialog
                     wide

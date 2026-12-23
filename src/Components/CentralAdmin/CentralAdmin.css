@@ -2552,3 +2552,6 @@ body {
 .ca-code-prompt-card p { margin: 0 0 12px; line-height: 1.5; }
 .ca-code-prompt-card input { width: 100%; font-size: 1.4rem; letter-spacing: 0.3em; text-align: center; padding: 10px; border: 1px solid #cbd5e1; border-radius: 8px; box-sizing: border-box; }
 .ca-code-prompt-actions { display: flex; justify-content: space-between; align-items: center; margin-top: 14px; gap: 10px; }
+
+/* Move to HRM, the same card as Settings, Billing */
+.ca-hrm-switch { margin-top: 18px; }

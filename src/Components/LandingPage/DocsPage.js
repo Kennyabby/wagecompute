@@ -531,6 +531,26 @@ const DocsPage = () => {
 
             <h3>Salary and tax</h3>
             <p>A monthly gross is split into basic, housing, transport, utility, self maintenance, medical and other by rules HR sets. Every change is a new salary history row with pension, rent relief, taxable income, PAYE and net pay stored on it. PAYE follows the tax bands tier by tier, and anyone in HRM can see the working for any figure.</p>
+
+            <h3>Leave</h3>
+            <p>Staff ask for leave from My HR. A request goes to their department manager, then the store manager, then HR, skipping a stage nobody holds. Nobody decides their own, and approved leave is counted in attendance, paid or unpaid.</p>
+
+            <h3>Payroll and payslips</h3>
+            <ul>
+              <li><strong>Runs:</strong> HR generates a month from salaries, approved attendance and leave, allowances, loan instalments, shortages and debts carried from the month before. Finance reviews it and an HR super admin gives final approval. An approved run is locked and goes into the accounts.</li>
+              <li><strong>Payslips:</strong> one PDF per person, opened on the run or emailed in batches with the progress shown. A payslip already sent is not sent twice.</li>
+              <li><strong>Pension and exports:</strong> a pension report by month, location, department or person, and bank, PAYE and pension schedules for each run.</li>
+              <li><strong>Before HRM:</strong> basic Payroll's saved slips stay readable and print as the same payslip.</li>
+            </ul>
+
+            <h3>Loans</h3>
+            <p>Loans and salary advances go from the store manager to finance to the HR super admin. The payout goes into the accounts, and each approved payroll run takes the monthly instalment until the loan is repaid.</p>
+
+            <h3>My HR and the dashboard</h3>
+            <p>Staff see their own record, payslips, attendance, leave, loans and pension, and nothing of anyone else's. HR and finance land on a dashboard of staff, attendance, leave, pay and loans; managers see their own locations.</p>
+
+            <h3>Moving to HRM</h3>
+            <p>An admin starts the move in Settings, Billing. The check lists what carries over and changes nothing. The move needs the admin's password, keeps a copy of every employee record, carries each salary and each unpaid debt over, and pays by the same rule as basic Payroll, so nobody's pay changes until HR changes a setting. It cannot be undone.</p>
           </article>
         )
 
