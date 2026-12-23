@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { IoChevronBack, IoChevronForward, IoSearch } from 'react-icons/io5'
+import { IoChevronBack, IoChevronForward, IoClose, IoSearch } from 'react-icons/io5'
 import { Empty, Tag } from '../../Shared/ui/kit'
 import './posParts.css'
 
@@ -16,12 +16,43 @@ const SCAN_GAP_MS = 60
 
 /**
  * The product side of the order screen, made for touch. The filters take
- * two short rows so the products get the room: search, first letter and the
- * count on one, the categories as a strip that slides sideways (with arrow
- * buttons for a mouse) on the other. Every product has a picture of the same
+ * two short rows so the products get the room: a Search button, the first
+ * letters and the count on one, the categories on the other, each strip
+ * sliding sideways with arrow buttons for a mouse. Every product has a picture of the same
  * size, and a tap adds one. A barcode scanner works
  * without the search box having focus, so no on-screen keyboard opens.
  */
+/**
+ * A row of buttons that slides sideways with a finger. There is no
+ * scrollbar; arrow buttons show at an end that has more, for a mouse.
+ */
+const Strip = ({ label, back, more, className = '', children }) => {
+    const ref = useRef(null)
+    const [ends, setEnds] = useState({ back: false, more: false })
+    const measure = useCallback(() => {
+        const el = ref.current
+        if (!el) return
+        const b = el.scrollLeft > 2
+        const m = el.scrollLeft + el.clientWidth < el.scrollWidth - 2
+        setEnds((was) => (was.back === b && was.more === m ? was : { back: b, more: m }))
+    }, [])
+    useEffect(() => {
+        measure()
+        const watch = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure)
+        if (watch && ref.current) watch.observe(ref.current)
+        window.addEventListener('resize', measure)
+        return () => { watch?.disconnect(); window.removeEventListener('resize', measure) }
+    }, [measure])
+    const slide = (way) => ref.current?.scrollBy({ left: way * Math.max(160, (ref.current.clientWidth || 300) * 0.7), behavior: 'smooth' })
+    return (
+        <div className={`till-strip-room ${className}`.trim()}>
+            {ends.back ? <button type='button' className='till-strip-arrow' aria-label={back} onClick={() => slide(-1)}><IoChevronBack /></button> : null}
+            <div className='till-strip' role='group' aria-label={label} ref={ref} onScroll={measure}>{children}</div>
+            {ends.more ? <button type='button' className='till-strip-arrow' aria-label={more} onClick={() => slide(1)}><IoChevronForward /></button> : null}
+        </div>
+    )
+}
+
 const ProductPicker = ({
     products, categories = [], category, onCategory, letter, onLetter, lettersWith, search, onSearch, onScan,
     priceOf, imageOf, stockOf, onPick, disabled = false, money = (v) => v, extraCategories = [],
@@ -49,66 +80,55 @@ const ProductPicker = ({
         return () => window.removeEventListener('keydown', onKey)
     }, [disabled, onScan])
     const cats = [{ code: '', name: 'All' }, ...extraCategories, ...categories]
-    // The arrows show only when there is more of the strip that way.
-    const strip = useRef(null)
-    const [ends, setEnds] = useState({ back: false, more: false })
-    const measure = useCallback(() => {
-        const el = strip.current
-        if (!el) return
-        const back = el.scrollLeft > 2
-        const more = el.scrollLeft + el.clientWidth < el.scrollWidth - 2
-        setEnds((was) => (was.back === back && was.more === more ? was : { back, more }))
-    }, [])
-    useEffect(() => {
-        measure()
-        window.addEventListener('resize', measure)
-        return () => window.removeEventListener('resize', measure)
-    }, [measure, cats.length])
-    const slide = (way) => strip.current?.scrollBy({ left: way * Math.max(160, (strip.current.clientWidth || 300) * 0.7), behavior: 'smooth' })
+    // Search opens from a button, so the letters get its row. A scanner
+    // works with the box closed; typed text keeps it open.
+    const [searching, setSearching] = useState(!!search)
+    const box = useRef(null)
+    useEffect(() => { if (searching) box.current?.focus() }, [searching])
+    const closeSearch = () => { onSearch(''); setSearching(false) }
     return (
         <div className='till-picker'>
             <div className='till-picker-top'>
-                <div className='ux-search till-search'>
-                    <IoSearch aria-hidden='true' />
-                    <input
-                        type='search'
-                        className='ux-input'
-                        placeholder='Search or scan'
-                        aria-label='Search by name, ID or barcode'
-                        value={search}
-                        onChange={(e) => onSearch(e.target.value)}
-                        onKeyDown={(e) => {
-                            // While the quantity pad is open its own Enter must not also scan.
-                            if (disabled) return
-                            if (e.key === 'Enter') { e.preventDefault(); onScan?.(search) }
-                            if (e.key === 'Escape') onSearch('')
-                        }}
-                    />
-                </div>
-                <select
-                    className={letter ? 'ux-input till-letter is-on' : 'ux-input till-letter'}
-                    aria-label='First letter of the name'
-                    title='First letter of the name'
-                    value={letter || ''}
-                    onChange={(e) => onLetter(e.target.value || null)}
-                >
-                    <option value=''>A to Z</option>
-                    {LETTERS.map((l) => (
-                        <option key={l} value={l} disabled={lettersWith && !lettersWith.has(l) && letter !== l}>{l}</option>
-                    ))}
-                </select>
+                {searching || search ? (
+                    <div className='ux-search till-search'>
+                        <IoSearch aria-hidden='true' />
+                        <input
+                            ref={box}
+                            type='search'
+                            className='ux-input'
+                            placeholder='Search or scan'
+                            aria-label='Search by name, ID or barcode'
+                            value={search}
+                            onChange={(e) => onSearch(e.target.value)}
+                            onKeyDown={(e) => {
+                                // While the quantity pad is open its own Enter must not also scan.
+                                if (disabled) return
+                                if (e.key === 'Enter') { e.preventDefault(); onScan?.(search) }
+                                if (e.key === 'Escape') closeSearch()
+                            }}
+                        />
+                        <button type='button' className='till-search-close' aria-label='Close search' onClick={closeSearch}><IoClose /></button>
+                    </div>
+                ) : (
+                    <>
+                        <button type='button' className='till-search-open' onClick={() => setSearching(true)} title='Search by name, ID or barcode. A scanner works without opening it.'><IoSearch aria-hidden='true' /> Search</button>
+                        <Strip label='First letter' back='Earlier letters' more='More letters' className='is-letters'>
+                            <button type='button' className='till-chip' aria-pressed={!letter} onClick={() => onLetter(null)}>A to Z</button>
+                            {LETTERS.map((l) => (
+                                <button key={l} type='button' className='till-chip is-letter' aria-pressed={letter === l}
+                                    disabled={lettersWith && !lettersWith.has(l) && letter !== l} onClick={() => onLetter(letter === l ? null : l)}>{l}</button>
+                            ))}
+                        </Strip>
+                    </>
+                )}
                 <span className='ux-count' role='status'>{products.length} {products.length === 1 ? 'product' : 'products'}</span>
             </div>
-            <div className='till-strip-room'>
-                {ends.back ? <button type='button' className='till-strip-arrow is-back' aria-label='Earlier categories' onClick={() => slide(-1)}><IoChevronBack /></button> : null}
-                <div className='till-strip' role='group' aria-label='Category' ref={strip} onScroll={measure}>
-                    {cats.map((c) => {
-                        const on = (category || '') === c.code
-                        return <button key={c.code || 'all'} type='button' className='till-chip' aria-pressed={on} onClick={() => onCategory(c.code || null)}>{c.name}</button>
-                    })}
-                </div>
-                {ends.more ? <button type='button' className='till-strip-arrow is-more' aria-label='More categories' onClick={() => slide(1)}><IoChevronForward /></button> : null}
-            </div>
+            <Strip label='Category' back='Earlier categories' more='More categories'>
+                {cats.map((c) => {
+                    const on = (category || '') === c.code
+                    return <button key={c.code || 'all'} type='button' className='till-chip' aria-pressed={on} onClick={() => onCategory(c.code || null)}>{c.name}</button>
+                })}
+            </Strip>
             {products.length ? (
                 <div className='till-products'>
                     {products.map((p) => {

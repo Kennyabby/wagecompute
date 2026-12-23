@@ -35,7 +35,7 @@ import { twoDp } from '../../Resources/twoDp';
 import TableBoard from './parts/TableBoard';
 import ProductPicker from './parts/ProductPicker';
 import Ticket from './parts/Ticket';
-import OrderFacts from './parts/OrderFacts';
+import OrderFacts, { SyncBadge } from './parts/OrderFacts';
 import usePendingSync from './parts/usePendingSync';
 import QtyPad from './parts/QtyPad';
 import SessionBanner, { dayClockText, runningFor } from './parts/SessionBanner';
@@ -106,7 +106,7 @@ const PointOfSales = () => {
         setAlert, setAlertState, setAlertTimeout,
         settings, posWrhAccess, employees,
         profiles, fetchProfiles, getSessionEnd, getSessionStart, formatDateToDefault,
-        products, getProducts, getEmployeeName,
+        products, getProducts, getEmployeeName, fileSrc,
         fetchAllSessions, sessions, setSessions, posOrders,
         fetchSessionManagers, sessionManagers, setSessionManagers, sessionManagerRequired,
         getLastActiveSessions, lastActiveSessions, 
@@ -4263,8 +4263,10 @@ const PointOfSales = () => {
     // kitchen cooks to order, so a count there would only mislead.
     const stockOf = (product) => {
         if (wrh === 'kitchen' || !wrhCategories[wrh]?.includes(product.category)) return null
-        const left = product.locationStock?.[wrh]?.quantity
-        return left === undefined || left === null ? null : Number(left)
+        // No stock movement at this place yet means none here, so the badge
+        // says None left instead of showing nothing.
+        const left = Number(product.locationStock?.[wrh]?.quantity)
+        return Number.isFinite(left) ? left : 0
     }
 
     const leaveOrderScreen = () => {
@@ -4420,18 +4422,22 @@ const PointOfSales = () => {
             <>
                 <div className='till-screen'>
                 <SectionHead
-                    title={<span className='till-title'>{currentOrder.tableName}{renderSessionBanner(true)}</span>}
-                    description={(
-                        <OrderFacts
-                            handler={curPosHandler ? getEmployeeName(curPosHandler) : (companyRecord?.access === 'admin' ? 'Super Admin' : getEmployeeName(companyRecord?.emailid))}
-                            handlerNote={handlerLabel()}
-                            orderNumber={currentOrder.orderNumber}
-                            place={placeName(wrh)}
-                            state={(ORDER_STATE[currentOrder.status] || currentOrder.status || '').replace(/^./, (c) => c.toUpperCase())}
-                            stateTone={{ pending: 'warn', completed: 'good', cancelled: 'bad' }[currentOrder.status] || 'info'}
-                            sync={{ ...tableSync, live: isLive }}
-                            onSync={isSyncing ? undefined : handleSyncOfflinePOS}
-                        />
+                    title={(
+                        <span className='till-title'>
+                            {currentOrder.tableName}{renderSessionBanner(true)}
+                            <OrderFacts
+                                handler={curPosHandler ? getEmployeeName(curPosHandler) : (companyRecord?.access === 'admin' ? 'Super Admin' : getEmployeeName(companyRecord?.emailid))}
+                                handlerNote={handlerLabel()}
+                                photo={(() => {
+                                    // The handler's own photo from their employee record, when there is one.
+                                    const id = String(curPosHandler || companyRecord?.emailid || '').toLowerCase()
+                                    const person = (employees || []).find((e) => String(e?.i_d || '').toLowerCase() === id || String(e?.emailid || '').toLowerCase() === id)
+                                    return person?.profilePhotoId && fileSrc ? fileSrc(person.profilePhotoId, 'small') : ''
+                                })()}
+                                orderNumber={currentOrder.orderNumber}
+                                place={placeName(wrh)}
+                            />
+                        </span>
                     )}
                     actions={(
                         <>
@@ -4484,7 +4490,12 @@ const PointOfSales = () => {
                         className='till-order-card'
                         title='Order'
                         description={lineCount ? `${lineCount} ${lineCount === 1 ? 'item' : 'items'}` : 'Nothing added yet'}
-                        actions={<Tag tone={{ pending: 'warn', completed: 'good', cancelled: 'bad' }[currentOrder.status] || 'info'}>{(ORDER_STATE[currentOrder.status] || currentOrder.status || '').replace(/^./, (c) => c.toUpperCase())}</Tag>}
+                        actions={(
+                            <span className='till-card-tags'>
+                                <Tag tone={{ pending: 'warn', completed: 'good', cancelled: 'bad' }[currentOrder.status] || 'info'}>{(ORDER_STATE[currentOrder.status] || currentOrder.status || '').replace(/^./, (c) => c.toUpperCase())}</Tag>
+                                <SyncBadge sync={{ ...tableSync, live: isLive }} onSync={isSyncing ? undefined : handleSyncOfflinePOS} />
+                            </span>
+                        )}
                         flush
                     >
                         <Ticket

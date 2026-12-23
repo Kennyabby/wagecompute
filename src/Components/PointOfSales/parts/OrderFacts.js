@@ -1,9 +1,7 @@
 import React from 'react'
 import { IoAlertCircleOutline, IoCloudDoneOutline, IoCloudOfflineOutline, IoCloudUploadOutline, IoLocationOutline, IoReceiptOutline } from 'react-icons/io5'
-import { Tag } from '../../Shared/ui/kit'
+import Avatar from '../../Shared/lists/Avatar'
 import './posParts.css'
-
-const initialsOf = (name) => String(name || '?').split(/\s+/).filter(Boolean).slice(0, 2).map((word) => word[0]).join('').toUpperCase()
 
 /**
  * What the sync icon says. Offline beats waiting, because nothing can be
@@ -18,31 +16,31 @@ export const syncLook = ({ waiting = 0, refused = 0, online = true, live = true 
     return { tone: 'good', Icon: IoCloudDoneOutline, label: 'Synced', help: 'Every change at this table has reached the server.' }
 }
 
-/**
- * The order screen's facts as a row instead of a sentence: who is handling
- * it, the order, where, its state and whether this table's changes have
- * reached the server. Spans only, since it sits in the page head's line of help.
- */
-const OrderFacts = ({ handler, handlerNote, orderNumber, place, state, stateTone, sync, onSync }) => {
+/** Whether this table's changes have reached the server. Tapping it syncs now. */
+export const SyncBadge = ({ sync, onSync }) => {
     const look = syncLook(sync || {})
     return (
-        <span className='till-facts-row'>
-            <span className='till-who' title={handlerNote || handler}>
-                <span className='till-avatar' aria-hidden='true'>{initialsOf(handler)}</span>
-                <span className='till-who-text'>
-                    <small>Handled by</small>
-                    <b>{handler}</b>
-                </span>
-            </span>
-            {orderNumber ? <span className='till-fact' title='Order number'><IoReceiptOutline aria-hidden='true' /><span className='till-fact-mono'>#{orderNumber}</span></span> : <span className='till-fact'><IoReceiptOutline aria-hidden='true' />New order</span>}
-            {place ? <span className='till-fact' title='Sales point'><IoLocationOutline aria-hidden='true' />{place}</span> : null}
-            {state ? <Tag tone={stateTone}>{state}</Tag> : null}
-            <button type='button' className={`till-sync is-${look.tone}`} title={look.help} aria-label={`${look.label}. ${look.help}`} onClick={onSync} disabled={!onSync}>
-                <look.Icon aria-hidden='true' />
-                <span>{look.label}</span>
-            </button>
-        </span>
+        <button type='button' className={`till-sync is-${look.tone}`} title={look.help} aria-label={`${look.label}. ${look.help}`} onClick={onSync} disabled={!onSync}>
+            <look.Icon aria-hidden='true' />
+            <span>{look.label}</span>
+        </button>
     )
 }
+
+/**
+ * Who is handling the order, which order and where, as small pieces on the
+ * title line, so they take no row of their own. The order's state and the
+ * sync icon sit on the Order card.
+ */
+const OrderFacts = ({ handler, handlerNote, photo, orderNumber, place }) => (
+    <span className='till-facts-row'>
+        <span className='till-who' title={`Handled by ${handlerNote || handler}`}>
+            <span className='till-avatar'><Avatar name={handler} photo={photo} /></span>
+            <b>{handler}</b>
+        </span>
+        <span className='till-fact' title='Order number'><IoReceiptOutline aria-hidden='true' /><span className='till-fact-mono'>{orderNumber ? `#${orderNumber}` : 'New order'}</span></span>
+        {place ? <span className='till-fact' title='Sales point'><IoLocationOutline aria-hidden='true' />{place}</span> : null}
+    </span>
+)
 
 export default OrderFacts

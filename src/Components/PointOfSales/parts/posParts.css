@@ -515,3 +515,35 @@
     .ux .till-fact-mono { max-width: 46vw; overflow: hidden; text-overflow: ellipsis; }
     .ux .till-letter { min-width: 84px; }
 }
+
+/* Facts on the title line: small enough to sit beside the table name. */
+.ux .till-title .till-facts-row { display: inline-flex; margin: 0; gap: 6px; font-size: 13px; font-weight: 400; }
+.ux .till-title .till-who { gap: 6px; padding-right: 0; }
+.ux .till-title .till-who b { font-size: 13px; font-weight: 600; }
+.ux .till-title .till-avatar { width: 26px; height: 26px; font-size: 11px; }
+.ux .till-title .till-fact { min-height: 26px; padding: 0 9px; font-size: 12.5px; }
+.ux .till-card-tags { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px; }
+.ux .till-card-tags .till-sync { min-height: 26px; padding: 0 9px; font-size: 12px; }
+
+/* Search opens from a button, giving the first letters its row. */
+.ux .till-search-open { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border: 1px solid var(--ux-line-strong); border-radius: 999px; background: #fff; color: var(--ux-ink); font: inherit; font-weight: 500; cursor: pointer; }
+.ux .till-search-open:hover { border-color: var(--brand-secondary, #2b6a4b); color: var(--brand-secondary, #2b6a4b); }
+.ux .till-picker-top .till-search { position: relative; }
+.ux .till-search-close { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--ux-muted); cursor: pointer; font-size: 18px; }
+.ux .till-search-close:hover { background: var(--gray-100, #f1f3f2); color: var(--ux-ink); }
+.ux .till-picker-top .till-search .ux-input { padding-right: 38px; }
+.ux .till-picker-top .till-strip-room { flex: 1 1 auto; }
+.ux .till-picker .till-strip-room.is-letters .till-chip { min-height: 36px; padding: 0 12px; border-radius: 8px; }
+.ux .till-picker .till-strip-room.is-letters .till-chip.is-letter { min-width: 36px; padding: 0; }
+@media (max-width: 760px) {
+    .ux .till-title .till-facts-row { flex-wrap: wrap; }
+    .ux .till-picker-top .ux-count { display: none; }
+}
+/* Under 1024px the page starts below the menu bar (Dashboard.css), so the
+   one-window order screen is that much shorter. */
+@media (max-width: 1024px) and (min-width: 761px) {
+    .ux .till-screen { height: calc(100dvh - 88px); }
+}
+/* The handler's photo, or their initials, in the order screen title. */
+.ux .till-avatar { background: transparent; overflow: visible; }
+.ux .till-avatar .ux-avatar { width: 100%; height: 100%; background: var(--brand-secondary, #2b6a4b); color: #fff; font-size: inherit; font-weight: 700; }

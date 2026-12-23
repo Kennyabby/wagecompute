@@ -171,6 +171,7 @@
     .ux.sidenav.open { visibility: visible; transform: none; }
     .nav-overlay.is-open { display: block; }
     .ux.nav-open { display: grid; }
+    .ux.nav-open { top: 10px; left: 12px; }
     /* Inside the drawer, on the right, clear of the company name. */
     .ux.nav-open.is-open { top: 12px; left: calc(min(280px, 86vw) - 52px); background: none; color: var(--ux-soft-ink); }
     .ux .nav-head { padding-right: 56px; }

@@ -49,3 +49,14 @@
     .ux.shell-banner .shell-banner-actions { flex: 1 1 100%; margin-left: 0; }
     .ux.shell-banner .shell-banner-actions .ux-btn { flex: 1 1 auto; min-height: 40px; }
 }
+
+/* Phones and tablets: the menu button sits in a bar of its own across the
+   top, and the page starts under it. Each module used to push its own title
+   right of the button, which left every other screen (and anything scrolled
+   under it) covered. */
+@media (max-width: 1024px) {
+    .dashboard > .mainview { margin-top: 64px; height: calc(100dvh - 64px); }
+    /* The bar the menu button sits in: under the button and the open drawer, over the page. */
+    .dashboard::before { content: ''; position: fixed; top: 0; left: 0; right: 0; height: 64px; z-index: 2998; background: var(--brand-bg-soft, #f6faf7); border-bottom: 1px solid var(--ux-line, #e2e8e4); }
+    .dashboard > .mainview .ux > .ux-head .ux-head-text { min-height: 0; padding-left: 0; }
+}
