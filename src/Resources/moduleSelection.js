@@ -37,13 +37,25 @@ export const neededBy = (catalog, selection, key) => {
     .map((other) => map.get(other)?.name || other)
 }
 
+/**
+ * The HR modules of the other family to the one `key` belongs to. A
+ * workspace has basic Payroll or HRM, never both (wageserver moduleCatalog.js),
+ * so ticking one takes the other off.
+ */
+const otherFamily = (catalog, key) => {
+  const entry = byKey(catalog).get(key)
+  if (entry?.family !== 'hr' || !entry.variant) return []
+  return (catalog || []).filter((m) => m.family === 'hr' && m.variant && m.variant !== entry.variant).map((m) => m.key)
+}
+
 /** The selection after a click on `key`. A module still needed stays. */
 export const toggleModuleSelection = (catalog, selection, key) => {
   const current = selection || []
   if (current.includes(key)) {
     return neededBy(catalog, current, key).length ? current : current.filter((k) => k !== key)
   }
-  return withDependencies(catalog, [...current, key])
+  const others = otherFamily(catalog, key)
+  return withDependencies(catalog, [...current.filter((k) => !others.includes(k)), key])
 }
 
 /** Short note for a locked checkbox, or '' when the module can be taken off. */

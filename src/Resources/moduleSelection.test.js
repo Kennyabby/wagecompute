@@ -38,3 +38,14 @@ test('a module nothing needs comes off with one click', () => {
 test('withDependencies fills in a list', () => {
   expect(withDependencies(catalog, ['delivery']).sort()).toEqual(['delivery', 'inventory', 'sales'])
 })
+
+test('basic Payroll and HRM exclude each other: ticking one takes the other off', () => {
+  const hr = [
+    { key: 'payroll', deps: [], family: 'hr', variant: 'basic' },
+    { key: 'hrm', deps: [], family: 'hr', variant: 'advanced' },
+    { key: 'sales', deps: [] },
+  ]
+  expect(toggleModuleSelection(hr, ['payroll', 'sales'], 'hrm').sort()).toEqual(['hrm', 'sales'])
+  expect(toggleModuleSelection(hr, ['hrm', 'sales'], 'payroll').sort()).toEqual(['payroll', 'sales'])
+  expect(toggleModuleSelection(hr, ['payroll'], 'sales').sort()).toEqual(['payroll', 'sales'])
+})

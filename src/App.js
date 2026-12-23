@@ -596,7 +596,9 @@ function App() {
   const tenantEnabledModules = Array.isArray(centralCompany?.enabledModules) ? centralCompany.enabledModules : null
   const enabledModules = isTrialFullAccess || !tenantEnabledModules
     ? dashList
-    : Array.from(new Set([...FREE_TIER_MODULE_KEYS, ...tenantEnabledModules]))
+    // A workspace that has paid for HRM keeps basic Payroll working until the
+    // switch to HRM (wageserver moduleCatalog.js resolveEffectiveModules).
+    : Array.from(new Set([...FREE_TIER_MODULE_KEYS, ...tenantEnabledModules, ...(tenantEnabledModules.includes('hrm') && centralCompany?.hrFamily !== 'advanced' ? ['payroll'] : [])]))
   const months = [
     'JANUARY', 'FEBRUARY', 'MARCH', 'APRIL', 'MAY', 'JUNE', 'JULY',
     'AUGUST', 'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER'

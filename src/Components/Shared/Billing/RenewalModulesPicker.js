@@ -62,6 +62,9 @@ const RenewalModulesPicker = ({ quote, selected, onChange, disabled = false }) =
       {quote.flatPlan && !modulesChanged(quote, selected) && (
         <p className='billing-modules-help'>{`Every module is on your ${quote.flatPlan.name} plan at ${naira(quote.flatPlan.amountNaira)} a month. Changing the modules prices them one by one.`}</p>
       )}
+      {selected.includes('hrm') && (
+        <p className='billing-modules-help'>HRM replaces basic Payroll. Your pay slips, attendance and employee records keep working in basic Payroll until they are moved to HRM, and nothing is lost.</p>
+      )}
       {(removed.length > 0 || added.length > 0) && (
         <p className='billing-modules-change'>
           {[
