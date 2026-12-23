@@ -144,6 +144,10 @@
     :is(.ux.bcx, .ux .bc-dialog-wide, .ux.bc-panel) table.ux-table td.is-num,
     :is(.ux.bcx, .ux .bc-dialog-wide, .ux.bc-panel) table.ux-table th.is-num { text-align: right; }
     :is(.ux.bcx, .ux .bc-dialog-wide, .ux.bc-panel) table.ux-table td::before { content: none; }
+    /* The kit only lets a table scroll sideways above 640px, because below
+       that it stacks rows into blocks. These stay tables, so they scroll
+       inside their card here too, never past the edge of the screen. */
+    :is(.ux.bcx, .ux .bc-dialog-wide, .ux.bc-panel) .ux-table-room { max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
     .ux.bcx { padding: 16px 12px 88px; }
     .bc-card { padding: 16px; }
     .bc-field, .bc-field-range, .bc-field-narrow { max-width: none; flex-basis: 100%; }
@@ -213,7 +217,7 @@
 /* The reports a person opens most, as a row of cards at the top of the dashboard. */
 .bc-frequent { display: flex; flex-direction: column; gap: var(--space-3); }
 .bc-frequent h3 { margin: 0; }
-.bc-frequent-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--space-3); }
+.bc-frequent-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: var(--space-3); }
 .bc-frequent-card {
     display: flex; flex-direction: column; gap: var(--space-1); text-align: left; cursor: pointer;
     font: inherit; color: inherit;
@@ -286,7 +290,8 @@ button.bc-th-card:hover { box-shadow: 0 4px 14px rgba(23, 56, 41, 0.12); transfo
 /* ---- Charts ---- */
 .bc-chart-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: var(--space-5); }
 .bc-chart-wide { grid-column: 1 / -1; }
-.bc-chart-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-3); }
+.bc-chart-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: var(--space-3); }
+.bc-chart-head > * { min-width: 0; }
 /* Choosing between connections, beside the page title. */
 .bc-switcher { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; margin-left: auto; }
 .bc-chart-actions { display: inline-flex; gap: var(--space-4); flex-wrap: wrap; justify-content: flex-end; }
@@ -389,7 +394,7 @@ button.bc-th-card:hover { box-shadow: 0 4px 14px rgba(23, 56, 41, 0.12); transfo
 .bc-einv-entry-line { padding-top: var(--space-3); border-top: 1px solid var(--brand-border); }
 .bc-einv-key { display: inline-block; margin-top: var(--space-1); padding: 2px var(--space-2); background: #fff; border-radius: var(--radius-sm); overflow-wrap: anywhere; user-select: all; }
 .bc-sync-health { margin: 0; padding-left: var(--space-5); display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--font-sm); line-height: 1.5; overflow-wrap: anywhere; }
-.bc-arrange { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-4); }
+.bc-arrange { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: var(--space-4); }
 .bc-arrange-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
 .bc-arrange-list li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-width: 0; }
 .bc-arrange-moves { display: flex; gap: var(--space-1); flex-shrink: 0; }
@@ -513,3 +518,9 @@ button.bc-th-card:hover { box-shadow: 0 4px 14px rgba(23, 56, 41, 0.12); transfo
 .bc-insight-area { background: var(--gray-100); color: var(--gray-700); }
 .bc-insight-title { font-size: var(--ux-body, 14px); line-height: 1.4; overflow-wrap: anywhere; }
 .ux.bcx p.bc-insight-detail { margin: 0; color: var(--gray-700); font-size: var(--ux-label, 13px); line-height: 1.5; overflow-wrap: anywhere; }
+
+/* A grid column is as wide as its widest content unless told otherwise, so
+   one wide table would stretch its column, and the page, past the screen.
+   Letting every card shrink keeps the scrolling inside the table. */
+.bc-card, .bc-chart-grid > *, .bc-breakdown-grid > *, .bc-report-grid > *, .bc-frequent-list > *, .bc-financial-row > *, .bc-th-cards > *, .bc-pinned-report > *, .bc-monthly > * { min-width: 0; }
+.bc-card { max-width: 100%; }

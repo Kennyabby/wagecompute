@@ -324,6 +324,26 @@ const BCReports = ({ api, lookups, lastSyncedAt, openKey, openPreset, onOpenKey,
 
     const selected = useMemo(() => catalogue?.reports.find((report) => report.key === openKey && report.available), [catalogue, openKey])
 
+    // Pins are this person's own. The list changes at once and goes back if
+    // the server refuses, with the reason.
+    const [pinning, setPinning] = useState('')
+    const pinnedKeys = catalogue?.pinned || []
+    const togglePin = async (report) => {
+        const pinned = !pinnedKeys.includes(report.key)
+        const before = catalogue
+        setPinning(report.key)
+        setCatalogue({ ...catalogue, pinned: pinned ? [...pinnedKeys, report.key] : pinnedKeys.filter((key) => key !== report.key) })
+        try {
+            const response = await api.pinReport(report.key, pinned)
+            setCatalogue((current) => (current ? { ...current, pinned: response.pinned } : current))
+        } catch (failure) {
+            setCatalogue(before)
+            notify('error', failure.message)
+        } finally {
+            setPinning('')
+        }
+    }
+
     if (building) {
         return (
             <BCBuilder
@@ -343,6 +363,38 @@ const BCReports = ({ api, lookups, lastSyncedAt, openKey, openPreset, onOpenKey,
 
     const needle = search.trim().toLowerCase()
     const matches = (report) => !needle || report.title.toLowerCase().includes(needle) || report.description.toLowerCase().includes(needle)
+    const byKey = new Map((catalogue?.reports || []).map((report) => [report.key, report]))
+    const pinnedReports = pinnedKeys.map((key) => byKey.get(key)).filter((report) => report && matches(report))
+
+    const renderReport = (report) => {
+        const isPinned = pinnedKeys.includes(report.key)
+        return (
+            <div key={report.key} className='bc-report-own'>
+                <button
+                    type='button'
+                    className='bc-card bc-report-card'
+                    disabled={!report.available}
+                    onClick={() => onOpenKey(report.key)}
+                >
+                    <strong>{report.title}</strong>
+                    <span>{report.description}</span>
+                    {report.custom?.pinned && <span className='bc-report-reason'>Shown on the dashboard</span>}
+                    {report.custom?.draft && <span className='bc-report-reason'>Draft: only you can see it. Press Continue to carry on.</span>}
+                    {/* "Yet" is wrong for a built report that cannot be kept to this person's limits: it will not open for them until those change. */}
+                    {!report.available && !report.custom?.draft && <span className='bc-report-reason'>{report.limited ? 'Not open to you' : 'Not available yet'}: {report.reason}</span>}
+                </button>
+                <span className='bc-report-own-actions'>
+                    <button type='button' className='ux-btn is-quiet is-small' aria-pressed={isPinned} disabled={pinning === report.key} onClick={() => togglePin(report)} title={isPinned ? 'Take it off your pinned reports' : 'List it first, at the top of this page, for you only'}>
+                        {isPinned ? 'Unpin' : 'Pin to the top'}
+                    </button>
+                    {/* A report someone built can also be changed or deleted. */}
+                    {report.custom && can('builder.use') && <button type='button' className='ux-btn is-quiet is-small' onClick={() => edit(report)}>{report.custom.draft ? 'Continue' : 'Edit'}</button>}
+                    {report.custom && can('builder.save') && <button type='button' className='ux-btn is-quiet is-small' onClick={() => setToDelete(report)}>Delete</button>}
+                    {report.custom?.createdBy && <span className='bc-muted'>By {report.custom.createdBy}</span>}
+                </span>
+            </div>
+        )
+    }
 
     return (
         <div className='bc-page'>
@@ -357,42 +409,21 @@ const BCReports = ({ api, lookups, lastSyncedAt, openKey, openPreset, onOpenKey,
                             {can('builder.use') && <button type='button' className='ux-btn is-primary' onClick={() => setBuilding({})}>Build a report</button>}
                         </div>
                     </div>
+                    {pinnedReports.length > 0 && (
+                        <section className='bc-domain bc-domain-pinned' aria-label='Your pinned reports'>
+                            <h2>Your pinned reports</h2>
+                            <div className='bc-report-grid'>{pinnedReports.map(renderReport)}</div>
+                        </section>
+                    )}
                     {catalogue.domains.map((domain) => {
-                        const reports = catalogue.reports.filter((report) => report.domain === domain.key && matches(report))
+                        // A pinned report is listed once, at the top.
+                        const reports = catalogue.reports.filter((report) => report.domain === domain.key && matches(report) && !pinnedKeys.includes(report.key))
                         if (!reports.length) return null
                         return (
                             <section key={domain.key} className='bc-domain'>
                                 <h2>{domain.label}</h2>
                                 <div className='bc-report-grid'>
-                                    {reports.map((report) => {
-                                        const card = (
-                                            <button
-                                                key={report.key}
-                                                type='button'
-                                                className='bc-card bc-report-card'
-                                                disabled={!report.available}
-                                                onClick={() => onOpenKey(report.key)}
-                                            >
-                                                <strong>{report.title}</strong>
-                                                <span>{report.description}</span>
-                                                {report.custom?.pinned && <span className='bc-report-reason'>Shown on the dashboard</span>}
-                                                {report.custom?.draft && <span className='bc-report-reason'>Draft: only you can see it. Press Continue to carry on.</span>}
-                                                {/* "Yet" is wrong for a built report that cannot be kept to this person's limits: it will not open for them until those change. */}
-                                                {!report.available && !report.custom?.draft && <span className='bc-report-reason'>{report.limited ? 'Not open to you' : 'Not available yet'}: {report.reason}</span>}
-                                            </button>
-                                        )
-                                        // A report someone built can also be changed or deleted.
-                                        return report.custom ? (
-                                            <div key={report.key} className='bc-report-own'>
-                                                {card}
-                                                <span className='bc-report-own-actions'>
-                                                    {can('builder.use') && <button type='button' className='ux-btn is-quiet is-small' onClick={() => edit(report)}>{report.custom.draft ? 'Continue' : 'Edit'}</button>}
-                                                    {can('builder.save') && <button type='button' className='ux-btn is-quiet is-small' onClick={() => setToDelete(report)}>Delete</button>}
-                                                    {report.custom.createdBy && <span className='bc-muted'>By {report.custom.createdBy}</span>}
-                                                </span>
-                                            </div>
-                                        ) : card
-                                    })}
+                                    {reports.map(renderReport)}
                                 </div>
                             </section>
                         )

@@ -358,7 +358,12 @@ const BusinessCentral = () => {
             {canManage && <Button onClick={() => setAdding(true)}><IoAdd /> Add a connection</Button>}
         </>
     ) : null
-    const hasData = Object.values(status?.state || {}).some((entry) => entry.lastSyncedAt)
+    // The connection arrives before the sync status. Until the status is in,
+    // its last finished sync says whether there is data, so a synced
+    // workspace never flashes the first-sync message while it loads.
+    const hasData = status
+        ? Object.values(status.state || {}).some((entry) => entry.lastSyncedAt)
+        : !!connection?.lastSyncFinishedAt
 
     const connectionPage = (
         <BCConnection

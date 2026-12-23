@@ -257,3 +257,23 @@ test('the mobile section picker opens the selected page and updates its address'
     const tabs = await screen.findByRole('tablist', { name: 'Business Central sections' })
     expect(within(tabs).getByRole('tab', { name: 'Reports' })).toHaveAttribute('aria-selected', 'true')
 })
+
+test('a synced stored copy shows its dashboard while the sync status is still loading, never the first-sync message', async () => {
+    const server = makeServer()
+    server.state.storageMode = 'stored'
+    server.state.connections[0].lastSyncFinishedAt = Date.now() - 36 * 60 * 1000
+    const answer = server.fetchServer.getMockImplementation()
+    // The status never arrives in this test: the page must not wait for it.
+    server.fetchServer.mockImplementation((method, body, endpoint) => (endpoint === 'bc/sync/status' ? new Promise(() => {}) : answer(method, body, endpoint)))
+    mountModule(server)
+
+    expect(await screen.findByText('Sales of primary')).toBeInTheDocument()
+    expect(screen.queryByText('No data has been synced yet')).toBeNull()
+})
+
+test('a stored copy that was never synced still offers the first sync', async () => {
+    const server = makeServer()
+    server.state.storageMode = 'stored'
+    mountModule(server)
+    expect(await screen.findByText('No data has been synced yet')).toBeInTheDocument()
+})

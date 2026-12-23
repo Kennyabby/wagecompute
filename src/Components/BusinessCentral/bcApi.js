@@ -89,6 +89,7 @@ export const createBcApi = (fetchServer, server, connectionId = '') => {
         deleteReport: (id) => call('POST', 'builder/delete', { id }),
         getReports: () => call('GET', 'reports'),
         getFrequentReports: () => call('GET', 'reports/frequent'),
+        pinReport: (key, pinned) => call('POST', 'reports/pin', { key, pinned }),
         runReport: (key, params) => call('POST', 'reports/run', { key, params }),
         drillReport: (key, params, target) => call('POST', 'reports/drill', { key, params, target }),
 

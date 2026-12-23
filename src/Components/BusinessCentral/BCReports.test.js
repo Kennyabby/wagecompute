@@ -113,3 +113,48 @@ test('inbound and outbound lot filters search selectable lot numbers independent
         outboundLotNos: ['MPD280726'],
     }))
 })
+
+test('a pinned report is listed first, once, and unpinning puts it back in its group', async () => {
+    const listed = {
+        connected: true,
+        domains: [{ key: 'sales', label: 'Sales' }, { key: 'stock', label: 'Stock' }],
+        reports: [
+            { key: 'salesAnalysis', title: 'Sales Analysis', domain: 'sales', description: 'Sales by item.', filters: [], available: true },
+            { key: 'stock', title: 'Stock Report', domain: 'stock', description: 'Stock on hand.', filters: [], available: true },
+        ],
+        pinned: [],
+    }
+    const api = {
+        getReports: jest.fn().mockResolvedValue(listed),
+        pinReport: jest.fn(async (key, pinned) => ({ ok: true, pinned: pinned ? [key] : [] })),
+    }
+    const { container } = render(<BCReports api={api} lookups={{}} openKey='' onOpenKey={() => {}} onGoTo={() => {}} />)
+    const headings = () => Array.from(container.querySelectorAll('h2')).map((heading) => heading.textContent)
+
+    await screen.findByText('Stock Report')
+    expect(headings()).toEqual(['Sales', 'Stock'])
+    fireEvent.click(within(screen.getByText('Stock Report').closest('.bc-report-own')).getByRole('button', { name: 'Pin to the top' }))
+    await waitFor(() => expect(api.pinReport).toHaveBeenCalledWith('stock', true))
+
+    // At the top, and not repeated in its own group, which is now empty.
+    expect(headings()).toEqual(['Your pinned reports', 'Sales'])
+    expect(screen.getAllByText('Stock Report')).toHaveLength(1)
+    const pinned = within(screen.getByRole('region', { name: 'Your pinned reports' }))
+    // The button waits for the server's answer before it can be pressed again.
+    await waitFor(() => expect(pinned.getByRole('button', { name: 'Unpin' })).toBeEnabled())
+    fireEvent.click(pinned.getByRole('button', { name: 'Unpin' }))
+    await waitFor(() => expect(api.pinReport).toHaveBeenLastCalledWith('stock', false))
+    await waitFor(() => expect(headings()).toEqual(['Sales', 'Stock']))
+})
+
+test('a pin the server refuses is taken back and the reason shown', async () => {
+    const listed = { connected: true, domains: [{ key: 'stock', label: 'Stock' }], reports: [{ key: 'stock', title: 'Stock Report', domain: 'stock', description: '', filters: [], available: true }], pinned: [] }
+    const notify = jest.fn()
+    const api = { getReports: jest.fn().mockResolvedValue(listed), pinReport: jest.fn().mockRejectedValue(new Error('You can pin up to 20 reports. Unpin one first.')) }
+    render(<BCReports api={api} lookups={{}} openKey='' onOpenKey={() => {}} onGoTo={() => {}} notify={notify} />)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Pin to the top' }))
+    await waitFor(() => expect(notify).toHaveBeenCalledWith('error', 'You can pin up to 20 reports. Unpin one first.'))
+    expect(screen.queryByRole('region', { name: 'Your pinned reports' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Pin to the top' })).toBeInTheDocument()
+})
