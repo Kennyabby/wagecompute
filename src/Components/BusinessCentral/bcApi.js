@@ -71,6 +71,14 @@ export const createBcApi = (fetchServer, server, connectionId = '') => {
         reconcileHistory: (report, period = {}) => call('POST', 'reconcile/history', { report, from: period.from || null, to: period.to || null }),
         reconcileHistoryItem: (id) => call('POST', 'reconcile/history/item', { id }),
         deleteReconcileRun: (id) => call('POST', 'reconcile/history/delete', { id }),
+        // Accountability: reconciliation differences reviewed, corrected or charged to staff.
+        accDifferences: (period = {}) => call('POST', 'accountability/differences', { from: period.from || null, to: period.to || null }),
+        accDifference: (target) => call('POST', 'accountability/difference', target),
+        accSummary: (period = {}) => call('POST', 'accountability/summary', { from: period.from || null, to: period.to || null }),
+        accEmployees: () => call('POST', 'accountability/employees', {}),
+        accCorrect: (body) => call('POST', 'accountability/correct', body),
+        accCharge: (body) => call('POST', 'accountability/charge', body),
+        accChange: (body) => call('POST', 'accountability/change', body),
         // The columns a reconciliation reads, for mapping a file of the person's own.
         // `all` asks for every column with what is in the template and what is
         // compared, for the report editor. Without it, the template's columns.

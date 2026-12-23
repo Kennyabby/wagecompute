@@ -8,7 +8,10 @@ import { exact, fieldsOf, figure, money, monthText, numberOf, totalsOf } from '.
 import { twoDp } from '../../Resources/twoDp'
 
 const newKey = () => Array.from(window.crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('')
-const NOTHING_PENDING = { useSalary: false, refreshDebts: false, stock: 0 }
+// charges: what this slip is to take of reconciliation charges, or null when
+// left as it was.
+const NOTHING_PENDING = { useSalary: false, refreshDebts: false, stock: 0, charges: null }
+const cents = (value) => Math.round(value * 100) / 100
 
 const PastMonths = ({ ask, line, onOpen }) => {
     const [lines, setLines] = useState(null)
@@ -86,6 +89,15 @@ const PayrollPanel = ({ ask, line, side, onSide, locked, maySetPay, photoOf, ope
         setFields((current) => ({ ...current, shortages: String(Math.round((numberOf(current.shortages) + add) * 100) / 100 || '') }))
         setPending((current) => ({ ...current, stock: current.stock ? 0 : base.stock }))
     }
+    // Reconciliation charges from Business Central (bcCharges): only there
+    // for someone who has been charged.
+    const charges = base.bcCharges
+    const onSlip = pending.charges ?? (charges?.taken || 0)
+    const canAdd = charges ? Math.max(cents(charges.due - onSlip), 0) : 0
+    const moveCharges = (by) => {
+        setFields((current) => ({ ...current, penalties: String(cents(numberOf(current.penalties) + by) || '') }))
+        setPending((current) => ({ ...current, charges: cents(onSlip + by) }))
+    }
     const leave = (then) => { if (changed) setAsking({ then }); else then() }
     const save = async (then) => {
         if (saving) return
@@ -94,6 +106,7 @@ const PayrollPanel = ({ ask, line, side, onSide, locked, maySetPay, photoOf, ope
         const answer = await onSave({
             no: base.no, id: base.id, version: base.version, ...Object.fromEntries(Object.entries(fields).map(([key, value]) => [key, String(value).trim()])),
             useSalary: pending.useSalary, refreshDebts: pending.refreshDebts, ...(pending.stock ? { settleStock: pending.stock, settleKey } : {}),
+            ...(pending.charges !== null ? { takeCharges: pending.charges } : {}),
         })
         setSaving(false)
         if (answer.problem) { setProblem(answer.problem); return }
@@ -164,6 +177,17 @@ const PayrollPanel = ({ ask, line, side, onSide, locked, maySetPay, photoOf, ope
                         {base.stock > 0 && !locked ? (
                             <div className='ux-message'><Notice tone='warn' title={pending.stock ? `${money(pending.stock)} added to Shortages` : `${money(base.stock)} of stock shortages to recover`} action={<Button small disabled={saving} onClick={addStock}>{pending.stock ? 'Take it off' : 'Add to this slip'}</Button>}>
                                 {pending.stock ? 'It is marked as recovered when you save.' : 'Charged to them when stock was counted, and not yet taken from their pay.'}
+                            </Notice></div>
+                        ) : null}
+                        {charges && !locked ? (
+                            <div className='ux-message'><Notice tone='warn' title={onSlip > 0 ? `${money(onSlip)} of reconciliation charges in Penalties` : `${money(charges.due)} of reconciliation charges due this month`} action={(
+                                <>
+                                    {canAdd > 0 ? <Button small disabled={saving} onClick={() => moveCharges(canAdd)}>Add {money(canAdd)} to Penalties</Button> : null}
+                                    {onSlip > 0 ? <Button small disabled={saving} onClick={() => moveCharges(-onSlip)}>Take it off</Button> : null}
+                                </>
+                            )}>
+                                {onSlip > 0 ? 'Recorded against the charges when you save.' : 'Shortfalls found by Business Central reconciliation that could not be corrected, charged to them.'} Still owed after this slip: {money(Math.max(cents(charges.owing - onSlip), 0))}.
+                                <ul className='pay-charges'>{charges.items.slice(0, 6).map((item) => <li key={`${item.caseId}-${item.allocation}`}>{item.reportTitle}: {item.lineText}, {money(item.owing)} owed{item.mode === 'percent' ? `, ${item.percent}% a month` : ''}</li>)}</ul>
                             </Notice></div>
                         ) : null}
                         <dl className='ux-facts pay-facts'>

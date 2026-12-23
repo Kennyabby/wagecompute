@@ -238,7 +238,8 @@ export const ImportedData = ({ input, original, file, onError }) => {
     )
 }
 
-const Finding = ({ finding, measure }) => {
+// Also shown in the Accountability review of a difference.
+export const Finding = ({ finding, measure }) => {
     const action = ACTION_BY_KEY.get(finding.resolution?.action) || ACTIONS[0]
     const pair = [finding.sheetTransaction, finding.erpTransaction]
     return (

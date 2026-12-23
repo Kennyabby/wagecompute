@@ -524,3 +524,20 @@ button.bc-th-card:hover { box-shadow: 0 4px 14px rgba(23, 56, 41, 0.12); transfo
    Letting every card shrink keeps the scrolling inside the table. */
 .bc-card, .bc-chart-grid > *, .bc-breakdown-grid > *, .bc-report-grid > *, .bc-frequent-list > *, .bc-financial-row > *, .bc-th-cards > *, .bc-pinned-report > *, .bc-monthly > * { min-width: 0; }
 .bc-card { max-width: 100%; }
+
+/* Accountability: differences, corrections and charges to staff. */
+.bc-acc { display: grid; gap: 16px; min-width: 0; }
+.bc-acc-period { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+.bc-acc-period .ux-field { min-width: 150px; }
+.bc-acc-review { display: grid; gap: 14px; min-width: 0; }
+.bc-acc-status { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.bc-acc-facts { grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); }
+.bc-acc-form { display: grid; gap: 12px; padding: 16px; border: 1px solid var(--gray-200); border-radius: 10px; background: var(--gray-50, #fafafa); }
+.bc-acc-form textarea { width: 100%; }
+.bc-acc-people td input[type='number'] { max-width: 140px; }
+.bc-acc-history { display: grid; gap: 6px; padding-left: 20px; margin: 0; }
+@media (max-width: 640px) {
+    .bc-acc-period { width: 100%; }
+    .bc-acc-period .ux-field { flex: 1 1 140px; min-width: 0; }
+    .bc-acc-form { padding: 12px; }
+}

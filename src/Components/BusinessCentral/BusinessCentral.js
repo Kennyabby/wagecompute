@@ -13,6 +13,7 @@ import BCTransactions from './BCTransactions'
 import BCBankStatement from './BCBankStatement'
 import BCEInvoice from './BCEInvoice'
 import BCChanges from './BCChanges'
+import BCAccountability from './BCAccountability'
 import BCSync from './BCSync'
 import BCLive from './BCLive'
 import BCConnection from './BCConnection'
@@ -408,6 +409,7 @@ const BusinessCentral = () => {
         // The change log compares Business Central with a stored copy, so it
         // only exists when there is one.
         ...(stored ? [{ key: 'changes', label: 'Changes' }] : []),
+        { key: 'accountability', label: 'Accountability' },
         { key: 'data', label: stored ? 'Data Sync' : 'Data' },
         ...(canManage ? [{ key: 'connection', label: 'Connection' }] : []),
         // Who may do what in the module: for admins.
@@ -480,6 +482,7 @@ const BusinessCentral = () => {
                     {/* Works from its own staging records, so it does not wait for the live reading the reports need. */}
                     {activeTab === 'einvoice' && !notDiscovered && <BCEInvoice api={api} notify={notify} />}
                     {activeTab === 'einvoice' && notDiscovered && <Notice title='Finish the Business Central connection first' action={canManage ? <Button small onClick={() => setTab('connection')}>Open Connection</Button> : null}>E-invoicing reads posted invoices through it.</Notice>}
+                    {activeTab === 'accountability' && <BCAccountability api={api} notify={notify} />}
                     {activeTab === 'changes' && <BCChanges api={api} datasets={datasets} lastSyncedAt={lastSyncedAt} onGoTo={setTab} />}
                     {activeTab === 'data' && stored && (
                         <BCSync

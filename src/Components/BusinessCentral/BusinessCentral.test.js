@@ -235,7 +235,7 @@ test('an admin gets the Access tab', async () => {
     mountModule(server)
     const tabs = await screen.findByRole('tablist', { name: 'Business Central sections' })
     expect(within(tabs).getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
-        'Dashboard', 'Transactions', 'Reports', 'Bank statements', 'E-Invoicing', 'Data', 'Connection', 'Access',
+        'Dashboard', 'Transactions', 'Reports', 'Bank statements', 'E-Invoicing', 'Accountability', 'Data', 'Connection', 'Access',
     ])
 })
 
@@ -245,7 +245,7 @@ test('stored connections include the Changes and Data Sync sections', async () =
     mountModule(server)
     const tabs = await screen.findByRole('tablist', { name: 'Business Central sections' })
     expect(within(tabs).getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
-        'Dashboard', 'Transactions', 'Reports', 'Bank statements', 'E-Invoicing', 'Changes', 'Data Sync', 'Connection', 'Access',
+        'Dashboard', 'Transactions', 'Reports', 'Bank statements', 'E-Invoicing', 'Changes', 'Accountability', 'Data Sync', 'Connection', 'Access',
     ])
 })
 
