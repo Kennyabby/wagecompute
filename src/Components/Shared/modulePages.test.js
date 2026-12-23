@@ -64,3 +64,16 @@ describe('where a user is placed', () => {
         expect(isModulePath('/')).toBe(false)
     })
 })
+
+describe('the HRM page', () => {
+    test('opens for anyone on a workspace with HRM, whatever their basic permissions', () => {
+        expect(openablePages({ permissions: [] }, ['dashboard', 'hrm-employees']).map((page) => page.key)).toEqual(['hrm'])
+        expect(homePathOf({ permissions: [] }, ['dashboard', 'hrm-employees'])).toBe('/hrm')
+        expect(canOpenPath({ permissions: [] }, '/hrm')).toBe(true)
+    })
+
+    test('never shows on a basic workspace, nor when the module list is unknown', () => {
+        expect(openablePages({ permissions: ['all'] }, ['dashboard', 'employees', 'payroll']).some((page) => page.key === 'hrm')).toBe(false)
+        expect(openablePages({ permissions: ['sales'] }).some((page) => page.key === 'hrm')).toBe(false)
+    })
+})

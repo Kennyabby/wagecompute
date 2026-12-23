@@ -16,6 +16,7 @@ import HelpPage from './Components/LandingPage/HelpPage';
 import Login from './Components/Login/Login';
 import Signup from './Components/Login/Signup';
 import ForgotPassword from './Components/Login/ForgotPassword';
+import HrmSetupPage from './Components/HRM/HrmSetupPage';
 import OfflineLicensePortal from './Components/LandingPage/OfflineLicensePortal';
 import OfflineLicensePaymentComplete from './Components/LandingPage/OfflineLicensePaymentComplete';
 import DatabaseNotFound from './Components/LandingPage/DatabaseNotFound';
@@ -397,7 +398,7 @@ function App() {
   const [actionMessage, setActionMessage] = useState('')
   const [action, setAction] = useState('')
   const location = useLocation();
-  const isAuthPage = ['/login', '/signup', '/forgot-password'].includes(location.pathname);
+  const isAuthPage = ['/login', '/signup', '/forgot-password', '/hrm-setup'].includes(location.pathname);
   const [cancel] = useState('')
 
   const [sessId, setSessID] = useState(null)
@@ -565,9 +566,9 @@ function App() {
   // This whole path only became reachable once a suspended tenant could log
   // in at all, so the gap was latent until now.
   const pathList = ['', 'login', 'profile', 'dashboard', 'license-expired', 'renew',
-    'employees', 'departments', 'positions', 'attendance', 'payroll', 'pos', 'delivery', 'sales', 'business-partners', 'inventory', 'assets', 'accommodations', 'purchase', 'expenses', 'reports', 'journals', 'business-central', 'settings', 'test']
+    'employees', 'departments', 'positions', 'attendance', 'payroll', 'hrm', 'pos', 'delivery', 'sales', 'business-partners', 'inventory', 'assets', 'accommodations', 'purchase', 'expenses', 'reports', 'journals', 'business-central', 'settings', 'test']
   const dashList = ['dashboard',
-    'employees', 'departments', 'positions', 'attendance', 'payroll', 'pos', 'delivery', 'sales', 'business-partners', 'inventory', 'assets', 'accommodations', 'purchase', 'expenses', 'reports', 'journals', 'business-central', 'settings']
+    'employees', 'departments', 'positions', 'attendance', 'payroll', 'hrm', 'pos', 'delivery', 'sales', 'business-partners', 'inventory', 'assets', 'accommodations', 'purchase', 'expenses', 'reports', 'journals', 'business-central', 'settings']
   // Must mirror the free-tier keys in wageserver/UserModule/Billing/moduleCatalog.js
   // exactly, these are always available regardless of what a tenant purchased.
   const FREE_TIER_MODULE_KEYS = ['dashboard', 'settings', 'employees', 'departments', 'positions', 'attendance']
@@ -594,11 +595,23 @@ function App() {
     ? !!subscriptionState.trialActive && !subscriptionState.hasConfiguredSubscription
     : profileTrialOpen(centralCompany)
   const tenantEnabledModules = Array.isArray(centralCompany?.enabledModules) ? centralCompany.enabledModules : null
+  // One HR family per workspace (moduleCatalog.js hrFamilyOf). A workspace
+  // on HRM gets the HRM page and its free parts, and none of basic HR;
+  // every other workspace is exactly as before.
+  const onHrm = centralCompany?.hrFamily === 'advanced'
+  const BASIC_HR_KEYS = ['employees', 'departments', 'positions', 'attendance', 'payroll']
+  const HRM_FREE_KEYS = ['hrm-organisation', 'hrm-employees', 'hrm-attendance']
+  const fullAccessModules = onHrm
+    ? [...dashList.filter((key) => !BASIC_HR_KEYS.includes(key)), ...HRM_FREE_KEYS]
+    : dashList.filter((key) => key !== 'hrm')
   const enabledModules = isTrialFullAccess || !tenantEnabledModules
-    ? dashList
-    // A workspace that has paid for HRM keeps basic Payroll working until the
-    // switch to HRM (wageserver moduleCatalog.js resolveEffectiveModules).
-    : Array.from(new Set([...FREE_TIER_MODULE_KEYS, ...tenantEnabledModules, ...(tenantEnabledModules.includes('hrm') && centralCompany?.hrFamily !== 'advanced' ? ['payroll'] : [])]))
+    ? fullAccessModules
+    : onHrm
+      ? Array.from(new Set([...FREE_TIER_MODULE_KEYS.filter((key) => !BASIC_HR_KEYS.includes(key)), ...HRM_FREE_KEYS, ...tenantEnabledModules.filter((key) => !BASIC_HR_KEYS.includes(key))]))
+      // A workspace that has paid for HRM keeps basic Payroll working until the
+      // switch to HRM (wageserver moduleCatalog.js resolveEffectiveModules).
+      // 'hrm' is the paid key there, not a page, until the switch.
+      : Array.from(new Set([...FREE_TIER_MODULE_KEYS, ...tenantEnabledModules.filter((key) => key !== 'hrm'), ...(tenantEnabledModules.includes('hrm') ? ['payroll'] : [])]))
   const months = [
     'JANUARY', 'FEBRUARY', 'MARCH', 'APRIL', 'MAY', 'JUNE', 'JULY',
     'AUGUST', 'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER'
@@ -2428,7 +2441,7 @@ function App() {
     // parameter of that name.
     const currentPath = window.location.pathname;
     const PUBLIC_EXACT = [
-      '/', '/loading', '/payment/confirm', '/login', '/signup', '/forgot-password',
+      '/', '/loading', '/payment/confirm', '/login', '/signup', '/forgot-password', '/hrm-setup',
       '/pricing', '/renew', '/license-expired', '/database-not-found',
       // Marketing and company
       '/about', '/careers', '/partners', '/community', '/contact', '/press',
@@ -4471,6 +4484,7 @@ function App() {
           <Route path='/offline-license-portal/login' element={<OfflineLicensePortal />}></Route>
           <Route path='/offline-license/payment-complete' element={<OfflineLicensePaymentComplete />}></Route>
           <Route path='/forgot-password' element={<ForgotPassword />}></Route>
+          <Route path='/hrm-setup' element={<HrmSetupPage />}></Route>
           <Route path='/database-not-found' element={<DatabaseNotFound isProduction={isProduction} />}></Route>
           <Route path='/license-expired' element={<LicenseExpired />}></Route>
           <Route path='/renew' element={<TenantRenewal />}></Route>

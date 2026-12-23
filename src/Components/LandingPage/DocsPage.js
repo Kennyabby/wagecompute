@@ -56,6 +56,7 @@ const DocsPage = () => {
         { id: 'org-structure', title: 'Org Structure' },
         { id: 'user-management', title: 'User Management' },
         { id: 'attendance-payroll', title: 'Attendance & Payroll' },
+        { id: 'hrm', title: 'HRM Module' },
       ]
     },
     {
@@ -497,6 +498,39 @@ const DocsPage = () => {
 
             <h3>Payroll Computation</h3>
             <p>At the end of the month, the Payroll engine combines Base Salary, Attendance bonuses, and Tax deductions to generate automated payslips.</p>
+          </article>
+        )
+
+      case 'hrm':
+        return (
+          <article className="docs-article">
+            <h1>HRM Module</h1>
+            <p>HRM is the advanced HR module. A workspace uses either basic HR or HRM. On a workspace moved to HRM, one HRM entry in the menu takes the place of the basic HR pages.</p>
+
+            <h3>Access inside HRM</h3>
+            <ul>
+              <li><strong>Templates:</strong> HR super admin, HR admin, Finance manager, Department manager, Store manager and Employee, plus any the workspace makes.</li>
+              <li><strong>Locations:</strong> department and store managers see and act only for staff at their own work locations.</li>
+              <li><strong>Safeguards:</strong> only an HR super admin makes another, nobody changes their own access, a workplace network list and two-step sign-in can be required, and every change is in the audit log.</li>
+            </ul>
+
+            <h3>Employees and lists</h3>
+            <ul>
+              <li><strong>Lists:</strong> departments, positions, work locations, levels, housing cost levels, banks, document types, leave types and public holidays. An entry in use is archived, never deleted.</li>
+              <li><strong>Records:</strong> placement, employment, bank and guarantor details, import and export in one shape, exits with a type, date and reason, appraisals and documents.</li>
+              <li><strong>Sign-ins:</strong> staff are emailed a single-use link to choose their own password. Their staff number is their sign-in ID.</li>
+            </ul>
+
+            <h3>Attendance</h3>
+            <ul>
+              <li><strong>Imports:</strong> a clock file is opened in your browser, matched by biometric ID or staff number, and checked before anything is saved. Locations without a clock import a monthly summary instead.</li>
+              <li><strong>How a day counts:</strong> hours from the first to the last punch give a full, three-quarter or half day. Grace, single punches, below-half days, lateness and leaving early each have a monthly allowance, after which a penalty rule you choose applies.</li>
+              <li><strong>Off days and holidays:</strong> working either is recorded. A public holiday is never an absence, and a whole year of holidays can be added at once.</li>
+              <li><strong>Records:</strong> each upload keeps the settings it was counted with. Fixes need a reason, approval follows your Approval Rules, and nothing is deleted.</li>
+            </ul>
+
+            <h3>Salary and tax</h3>
+            <p>A monthly gross is split into basic, housing, transport, utility, self maintenance, medical and other by rules HR sets. Every change is a new salary history row with pension, rent relief, taxable income, PAYE and net pay stored on it. PAYE follows the tax bands tier by tier, and anyone in HRM can see the working for any figure.</p>
           </article>
         )
 

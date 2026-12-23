@@ -3,7 +3,7 @@ import ContextProvider from '../../Resources/ContextProvider'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { BiSolidDashboard, BiMenu } from "react-icons/bi";
 import { BsTable } from "react-icons/bs";
-import { FaUsers, FaHotel, FaBoxes, FaHandshake } from "react-icons/fa";
+import { FaUsers, FaHotel, FaBoxes, FaHandshake, FaUserTie } from "react-icons/fa";
 import { SiPayloadcms } from "react-icons/si";
 import { MdInventory, MdClose, MdSubject, MdDeliveryDining, MdLogout, MdInsights, MdChevronLeft, MdChevronRight, MdPointOfSale } from "react-icons/md";
 import { GiPayMoney, GiPlayerTime, GiBuyCard, GiExpense } from "react-icons/gi";
@@ -28,7 +28,7 @@ const NAV_GROUPS = [
     ['', ['dashboard']],
     ['Selling', ['pos', 'delivery', 'sales', 'accommodations']],
     ['Stock and spending', ['inventory', 'purchase', 'expenses', 'assets']],
-    ['People', ['employees', 'departments', 'positions', 'attendance', 'payroll']],
+    ['People', ['employees', 'departments', 'positions', 'attendance', 'payroll', 'hrm']],
     ['Accounts', ['journals', 'business-partners', 'business-central']],
     ['System', ['offline-sync', 'settings']],
 ]
@@ -349,6 +349,10 @@ const SideNav = () => {
             approvedBadge: attendanceApproved.length
         },
         hasModuleAccess('payroll') && { name: 'payroll', label: 'Payroll', meta: 'Payouts', icon: SiPayloadcms },
+        // Only on a workspace that switched to HRM. HRM permissions are its
+        // own, held on the server, so everyone there sees the entry and the
+        // page shows what they hold.
+        (enabledModules || []).includes('hrm-employees') && { name: 'hrm', label: 'HRM', meta: 'People and pay', icon: FaUserTie },
         hasModuleAccess('inventory') && {
             name: 'inventory',
             label: 'Inventory',

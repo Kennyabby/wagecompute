@@ -11,6 +11,9 @@ export const MODULE_PAGES = [
     { key: 'positions', label: 'Positions', modules: ['positions'] },
     { key: 'attendance', label: 'Attendance', modules: ['attendance'] },
     { key: 'payroll', label: 'Payroll', modules: ['payroll'] },
+    // HRM permissions are held on the server (hrmAccess.js), so anyone on a
+    // workspace with HRM can open the page; it shows what they hold.
+    { key: 'hrm', label: 'HRM', modules: ['hrm-employees'], open: true },
     { key: 'inventory', label: 'Inventory', modules: ['inventory'] },
     { key: 'assets', label: 'Assets', modules: ['assets'] },
     { key: 'sales', label: 'Sales', modules: ['sales'] },
@@ -37,7 +40,9 @@ export const openablePages = ({ permissions = [], admin = false } = {}, enabledM
     const held = new Set(permissions)
     const all = admin || held.has('all')
     return MODULE_PAGES.filter((page) => page.modules.some((module) => (
-        (!enabledModules || enabledModules.includes(module)) && (all || held.has(module))
+        // An open page follows the workspace alone, and only a workspace known to have it.
+        page.open ? !!enabledModules?.includes(module)
+            : (!enabledModules || enabledModules.includes(module)) && (all || held.has(module))
     )))
 }
 
@@ -66,9 +71,13 @@ const keyOfPath = (path) => {
 /** Whether this address is one of the workspace modules, '/sales' or 'sales'. */
 export const isModulePath = (path) => MODULE_PAGES.some((page) => page.key === keyOfPath(path))
 
-/** Whether this record's permissions open the module at this address. */
+/**
+ * Whether this record's permissions open the module at this address. An open
+ * page (HRM) needs no permission here; the page refuses a workspace without it.
+ */
 export const canOpenPath = (record, path) => (
-    openablePages({ permissions: record?.permissions || [], admin: isAdminRecord(record) })
+    MODULE_PAGES.some((page) => page.open && page.key === keyOfPath(path))
+    || openablePages({ permissions: record?.permissions || [], admin: isAdminRecord(record) })
         .some((page) => page.key === keyOfPath(path))
 )
 

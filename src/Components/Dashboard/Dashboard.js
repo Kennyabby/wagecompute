@@ -10,6 +10,7 @@ import Positions from '../Positions/Positions'
 import Departments from '../Departments/Departments'
 import Attendance from '../Attendance/Attendance'
 import Payroll from '../Payroll/Payroll'
+import HRM from '../HRM/HRM'
 import Sales from '../Sales/Sales'
 import PointOfSales from '../PointOfSales/PointOfSales'
 import Delivery from '../Delivery/Delivery'
@@ -72,7 +73,9 @@ const Dashboard = ()=>{
                 setView(<LicenseExpired />)
                 return
             }
-            if (!(enabledModules || []).includes(path)) {
+            // HRM opens with its free part, so a workspace whose HRM payment
+            // lapsed still reaches its records, as basic Employees does.
+            if (!(enabledModules || []).includes(path === 'hrm' ? 'hrm-employees' : path)) {
                 setView(
                     <main className='ux shell-block'>
                         <Card
@@ -117,6 +120,10 @@ const Dashboard = ()=>{
             }
             else if (path === 'payroll' && may('payroll')){
                 setView(guardPage(path, <Payroll/>))
+            }else if (path === 'hrm'){
+                // HRM has its own permissions; the page asks the server what
+                // this person holds and every HRM route checks it again.
+                setView(<HRM/>)
             }else if (path === 'pos' && may('pos')){
                 setView(guardPage(path, <PointOfSales/>))
             }else if (path === 'delivery' && may('delivery')){

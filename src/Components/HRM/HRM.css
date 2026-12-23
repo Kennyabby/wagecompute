@@ -1,0 +1,121 @@
+/* HRM pages. Most of the look comes from the shared kit (Shared/ui/kit.css);
+   these only space the parts the kit has no name for. */
+
+.hrm .ux-tabs + .ux-tabs-select + .ux-tabs,
+.hrm .ux-tabs + .ux-tabs-select + .ux-toolbar,
+.hrm .ux-tabs + .ux-tabs-select + .ux-card {
+    margin-top: 12px;
+}
+
+.hrm .ux-card + .ux-card {
+    margin-top: 16px;
+}
+
+.hrm-picked {
+    background: var(--ux-surface-2, #f4f8f5);
+    border-radius: 12px;
+    padding: 8px 12px;
+}
+
+.hrm-group + .hrm-group {
+    margin-top: 24px;
+}
+
+.hrm-group .ux-section {
+    margin-bottom: 10px;
+}
+
+.hrm-head {
+    align-items: center;
+    display: flex;
+    gap: 12px;
+    justify-content: space-between;
+    margin: 20px 0 10px;
+}
+
+.hrm-photo {
+    align-items: center;
+    display: flex;
+    gap: 16px;
+    margin-bottom: 20px;
+}
+
+.hrm-photo .ux-picture {
+    max-width: 140px;
+}
+
+.hrm-upload {
+    align-items: end;
+    margin-bottom: 16px;
+}
+
+.hrm-appraisal {
+    margin-bottom: 12px;
+    padding: 14px 16px;
+}
+
+.hrm-appraisal p {
+    margin: 6px 0 0;
+}
+
+.hrm-keys {
+    display: grid;
+    gap: 8px 20px;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    margin: 8px 0 18px;
+}
+
+.hrm-key-group {
+    border: 0;
+    margin: 0;
+    padding: 0;
+}
+
+.hrm-key-group legend {
+    font-weight: 600;
+    margin-bottom: 6px;
+}
+
+.hrm-form-end {
+    align-self: end;
+}
+
+.hrm-preview {
+    margin-top: 16px;
+}
+
+.hrm-steps {
+    line-height: 1.8;
+    margin: 0 0 12px;
+    padding-left: 20px;
+}
+
+.hrm-setup {
+    margin: 60px auto;
+    max-width: 480px;
+    padding: 0 16px;
+}
+
+.hrm-setup form > * + * {
+    margin-top: 14px;
+}
+
+/* Attendance: a pair of fields that belong together, such as a tier's grace
+   minutes and its days a month, kept side by side. */
+.hrm-pair {
+    display: contents;
+}
+
+.hrm h3 {
+    font-size: 1rem;
+    margin: 20px 0 8px;
+}
+
+.hrm tr.is-picked td {
+    background: var(--ux-surface-2, #f4f8f5);
+}
+
+.hrm .ux-card .ux-grid + .ux-card,
+.hrm .ux-card .ux-table-room + .ux-card {
+    margin-top: 16px;
+}

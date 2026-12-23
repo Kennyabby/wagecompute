@@ -1,0 +1,58 @@
+// Small pieces every HRM page uses. The server decides what each person may
+// see and do (wageserver/UserModule/HRM); these only shape what it sends back.
+
+export const naira = (value) => {
+    const number = Number(value)
+    return Number.isFinite(number) ? `NGN ${number.toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '-'
+}
+
+export const showDay = (value) => {
+    if (!value) return ''
+    const date = new Date(/^\d{4}-\d{2}-\d{2}$/.test(String(value)) ? `${value}T12:00:00Z` : value)
+    return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Africa/Lagos' })
+}
+
+// Lagos time, as the server works dates out (appendix M1).
+export const todayInLagos = () => new Date(Date.now() + 3600e3).toISOString().slice(0, 10)
+
+export const countOf = (count, one, many) => `${Number(count || 0).toLocaleString()} ${count === 1 ? one : many}`
+
+/** What the signed-in person holds in HRM, from /hrm/access/me. */
+export const holds = (me, key) => !!me && (me.superAdmin || (me.keys || []).includes(key))
+export const hasRole = (me, ...roles) => !!me && roles.some((role) => (me.roles || []).includes(role))
+export const seesPay = (me) => ['salary_history_management', 'employee_salary_override_management', 'salary_config_management', 'payroll_preparation', 'payroll_read'].some((key) => holds(me, key))
+
+export const RATINGS = ['Exceptional', 'Exceeds', 'Meets', 'Below', 'Poor', 'Not applicable']
+export const EXIT_TYPES = ['Resigned', 'Sacked']
+export const STATUSES = ['Active', 'On leave']
+export const SHIFT_TYPES = ['General', 'Morning', 'Afternoon', 'Night']
+
+/** Saves a file the browser made, such as an export. */
+export const giveFile = (blob, name) => {
+    const link = document.createElement('a')
+    link.href = URL.createObjectURL(blob)
+    link.download = name
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    setTimeout(() => URL.revokeObjectURL(link.href), 10000)
+}
+
+/**
+ * Opens a document the server handed over. Pictures and PDFs open in a new
+ * tab; anything else is saved, so the browser never runs it as a page.
+ */
+export const openDocument = ({ name, type, data }) => {
+    const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0))
+    const viewable = type === 'application/pdf' || type === 'image/png' || type === 'image/jpeg'
+    const blob = new Blob([bytes], { type: viewable ? type : 'application/octet-stream' })
+    if (!viewable) { giveFile(blob, name || 'document'); return true }
+    const url = URL.createObjectURL(blob)
+    // Without noopener: with it the browser returns no window even when it
+    // opened one, and the file would also be saved. Only a PDF or a picture
+    // gets here, and the blob is this page's own.
+    const tab = window.open(url, '_blank')
+    setTimeout(() => URL.revokeObjectURL(url), 60000)
+    if (!tab) giveFile(blob, name || 'document')
+    return true
+}
