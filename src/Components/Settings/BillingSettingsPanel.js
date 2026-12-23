@@ -52,6 +52,7 @@ const BillingSettingsPanel = () => {
     refreshSubscriptionState,
     refreshCentralCompany,
     enabledModules,
+    centralCompany,
     setAlert,
     setAlertState,
     setAlertTimeout,
@@ -201,10 +202,16 @@ const BillingSettingsPanel = () => {
     loadModuleCatalog()
   }, [server, catalogTry])
 
-  // Modules already enabled are left out of this selection: they are not
+  // What the workspace has ordered. During a free trial enabledModules opens
+  // every module of the workspace's family, so it cannot say what was ordered:
+  // HRM, which is not in that list, stayed on offer after it had been added,
+  // and the monthly total counted modules nobody chose.
+  const ordered = Array.isArray(centralCompany?.enabledModules) ? centralCompany.enabledModules : (enabledModules || [])
+
+  // Modules already ordered are left out of this selection: they are not
   // being added, and the server keeps them whatever is sent.
   const toggleNewModule = (key) => {
-    setSelectedNewModules((prev) => toggleModuleSelection(moduleCatalog, prev, key).filter((k) => !(enabledModules || []).includes(k)))
+    setSelectedNewModules((prev) => toggleModuleSelection(moduleCatalog, prev, key).filter((k) => !ordered.includes(k)))
   }
 
   // Epsilon is deliberately excluded from this general grid, it's a
@@ -212,15 +219,15 @@ const BillingSettingsPanel = () => {
   // (see EpsilonBillingCard, rendered separately on this same billing view),
   // not a flat per-tenant module like everything else here.
   // A workspace on HRM cannot take basic Payroll back, so it is not offered.
-  const onHrm = (enabledModules || []).some((key) => moduleCatalog.find((m) => m.key === key)?.variant === 'advanced')
-  const addableModules = moduleCatalog.filter((app) => app.tier === 'standard' && app.key !== 'epsilon' && !(enabledModules || []).includes(app.key) && !(onHrm && app.family === 'hr' && app.variant === 'basic'))
+  const onHrm = ordered.some((key) => moduleCatalog.find((m) => m.key === key)?.variant === 'advanced')
+  const addableModules = moduleCatalog.filter((app) => app.tier === 'standard' && app.key !== 'epsilon' && !ordered.includes(app.key) && !(onHrm && app.family === 'hr' && app.variant === 'basic'))
   const currentMonthlyNaira = moduleCatalog
     // Epsilon excluded here too, its real per-seat cost (seats × price) is
     // shown in EpsilonBillingCard, not this flat-per-module total.
-    .filter((app) => app.tier === 'standard' && app.key !== 'epsilon' && (enabledModules || []).includes(app.key))
+    .filter((app) => app.tier === 'standard' && app.key !== 'epsilon' && ordered.includes(app.key))
     .reduce((sum, app) => sum + (Number(modulePricing[app.key]) || 0), 0)
   // HRM replaces basic Payroll, so Payroll's price leaves the total when HRM is added.
-  const replacedModules = replacedBy(moduleCatalog, enabledModules, selectedNewModules)
+  const replacedModules = replacedBy(moduleCatalog, ordered, selectedNewModules)
   const addedMonthlyNaira = selectedNewModules.reduce((sum, key) => sum + (Number(modulePricing[key]) || 0), 0)
     - replacedModules.reduce((sum, key) => sum + (Number(modulePricing[key]) || 0), 0)
 
