@@ -35,6 +35,8 @@ import { twoDp } from '../../Resources/twoDp';
 import TableBoard from './parts/TableBoard';
 import ProductPicker from './parts/ProductPicker';
 import Ticket from './parts/Ticket';
+import OrderFacts from './parts/OrderFacts';
+import usePendingSync from './parts/usePendingSync';
 import QtyPad from './parts/QtyPad';
 import SessionBanner, { dayClockText, runningFor } from './parts/SessionBanner';
 import { Button, Card, Dialog, Empty, Field, Loading, Notice, Paged, SearchBox, SectionHead, SlideOver, Stat, Tabs, Tag } from '../Shared/ui/kit';
@@ -723,6 +725,21 @@ const PointOfSales = () => {
                         }
                     })
                 })
+                // The copies kept on the table go stale (paid orders still listed,
+                // unpaid ones missing, no createdAt on some), which showed busy
+                // tables as free. The orders themselves decide; a copy is only
+                // used for an order this device has not loaded yet.
+                const known = new Map((allOrders || []).filter((order) => order?.orderNumber).map((order) => [order.orderNumber, order]))
+                const unpaid = new Map()
+                activeOrders.forEach((copy) => {
+                    const real = known.get(copy.orderNumber)
+                    if (!real) unpaid.set(copy.orderNumber, copy)
+                })
+                known.forEach((order) => {
+                    if (order.status === 'pending' && order.tableId !== undefined) unpaid.set(order.orderNumber, order)
+                })
+                activeOrders.length = 0
+                unpaid.forEach((order) => activeOrders.push(order))
                 orderTables.forEach((orderTable) => {
                     const myTableOrders = []
                     const otherTableOrders = []
@@ -775,7 +792,7 @@ const PointOfSales = () => {
         // getSessionEnd, wrhs are remade on every render, so listing them would
         // rerun this each render. The listed values are the real triggers.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [tables, curSession, wrh, employees, curPosHandler, company, companyRecord?.emailid])
+    }, [tables, curSession, wrh, employees, curPosHandler, company, companyRecord?.emailid, allOrders])
 
     // useEffect(() => {
     //     if (!company || !companyRecord?.emailid) return;
@@ -4223,6 +4240,20 @@ const PointOfSales = () => {
     const handlerNow = curPosHandler || companyRecord?.emailid
     const restaurantTill = curPosSettings?.type === 'restaurant'
     const placeName = (name) => String(name || '').replace(/\b\w/g, (c) => c.toUpperCase())
+    // This table's changes still on this device: orders placed, changed or
+    // paid here that the server has not taken yet. The order screen's sync
+    // icon reads it as the queue changes.
+    const tableSync = usePendingSync(company, companyRecord?.emailid, (change) => {
+        if (change?.entityType !== 'order' || !currentTable) return false
+        const order = change.payload || {}
+        const number = change.clientId || order.orderNumber
+        return (order.tableId === currentTable.i_d && (!order.wrh || order.wrh === wrh))
+            || tableOrders.some((own) => own?.orderNumber && own.orderNumber === number)
+    })
+    // On a phone the order screen shows products or the order, one at a time.
+    const [mobilePane, setMobilePane] = useState('products')
+    useEffect(() => { setMobilePane('products') }, [currentTable?.i_d])
+
     const handlerLabel = () => {
         if (!curPosHandler) return companyRecord?.access === 'admin' ? 'Super Admin' : `${getEmployeeName(companyRecord?.emailid)} (${companyRecord?.emailid})`
         return `${getEmployeeName(curPosHandler)} (${curPosHandler})`
@@ -4390,7 +4421,18 @@ const PointOfSales = () => {
                 <div className='till-screen'>
                 <SectionHead
                     title={<span className='till-title'>{currentOrder.tableName}{renderSessionBanner(true)}</span>}
-                    description={`${currentOrder.orderNumber ? `Order #${currentOrder.orderNumber}, ` : ''}${ORDER_STATE[currentOrder.status] || currentOrder.status}. ${placeName(wrh)}, handled by ${handlerLabel()}.`}
+                    description={(
+                        <OrderFacts
+                            handler={curPosHandler ? getEmployeeName(curPosHandler) : (companyRecord?.access === 'admin' ? 'Super Admin' : getEmployeeName(companyRecord?.emailid))}
+                            handlerNote={handlerLabel()}
+                            orderNumber={currentOrder.orderNumber}
+                            place={placeName(wrh)}
+                            state={(ORDER_STATE[currentOrder.status] || currentOrder.status || '').replace(/^./, (c) => c.toUpperCase())}
+                            stateTone={{ pending: 'warn', completed: 'good', cancelled: 'bad' }[currentOrder.status] || 'info'}
+                            sync={{ ...tableSync, live: isLive }}
+                            onSync={isSyncing ? undefined : handleSyncOfflinePOS}
+                        />
+                    )}
                     actions={(
                         <>
                             <Button disabled={placingOrder || makingPayment} onClick={leaveOrderScreen}><IoArrowBack /> {restaurantTill ? 'Back to tables' : 'Back to sales'}</Button>
@@ -4410,8 +4452,14 @@ const PointOfSales = () => {
                     )}
                 />
                 {renderSessionNotices(true)}
-                <div className='till-work'>
-                    <Card>
+                <div className='till-panes' role='group' aria-label='Show'>
+                    <button type='button' className='till-pane-btn' aria-pressed={mobilePane === 'products'} onClick={() => setMobilePane('products')}>Products</button>
+                    <button type='button' className='till-pane-btn' aria-pressed={mobilePane === 'order'} onClick={() => setMobilePane('order')}>
+                        Order <span className='till-pane-count'>{lineCount}</span> <b>{money(total)}</b>
+                    </button>
+                </div>
+                <div className='till-work' data-pane={mobilePane}>
+                    <Card className='till-pick-card'>
                         <ProductPicker
                             products={shownProducts}
                             categories={categories}
@@ -4553,9 +4601,13 @@ const PointOfSales = () => {
         const sessionDay = getSessionEnd(curSession?.start)
         const today = (allOrders || []).filter((order) => order && order.wrh === wrh && order.status !== 'cancelled'
             && getSessionEnd(new Date(order.createdAt || '01/01/1970').getTime()) === sessionDay)
+        // Admins and session supervisors who have not picked a handler see every
+        // handler's orders here; picking one narrows the figures to them.
+        const everyone = seesAllTables && !curPosHandler
+        const counts = (order) => everyone || order.handlerId === handlerNow
         const byTable = {}
         today.forEach((order) => {
-            if (order.handlerId !== handlerNow) return
+            if (!counts(order)) return
             ;(byTable[order.tableId] = byTable[order.tableId] || []).push(order)
         })
         // Older orders carry createdAt as a date string, newer ones as a number.
@@ -4578,8 +4630,8 @@ const PointOfSales = () => {
                     name: table.name,
                     state,
                     orders: Math.max(Number(table.activeOrders || 0), unpaid.length),
-                    toPay: state === 'taken' ? 0 : unpaid.reduce((sum, order) => sum + Number(order.totalSales || 0), 0),
-                    toDeliver: state === 'taken' ? 0 : toDeliver,
+                    toPay: state === 'taken' && !everyone ? 0 : unpaid.reduce((sum, order) => sum + Number(order.totalSales || 0), 0),
+                    toDeliver: state === 'taken' && !everyone ? 0 : toDeliver,
                     who,
                     since: state === 'pay' && Number.isFinite(first) ? timeOf(first) : '',
                     table,
@@ -4593,12 +4645,12 @@ const PointOfSales = () => {
                 && (seesAllTables || (order.handlerId === handlerNow && order.sessionId === curSession?.i_d)))
             .sort((a, b) => (msOf(a.createdAt) || 0) - (msOf(b.createdAt) || 0))
             .map((order) => ({ order, time: order.createdAt ? timeOf(msOf(order.createdAt)) : '' }))
-        const paidOrders = today.filter((order) => order.status === 'completed' && order.handlerId === handlerNow)
+        const paidOrders = today.filter((order) => order.status === 'completed' && counts(order))
         const paid = { count: paidOrders.length, total: paidOrders.reduce((sum, order) => sum + Number(order.totalSales || 0), 0) }
-        return { board, open, paid }
+        return { board, open, paid, everyone }
         // getSessionEnd is remade every render; the session start is the real input.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [allOrders, orderTables, wrh, handlerNow, curSession?.start, curSession?.i_d, seesAllTables])
+    }, [allOrders, orderTables, wrh, handlerNow, curPosHandler, curSession?.start, curSession?.i_d, seesAllTables])
 
     const sessionsBusy = () => loadSession || startSession || endSession
 
@@ -4703,7 +4755,7 @@ const PointOfSales = () => {
                     {companyRecord?.status === 'admin' ? <Stat
                         label='Paid this session'
                         value={money(tillView.paid.total)}
-                        note={`${tillView.paid.count} ${tillView.paid.count === 1 ? 'order' : 'orders'} handled by ${curPosHandler ? getEmployeeName(curPosHandler) : selfName}`}
+                        note={`${tillView.paid.count} ${tillView.paid.count === 1 ? 'order' : 'orders'} ${tillView.everyone ? 'by everyone selling here' : `handled by ${curPosHandler ? getEmployeeName(curPosHandler) : selfName}`}`}
                     /> : null}
                 </div>
                 {shop ? (

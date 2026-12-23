@@ -503,6 +503,20 @@ const Delivery = () => {
                         }
                     })
                 })
+                // The copies kept on the table go stale and some have no
+                // createdAt, so orders waiting for delivery were missed. The
+                // orders themselves decide; a copy only stands in for an order
+                // this device has not loaded yet.
+                const known = new Map((allOrders || []).filter((order) => order?.orderNumber).map((order) => [order.orderNumber, order]))
+                const waiting = new Map()
+                activeOrders.forEach((copy) => {
+                    if (!known.has(copy.orderNumber)) waiting.set(copy.orderNumber, copy)
+                })
+                known.forEach((order) => {
+                    if (order.delivery === 'pending' && order.status !== 'cancelled' && order.tableId !== undefined) waiting.set(order.orderNumber, order)
+                })
+                activeOrders.length = 0
+                waiting.forEach((order) => activeOrders.push(order))
                 // console.log('current Session:', new Date(curSession.start))
                 // console.log(new Date(allOrders[0].sessionId))
                 orderTables.forEach((orderTable) => {
@@ -520,6 +534,7 @@ const Delivery = () => {
                             (activeOrder.wrh === wrh || wrh === 'kitchen') &&
                             getSessionEnd(new Date(orderDate).getTime()) === getSessionEnd(curSession.start)
                         ) {
+                            const before = wrhPendingItems.length
                             let actualOrder = allOrders.find(order => order.orderNumber === activeOrder.orderNumber)
                             // console.log(actualOrder)                       
                             if (![null, undefined].includes(actualOrder)) {
@@ -530,7 +545,8 @@ const Delivery = () => {
                                 })
                             }
 
-                            if (wrhPendingItems.length) {
+                            // Only an order with something for this place counts.
+                            if (wrhPendingItems.length > before) {
                                 tableUser = employees.find(employee => employee.i_d === activeOrder.handlerId)
                                 myTableOrders.push(activeOrder)
                             }

@@ -454,6 +454,13 @@ export function loadAllInventoryTransactions(company, userId) {
 //   createdAt: number,
 // }
 
+// Screens that show whether their changes have reached the server (the
+// till's sync icon) listen for this instead of polling the store.
+export const PENDING_EVENT = 'wc:pending-changes';
+const announcePending = () => {
+  try { window.dispatchEvent(new CustomEvent(PENDING_EVENT)); } catch (e) { /* no window */ }
+};
+
 export async function queuePendingChange(company, userId, change) {
   try {
     const db = await openUserDb(company, userId);
@@ -468,7 +475,7 @@ export async function queuePendingChange(company, userId, change) {
       };
       const req = store.put(record);
 
-      req.onsuccess = () => resolve(id);
+      req.onsuccess = () => { resolve(id); announcePending(); };
       req.onerror = () => reject(req.error || new Error('Failed to queue pending change'));
     });
   } catch (e) {
@@ -512,7 +519,7 @@ export async function updatePendingChange(company, userId, id, patch) {
       req.onsuccess = () => {
         if (!req.result) { resolve(); return; }
         const put = store.put({ ...req.result, ...patch });
-        put.onsuccess = () => resolve();
+        put.onsuccess = () => { resolve(); announcePending(); };
         put.onerror = () => reject(put.error || new Error('Failed to update pending change'));
       };
       req.onerror = () => reject(req.error || new Error('Failed to read pending change'));
@@ -530,7 +537,7 @@ export async function markPendingChangeSynced(company, userId, id) {
       const store = tx.objectStore(PENDING_STORE);
       const req = store.delete(id);
 
-      req.onsuccess = () => resolve();
+      req.onsuccess = () => { resolve(); announcePending(); };
       req.onerror = () => reject(req.error || new Error('Failed to delete pending change'));
     });
   } catch (e) {

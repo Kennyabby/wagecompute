@@ -3139,6 +3139,26 @@ function App() {
     }
   }
 
+  // Stock per location, kept current. The server announces every stock
+  // movement (a delivery, sale, receipt, transfer or adjustment) as it is
+  // written, and each one re-reads the location totals, so the POS, Delivery
+  // and Sales show what is left where without a reload. A burst of writes
+  // from one delivery is read once.
+  const stockReload = useRef({ timer: null, run: null })
+  stockReload.current.run = () => {
+    if (company && Array.isArray(products) && products.length) getProductsWithStock(company, products)
+  }
+  useEffect(() => {
+    const onStock = (event) => {
+      if (event?.detail?.company && event.detail.company !== company) return
+      clearTimeout(stockReload.current.timer)
+      stockReload.current.timer = setTimeout(() => stockReload.current.run?.(), 800)
+    }
+    window.addEventListener('wc:inventory-stock-changed', onStock)
+    const held = stockReload.current
+    return () => { clearTimeout(held.timer); window.removeEventListener('wc:inventory-stock-changed', onStock) }
+  }, [company])
+
   const getProducts = async (company) => {
     const cached = await getCached(company, 'products', companyRecord?.emailid);
     if ((!products || !products.length) && cached && cached.length) {

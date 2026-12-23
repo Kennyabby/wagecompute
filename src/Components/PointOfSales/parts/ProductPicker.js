@@ -1,5 +1,5 @@
-import React, { useEffect, useRef } from 'react'
-import { IoSearch } from 'react-icons/io5'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
+import { IoChevronBack, IoChevronForward, IoSearch } from 'react-icons/io5'
 import { Empty, Tag } from '../../Shared/ui/kit'
 import './posParts.css'
 
@@ -15,9 +15,11 @@ const initialsOf = (name) => String(name || '?').split(/\s+/).filter(Boolean).sl
 const SCAN_GAP_MS = 60
 
 /**
- * The product side of the order screen, made for touch: categories and first
- * letters are strips of large buttons that slide sideways, every product has
- * a picture of the same size, and a tap adds one. A barcode scanner works
+ * The product side of the order screen, made for touch. The filters take
+ * two short rows so the products get the room: search, first letter and the
+ * count on one, the categories as a strip that slides sideways (with arrow
+ * buttons for a mouse) on the other. Every product has a picture of the same
+ * size, and a tap adds one. A barcode scanner works
  * without the search box having focus, so no on-screen keyboard opens.
  */
 const ProductPicker = ({
@@ -47,6 +49,22 @@ const ProductPicker = ({
         return () => window.removeEventListener('keydown', onKey)
     }, [disabled, onScan])
     const cats = [{ code: '', name: 'All' }, ...extraCategories, ...categories]
+    // The arrows show only when there is more of the strip that way.
+    const strip = useRef(null)
+    const [ends, setEnds] = useState({ back: false, more: false })
+    const measure = useCallback(() => {
+        const el = strip.current
+        if (!el) return
+        const back = el.scrollLeft > 2
+        const more = el.scrollLeft + el.clientWidth < el.scrollWidth - 2
+        setEnds((was) => (was.back === back && was.more === more ? was : { back, more }))
+    }, [])
+    useEffect(() => {
+        measure()
+        window.addEventListener('resize', measure)
+        return () => window.removeEventListener('resize', measure)
+    }, [measure, cats.length])
+    const slide = (way) => strip.current?.scrollBy({ left: way * Math.max(160, (strip.current.clientWidth || 300) * 0.7), behavior: 'smooth' })
     return (
         <div className='till-picker'>
             <div className='till-picker-top'>
@@ -67,28 +85,29 @@ const ProductPicker = ({
                         }}
                     />
                 </div>
+                <select
+                    className={letter ? 'ux-input till-letter is-on' : 'ux-input till-letter'}
+                    aria-label='First letter of the name'
+                    title='First letter of the name'
+                    value={letter || ''}
+                    onChange={(e) => onLetter(e.target.value || null)}
+                >
+                    <option value=''>A to Z</option>
+                    {LETTERS.map((l) => (
+                        <option key={l} value={l} disabled={lettersWith && !lettersWith.has(l) && letter !== l}>{l}</option>
+                    ))}
+                </select>
                 <span className='ux-count' role='status'>{products.length} {products.length === 1 ? 'product' : 'products'}</span>
             </div>
-            <div className='till-strip' role='group' aria-label='Category'>
-                {cats.map((c) => {
-                    const on = (category || '') === c.code
-                    return <button key={c.code || 'all'} type='button' className='till-chip' aria-pressed={on} onClick={() => onCategory(c.code || null)}>{c.name}</button>
-                })}
-            </div>
-            <div className='till-strip is-letters' role='group' aria-label='First letter'>
-                <button type='button' className='till-chip' aria-pressed={!letter} onClick={() => onLetter(null)}>A to Z</button>
-                {LETTERS.map((l) => (
-                    <button
-                        key={l}
-                        type='button'
-                        className='till-chip is-letter'
-                        aria-pressed={letter === l}
-                        disabled={lettersWith && !lettersWith.has(l) && letter !== l}
-                        onClick={() => onLetter(letter === l ? null : l)}
-                    >
-                        {l}
-                    </button>
-                ))}
+            <div className='till-strip-room'>
+                {ends.back ? <button type='button' className='till-strip-arrow is-back' aria-label='Earlier categories' onClick={() => slide(-1)}><IoChevronBack /></button> : null}
+                <div className='till-strip' role='group' aria-label='Category' ref={strip} onScroll={measure}>
+                    {cats.map((c) => {
+                        const on = (category || '') === c.code
+                        return <button key={c.code || 'all'} type='button' className='till-chip' aria-pressed={on} onClick={() => onCategory(c.code || null)}>{c.name}</button>
+                    })}
+                </div>
+                {ends.more ? <button type='button' className='till-strip-arrow is-more' aria-label='More categories' onClick={() => slide(1)}><IoChevronForward /></button> : null}
             </div>
             {products.length ? (
                 <div className='till-products'>

@@ -443,3 +443,75 @@
     .ux .till-people-tools { padding: 12px; }
     .ux .till-people-tools .till-chip { flex: 1 1 auto; justify-content: center; }
 }
+
+/* Order screen filters, slimmer. Search, first letter and the count share a
+   row and the categories take one strip, so the products get the height that
+   two strips of large buttons and their scrollbars used to take. */
+.ux .till-picker { gap: 8px; }
+.ux .till-picker-top { gap: 8px; }
+.ux .till-picker-top .till-search .ux-input { min-height: 40px; height: 40px; }
+.ux .till-letter { flex: none; width: auto; min-width: 96px; height: 40px; min-height: 40px; padding: 0 30px 0 12px; font-weight: 500; }
+.ux .till-letter.is-on { border-color: var(--brand-secondary, #2b6a4b); box-shadow: inset 0 0 0 1px var(--brand-secondary, #2b6a4b); }
+.ux .till-picker-top .ux-count { white-space: nowrap; }
+.ux .till-strip-room { position: relative; display: flex; align-items: center; gap: 6px; min-width: 0; flex: none; }
+.ux .till-picker .till-strip { flex: 1 1 auto; gap: 6px; padding-bottom: 0; scrollbar-width: none; }
+.ux .till-picker .till-strip::-webkit-scrollbar { display: none; }
+.ux .till-picker .till-chip { min-height: 36px; padding: 0 14px; font-size: 14px; }
+.ux .till-strip-arrow {
+    flex: none; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border-radius: 50%; cursor: pointer;
+    border: 1px solid var(--ux-line-strong); background: #fff; color: var(--ux-ink); font-size: 16px;
+}
+.ux .till-strip-arrow:hover { border-color: var(--brand-secondary, #2b6a4b); color: var(--brand-secondary, #2b6a4b); }
+
+/* Order screen head: who, which order, where, its state and the sync icon */
+.ux .till-screen > .ux-head .ux-head-text p { max-width: none; }
+.ux .till-facts-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-top: 4px; color: var(--ux-ink); }
+.ux .till-who { display: inline-flex; align-items: center; gap: 8px; padding-right: 4px; }
+.ux .till-avatar { flex: none; display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--brand-secondary, #2b6a4b); color: #fff; font-size: 12px; font-weight: 700; letter-spacing: 0.03em; }
+.ux .till-who-text { display: inline-flex; flex-direction: column; line-height: 1.15; }
+.ux .till-who-text small { font-size: 11px; color: var(--ux-muted); }
+.ux .till-who-text b { font-size: 14px; font-weight: 600; }
+.ux .till-fact { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 10px; border: 1px solid var(--ux-line); border-radius: 999px; background: #fff; font-size: 13px; white-space: nowrap; }
+.ux .till-fact svg { color: var(--ux-muted); font-size: 15px; }
+.ux .till-fact-mono { font-variant-numeric: tabular-nums; letter-spacing: 0.01em; }
+.ux .till-sync { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 10px; border: 1px solid transparent; border-radius: 999px; font: inherit; font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.ux .till-sync:disabled { cursor: default; }
+.ux .till-sync svg { font-size: 16px; }
+.ux .till-sync.is-good { background: #e3f4ea; color: #14633a; }
+.ux .till-sync.is-warn { background: #fff4e0; color: #8a5300; border-color: #f0d49a; }
+.ux .till-sync.is-warn svg { animation: till-rise 1.2s ease-in-out infinite; }
+.ux .till-sync.is-off { background: #eceeed; color: #3c4043; }
+.ux .till-sync.is-bad { background: #fdeaea; color: #a32020; border-color: #f3c2c2; }
+@keyframes till-rise { 50% { transform: translateY(-2px); } }
+@media (prefers-reduced-motion: reduce) { .ux .till-sync.is-warn svg { animation: none; } }
+
+/* Phones: one pane at a time, switched from a bar that stays at the top, so
+   the order with Take payment and the print buttons is one tap away instead
+   of under every product. */
+.ux .till-panes { display: none; }
+@media (max-width: 760px) {
+    .ux .till-panes {
+        display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 6px; position: sticky; top: 0; z-index: 6;
+        margin: 0 -12px 12px; padding: 8px 12px; background: var(--brand-bg-soft); border-bottom: 1px solid var(--ux-line);
+    }
+    .ux .till-pane-btn {
+        display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; padding: 0 12px; border-radius: 10px; cursor: pointer;
+        border: 1px solid var(--ux-line-strong); background: #fff; color: var(--ux-ink); font: inherit; font-weight: 600;
+    }
+    .ux .till-pane-btn[aria-pressed='true'] { background: var(--brand-secondary, #2b6a4b); border-color: var(--brand-secondary, #2b6a4b); color: #fff; }
+    .ux .till-pane-btn b { font-variant-numeric: tabular-nums; }
+    .ux .till-pane-btn .till-pane-count { display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 999px; background: rgba(0, 0, 0, 0.08); font-size: 12px; }
+    .ux .till-pane-btn[aria-pressed='true'] .till-pane-count { background: rgba(255, 255, 255, 0.22); }
+    .ux .till-work[data-pane='products'] > .till-order-card { display: none; }
+    .ux .till-work[data-pane='order'] > .till-pick-card { display: none; }
+    .ux .till-see-order { display: none; }
+    .ux .till-screen > .ux-head .ux-actions { width: 100%; display: grid; grid-template-columns: 1fr auto auto; gap: 6px; }
+    .ux .till-screen > .ux-head .ux-actions > .ux-btn { justify-content: center; }
+    .ux .till-screen > .ux-head .ux-actions > .ux-btn:nth-child(n + 4) { grid-column: span 1; }
+    .ux .till-screen > .ux-head .ux-actions > .ux-btn:nth-child(4) { grid-column: 1 / 2; }
+    .ux .till-screen > .ux-head .ux-actions > .ux-btn:nth-child(5) { grid-column: 2 / 4; }
+    .ux .till-work[data-pane='order'] > .till-order-card .till-lines { max-height: none; }
+    .ux .till-facts-row { gap: 6px 8px; }
+    .ux .till-fact-mono { max-width: 46vw; overflow: hidden; text-overflow: ellipsis; }
+    .ux .till-letter { min-width: 84px; }
+}
