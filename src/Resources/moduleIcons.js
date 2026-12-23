@@ -17,7 +17,7 @@
 // picker/nav/marketing surface shows the same real mark as the product.
 import { BiSolidDashboard } from 'react-icons/bi'
 import { BsTable } from 'react-icons/bs'
-import { FaUsers, FaHotel, FaBoxes, FaHandshake } from 'react-icons/fa'
+import { FaUsers, FaHotel, FaBoxes, FaHandshake, FaUserTie, FaSitemap, FaUserCheck, FaIdCard } from 'react-icons/fa'
 import { SiPayloadcms } from 'react-icons/si'
 import { MdInventory, MdSubject, MdDeliveryDining, MdAssessment, MdInsights, MdPointOfSale } from 'react-icons/md'
 import { GiPayMoney, GiPlayerTime, GiBuyCard, GiExpense } from 'react-icons/gi'
@@ -33,6 +33,10 @@ const MODULE_ICONS = {
   positions: CgArrangeBack,
   attendance: GiPlayerTime,
   payroll: SiPayloadcms,
+  hrm: FaUserTie,
+  'hrm-organisation': FaSitemap,
+  'hrm-employees': FaIdCard,
+  'hrm-attendance': FaUserCheck,
   inventory: MdInventory,
   purchase: GiBuyCard,
   assets: FaBoxes,

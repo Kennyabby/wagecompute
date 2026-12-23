@@ -1,4 +1,4 @@
-import { toggleModuleSelection, neededBy, neededByNote, withDependencies } from './moduleSelection'
+import { toggleModuleSelection, neededBy, neededByNote, withDependencies, freeModulesFor, desktopModules, replacedBy } from './moduleSelection'
 
 const catalog = [
   { key: 'inventory', name: 'Inventory', deps: [] },
@@ -48,4 +48,20 @@ test('basic Payroll and HRM exclude each other: ticking one takes the other off'
   expect(toggleModuleSelection(hr, ['payroll', 'sales'], 'hrm').sort()).toEqual(['hrm', 'sales'])
   expect(toggleModuleSelection(hr, ['hrm', 'sales'], 'payroll').sort()).toEqual(['payroll', 'sales'])
   expect(toggleModuleSelection(hr, ['payroll'], 'sales').sort()).toEqual(['payroll', 'sales'])
+})
+
+test('free modules follow the HR family picked, HRM stays off desktop, and HRM replaces Payroll', () => {
+  const hr = [
+    { key: 'dashboard', tier: 'free', deps: [] },
+    { key: 'employees', tier: 'free', deps: [], family: 'hr', variant: 'basic' },
+    { key: 'payroll', tier: 'standard', deps: [], family: 'hr', variant: 'basic' },
+    { key: 'hrm-employees', tier: 'free', deps: [], family: 'hr', variant: 'advanced' },
+    { key: 'hrm', tier: 'standard', deps: [], family: 'hr', variant: 'advanced' },
+    { key: 'sales', tier: 'standard', deps: [] },
+  ]
+  expect(freeModulesFor(hr, ['sales']).map((m) => m.key)).toEqual(['dashboard', 'employees'])
+  expect(freeModulesFor(hr, ['hrm']).map((m) => m.key)).toEqual(['dashboard', 'hrm-employees'])
+  expect(desktopModules(hr).map((m) => m.key)).toEqual(['dashboard', 'employees', 'payroll', 'sales'])
+  expect(replacedBy(hr, ['payroll', 'sales'], ['hrm'])).toEqual(['payroll'])
+  expect(replacedBy(hr, ['payroll', 'sales'], ['sales'])).toEqual([])
 })

@@ -48,6 +48,30 @@ const otherFamily = (catalog, key) => {
   return (catalog || []).filter((m) => m.family === 'hr' && m.variant && m.variant !== entry.variant).map((m) => m.key)
 }
 
+const variantOf = (catalog, key) => {
+  const entry = byKey(catalog).get(key)
+  return entry?.family === 'hr' ? entry.variant || null : null
+}
+
+/**
+ * The free modules that come with the HR family a selection implies: HRM's
+ * own parts when the selection holds HRM, basic Employees, Departments,
+ * Positions and Attendance otherwise. Other free modules are always listed.
+ */
+export const freeModulesFor = (catalog, selection) => {
+  const family = (selection || []).some((key) => variantOf(catalog, key) === 'advanced') ? 'advanced' : 'basic'
+  return (catalog || []).filter((m) => m.tier === 'free' && !(m.family === 'hr' && m.variant && m.variant !== family))
+}
+
+/** The modules a desktop licence can have. HRM runs on the hosted platform only. */
+export const desktopModules = (catalog) => (catalog || []).filter((m) => m.variant !== 'advanced')
+
+/** The modules in `current` that choosing `selection` replaces, such as basic Payroll when HRM is picked. */
+export const replacedBy = (catalog, current, selection) => {
+  const others = new Set((selection || []).flatMap((key) => otherFamily(catalog, key)))
+  return (current || []).filter((key) => others.has(key))
+}
+
 /** The selection after a click on `key`. A module still needed stays. */
 export const toggleModuleSelection = (catalog, selection, key) => {
   const current = selection || []

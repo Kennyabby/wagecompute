@@ -2,7 +2,7 @@ import './CentralAdmin.css'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts'
 import MODULE_ICONS from '../../Resources/moduleIcons'
-import { toggleModuleSelection, neededByNote } from '../../Resources/moduleSelection'
+import { toggleModuleSelection, neededByNote, desktopModules, freeModulesFor } from '../../Resources/moduleSelection'
 import BlogAdminPanel from './BlogAdminPanel'
 import InvoicesAdminPanel from './InvoicesAdminPanel'
 import AnalyticsPanel from './AnalyticsPanel'
@@ -835,14 +835,14 @@ const CentralAdminApp = () => {
     <div className='full'>
       <span style={{ display: 'block', marginBottom: 6 }}>Modules</span>
       <div style={{ fontSize: 12, color: 'var(--ca-text-muted)', marginBottom: 8 }}>
-        Essential (always included automatically, no selection needed): {offlineModulePricing.filter(m => m.tier === 'free').map(m => m.name).join(', ') || 'none'}
+        Essential (always included automatically, no selection needed): {desktopModules(offlineModulePricing).filter(m => m.tier === 'free').map(m => m.name).join(', ') || 'none'}
       </div>
       {/* Epsilon is never offered here, it's excluded from the Electron/
           offline build entirely (no Anthropic key, no per-seat billing
           concept there), so a desktop license could never actually use it
           even if selected. */}
       <div className='ca-module-grid'>
-        {offlineModulePricing.filter(m => m.tier === 'standard' && m.key !== 'epsilon').map((m) => {
+        {desktopModules(offlineModulePricing).filter(m => m.tier === 'standard' && m.key !== 'epsilon').map((m) => {
           const Icon = MODULE_ICONS[m.key]
           return (
             <label key={m.key} className='ca-module-chip'>
@@ -1325,7 +1325,8 @@ const CentralAdminApp = () => {
             <span>{m.key === 'epsilon' ? 'Per seat, monthly: ₦' : 'Online monthly: ₦'}</span>
             <input type='number' min='0' style={{ width: 120 }} defaultValue={m.priceNaira}
               onBlur={(e) => { const v = Number(e.target.value); if (v !== Number(m.priceNaira)) handleUpdateModulePricing(m.key, v, m.offlineYearlyPriceNaira) }} />
-            {m.key !== 'epsilon' && (
+            {/* HRM runs on the hosted platform only, so it has no desktop price. */}
+            {m.key !== 'epsilon' && m.variant !== 'advanced' && (
               <>
                 <span>Offline yearly: ₦</span>
                 <input type='number' min='0' style={{ width: 140 }} defaultValue={m.offlineYearlyPriceNaira}
@@ -1890,7 +1891,7 @@ const CentralAdminApp = () => {
                                 in this generic grid would add 'epsilon' to
                                 enabledModules with zero seats behind it, which
                                 is a misleading, broken state. */}
-                            {(tenantDetails.moduleCatalog || []).filter((app) => app.key !== 'epsilon').map((app) => {
+                            {(tenantDetails.moduleCatalog || []).filter((app) => app.key !== 'epsilon' && (app.tier !== 'free' || freeModulesFor(tenantDetails.moduleCatalog, tenantDetails.hrFamily === 'advanced' ? ['hrm'] : []).some((m) => m.key === app.key))).map((app) => {
                               const Icon = MODULE_ICONS[app.key]
                               return (
                               <label key={app.key} className={`ca-module-chip ${app.tier === 'free' ? 'locked' : ''}`}>

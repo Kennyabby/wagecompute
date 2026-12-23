@@ -44,6 +44,7 @@ export const HEADER_NAV = [
           { name: 'Employees', desc: 'Records, roles and access', to: '/products/employees' },
           { name: 'Attendance', desc: 'Time capture and approval', to: '/products/attendance' },
           { name: 'Payroll', desc: 'Pay runs, deductions and payslips', to: '/products/payroll' },
+          { name: 'HRM', desc: 'Full HR: attendance rules, leave, PAYE, loans', to: '/products/hrm' },
           { name: 'Departments & Positions', desc: 'Organisational structure', to: '/products/departments' },
           { name: 'Business Partners', desc: 'Customer and vendor ledgers', to: '/products/business-partners' },
         ],

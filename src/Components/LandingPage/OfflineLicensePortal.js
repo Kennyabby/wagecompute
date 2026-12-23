@@ -2,7 +2,7 @@ import { useState, useEffect, useContext, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import ContextProvider from '../../Resources/ContextProvider'
 import MODULE_ICONS from '../../Resources/moduleIcons'
-import { toggleModuleSelection, neededByNote } from '../../Resources/moduleSelection'
+import { toggleModuleSelection, neededByNote, desktopModules } from '../../Resources/moduleSelection'
 import '../Login/Login.css'
 import './olp.css'
 import { confirmAction } from '../../Resources/confirmAction'
@@ -231,7 +231,7 @@ const OfflineLicensePortal = () => {
                     it syncs from a tenant's ERP server on a schedule and is
                     only registered on the online platform. */}
                 <div className='module-picker-grid'>
-                  {moduleCatalog.filter(m => m.tier === 'standard' && m.key !== 'epsilon').map((m) => {
+                  {desktopModules(moduleCatalog).filter(m => m.tier === 'standard' && m.key !== 'epsilon').map((m) => {
                     const Icon = MODULE_ICONS[m.key]
                     return (
                       <label key={m.key} className='module-picker-chip'>

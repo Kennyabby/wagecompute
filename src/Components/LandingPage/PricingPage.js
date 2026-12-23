@@ -13,7 +13,7 @@ import PageShell from './ds/PageShell'
 import { Hero, Section, Container, Accordion, Button, ButtonRow } from './ds/DS'
 import { heroImg } from './ds/landingImages'
 import MonthsPicker from '../Shared/Billing/MonthsPicker'
-import { withDependencies, toggleModuleSelection, neededByNote } from '../../Resources/moduleSelection'
+import { withDependencies, toggleModuleSelection, neededByNote, freeModulesFor } from '../../Resources/moduleSelection'
 
 const PRICING_SECTIONS = [
   { id: 'plans', label: 'Plans' },
@@ -266,7 +266,7 @@ const PricingPage = () => {
 
     if (activePlan === 'free') {
       // Free tier: core + basic HR + basic accounting = 0 cost
-      const freeApps = moduleCatalog.filter(a => a.tier === 'free')
+      const freeApps = freeModulesFor(moduleCatalog, [])
       return {
         activePlan,
         monthlyTotal: 0,
@@ -283,7 +283,9 @@ const PricingPage = () => {
     // purchase flow (inside the tenant, Settings > Billing), never part of
     // this flat per-module picker/estimate.
     const standardApps = moduleCatalog.filter(a => a.tier === 'standard' && a.key !== 'epsilon')
-    const coreApps = moduleCatalog.filter(a => a.tier === 'free' || a.tier === 'core')
+    // The free HR modules are the ones of the family picked: HRM brings its
+    // own in place of basic Employees, Departments, Positions and Attendance.
+    const coreApps = [...moduleCatalog.filter(a => a.tier === 'core'), ...freeModulesFor(moduleCatalog, selectedOptionalApps)]
     const selectedStandardApps = standardApps.filter(a => selectedOptionalApps.includes(a.key))
 
     const monthlyTotal = selectedStandardApps.reduce((sum, app) => sum + (Number(modulePricing[app.key]) || 0), 0)
@@ -689,7 +691,7 @@ const PricingPage = () => {
               <div className="sp-plan-meta">
                 <div>
                   <span>Always free (every plan)</span>
-                  <strong>{moduleCatalog.filter(a => a.tier === 'free').slice(0,5).map(a=>a.name).join(', ')}</strong>
+                  <strong>{freeModulesFor(moduleCatalog, selectedOptionalApps).slice(0,5).map(a=>a.name).join(', ')}</strong>
                 </div>
                 <div>
                   <span>Accounting stack</span>

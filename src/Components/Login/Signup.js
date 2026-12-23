@@ -8,7 +8,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import applogo from '../../Resources/assets/images/enterprisecompute.png'
 import AuthNotify from '../../Resources/Notify/AuthNotify';
 import MODULE_ICONS from '../../Resources/moduleIcons';
-import { toggleModuleSelection, neededByNote } from '../../Resources/moduleSelection';
+import { toggleModuleSelection, neededByNote, desktopModules } from '../../Resources/moduleSelection';
 import { passwordProblem } from '../../Resources/passwordRule'
 import { twoDp } from '../../Resources/twoDp';
 
@@ -619,7 +619,7 @@ const Signup = () => {
                         billing there), so it can't be offered as a yearly
                         desktop license module. */}
                     <div className='module-picker-grid'>
-                      {moduleCatalog.filter(m => m.tier === 'standard' && m.key !== 'epsilon').map((m) => {
+                      {desktopModules(moduleCatalog).filter(m => m.tier === 'standard' && m.key !== 'epsilon').map((m) => {
                         const Icon = MODULE_ICONS[m.key]
                         return (
                           <label key={m.key} className='module-picker-chip'>

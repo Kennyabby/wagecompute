@@ -6,7 +6,7 @@ import { getAppCache, setAppCache } from '../../Resources/offlineDb'
 import MonthsPicker from '../Shared/Billing/MonthsPicker'
 import InvoiceViewer from '../Shared/Billing/InvoiceViewer'
 import RenewalModulesPicker, { renewalMonthlyNaira } from '../Shared/Billing/RenewalModulesPicker'
-import { toggleModuleSelection, neededByNote } from '../../Resources/moduleSelection'
+import { toggleModuleSelection, neededByNote, replacedBy } from '../../Resources/moduleSelection'
 
 const BILLING_SNAPSHOT_CACHE_KEY = 'billingSettingsSnapshot'
 const BILLING_INVOICE_CACHE_KEY = 'billingSettingsInvoices'
@@ -211,13 +211,18 @@ const BillingSettingsPanel = () => {
   // per-seat add-on with its own dedicated purchase flow and pricing model
   // (see EpsilonBillingCard, rendered separately on this same billing view),
   // not a flat per-tenant module like everything else here.
-  const addableModules = moduleCatalog.filter((app) => app.tier === 'standard' && app.key !== 'epsilon' && !(enabledModules || []).includes(app.key))
+  // A workspace on HRM cannot take basic Payroll back, so it is not offered.
+  const onHrm = (enabledModules || []).some((key) => moduleCatalog.find((m) => m.key === key)?.variant === 'advanced')
+  const addableModules = moduleCatalog.filter((app) => app.tier === 'standard' && app.key !== 'epsilon' && !(enabledModules || []).includes(app.key) && !(onHrm && app.family === 'hr' && app.variant === 'basic'))
   const currentMonthlyNaira = moduleCatalog
     // Epsilon excluded here too, its real per-seat cost (seats × price) is
     // shown in EpsilonBillingCard, not this flat-per-module total.
     .filter((app) => app.tier === 'standard' && app.key !== 'epsilon' && (enabledModules || []).includes(app.key))
     .reduce((sum, app) => sum + (Number(modulePricing[app.key]) || 0), 0)
+  // HRM replaces basic Payroll, so Payroll's price leaves the total when HRM is added.
+  const replacedModules = replacedBy(moduleCatalog, enabledModules, selectedNewModules)
   const addedMonthlyNaira = selectedNewModules.reduce((sum, key) => sum + (Number(modulePricing[key]) || 0), 0)
+    - replacedModules.reduce((sum, key) => sum + (Number(modulePricing[key]) || 0), 0)
 
   const handleAddModules = async () => {
     if (!selectedNewModules.length) return
@@ -577,7 +582,7 @@ const BillingSettingsPanel = () => {
           <>
             <span className='ux-muted ux-push'>
               {selectedNewModules.length
-                ? `New monthly total: ${formatMoney(currentMonthlyNaira + addedMonthlyNaira)} (+${formatMoney(addedMonthlyNaira)})`
+                ? `New monthly total: ${formatMoney(currentMonthlyNaira + addedMonthlyNaira)} (${addedMonthlyNaira < 0 ? '-' : '+'}${formatMoney(Math.abs(addedMonthlyNaira))})`
                 : 'Select modules above to see the new monthly total.'}
             </span>
             <Button variant='primary' onClick={handleAddModules} disabled={!selectedNewModules.length || isSavingModules}>
@@ -600,6 +605,9 @@ const BillingSettingsPanel = () => {
                 </label>
               )
             })}
+            {selectedNewModules.includes('hrm') && (
+              <p className='ux-muted'>HRM replaces basic Payroll. Your pay slips, attendance and employee records keep working in basic Payroll until they are moved to HRM, and nothing is lost.</p>
+            )}
           </div>
         ) : pending(catalogLoad, 'modules', <Empty>Every available module is already enabled for this workspace.</Empty>)}
       </Card>
