@@ -53,3 +53,28 @@ describe('HRM attendance', () => {
         expect(monthLabel('')).toBe('')
     })
 })
+
+describe('page addresses', () => {
+    const { HRM_ADDRESSES } = require('./HrmAddress')
+    const { askedView } = require('./hrmShared')
+    const TABS = ['dashboard', 'me', 'employees', 'approvals', 'lists', 'attendance', 'leave', 'payroll', 'loans', 'salary', 'access']
+
+    test('every address opens a tab that exists', () => {
+        Object.entries(HRM_ADDRESSES).forEach(([address, target]) => {
+            expect([address, TABS.includes(target.split('/')[0])]).toEqual([address, true])
+        })
+        expect(HRM_ADDRESSES.payslips).toBe('payroll/payslips')
+        expect(HRM_ADDRESSES.approvals).toBe('approvals')
+        expect(HRM_ADDRESSES.security).toBe('access/security')
+    })
+
+    test('a view in the address counts only for the tab it names, and only when that tab shows it', () => {
+        const views = [{ key: 'runs' }, { key: 'settings' }]
+        window.history.replaceState(null, '', '/hrm?tab=attendance&view=settings')
+        expect(askedView('payroll', views, 'runs')).toBe('runs')
+        expect(askedView('attendance', [{ key: 'uploads' }, { key: 'settings' }], 'uploads')).toBe('settings')
+        window.history.replaceState(null, '', '/hrm?tab=payroll&view=nothing')
+        expect(askedView('payroll', views, 'runs')).toBe('runs')
+        window.history.replaceState(null, '', '/hrm')
+    })
+})

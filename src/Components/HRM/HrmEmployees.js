@@ -6,8 +6,9 @@ import ListExport from '../Shared/lists/ListExport'
 import ListImport from '../Shared/lists/ListImport'
 import Avatar from '../Shared/lists/Avatar'
 import HrmEmployeePanel from './HrmEmployeePanel'
+import { EveryAppraisal, EveryDocument } from './HrmRecords'
 import { nameOf } from './hrmEmployeeFields'
-import { countOf, holds, showDay } from './hrmShared'
+import { askedView, countOf, hasRole, holds, showDay } from './hrmShared'
 
 const SHOWS = [
     { key: 'active', label: 'Working here' },
@@ -29,8 +30,21 @@ const EXPORT_WORDS = { ...FILES, title: 'Export employees', legend: 'Which', all
 const PDF_COLUMNS = [['i_d', 'Staff no.'], ['firstName', 'First name'], ['lastName', 'Last name'], ['department', 'Department'], ['position', 'Position'], ['level', 'Level'], ['workLocation', 'Location']]
     .map(([key, label]) => ({ key, label, text: (row) => row[key] }))
 
+// Who may open the people list, documents, and appraisals. The server checks
+// each again (hrmEmployees.js); these only decide which views are offered.
+export const readsPeople = (me) => holds(me, 'employee_management') || hasRole(me, 'super_admin', 'hr_admin', 'department_manager', 'store_manager')
+export const readsAllDocuments = (me) => holds(me, 'document_upload') || holds(me, 'employee_management')
+export const readsAllAppraisals = (me) => hasRole(me, 'super_admin', 'hr_admin')
+
 const HrmEmployees = ({ me, ask, say, fileSrc, upload, company }) => {
-    const [show, setShow] = useKept('show', 'active')
+    const views = [
+        ...(readsPeople(me) ? SHOWS : []),
+        ...(readsAllDocuments(me) ? [{ key: 'documents', label: 'Documents' }] : []),
+        ...(readsAllAppraisals(me) ? [{ key: 'appraisals', label: 'Appraisals' }] : []),
+    ]
+    const [kept, setShow] = useKept('show', askedView('employees', views, views[0]?.key || 'active'))
+    const show = views.some((item) => item.key === kept) ? kept : views[0]?.key || 'active'
+    const records = show === 'documents' || show === 'appraisals'
     const [query, setQuery] = useKept('peopleQuery', '')
     const [rows, setRows] = useState(null)
     const [load, setLoad] = useState('loading')
@@ -57,7 +71,11 @@ const HrmEmployees = ({ me, ask, say, fileSrc, upload, company }) => {
         setLists(opts.lists || {})
         setLoad('ready')
     }
-    useEffect(() => { setPicked([]); refresh() }, [show]) // eslint-disable-line react-hooks/exhaustive-deps
+    useEffect(() => {
+        setPicked([])
+        if (!records) refresh()
+        else if (!Object.keys(lists).length) ask('hrm/lists/options', { lists: ['departments', 'designations', 'levels', 'housingLevels', 'locations', 'banks', 'docTypes'] }).then((opts) => setLists(opts.lists || {}))
+    }, [show]) // eslint-disable-line react-hooks/exhaustive-deps
     // A link from another page opens that person.
     useEffect(() => { if (asked) setOpenId(asked) }, [asked]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -94,60 +112,66 @@ const HrmEmployees = ({ me, ask, say, fileSrc, upload, company }) => {
 
     return (
         <>
-            <Tabs label='Who to show' items={SHOWS.map((item) => ({ ...item, label: item.key === show && rows ? `${item.label} (${rows.length})` : item.label }))} value={show} onChange={setShow} />
-            <div className='ux-toolbar'>
-                <SearchBox label='Search by name, staff number, department, level or location' value={query} onChange={(event) => setQuery(event.target.value)} />
-                {canEdit ? <Button onClick={() => setMoving('import')}><IoCloudUploadOutline /> Import</Button> : null}
-                {canEdit ? <Button disabled={!rows?.length} onClick={() => setMoving('export')}><IoDownloadOutline /> Export</Button> : null}
-                {canEdit ? <Button variant='primary' onClick={() => setOpenId('new')}><IoAdd /> Add employee</Button> : null}
-                <span className='ux-count' role='status'>{countOf(shown.length, 'person', 'people')}</span>
-            </div>
-            {picked.length ? (
-                <div className='ux-toolbar hrm-picked' role='region' aria-label='For the people chosen'>
-                    <strong>{countOf(picked.length, 'person', 'people')} chosen</strong>
-                    {canLogins && show === 'active' ? <Button onClick={giveLogins}><IoKeyOutline /> Give sign-ins</Button> : null}
-                    {canEdit && show === 'active' ? <Button onClick={() => setHousing({ value: '' })}><IoHomeOutline /> Set housing cost level</Button> : null}
-                    {canEdit && show !== 'active' ? <Button onClick={archive}><IoArchiveOutline /> {show === 'archived' ? 'Bring back' : 'Archive'}</Button> : null}
-                    <Button variant='quiet' onClick={() => setPicked([])}>Clear the choice</Button>
+            <Tabs label='What to show' items={views.map((item) => ({ ...item, label: item.key === show && rows && !records ? `${item.label} (${rows.length})` : item.label }))} value={show} onChange={setShow} />
+            {show === 'documents' ? <EveryDocument ask={ask} lists={lists} onOpenPerson={readsPeople(me) ? setOpenId : null} />
+                : show === 'appraisals' ? <EveryAppraisal ask={ask} onOpenPerson={setOpenId} />
+                    : (
+                        <>
+                <div className='ux-toolbar'>
+                    <SearchBox label='Search by name, staff number, department, level or location' value={query} onChange={(event) => setQuery(event.target.value)} />
+                    {canEdit ? <Button onClick={() => setMoving('import')}><IoCloudUploadOutline /> Import</Button> : null}
+                    {canEdit ? <Button disabled={!rows?.length} onClick={() => setMoving('export')}><IoDownloadOutline /> Export</Button> : null}
+                    {canEdit ? <Button variant='primary' onClick={() => setOpenId('new')}><IoAdd /> Add employee</Button> : null}
+                    <span className='ux-count' role='status'>{countOf(shown.length, 'person', 'people')}</span>
                 </div>
-            ) : null}
-            <Card flush>
-                {load === 'loading' && !rows ? <Loading label='Loading the employees' rows={6} />
-                    : load === 'failed' ? <LoadFailed onRetry={refresh}>{problem || 'The employees could not be loaded. Check the connection and try again.'}</LoadFailed>
-                        : !shown.length ? (
-                            <Empty title={query ? 'Nothing matches' : show === 'active' ? 'Nobody on the list yet' : show === 'exited' ? 'Nobody has left' : 'Nobody is archived'}>
-                                {query ? 'Try another word, or look under another tab.' : show === 'active' && canEdit ? 'Add people one at a time with Add employee, or bring in a list with Import.' : null}
-                            </Empty>
-                        ) : (
-                            <Paged rows={shown} label='employees' keepAs={`people ${show}`} resetKey={`${show}|${query}`}>{(page) => (
-                                <TableRoom>
-                                    <table className='ux-table'>
-                                        <thead>
-                                            <tr>
-                                                {canEdit || canLogins ? <th className='hrm-tick'><input type='checkbox' aria-label='Choose everyone on this page' checked={!!allOnPage(page)} onChange={(event) => page.forEach((row) => toggle(row.i_d, event.target.checked))} /></th> : null}
-                                                <th>Employee</th><th>Staff no.</th><th>Department</th><th>Position</th><th>Level</th><th>Location</th><th>{show === 'active' ? 'Joined' : 'Left'}</th><th>Status</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            {page.map((row) => (
-                                                <tr key={row.i_d} className={`is-link${openId === row.i_d ? ' is-selected' : ''}`} onClick={() => setOpenId(row.i_d)}>
-                                                    {canEdit || canLogins ? <td className='hrm-tick' onClick={(event) => event.stopPropagation()}><input type='checkbox' aria-label={`Choose ${nameOf(row)}`} checked={picked.includes(row.i_d)} onChange={(event) => toggle(row.i_d, event.target.checked)} /></td> : null}
-                                                    <td><div className='ux-person'><Avatar name={nameOf(row)} photo={row.profilePhotoId ? fileSrc(row.profilePhotoId, 'small') : ''} /><button type='button' className='ux-row-button'>{nameOf(row)}</button></div></td>
-                                                    <td data-label='Staff no.' className='ux-id'>{row.i_d}</td>
-                                                    <td data-label='Department'>{row.department || '-'}</td>
-                                                    <td data-label='Position'>{row.position || '-'}</td>
-                                                    <td data-label='Level'>{row.levelName || '-'}</td>
-                                                    <td data-label='Location'>{row.workLocationName || '-'}</td>
-                                                    <td data-label={show === 'active' ? 'Joined' : 'Left'} className='ux-date'>{showDay(show === 'active' ? row.hiredDate : row.dismissalDate) || '-'}</td>
-                                                    <td data-label='Status'>{row.exited ? <Tag tone='bad'>{row.exitType || 'Left'}</Tag> : row.employmentStatus === 'On leave' ? <Tag tone='warn'>On leave</Tag> : <Tag tone='good'>Active</Tag>}</td>
+                {picked.length ? (
+                    <div className='ux-toolbar hrm-picked' role='region' aria-label='For the people chosen'>
+                        <strong>{countOf(picked.length, 'person', 'people')} chosen</strong>
+                        {canLogins && show === 'active' ? <Button onClick={giveLogins}><IoKeyOutline /> Give sign-ins</Button> : null}
+                        {canEdit && show === 'active' ? <Button onClick={() => setHousing({ value: '' })}><IoHomeOutline /> Set housing cost level</Button> : null}
+                        {canEdit && show !== 'active' ? <Button onClick={archive}><IoArchiveOutline /> {show === 'archived' ? 'Bring back' : 'Archive'}</Button> : null}
+                        <Button variant='quiet' onClick={() => setPicked([])}>Clear the choice</Button>
+                    </div>
+                ) : null}
+                <Card flush>
+                    {load === 'loading' && !rows ? <Loading label='Loading the employees' rows={6} />
+                        : load === 'failed' ? <LoadFailed onRetry={refresh}>{problem || 'The employees could not be loaded. Check the connection and try again.'}</LoadFailed>
+                            : !shown.length ? (
+                                <Empty title={query ? 'Nothing matches' : show === 'active' ? 'Nobody on the list yet' : show === 'exited' ? 'Nobody has left' : 'Nobody is archived'}>
+                                    {query ? 'Try another word, or look under another tab.' : show === 'active' && canEdit ? 'Add people one at a time with Add employee, or bring in a list with Import.' : null}
+                                </Empty>
+                            ) : (
+                                <Paged rows={shown} label='employees' keepAs={`people ${show}`} resetKey={`${show}|${query}`}>{(page) => (
+                                    <TableRoom>
+                                        <table className='ux-table'>
+                                            <thead>
+                                                <tr>
+                                                    {canEdit || canLogins ? <th className='hrm-tick'><input type='checkbox' aria-label='Choose everyone on this page' checked={!!allOnPage(page)} onChange={(event) => page.forEach((row) => toggle(row.i_d, event.target.checked))} /></th> : null}
+                                                    <th>Employee</th><th>Staff no.</th><th>Department</th><th>Position</th><th>Level</th><th>Location</th><th>{show === 'active' ? 'Joined' : 'Left'}</th><th>Status</th>
                                                 </tr>
-                                            ))}
-                                        </tbody>
-                                    </table>
-                                </TableRoom>
-                            )}</Paged>
-                        )}
-            </Card>
+                                            </thead>
+                                            <tbody>
+                                                {page.map((row) => (
+                                                    <tr key={row.i_d} className={`is-link${openId === row.i_d ? ' is-selected' : ''}`} onClick={() => setOpenId(row.i_d)}>
+                                                        {canEdit || canLogins ? <td className='hrm-tick' onClick={(event) => event.stopPropagation()}><input type='checkbox' aria-label={`Choose ${nameOf(row)}`} checked={picked.includes(row.i_d)} onChange={(event) => toggle(row.i_d, event.target.checked)} /></td> : null}
+                                                        <td><div className='ux-person'><Avatar name={nameOf(row)} photo={row.profilePhotoId ? fileSrc(row.profilePhotoId, 'small') : ''} /><button type='button' className='ux-row-button'>{nameOf(row)}</button></div></td>
+                                                        <td data-label='Staff no.' className='ux-id'>{row.i_d}</td>
+                                                        <td data-label='Department'>{row.department || '-'}</td>
+                                                        <td data-label='Position'>{row.position || '-'}</td>
+                                                        <td data-label='Level'>{row.levelName || '-'}</td>
+                                                        <td data-label='Location'>{row.workLocationName || '-'}</td>
+                                                        <td data-label={show === 'active' ? 'Joined' : 'Left'} className='ux-date'>{showDay(show === 'active' ? row.hiredDate : row.dismissalDate) || '-'}</td>
+                                                        <td data-label='Status'>{row.exited ? <Tag tone='bad'>{row.exitType || 'Left'}</Tag> : row.employmentStatus === 'On leave' ? <Tag tone='warn'>On leave</Tag> : <Tag tone='good'>Active</Tag>}</td>
+                                                    </tr>
+                                                ))}
+                                            </tbody>
+                                        </table>
+                                    </TableRoom>
+                                )}</Paged>
+                            )}
+                </Card>
+                        </>
+                    )}
             {openId ? (
                 <HrmEmployeePanel
                     key={openId}

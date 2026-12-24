@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
-import { IoAdd, IoDownloadOutline } from 'react-icons/io5'
-import { Button, Card, Check, Dialog, Empty, Field, LoadFailed, Loading, Notice, Paged, SearchBox, Switch, Tabs, TableRoom, Tag } from '../Shared/ui/kit'
+import { IoAdd, IoCloudUploadOutline, IoDownloadOutline } from 'react-icons/io5'
+import { Button, Card, Check, Dialog, Empty, Field, LoadFailed, Loading, Notice, Paged, SearchBox, Stat, Switch, Tabs, TableRoom, Tag } from '../Shared/ui/kit'
 import { useKept } from '../Shared/ui/place'
 import SheetExport from '../Shared/lists/SheetExport'
-import { countOf, hasRole, holds, showDay } from './hrmShared'
+import { downloadTemplate, readListFile } from '../Shared/lists/listSheets'
+import { askedView, countOf, hasRole, holds, showDay } from './hrmShared'
 
 // Who holds what in HRM (plan section 4, appendix P, S and A). Each part
 // shows only for those the server lets in; the server checks again.
@@ -35,12 +36,78 @@ const KeyPicker = ({ keys, value, onChange, limitTo }) => {
     )
 }
 
+const IMPORT_WORDS = { sheet: 'Sign-ins', one: 'row', many: 'rows' }
+const DONE_TEXT = { made: 'Sign-in made', changed: 'Access changed', same: 'Already held this' }
+
+/**
+ * Sign-ins from a spreadsheet. The template's notes list this workspace's
+ * templates and locations; the server checks every row with the same rules as
+ * the Change button, so the file cannot give more than the person importing holds.
+ */
+const LoginsImport = ({ ask, say, templates, locations, onDone, onClose }) => {
+    const [rows, setRows] = useState(null)
+    const [results, setResults] = useState(null)
+    const [problem, setProblem] = useState('')
+    const [busy, setBusy] = useState(false)
+    const columns = [
+        { name: 'staffNumber', heading: 'Staff number', note: 'As on the employee record. Someone without a sign-in gets one, and their setup link by email.' },
+        { name: 'templates', heading: 'Templates', note: `Separate two with a comma. ${templates.length ? `Templates here: ${templates.filter((item) => !item.archived).map((item) => item.name).join(', ')}.` : 'Employee gives self-service only.'}` },
+        { name: 'locations', heading: 'Locations', note: `Needed for Department manager and Store manager. ${locations.size ? `Locations here: ${[...locations.values()].join(', ')}.` : ''}` },
+    ]
+    const choose = async (picked) => {
+        if (!picked) return
+        setProblem('')
+        setResults(null)
+        try { setRows((await readListFile(picked, { columns, maxRows: 100 }, IMPORT_WORDS)).rows) } catch (error) { setProblem(error.message || 'The file could not be opened.') }
+    }
+    const send = async () => {
+        setBusy(true)
+        const resp = await ask('hrm/logins/import', { rows })
+        setBusy(false)
+        if (resp.err || !resp.results) { setProblem(resp.mess || 'The file could not be imported.'); return }
+        setResults(resp.results)
+        const done = resp.results.filter((row) => row.ok).length
+        if (done) say(`${countOf(done, 'row', 'rows')} done.`)
+    }
+    return (
+        <Dialog wide title='Import sign-ins' onClose={() => { if (!busy) (results ? onDone : onClose)() }} onSubmit={results ? onDone : send}
+            footer={results ? <Button variant='primary' type='submit'>Done</Button> : <><Button onClick={onClose}>Cancel</Button><Button variant='primary' type='submit' disabled={busy || !rows?.length}>{busy ? 'Importing' : `Import ${countOf(rows?.length || 0, 'row', 'rows')}`}</Button></>}>
+            {problem ? <div className='ux-message'><Notice tone='warn' title='This needs your attention'><span role='alert'>{problem}</span></Notice></div> : null}
+            <p className='ux-note'>One row per person, up to 100 at a time. Someone who already has a sign-in gets the templates and locations in the file in place of what they hold now; permissions given one by one stay. Only an HR super admin can make another HR super admin.</p>
+            <div className='ux-grid'>
+                <Field label='File' wide hint='Fill in the template, then choose it here.'>
+                    <input type='file' accept='.xlsx,.csv' disabled={busy || !!results} onChange={(event) => choose(event.target.files?.[0])} />
+                </Field>
+            </div>
+            <Button small onClick={() => downloadTemplate({ columns, maxRows: 100 }, IMPORT_WORDS)}><IoDownloadOutline aria-hidden='true' /> Download the template</Button>
+            {results ? (
+                <TableRoom>
+                    <table className='ux-table'>
+                        <thead><tr><th>Row</th><th>Employee</th><th>Result</th></tr></thead>
+                        <tbody>{results.map((row) => (
+                            <tr key={row.row}>
+                                <td>{row.row}</td>
+                                <td>{row.name ? `${row.name} (${row.id})` : row.id || '-'}</td>
+                                <td className='is-stack'>
+                                    {!row.ok ? <Tag tone='bad'>{row.problem}</Tag> : <Tag tone='good'>{DONE_TEXT[row.done] || 'Done'}</Tag>}
+                                    {row.ok && row.done === 'made' ? <span className='ux-note'>{row.emailed ? `The link went to ${row.to}.` : row.emailProblem}</span> : null}
+                                </td>
+                            </tr>
+                        ))}</tbody>
+                    </table>
+                </TableRoom>
+            ) : null}
+        </Dialog>
+    )
+}
+
 const Grants = ({ me, ask, say, keys, templates, locations }) => {
     const [rows, setRows] = useState(null)
     const [problem, setProblem] = useState('')
     const [query, setQuery] = useKept('grantQuery', '')
     const [editing, setEditing] = useState(null)
     const [exporting, setExporting] = useState(false)
+    const [importing, setImporting] = useState(false)
     const refresh = async () => {
         const resp = await ask('hrm/grants/list', {})
         if (resp.err) { setProblem(resp.mess || 'The list could not be loaded.'); return }
@@ -62,8 +129,10 @@ const Grants = ({ me, ask, say, keys, templates, locations }) => {
             <div className='ux-toolbar'>
                 <SearchBox label='Search by sign-in or name' value={query} onChange={(event) => setQuery(event.target.value)} />
                 <span className='ux-count' role='status'>{countOf(shown.length, 'sign-in', 'sign-ins')}</span>
+                <Button small onClick={() => setImporting(true)}><IoCloudUploadOutline aria-hidden='true' /> Import</Button>
                 {rows?.length ? <Button small onClick={() => setExporting(true)}><IoDownloadOutline aria-hidden='true' /> Export</Button> : null}
             </div>
+            {importing ? <LoginsImport ask={ask} say={say} templates={templates} locations={locations} onClose={() => setImporting(false)} onDone={() => { setImporting(false); refresh() }} /> : null}
             {/* Turning a sign-in off lives in one place, Team Access, because that
                 switch also ends the person's open sessions straight away. */}
             <p className='hrm-note'>Staff get a sign-in from the Employees tab: tick them and press Give sign-ins, or open one person and press Give a sign-in. To turn a sign-in off, or to reset its password, use Settings, Team Access, so their open sessions end at once.</p>
@@ -240,6 +309,220 @@ const Network = ({ me, ask, say }) => {
     )
 }
 
+/** Who has an authenticator set up, and removing one for a lost or replaced phone. */
+const TwoStepPeople = ({ ask, say }) => {
+    const [people, setPeople] = useState(null)
+    const [problem, setProblem] = useState('')
+    const [query, setQuery] = useKept('twoStepQuery', '')
+    const [removing, setRemoving] = useState(null)
+    const refresh = async () => {
+        const resp = await ask('hrm/twoStep/people', {})
+        if (resp.err || !resp.people) { setProblem(resp.mess || 'The list could not be loaded.'); return }
+        setProblem('')
+        setPeople(resp.people)
+    }
+    useEffect(() => { refresh() }, []) // eslint-disable-line react-hooks/exhaustive-deps
+    const shown = useMemo(() => {
+        const words = query.trim().toLowerCase()
+        return (people || []).filter((row) => !words || [row.emailid, row.name, row.device?.name].some((value) => String(value || '').toLowerCase().includes(words)))
+    }, [people, query])
+    const remove = async () => {
+        const resp = await ask('hrm/twoStep/remove', { emailid: removing.emailid, actorPassword: removing.password })
+        if (resp.err) { setRemoving({ ...removing, problem: resp.mess || 'It could not be removed.' }); return }
+        setRemoving(null)
+        say('Device removed. They set up a new one at their next sign-in, and their open sessions have ended.')
+        refresh()
+    }
+    const enrolled = (people || []).filter((row) => row.enrolled).length
+    return (
+        <Card title='Who has it set up' description='Remove a device when a phone is lost or replaced. The person sets up a new authenticator at their next sign-in.'>
+            {problem && !people ? <LoadFailed onRetry={refresh}>{problem}</LoadFailed> : !people ? <Loading label='Loading the sign-ins' rows={4} /> : (
+                <>
+                    <div className='ux-toolbar'>
+                        <SearchBox label='Search by sign-in, name or device' value={query} onChange={(event) => setQuery(event.target.value)} />
+                        <span className='ux-count' role='status'>{enrolled} of {countOf(people.length, 'sign-in', 'sign-ins')} set up</span>
+                    </div>
+                    {!shown.length ? <Empty title='Nothing matches' /> : (
+                        <Paged rows={shown} label='sign-ins' keepAs='two-step people' resetKey={query}>{(page) => (
+                            <TableRoom>
+                                <table className='ux-table'>
+                                    <thead><tr><th>Sign-in</th><th>Two-step</th><th>Device</th><th>Set up on</th><th>Last code</th><th aria-label='Remove' /></tr></thead>
+                                    <tbody>{page.map((row) => (
+                                        <tr key={row.emailid}>
+                                            <td>{row.emailid}{row.name ? <div className='ux-note'>{row.name}</div> : null}</td>
+                                            <td>{row.enrolled ? <Tag tone='good'>Set up</Tag> : <Tag>Not set up</Tag>}</td>
+                                            <td>{row.device ? [row.device.name, row.device.browser].filter(Boolean).join(', ') || 'Not recorded' : '-'}</td>
+                                            <td className='ux-date'>{row.enrolledAt ? showDay(row.enrolledAt) : '-'}</td>
+                                            <td className='ux-date'>{row.device?.lastUsedAt ? showDay(row.device.lastUsedAt) : '-'}</td>
+                                            <td className='is-end'>{row.enrolled && !row.owner && !row.self ? <Button small onClick={() => setRemoving({ ...row, password: '', problem: '' })}>Remove the device</Button> : row.owner && row.enrolled ? <span className='ux-note'>Owner: reset by support</span> : null}</td>
+                                        </tr>
+                                    ))}</tbody>
+                                </table>
+                            </TableRoom>
+                        )}</Paged>
+                    )}
+                </>
+            )}
+            {removing ? (
+                <Dialog title={`Remove the two-step device of ${removing.name || removing.emailid}`} onClose={() => setRemoving(null)} onSubmit={remove}
+                    footer={<><Button onClick={() => setRemoving(null)}>Cancel</Button><Button variant='danger' type='submit' disabled={!removing.password}>Remove the device</Button></>}>
+                    {removing.problem ? <Notice tone='warn'>{removing.problem}</Notice> : null}
+                    <p>{removing.device?.name ? `${removing.device.name} stops working for their sign-in.` : 'Their authenticator stops working for this sign-in.'} Every session they have open ends now, and they set up a new authenticator the next time they sign in.</p>
+                    <Field label='Your own password' hint='To confirm it is you making this change.'>
+                        <input type='password' autoComplete='current-password' value={removing.password} onChange={(event) => setRemoving({ ...removing, password: event.target.value })} />
+                    </Field>
+                </Dialog>
+            ) : null}
+        </Card>
+    )
+}
+
+const EVENT_TEXT = {
+    'attack-tool': 'Attack tool',
+    probe: 'Looked for files that do not exist here',
+    'ip-lockout': 'Too many wrong passwords from this address',
+    'account-lockout': 'An account locked after wrong passwords',
+    manual: 'Blocked by Enterprise Compute',
+    'ban-skipped': 'Not blocked, as staff sign in from here',
+}
+
+/**
+ * Failed sign-ins to this workspace, what else the platform saw from those
+ * addresses, and the addresses this workspace has blocked. A block here stops
+ * this workspace's staff sign-in and HRM only; blocking across the platform
+ * stays with Enterprise Compute.
+ */
+const Security = ({ ask, say }) => {
+    const [data, setData] = useState(null)
+    const [problem, setProblem] = useState('')
+    const [query, setQuery] = useKept('securityQuery', '')
+    const [blocking, setBlocking] = useState(null)
+    const [unblocking, setUnblocking] = useState(null)
+    const refresh = async () => {
+        const resp = await ask('hrm/security/overview', {})
+        if (resp.err || !resp.failures) { setProblem(resp.mess || 'The security view could not be loaded.'); return }
+        setProblem('')
+        setData(resp)
+    }
+    useEffect(() => { refresh() }, []) // eslint-disable-line react-hooks/exhaustive-deps
+    const blockedHere = useMemo(() => new Set((data?.blocked || []).map((row) => row.ip)), [data])
+    const platform = useMemo(() => new Set(data?.platformBlocked || []), [data])
+    const failures = useMemo(() => {
+        const words = query.trim().toLowerCase()
+        return (data?.failures || []).filter((row) => !words || [row.ip, row.account, row.device].some((value) => String(value || '').toLowerCase().includes(words)))
+    }, [data, query])
+    const block = async () => {
+        const resp = await ask('hrm/security/block', { ip: blocking.ip.trim(), reason: blocking.reason })
+        if (resp.err) { setBlocking({ ...blocking, problem: resp.mess || 'It could not be blocked.' }); return }
+        setBlocking(null)
+        say('Address blocked for this workspace.')
+        refresh()
+    }
+    const unblock = async () => {
+        const resp = await ask('hrm/security/unblock', { ip: unblocking.ip })
+        if (resp.err) { setUnblocking({ ...unblocking, problem: resp.mess || 'It could not be unblocked.' }); return }
+        setUnblocking(null)
+        say('Address unblocked.')
+        refresh()
+    }
+    const where = (ip) => (
+        <>
+            {ip}
+            {blockedHere.has(ip) ? <> <Tag tone='bad'>Blocked here</Tag></> : null}
+            {platform.has(ip) ? <> <Tag tone='bad'>Blocked by Enterprise Compute</Tag></> : null}
+        </>
+    )
+    if (!data) return <Card>{problem ? <LoadFailed onRetry={refresh}>{problem}</LoadFailed> : <Loading label='Loading the security view' rows={5} />}</Card>
+    const addresses = new Set(data.failures.map((row) => row.ip)).size
+    return (
+        <>
+            <div className='ux-stats'>
+                <Stat label='Failed sign-ins' value={data.failures.length} note={`Last ${data.days} days`} />
+                <Stat label='Addresses they came from' value={addresses} />
+                <Stat label='Blocked here' value={data.blocked.length} note={`You are on ${data.yourAddress}`} />
+            </div>
+            <Card title='Blocked addresses' description='Staff cannot sign in to this workspace or open HRM from these. The owner can still sign in from them, so a wrong block can be undone.'
+                actions={<Button variant='primary' onClick={() => setBlocking({ ip: '', reason: '', problem: '' })}><IoAdd aria-hidden='true' /> Block an address</Button>}>
+                {!data.blocked.length ? <Empty title='No addresses blocked' /> : (
+                    <TableRoom>
+                        <table className='ux-table'>
+                            <thead><tr><th>Address</th><th className='hrm-why'>Why</th><th>Blocked by</th><th>On</th><th aria-label='Unblock' /></tr></thead>
+                            <tbody>{data.blocked.map((row) => (
+                                <tr key={row.ip}>
+                                    <td>{row.ip}</td><td className='hrm-why'>{row.reason || '-'}</td><td>{row.by || '-'}</td><td className='ux-date'>{row.at ? showDay(row.at) : '-'}</td>
+                                    <td className='is-end'><Button small onClick={() => setUnblocking({ ...row, problem: '' })}>Unblock</Button></td>
+                                </tr>
+                            ))}</tbody>
+                        </table>
+                    </TableRoom>
+                )}
+            </Card>
+            <Card title='Failed sign-ins' description={`Wrong passwords and codes for this workspace in the last ${data.days} days, newest first.`}>
+                <div className='ux-toolbar'>
+                    <SearchBox label='Search by address, account or device' value={query} onChange={(event) => setQuery(event.target.value)} />
+                    <span className='ux-count' role='status'>{countOf(failures.length, 'failed sign-in', 'failed sign-ins')}</span>
+                </div>
+                {!failures.length ? <Empty title={data.failures.length ? 'Nothing matches' : 'No failed sign-ins'} /> : (
+                    <Paged rows={failures} label='failed sign-ins' keepAs='security failures' resetKey={query}>{(page) => (
+                        <TableRoom>
+                            <table className='ux-table'>
+                                <thead><tr><th>When</th><th>Account tried</th><th>Address</th><th>Where</th><th className='hrm-why'>Device</th><th aria-label='Block' /></tr></thead>
+                                <tbody>{page.map((row) => (
+                                    <tr key={row.id}>
+                                        <td className='ux-date'>{new Date(row.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}</td>
+                                        <td>{row.account || '-'}</td>
+                                        <td>{where(row.ip)}</td>
+                                        <td>{row.route || '-'}</td>
+                                        <td className='hrm-why'>{row.device || '-'}</td>
+                                        <td className='is-end'>{!blockedHere.has(row.ip) && row.ip !== data.yourAddress ? <Button small onClick={() => setBlocking({ ip: row.ip, reason: `Failed sign-ins for ${row.account || 'unknown accounts'}`, problem: '' })}>Block</Button> : null}</td>
+                                    </tr>
+                                ))}</tbody>
+                            </table>
+                        </TableRoom>
+                    )}</Paged>
+                )}
+            </Card>
+            <Card title='What else came from these addresses' description='Events the platform recorded from the addresses above, across the whole service.'>
+                {!data.events.length ? <Empty title='Nothing else recorded' /> : (
+                    <Paged rows={data.events} label='events' keepAs='security events'>{(page) => (
+                        <TableRoom>
+                            <table className='ux-table'>
+                                <thead><tr><th>When</th><th>Address</th><th>What happened</th><th>Request</th></tr></thead>
+                                <tbody>{page.map((row) => (
+                                    <tr key={row.id}>
+                                        <td className='ux-date'>{new Date(row.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}</td>
+                                        <td>{where(row.ip)}</td>
+                                        <td>{EVENT_TEXT[row.kind] || row.kind}</td>
+                                        <td>{row.path || '-'}</td>
+                                    </tr>
+                                ))}</tbody>
+                            </table>
+                        </TableRoom>
+                    )}</Paged>
+                )}
+            </Card>
+            {blocking ? (
+                <Dialog title='Block an address' onClose={() => setBlocking(null)} onSubmit={block}
+                    footer={<><Button onClick={() => setBlocking(null)}>Cancel</Button><Button variant='danger' type='submit' disabled={!blocking.ip.trim() || !blocking.reason.trim()}>Block it</Button></>}>
+                    {blocking.problem ? <Notice tone='warn'>{blocking.problem}</Notice> : null}
+                    <p>Staff signing in from this address are refused, and HRM does not open from it. Other workspaces are not affected.</p>
+                    <div className='ux-grid'>
+                        <Field label='Address' hint={`One address, such as 102.89.1.20. You are on ${data.yourAddress}.`}><input maxLength={45} value={blocking.ip} onChange={(event) => setBlocking({ ...blocking, ip: event.target.value })} /></Field>
+                        <Field label='Why' wide><input maxLength={300} value={blocking.reason} onChange={(event) => setBlocking({ ...blocking, reason: event.target.value })} /></Field>
+                    </div>
+                </Dialog>
+            ) : null}
+            {unblocking ? (
+                <Dialog title={`Unblock ${unblocking.ip}`} onClose={() => setUnblocking(null)} onSubmit={unblock}
+                    footer={<><Button onClick={() => setUnblocking(null)}>Cancel</Button><Button variant='primary' type='submit'>Unblock it</Button></>}>
+                    {unblocking.problem ? <Notice tone='warn'>{unblocking.problem}</Notice> : null}
+                    <p>Staff can sign in from this address again. It was blocked by {unblocking.by || 'an HR super admin'}{unblocking.reason ? `: ${unblocking.reason}` : ''}.</p>
+                </Dialog>
+            ) : null}
+        </>
+    )
+}
+
 const TwoStep = ({ ask, say, templates }) => {
     const [chosen, setChosen] = useState(null)
     const [problem, setProblem] = useState('')
@@ -251,14 +534,17 @@ const TwoStep = ({ ask, say, templates }) => {
     }
     if (!chosen) return <Card>{problem ? <Notice tone='warn'>{problem}</Notice> : <Loading label='Loading the two-step rule' rows={3} />}</Card>
     return (
-        <Card title='Two-step sign-in' description='HR super admins always sign in with an authenticator code. Choose which other templates must too.' footer={<Button variant='primary' onClick={save}>Save</Button>}>
-            {problem ? <Notice tone='warn'>{problem}</Notice> : null}
-            <div className='hrm-keys'>
-                {templates.filter((template) => template.key !== 'super_admin' && !template.archived).map((template) => (
-                    <Check key={template.key} label={template.name} checked={chosen.includes(template.key)} onChange={(event) => setChosen(event.target.checked ? [...chosen, template.key] : chosen.filter((key) => key !== template.key))} />
-                ))}
-            </div>
-        </Card>
+        <>
+            <Card title='Two-step sign-in' description='HR super admins always sign in with an authenticator code. Choose which other templates must too.' footer={<Button variant='primary' onClick={save}>Save</Button>}>
+                {problem ? <Notice tone='warn'>{problem}</Notice> : null}
+                <div className='hrm-keys'>
+                    {templates.filter((template) => template.key !== 'super_admin' && !template.archived).map((template) => (
+                        <Check key={template.key} label={template.name} checked={chosen.includes(template.key)} onChange={(event) => setChosen(event.target.checked ? [...chosen, template.key] : chosen.filter((key) => key !== template.key))} />
+                    ))}
+                </div>
+            </Card>
+            <TwoStepPeople ask={ask} say={say} />
+        </>
     )
 }
 
@@ -314,10 +600,10 @@ const HrmAccess = ({ me, ask, say }) => {
     const parts = [
         ...(holds(me, 'user_management') ? [{ key: 'grants', label: 'Who holds what' }] : []),
         ...(hasRole(me, 'super_admin', 'hr_admin') ? [{ key: 'templates', label: 'Templates' }] : []),
-        ...(me.superAdmin ? [{ key: 'network', label: 'Networks' }, { key: 'twoStep', label: 'Two-step sign-in' }] : []),
+        ...(me.superAdmin ? [{ key: 'network', label: 'Networks' }, { key: 'twoStep', label: 'Two-step sign-in' }, { key: 'security', label: 'Security' }] : []),
         ...(holds(me, 'audit_log_view') ? [{ key: 'audit', label: 'Audit log' }] : []),
     ]
-    const [part, setPart] = useKept('accessPart', parts[0]?.key || '')
+    const [part, setPart] = useKept('accessPart', askedView('access', parts, parts[0]?.key || ''))
     const [keys, setKeys] = useState([])
     const [templates, setTemplates] = useState(null)
     const [locations, setLocations] = useState(new Map())
@@ -342,6 +628,7 @@ const HrmAccess = ({ me, ask, say }) => {
                     : current === 'templates' ? <Templates me={me} ask={ask} say={say} keys={keys} templates={templates} onChanged={load} />
                         : current === 'network' ? <Network me={me} ask={ask} say={say} />
                             : current === 'twoStep' ? <TwoStep ask={ask} say={say} templates={templates} />
+                            : current === 'security' ? <Security ask={ask} say={say} />
                                 : <Audit ask={ask} />}
         </>
     )

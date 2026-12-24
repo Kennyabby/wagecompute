@@ -6,7 +6,8 @@ import { useKept, withPlace } from '../Shared/ui/place'
 import HrmAccess from './HrmAccess'
 import HrmAttendance, { seesAttendanceTab } from './HrmAttendance'
 import HrmDashboard from './HrmDashboard'
-import HrmEmployees from './HrmEmployees'
+import HrmApprovals, { seesApprovals } from './HrmApprovals'
+import HrmEmployees, { readsAllAppraisals, readsAllDocuments, readsPeople } from './HrmEmployees'
 import HrmLeave, { seesLeaveTab } from './HrmLeave'
 import HrmLists, { LIST_TABS } from './HrmLists'
 import HrmLoans, { seesLoansTab } from './HrmLoans'
@@ -70,9 +71,10 @@ const HRM = () => {
         // to link it, since an owner or admin with no record would otherwise
         // never find the self-service page at all.
         { key: 'me', label: 'My HR' },
-        ...(holds(me, 'employee_management') || hasRole(me, 'super_admin', 'hr_admin', 'department_manager', 'store_manager') ? [{ key: 'employees', label: 'Employees' }] : []),
+        ...(readsPeople(me) || readsAllDocuments(me) || readsAllAppraisals(me) ? [{ key: 'employees', label: 'Employees' }] : []),
         ...(LIST_TABS.some((item) => holds(me, { departments: 'department_management', designations: 'designation_management', locations: 'department_management', levels: 'level_management', housingLevels: 'housing_cost_level_management', banks: 'bank_management', docTypes: 'document_type_management', leaveTypes: 'leave_type_management', holidays: 'holiday_management' }[item.key])) || hasRole(me, 'super_admin', 'hr_admin', 'finance_manager') ? [{ key: 'lists', label: 'Lists' }] : []),
         ...(seesAttendanceTab(me) ? [{ key: 'attendance', label: 'Attendance' }] : []),
+        ...(seesApprovals(me) ? [{ key: 'approvals', label: 'Approvals' }] : []),
         ...(seesLeaveTab(me) ? [{ key: 'leave', label: 'Leave' }] : []),
         ...(readsPayroll(me) ? [{ key: 'payroll', label: 'Payroll' }] : []),
         ...(seesLoansTab(me) ? [{ key: 'loans', label: 'Loans' }] : []),
@@ -107,6 +109,7 @@ const HRM = () => {
                                     : current === 'employees' ? <HrmEmployees {...props} fileSrc={fileSrc} upload={upload} company={companyRecord?.name || company} />
                                     : current === 'lists' ? <HrmLists {...props} />
                                         : current === 'attendance' ? <HrmAttendance {...props} company={companyRecord} logoUrl={centralCompany?.logoUrl || ''} />
+                                        : current === 'approvals' ? <HrmApprovals {...props} paymentMethods={paymentMethods || []} />
                                         : current === 'leave' ? <HrmLeave {...props} />
                                         : current === 'payroll' ? <HrmPayroll {...props} />
                                         : current === 'loans' ? <HrmLoans {...props} paymentMethods={paymentMethods || []} />

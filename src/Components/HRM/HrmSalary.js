@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { IoAdd, IoRefreshOutline } from 'react-icons/io5'
 import { Button, Card, Dialog, Empty, Field, LoadFailed, Loading, Notice, Paged, Tabs, TableRoom } from '../Shared/ui/kit'
 import { useKept } from '../Shared/ui/place'
-import { countOf, hasRole, holds, naira, showDay, todayInLagos } from './hrmShared'
+import { askedView, countOf, hasRole, holds, naira, showDay, todayInLagos } from './hrmShared'
 
 // Salary and tax (plan 7.3, appendix Y): how a gross is split, the pension
 // formulas, the PAYE bands, structures by level, exceptions for one person,
@@ -328,7 +328,7 @@ const HrmSalary = ({ me, ask, say }) => {
         ...(readsStructures ? [{ key: 'structures', label: 'Structures by level' }] : []),
         ...(readsExceptions ? [{ key: 'exceptions', label: 'Exceptions' }] : []),
     ]
-    const [part, setPart] = useKept('salaryPart', parts[1]?.key || 'preview')
+    const [part, setPart] = useKept('salaryPart', askedView('salary', parts, parts[1]?.key || 'preview'))
     const [setup, setSetup] = useState(null)
     const [lists, setLists] = useState({ levels: [], housingLevels: [] })
     const [load, setLoad] = useState('loading')

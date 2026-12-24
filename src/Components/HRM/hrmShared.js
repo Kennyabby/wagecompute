@@ -15,6 +15,15 @@ export const showDay = (value) => {
 // Lagos time, as the server works dates out (appendix M1).
 export const todayInLagos = () => new Date(Date.now() + 3600e3).toISOString().slice(0, 10)
 
+// An address such as /hrm/payslips names a view inside a tab. HrmAddress puts
+// it in ?view=, and that tab starts there when the view is one it shows. Two
+// tabs both have a Settings view, so the view only counts for the tab named.
+export const askedView = (tab, views, fallback) => {
+    const address = new URLSearchParams(window.location.search)
+    const asked = address.get('tab') === tab ? address.get('view') : ''
+    return views.some((item) => item.key === asked) ? asked : fallback
+}
+
 export const countOf = (count, one, many) => `${Number(count || 0).toLocaleString()} ${count === 1 ? one : many}`
 
 /** What the signed-in person holds in HRM, from /hrm/access/me. */

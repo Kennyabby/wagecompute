@@ -26,8 +26,12 @@ const statusTag = (loan) => {
     return <Tag tone='warn'>Waiting: {loan.stageLabel}</Tag>
 }
 
-const LoanForm = ({ ask, say, me, people, forOthers, onDone, onClose }) => {
-    const [form, setForm] = useState({ employeeId: '', type: 'loan', amount: '', interestPercent: 0, months: 3, startMonth: nextMonth(), reason: '' })
+// With `editing` it changes a loan still waiting for approval: the person
+// stays the same and the loan starts its approvals again from the first stage.
+const LoanForm = ({ ask, say, me, people, forOthers, onDone, onClose, editing = null }) => {
+    const [form, setForm] = useState(editing
+        ? { employeeId: editing.employeeId, type: editing.type, amount: editing.amount, interestPercent: editing.interestPercent || 0, months: editing.months, startMonth: editing.startMonth, reason: editing.reason || '' }
+        : { employeeId: '', type: 'loan', amount: '', interestPercent: 0, months: 3, startMonth: nextMonth(), reason: '' })
     const [problem, setProblem] = useState('')
     const [busy, setBusy] = useState(false)
     const set = (key) => (event) => setForm({ ...form, [key]: event.target.value })
@@ -36,18 +40,19 @@ const LoanForm = ({ ask, say, me, people, forOthers, onDone, onClose }) => {
     const total = amount * (1 + (Number(form.interestPercent) || 0) / 100)
     const send = async () => {
         setBusy(true)
-        const resp = await ask('hrm/loans/create', { ...form, amount, interestPercent: Number(form.interestPercent) || 0, months: Number(form.months) })
+        const body = { ...form, amount, interestPercent: Number(form.interestPercent) || 0, months: Number(form.months) }
+        const resp = editing ? await ask('hrm/loans/edit', { ...body, id: editing.id }) : await ask('hrm/loans/create', body)
         setBusy(false)
-        if (resp.err || !resp.loan) { setProblem(resp.mess || 'The loan could not be asked for.'); return }
-        say(`Loan ${resp.loan.no} asked for. It is waiting for ${resp.loan.stageLabel.toLowerCase()}.`)
+        if (resp.err || !resp.loan) { setProblem(resp.mess || (editing ? 'The loan could not be changed.' : 'The loan could not be asked for.')); return }
+        say(editing ? `Loan ${resp.loan.no} changed. It is waiting for ${resp.loan.stageLabel.toLowerCase()}.` : `Loan ${resp.loan.no} asked for. It is waiting for ${resp.loan.stageLabel.toLowerCase()}.`)
         onDone()
     }
     return (
-        <Dialog title={forOthers ? 'File a loan or advance' : 'Ask for a loan or advance'} onClose={onClose} onSubmit={send}
-            footer={<><Button onClick={onClose}>Cancel</Button><Button variant='primary' type='submit' disabled={busy || !(amount > 0) || (forOthers && !form.employeeId)}>{busy ? 'Sending' : 'Send for approval'}</Button></>}>
+        <Dialog title={editing ? `Change loan ${editing.no}` : forOthers ? 'File a loan or advance' : 'Ask for a loan or advance'} onClose={onClose} onSubmit={send}
+            footer={<><Button onClick={onClose}>Cancel</Button><Button variant='primary' type='submit' disabled={busy || !(amount > 0) || (forOthers && !form.employeeId)}>{busy ? 'Saving' : editing ? 'Save the change' : 'Send for approval'}</Button></>}>
             <Problem text={problem} />
             <div className='ux-grid'>
-                {forOthers ? (
+                {editing ? <p className='is-wide'><strong>{editing.name} ({editing.employeeId})</strong></p> : forOthers ? (
                     <Field label='Employee'>
                         <select value={form.employeeId} onChange={set('employeeId')}>
                             <option value=''>Choose</option>
@@ -216,6 +221,7 @@ const HrmLoans = ({ me, ask, say, paymentMethods = [], only = '' }) => {
     const actionsFor = (loan) => {
         const buttons = []
         if (loan.status === 'pending' && current === 'queue') buttons.push(<Button key='decide' variant='primary' onClick={() => setDialog({ kind: 'decide', loan })}>Decide</Button>)
+        if (manages && loan.status === 'pending') buttons.push(<Button key='change' onClick={() => setDialog({ kind: 'change', loan })}>Change</Button>)
         if (manages && loan.status === 'approved' && !loan.payout) buttons.push(<Button key='pay' variant='primary' onClick={() => setDialog({ kind: 'payout', loan })}>Record the payout</Button>)
         if (manages && ['pending', 'approved'].includes(loan.status) && !loan.payout && !loan.deductions.length) buttons.push(<Button key='cancel' onClick={() => setDialog({ kind: 'cancel', loan, reason: '' })}>Cancel</Button>)
         if (manages && ['pending', 'rejected'].includes(loan.status)) buttons.push(<Button key='delete' onClick={() => act('delete', { ids: [loan.id] }, (resp) => (resp.deleted ? 'Deleted.' : resp.results?.[0]?.reason || 'Not deleted.'))}>Delete</Button>)
@@ -242,6 +248,7 @@ const HrmLoans = ({ me, ask, say, paymentMethods = [], only = '' }) => {
             ) : null}
             {!rows ? <Loading rows={4} /> : !rows.length ? <Empty title={current === 'queue' ? 'Nothing is waiting for you' : 'No loans'} /> : <LoanTable rows={rows} label='loans' onOpen={setOpen} showName={current !== 'mine'} />}
             {open && !dialog ? <LoanPanel loan={open} actions={actionsFor(open)} onClose={() => setOpen(null)} /> : null}
+            {dialog?.kind === 'change' ? <LoanForm ask={ask} say={say} me={me} people={people} forOthers={manages} editing={dialog.loan} onDone={done} onClose={() => setDialog(null)} /> : null}
             {dialog?.kind === 'new' ? <LoanForm ask={ask} say={say} me={me} people={people} forOthers={manages} onDone={done} onClose={() => setDialog(null)} /> : null}
             {dialog?.kind === 'decide' ? <Decide ask={ask} say={say} loan={dialog.loan} superAdmin={me.superAdmin} onDone={done} onClose={() => setDialog(null)} /> : null}
             {dialog?.kind === 'payout' ? <Payout ask={ask} say={say} loan={dialog.loan} methods={methods} onDone={done} onClose={() => setDialog(null)} /> : null}

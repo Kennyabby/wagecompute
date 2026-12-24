@@ -23,9 +23,16 @@ const statusTag = (request) => {
 }
 const dates = (request) => (request.from === request.to ? showDay(request.from) : `${showDay(request.from)} to ${showDay(request.to)}`)
 
-/** The form for a new request, for oneself or, for HR, anyone. The server's own count is shown as the dates change. */
-const RequestForm = ({ ask, say, me, people, types, forOthers, onDone, onClose }) => {
-    const [form, setForm] = useState({ employeeId: forOthers ? '' : '', leaveTypeId: '', from: todayInLagos(), to: todayInLagos(), reason: '' })
+/**
+ * The form for a new request, for oneself or, for HR, anyone. The server's own
+ * count is shown as the dates change. With `editing` it changes a request that
+ * is still waiting; the person stays the same and the request starts its
+ * approvals again from the first stage.
+ */
+const RequestForm = ({ ask, say, me, people, types, forOthers, onDone, onClose, editing = null }) => {
+    const [form, setForm] = useState(editing
+        ? { employeeId: editing.employeeId, leaveTypeId: editing.leaveTypeId, from: editing.from, to: editing.to, reason: editing.reason || '' }
+        : { employeeId: '', leaveTypeId: '', from: todayInLagos(), to: todayInLagos(), reason: '' })
     const [count, setCount] = useState(null)
     const [problem, setProblem] = useState('')
     const [busy, setBusy] = useState(false)
@@ -34,25 +41,27 @@ const RequestForm = ({ ask, say, me, people, types, forOthers, onDone, onClose }
         if (!ready) { setCount(null); return undefined }
         let live = true
         const timer = setTimeout(async () => {
-            const resp = await ask('hrm/leave/days', form)
+            const resp = await ask('hrm/leave/days', editing ? { ...form, except: editing.id } : form)
             if (live) setCount(resp.err ? { days: 0, problem: resp.mess || 'The days could not be counted.' } : resp)
         }, 350)
         return () => { live = false; clearTimeout(timer) }
     }, [form.employeeId, form.leaveTypeId, form.from, form.to]) // eslint-disable-line react-hooks/exhaustive-deps
     const send = async () => {
         setBusy(true)
-        const resp = await ask('hrm/leave/request', form)
+        const resp = editing
+            ? await ask('hrm/leave/edit', { id: editing.id, leaveTypeId: form.leaveTypeId, from: form.from, to: form.to, reason: form.reason })
+            : await ask('hrm/leave/request', form)
         setBusy(false)
-        if (resp.err || !resp.request) { setProblem(resp.mess || 'The request could not be sent.'); return }
-        say(`Leave request ${resp.request.no} sent. It is waiting for the ${resp.request.stageLabel.toLowerCase()}.`)
+        if (resp.err || !resp.request) { setProblem(resp.mess || (editing ? 'The request could not be changed.' : 'The request could not be sent.')); return }
+        say(editing ? `Leave request ${resp.request.no} changed. It is waiting for the ${resp.request.stageLabel.toLowerCase()}.` : `Leave request ${resp.request.no} sent. It is waiting for the ${resp.request.stageLabel.toLowerCase()}.`)
         onDone()
     }
     return (
-        <Dialog title={forOthers ? 'File leave for an employee' : 'Ask for leave'} onClose={onClose} onSubmit={send}
-            footer={<><Button onClick={onClose}>Cancel</Button><Button variant='primary' type='submit' disabled={!ready || busy || !count?.days || !!count?.problem}>{busy ? 'Sending' : 'Send the request'}</Button></>}>
+        <Dialog title={editing ? `Change leave request ${editing.no}` : forOthers ? 'File leave for an employee' : 'Ask for leave'} onClose={onClose} onSubmit={send}
+            footer={<><Button onClick={onClose}>Cancel</Button><Button variant='primary' type='submit' disabled={!ready || busy || !count?.days || !!count?.problem}>{busy ? 'Saving' : editing ? 'Save the change' : 'Send the request'}</Button></>}>
             <Problem text={problem} />
             <div className='ux-grid'>
-                {forOthers ? (
+                {editing ? <p className='is-wide'><strong>{editing.name} ({editing.employeeId})</strong></p> : forOthers ? (
                     <Field label='Employee'>
                         <select value={form.employeeId} onChange={(event) => setForm({ ...form, employeeId: event.target.value })}>
                             <option value=''>Choose</option>
@@ -231,12 +240,23 @@ const HrmLeave = ({ me, ask, say, only = '' }) => {
         done()
     }
 
+    const remove = async () => {
+        const resp = await ask('hrm/leave/delete', { ids: [dialog.request.id] })
+        if (resp.err) { setProblem(resp.mess || 'It could not be deleted.'); return }
+        const result = (resp.results || [])[0]
+        if (!result?.ok) { setProblem(result?.reason || 'It could not be deleted.'); return }
+        say(`Leave request ${dialog.request.no} deleted.`)
+        done()
+    }
+
     const ownId = me.employee?.id
     const actionsFor = (request) => {
         const buttons = []
         if (request.status === 'pending' && current === 'queue') buttons.push(<Button key='decide' variant='primary' onClick={() => setDialog({ kind: 'decide', request })}>Decide</Button>)
         const mayCancel = (request.status === 'pending' && request.employeeId === ownId) || (manages && hasRole(me, 'super_admin', 'hr_admin') && ['pending', 'approved'].includes(request.status))
+        if (manages && request.status === 'pending') buttons.push(<Button key='change' onClick={() => setDialog({ kind: 'change', request })}>Change</Button>)
         if (mayCancel) buttons.push(<Button key='cancel' onClick={() => setDialog({ kind: 'cancel', request, reason: '' })}>Cancel this leave</Button>)
+        if (me.superAdmin && request.deletable) buttons.push(<Button key='delete' variant='danger' onClick={() => setDialog({ kind: 'delete', request })}>Delete</Button>)
         return buttons.length ? <>{buttons}</> : null
     }
 
@@ -275,6 +295,14 @@ const HrmLeave = ({ me, ask, say, only = '' }) => {
             )}
             {open && !dialog ? <RequestPanel request={open} onClose={() => setOpen(null)} actions={actionsFor(open)} /> : null}
             {dialog?.kind === 'new' ? <RequestForm ask={ask} say={say} me={me} people={people} types={types} forOthers={manages} onDone={done} onClose={() => setDialog(null)} /> : null}
+            {dialog?.kind === 'change' ? <RequestForm ask={ask} say={say} me={me} people={people} types={types} forOthers={manages} editing={dialog.request} onDone={done} onClose={() => setDialog(null)} /> : null}
+            {dialog?.kind === 'delete' ? (
+                <Dialog title={`Delete leave request ${dialog.request.no}`} onClose={() => setDialog(null)} onSubmit={remove}
+                    footer={<><Button onClick={() => setDialog(null)}>Keep it</Button><Button variant='danger' type='submit'>Delete it</Button></>}>
+                    <Problem text={problem} />
+                    <p>{dialog.request.name} ({dialog.request.employeeId}), {dialog.request.leaveType}, {dates(dialog.request)}. It was never approved, so nothing in attendance or payroll used it. The deletion is kept in the HRM audit log.</p>
+                </Dialog>
+            ) : null}
             {dialog?.kind === 'decide' ? <Decide ask={ask} say={say} request={dialog.request} superAdmin={me.superAdmin} onDone={done} onClose={() => setDialog(null)} /> : null}
             {dialog?.kind === 'cancel' ? (
                 <Dialog title={`Cancel leave request ${dialog.request.no}`} onClose={() => setDialog(null)} onSubmit={cancel}

@@ -5,7 +5,7 @@ import { useKept } from '../Shared/ui/place'
 import SheetExport from '../Shared/lists/SheetExport'
 import { downloadTemplate, readListFile } from '../Shared/lists/listSheets'
 import { guessColumns, readClockFile } from '../Attendance/attendanceFields'
-import { countOf, hasRole, holds, showDay, todayInLagos } from './hrmShared'
+import { askedView, countOf, hasRole, holds, showDay, todayInLagos } from './hrmShared'
 import { monthLabel, saveLedgerPdf } from './hrmAttendancePdf'
 
 // HRM attendance (plan 7.4, appendix T). The server scores every day
@@ -622,7 +622,7 @@ const Months = ({ ask, me, locations, company, logoUrl }) => {
 
 // ---------- offsite adjustments ----------
 
-const Offsite = ({ ask, say, me }) => {
+export const Offsite = ({ ask, say, me }) => {
     const [month, setMonth] = useKept('att.offsite.month', thisMonth())
     const [rows, setRows] = useState(null)
     const [people, setPeople] = useState([])
@@ -906,13 +906,13 @@ const HolidayFill = ({ ask, say, me, locations }) => {
 
 const HrmAttendance = ({ me, ask, say, company, logoUrl }) => {
     const [locations, setLocations] = useState(null)
-    const [view, setView] = useKept('att.view', 'uploads')
     useEffect(() => { ask('hrm/lists/options', { lists: ['locations'] }).then((resp) => setLocations(resp.lists?.locations || [])) }, [ask])
     const views = [
         ...(readsAttendance(me) ? [{ key: 'uploads', label: 'Uploads' }, { key: 'months', label: 'Months' }] : []),
         ...(holds(me, 'offsite_adjustment') || hasRole(me, ...READ_ROLES) ? [{ key: 'offsite', label: 'Offsite' }] : []),
         ...(holds(me, 'attendance_settings_management') || holds(me, 'holiday_management') || hasRole(me, ...READ_ROLES) ? [{ key: 'settings', label: 'Settings' }] : []),
     ]
+    const [view, setView] = useKept('att.view', askedView('attendance', views, 'uploads'))
     const current = views.some((item) => item.key === view) ? view : views[0]?.key
     if (!locations) return <Card><Loading label='Opening attendance' rows={4} /></Card>
     if (!current) return <Card><Empty title='Nothing here for you'>Attendance needs an attendance permission or a manager template.</Empty></Card>

@@ -201,6 +201,113 @@ export const PensionReport = ({ ask }) => {
 }
 
 /**
+ * Every approved payslip in reach, across runs: find one person's slip for a
+ * month without opening the run it was on.
+ */
+export const AllPayslips = ({ ask }) => {
+    const [filter, setFilter] = useState({ from: lastMonth(), to: lastMonth(), location: '', department: '', employeeId: '' })
+    const [locations, setLocations] = useState([])
+    const [departments, setDepartments] = useState([])
+    const [data, setData] = useState(null)
+    const [busy, setBusy] = useState(false)
+    const [problem, setProblem] = useState('')
+    const [opening, setOpening] = useState('')
+    const [exporting, setExporting] = useState(false)
+    useEffect(() => {
+        ask('hrm/lists/options', { lists: ['locations', 'departments'] }).then((resp) => {
+            setLocations(resp.lists?.locations || [])
+            setDepartments(resp.lists?.departments || [])
+        })
+    }, []) // eslint-disable-line react-hooks/exhaustive-deps
+    const set = (key) => (event) => setFilter({ ...filter, [key]: event.target.value })
+    const run = async () => {
+        setBusy(true)
+        setProblem('')
+        const resp = await ask('hrm/payslips/list', filter)
+        setBusy(false)
+        if (resp.err || !resp.payslips) { setProblem(resp.mess || 'The payslips could not be loaded.'); setData((before) => before || { payslips: [] }); return }
+        setData(resp)
+    }
+    useEffect(() => { run() }, []) // eslint-disable-line react-hooks/exhaustive-deps
+    const open = async (id) => {
+        setOpening(id)
+        const failed = await openSlip(ask, id)
+        setOpening('')
+        if (failed) setProblem(failed)
+    }
+    const total = (key) => (data?.payslips || []).reduce((sum, slip) => sum + Number(slip[key] || 0), 0)
+    const sheet = () => asSheet({
+        columns: ['Month', 'Run', 'Staff number', 'Name', 'Department', 'Location', 'Gross', 'Deductions', 'Net pay', 'Email', 'Emailed on'],
+        rows: data.payslips.map((slip) => [slip.month, slip.runNo, slip.employeeId, slip.name, slip.department, slip.location, slip.gross, slip.deductions, slip.net, slip.email, slip.sentAt ? showDay(slip.sentAt) : '']),
+    })
+    return (
+        <>
+            <div className='ux-grid hrm-filters'>
+                <Field label='From'><input type='month' value={filter.from} onChange={set('from')} /></Field>
+                <Field label='To'><input type='month' value={filter.to} min={filter.from} onChange={set('to')} /></Field>
+                <Field label='Location'>
+                    <select value={filter.location} onChange={set('location')}>
+                        <option value=''>Every location</option>
+                        {locations.map((place) => <option key={place.id} value={place.id}>{place.name}</option>)}
+                    </select>
+                </Field>
+                <Field label='Department'>
+                    <select value={filter.department} onChange={set('department')}>
+                        <option value=''>Every department</option>
+                        {departments.map((item) => <option key={item.id} value={item.name}>{item.name}</option>)}
+                    </select>
+                </Field>
+                <Field label='Staff number (optional)'><input maxLength={40} value={filter.employeeId} onChange={set('employeeId')} /></Field>
+                <div className='ux-actions'>
+                    <Button variant='primary' disabled={busy || !filter.from} onClick={run}>{busy ? 'Finding them' : 'Show the payslips'}</Button>
+                    {data?.payslips.length ? <Button onClick={() => setExporting(true)}><IoDownloadOutline aria-hidden='true' /> Export</Button> : null}
+                </div>
+            </div>
+            <Problem text={problem} />
+            {!data ? <Loading rows={4} /> : (
+                <>
+                    <div className='ux-stats'>
+                        <Stat label='Payslips' value={countOf(data.payslips.length, 'payslip', 'payslips')} note={filter.from === filter.to ? monthText(filter.from) : `${monthText(filter.from)} to ${monthText(filter.to)}`} />
+                        <Stat label='Gross' value={naira(total('gross'))} />
+                        <Stat label='Net pay' value={naira(total('net'))} />
+                    </div>
+                    {!data.payslips.length ? <Empty title='No payslips in these months'>A payslip shows here once the payroll run it is on is approved.</Empty> : (
+                        <Paged rows={data.payslips} label='payslips' size={25} sizes={[50, 100]}>
+                            {(page) => (
+                                <TableRoom>
+                                    <table className='ux-table'>
+                                        <thead><tr><th>Month</th><th>Run</th><th>Name (ID)</th><th>Department</th><th>Location</th><th className='is-number'>Gross</th><th className='is-number'>Deductions</th><th className='is-number'>Net pay</th><th>Emailed</th><th><span className='hrm-sr'>Open</span></th></tr></thead>
+                                        <tbody>{page.map((slip) => (
+                                            <tr key={slip.id}>
+                                                <td>{monthText(slip.month)}</td>
+                                                <td>{slip.runNo}</td>
+                                                <td>{slip.name} ({slip.employeeId})</td>
+                                                <td>{slip.department || '-'}</td>
+                                                <td>{slip.location || '-'}</td>
+                                                <td className='is-number'>{naira(slip.gross)}</td>
+                                                <td className='is-number'>{naira(slip.deductions)}</td>
+                                                <td className='is-number'><strong>{naira(slip.net)}</strong></td>
+                                                <td>{slip.sentAt ? showDay(slip.sentAt) : slip.email ? <Tag>Not yet</Tag> : <Tag tone='warn'>No email</Tag>}</td>
+                                                <td><Button small disabled={opening === slip.id} onClick={() => open(slip.id)}><IoDocumentTextOutline aria-hidden='true' /> {opening === slip.id ? 'Opening' : 'Open PDF'}</Button></td>
+                                            </tr>
+                                        ))}</tbody>
+                                    </table>
+                                </TableRoom>
+                            )}
+                        </Paged>
+                    )}
+                </>
+            )}
+            {exporting ? (
+                <SheetExport title='Export the payslips' file={`payslips ${filter.from} to ${filter.to}`} onClose={() => setExporting(false)} choices={[
+                    { key: 'all', label: 'Every payslip shown', note: 'One row per person per month.', sheet: 'Payslips', make: async () => sheet() },
+                ]} />
+            ) : null}
+        </>
+    )
+}
+
+/**
  * Basic Payroll's months from before the move to HRM, read only. Each saved
  * slip opens as the same payslip PDF HRM uses.
  */

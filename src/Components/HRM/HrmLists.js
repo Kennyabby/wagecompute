@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { IoAdd, IoArchiveOutline } from 'react-icons/io5'
 import { Button, Card, Check, Dialog, Empty, Field, LoadFailed, Loading, Notice, Paged, SearchBox, SlideOver, Tabs, TableRoom, Tag } from '../Shared/ui/kit'
 import { useKept } from '../Shared/ui/place'
-import { countOf, holds, naira, showDay } from './hrmShared'
+import { askedView, countOf, holds, naira, showDay } from './hrmShared'
 
 // The organisation lists (plan appendix O). The server sends each list's
 // fields, so this page draws whatever form a list has.
@@ -53,7 +53,7 @@ const inputFor = (field, value, onChange, options) => {
 
 const HrmLists = ({ me, ask, say }) => {
     const readable = LIST_TABS.filter((tab) => mayRead(me, tab.key))
-    const [list, setList] = useKept('list', readable[0]?.key || '')
+    const [list, setList] = useKept('list', askedView('lists', readable, readable[0]?.key || ''))
     const [query, setQuery] = useKept('listQuery', '')
     const [showArchived, setShowArchived] = useKept('listArchived', false)
     const [data, setData] = useState(null)

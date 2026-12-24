@@ -5,8 +5,8 @@ import { useKept } from '../Shared/ui/place'
 import SheetExport from '../Shared/lists/SheetExport'
 import { downloadTemplate, readListFile } from '../Shared/lists/listSheets'
 import { asSheet } from './HrmAttendance'
-import { BasicHistory, PensionReport, RunPayslips, readsPension } from './HrmPayslips'
-import { countOf, hasRole, holds, naira, showDay } from './hrmShared'
+import { AllPayslips, BasicHistory, PensionReport, RunPayslips, readsPension } from './HrmPayslips'
+import { askedView, countOf, hasRole, holds, naira, showDay } from './hrmShared'
 
 // HRM payroll (plan 7.6, appendix R and W). Every figure on a line is worked
 // out by the server (UserModule/HRM/hrmPayroll.js); this page sends only what
@@ -311,6 +311,84 @@ const AllowanceForm = ({ ask, say, rule, figures, onDone, onClose }) => {
     )
 }
 
+/**
+ * Yearly and leave allowances each person has had this year (reference
+ * W2). A payment made by an approved run is fixed. HR can record one paid
+ * outside payroll, so no run pays it again, or take that record back.
+ */
+const YearlyPaid = ({ me, ask, say }) => {
+    const thisYear = String(new Date().getFullYear())
+    const [year, setYear] = useKept('allowances.year', thisYear)
+    const [data, setData] = useState(null)
+    const [problem, setProblem] = useState('')
+    const [people, setPeople] = useState([])
+    const [dialog, setDialog] = useState(null)
+    const [busy, setBusy] = useState(false)
+    const changes = holds(me, 'allowance_management')
+    const load = async () => {
+        setData(null)
+        setProblem('')
+        const resp = await ask('hrm/payroll/allowances/paid', { year })
+        if (resp.err) { setProblem(resp.mess || 'The payments could not be loaded.'); setData({ rows: [], rules: [] }); return }
+        setData(resp)
+    }
+    useEffect(() => { load() }, [year]) // eslint-disable-line react-hooks/exhaustive-deps
+    useEffect(() => { if (changes) ask('hrm/employees/picker', {}).then((resp) => setPeople(resp.rows || [])) }, [ask, changes])
+    const save = async () => {
+        setBusy(true)
+        const resp = await ask('hrm/payroll/allowances/record', { year, employeeId: dialog.employeeId, ruleId: dialog.ruleId, amount: Number(dialog.amount) || 0, paid: dialog.paid, reason: dialog.reason })
+        setBusy(false)
+        if (resp.err) { setDialog({ ...dialog, problem: resp.mess || 'It could not be saved.' }); return }
+        say(dialog.paid ? 'Recorded. No payroll run will pay it again this year.' : 'Taken back. A later run can pay it.')
+        setDialog(null)
+        load()
+    }
+    const years = [Number(thisYear) + 1, Number(thisYear), Number(thisYear) - 1, Number(thisYear) - 2].map(String)
+    return (
+        <>
+            <h3 className='hrm-subhead'>Paid once a year</h3>
+            <div className='hrm-filters'>
+                <Field label='Year'><select value={year} onChange={(event) => setYear(event.target.value)}>{years.map((entry) => <option key={entry} value={entry}>{entry}</option>)}</select></Field>
+                {changes ? <div className='ux-actions'><Button onClick={() => setDialog({ paid: true, employeeId: '', ruleId: '', amount: '', reason: '' })}><IoAdd aria-hidden='true' /> Record one paid outside payroll</Button></div> : null}
+            </div>
+            {problem ? <Notice tone='warn'>{problem}</Notice> : null}
+            {!data ? <Loading rows={3} /> : !data.rows.length ? <Empty title={`Nothing paid once a year in ${year}`}>Leave allowance and 13th month show here once a run that pays them is approved.</Empty> : (
+                <Paged rows={data.rows} label='payments' size={20} sizes={[50, 100]}>{(page) => (
+                    <TableRoom>
+                        <table className='ux-table'>
+                            <thead><tr><th>Employee</th><th>Allowance</th><th className='is-number'>Amount</th><th>Paid by</th><th>On</th><th>Status</th>{changes ? <th><span className='hrm-sr'>Actions</span></th> : null}</tr></thead>
+                            <tbody>{page.map((row) => (
+                                <tr key={row.id}>
+                                    <td>{row.name} ({row.employeeId})</td><td>{row.allowance}</td><td className='is-number'>{naira(row.amount)}</td>
+                                    <td>{row.runNo ? `Payroll run ${row.runNo} (${row.runMonth})` : `Outside payroll${row.reason ? `: ${row.reason}` : ''}`}</td>
+                                    <td>{row.paidAt ? showDay(row.paidAt) : '-'}</td>
+                                    <td>{row.paid ? <Tag tone='good'>Paid</Tag> : <Tag>Taken back</Tag>}</td>
+                                    {changes ? <td className='is-end'>{row.outside && row.paid ? <Button small onClick={() => setDialog({ paid: false, employeeId: row.employeeId, ruleId: row.ruleId, amount: row.amount, reason: '', row })}>Take back</Button> : null}</td> : null}
+                                </tr>
+                            ))}</tbody>
+                        </table>
+                    </TableRoom>
+                )}</Paged>
+            )}
+            {dialog ? (
+                <Dialog title={dialog.paid ? 'Record an allowance paid outside payroll' : `Take back ${dialog.row.allowance} for ${dialog.row.name}`} onClose={() => setDialog(null)} onSubmit={save}
+                    footer={<><Button onClick={() => setDialog(null)}>Cancel</Button><Button variant='primary' type='submit' disabled={busy || dialog.reason.trim().length < 3 || (dialog.paid && (!dialog.employeeId || !dialog.ruleId || !(Number(dialog.amount) > 0)))}>{busy ? 'Saving' : dialog.paid ? 'Record it' : 'Take it back'}</Button></>}>
+                    {dialog.problem ? <Notice tone='warn'>{dialog.problem}</Notice> : null}
+                    <p>{dialog.paid ? `For ${year}. A payroll run will not pay this allowance to the person again this year.` : 'A later payroll run this year can pay it again. The record stays, marked taken back.'}</p>
+                    <div className='ux-grid'>
+                        {dialog.paid ? <>
+                            <Field label='Employee'><select value={dialog.employeeId} onChange={(event) => setDialog({ ...dialog, employeeId: event.target.value })}><option value=''>Choose</option>{people.map((person) => <option key={person.i_d} value={person.i_d}>{person.name} ({person.i_d})</option>)}</select></Field>
+                            <Field label='Allowance'><select value={dialog.ruleId} onChange={(event) => setDialog({ ...dialog, ruleId: event.target.value })}><option value=''>Choose</option>{(data?.rules || []).filter((rule) => !rule.archived).map((rule) => <option key={rule.id} value={rule.id}>{rule.name}</option>)}</select></Field>
+                            <Field label='Amount paid (NGN)'><input type='number' min='0' step='0.01' value={dialog.amount} onChange={(event) => setDialog({ ...dialog, amount: event.target.value })} /></Field>
+                        </> : null}
+                        <Field label='Why' wide><input maxLength={300} value={dialog.reason} onChange={(event) => setDialog({ ...dialog, reason: event.target.value })} /></Field>
+                    </div>
+                </Dialog>
+            ) : null}
+        </>
+    )
+}
+
 const Allowances = ({ me, ask, say, rules, figures, reload }) => {
     const [dialog, setDialog] = useState(null)
     const changes = holds(me, 'allowance_management')
@@ -344,6 +422,7 @@ const Allowances = ({ me, ask, say, rules, figures, reload }) => {
                 </TableRoom>
             )}
             {dialog ? <AllowanceForm ask={ask} say={say} rule={dialog.rule} figures={figures} onDone={() => { setDialog(null); reload() }} onClose={() => setDialog(null)} /> : null}
+            <YearlyPaid me={me} ask={ask} say={say} />
         </>
     )
 }
@@ -390,12 +469,13 @@ const Settings = ({ ask, say }) => {
 const HrmPayroll = ({ me, ask, say }) => {
     const views = [
         { key: 'runs', label: 'Runs' },
+        ...(readsPayroll(me) ? [{ key: 'payslips', label: 'Payslips' }] : []),
         ...(holds(me, 'allowance_management') || hasRole(me, 'super_admin', 'hr_admin', 'finance_manager') ? [{ key: 'allowances', label: 'Allowances' }] : []),
         ...(readsPension(me) ? [{ key: 'pension', label: 'Pension' }] : []),
         { key: 'basic', label: 'Before HRM' },
         { key: 'settings', label: 'Settings' },
     ]
-    const [view, setView] = useKept('payroll.view', 'runs')
+    const [view, setView] = useKept('payroll.view', askedView('payroll', views, 'runs'))
     const current = views.some((item) => item.key === view) ? view : 'runs'
     const [runId, setRunId] = useKept('payroll.run', '')
     const [runs, setRuns] = useState(null)
@@ -460,6 +540,7 @@ const HrmPayroll = ({ me, ask, say }) => {
                     </>
                 )
             ) : current === 'allowances' ? <Allowances me={me} ask={ask} say={say} rules={rules} figures={figures} reload={loadRules} />
+                : current === 'payslips' ? <AllPayslips ask={ask} />
                 : current === 'pension' ? <PensionReport ask={ask} />
                 : current === 'basic' ? <BasicHistory ask={ask} />
                 : <Settings ask={ask} say={say} />}

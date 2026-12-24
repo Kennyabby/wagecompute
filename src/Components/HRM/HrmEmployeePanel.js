@@ -2,8 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import { IoAdd, IoCloudUploadOutline, IoDownloadOutline, IoExitOutline, IoOpenOutline } from 'react-icons/io5'
 import { Button, Check, Dialog, Empty, Field, LoadFailed, Loading, Notice, Paged, Picture, SlideOver, Tabs, TableRoom, Tag } from '../Shared/ui/kit'
 import { useKept } from '../Shared/ui/place'
+import SheetExport from '../Shared/lists/SheetExport'
+import { asSheet } from './HrmAttendance'
+import { readsPayroll } from './HrmPayroll'
 import { GROUPS, changesOf, formOf, nameOf } from './hrmEmployeeFields'
-import { EXIT_TYPES, RATINGS, giveFile, hasRole, holds, naira, openDocument, seesPay, showDay, todayInLagos } from './hrmShared'
+import { EXIT_TYPES, RATINGS, countOf, giveFile, hasRole, holds, naira, openDocument, seesPay, showDay, todayInLagos } from './hrmShared'
 
 const PARTS = [['basic', 'Basic'], ['housing', 'Housing'], ['transport', 'Transport'], ['utility', 'Utility'], ['self_maintenance', 'Self maintenance'], ['medical', 'Medical'], ['other', 'Other']]
 const SOURCES = { history: 'Salary history', exception: 'An exception for this person', level: 'The structure for their level' }
@@ -45,6 +48,48 @@ const Breakdown = ({ value, onChange }) => (
     </div>
 )
 
+/** Every payroll month this person was on, newest first, with an export (reference: per-employee payroll history). */
+const PayHistory = ({ ask, id, name }) => {
+    const [data, setData] = useState(null)
+    const [problem, setProblem] = useState('')
+    const [sheet, setSheet] = useState(false)
+    useEffect(() => {
+        let live = true
+        ask('hrm/payroll/employee/history', { employeeId: id }).then((resp) => {
+            if (!live) return
+            if (resp.err || !resp.columns) { setProblem(resp.mess || 'Their pay history could not be loaded.'); setData({ columns: [], rows: [] }); return }
+            setData(resp)
+        })
+        return () => { live = false }
+    }, [ask, id])
+    if (!data) return <Loading label='Loading their pay history' rows={3} />
+    const money = new Set([3, 4, 5, 6, 7, 8])
+    return (
+        <section className='hrm-group'>
+            {problem ? <Notice tone='warn'>{problem}</Notice> : null}
+            <div className='hrm-head'><span className='ux-note'>Every payroll month they were on, newest first. Months not yet approved can still change.</span>{data.rows.length ? <Button small onClick={() => setSheet(true)}><IoDownloadOutline /> Export</Button> : null}</div>
+            {!data.rows.length ? <Empty title='No payroll months yet'>A month shows here once they are on a payroll run.</Empty> : (
+                <Paged rows={data.rows} label='months' size={12} keepAs={`pay ${id}`}>{(page) => (
+                    <TableRoom>
+                        <table className='ux-table'>
+                            <thead><tr>{data.columns.map((heading, index) => <th key={heading} className={money.has(index) ? 'is-number' : undefined}>{heading}</th>)}</tr></thead>
+                            <tbody>{page.map((row) => (
+                                <tr key={`${row[0]}-${row[1]}`}>
+                                    <td>{row[0]}</td><td>{row[1]}</td><td>{row[2] === 'Approved' ? <Tag tone='good'>Approved</Tag> : <Tag tone='warn'>Not approved</Tag>}</td>
+                                    {row.slice(3).map((value, index) => <td key={data.columns[index + 3]} className='is-number'>{naira(value)}</td>)}
+                                </tr>
+                            ))}</tbody>
+                        </table>
+                    </TableRoom>
+                )}</Paged>
+            )}
+            {sheet ? <SheetExport title={`Export pay history for ${name}`} file={`pay history ${id}`} onClose={() => setSheet(false)} choices={[
+                { key: 'all', label: 'Every month', note: 'One row per payroll month.', sheet: 'Pay history', make: async () => asSheet(data) },
+            ]} /> : null}
+        </section>
+    )
+}
+
 const Figures = ({ salary }) => (
     <dl className='ux-facts'>
         <div><dt>Monthly gross</dt><dd>{naira(salary.gross)}</dd></div>
@@ -69,11 +114,13 @@ const HrmEmployeePanel = ({ id, me, ask, say, lists, fileSrc, upload, onSaved, o
     const [extra, setExtra] = useState({ i_d: '', gross: '', grossFrom: todayInLagos() })
     const [problem, setProblem] = useState('')
     const [busy, setBusy] = useState('')
+    const [docSheet, setDocSheet] = useState(false)
     const [asking, setAsking] = useState('') // which dialog is open
     const [history, setHistory] = useState(null)
     const [row, setRow] = useState(null) // the salary row being added or corrected
     const [appraisal, setAppraisal] = useState(null)
     const [exit, setExit] = useState({ type: 'Resigned', date: todayInLagos(), reason: '' })
+    const [rejoinWhy, setRejoinWhy] = useState('')
     const [doc, setDoc] = useState({ docType: '', note: '', expiresOn: '' })
     const fileRef = useRef(null)
     const photoRef = useRef(null)
@@ -130,6 +177,17 @@ const HrmEmployeePanel = ({ id, me, ask, say, lists, fileSrc, upload, onSaved, o
         if (resp.err) { setProblem(resp.mess || 'The exit could not be recorded.'); setAsking(''); return }
         setAsking('')
         say(`Exit recorded. ${resp.accessRemoved ? 'Their sign-in and permissions were taken away.' : 'Their sign-in stops from that date.'}`)
+        onSaved(id)
+        refresh()
+    }
+    const rejoin = async () => {
+        setBusy('Undoing the exit...')
+        const resp = await ask('hrm/employees/rejoin', { id, reason: rejoinWhy })
+        setBusy('')
+        if (resp.err) { setProblem(resp.mess || 'The exit could not be undone.'); setAsking(''); return }
+        setAsking('')
+        setRejoinWhy('')
+        say('Exit undone. They are active again; give them a sign-in if they need one.')
         onSaved(id)
         refresh()
     }
@@ -229,6 +287,7 @@ const HrmEmployeePanel = ({ id, me, ask, say, lists, fileSrc, upload, onSaved, o
     const tabs = [
         { key: 'details', label: 'Details' },
         ...(!isNew && (pay || own) ? [{ key: 'salary', label: 'Salary' }] : []),
+        ...(!isNew && readsPayroll(me) ? [{ key: 'pay', label: 'Pay history' }] : []),
         ...(!isNew && data?.documents ? [{ key: 'documents', label: `Documents (${data.documents.length})` }] : []),
         ...(!isNew && data?.appraisals ? [{ key: 'appraisals', label: 'Appraisals' }] : []),
         ...(!isNew && data?.access ? [{ key: 'access', label: 'Sign-in' }] : []),
@@ -245,6 +304,7 @@ const HrmEmployeePanel = ({ id, me, ask, say, lists, fileSrc, upload, onSaved, o
         <>
             {me?.superAdmin && !own ? <Button variant='danger' className='ux-push' disabled={!!busy} onClick={() => setAsking('delete')}>Delete</Button> : null}
             {canEdit && !exited && !own ? <Button disabled={!!busy} onClick={() => setAsking('exit')}><IoExitOutline /> Record exit</Button> : null}
+            {canEdit && exited && !own && !employee.archived ? <Button disabled={!!busy} onClick={() => setAsking('rejoin')}>Undo the exit</Button> : null}
             {canEdit || own ? <Button disabled={!!busy} onClick={everything}><IoDownloadOutline /> Export their records</Button> : null}
             {canEdit && !exited ? <Button variant='primary' disabled={!!busy} onClick={() => setEditing(true)}>Edit</Button> : <Button onClick={onClose}>Close</Button>}
         </>
@@ -378,6 +438,10 @@ const HrmEmployeePanel = ({ id, me, ask, say, lists, fileSrc, upload, onSaved, o
                                                 <p className='ux-note is-wide'>A photo, PDF, Word, Excel, CSV or text file. Files with scripts or macros are refused.</p>
                                             </div>
                                         ) : null}
+                                        {data.documents.length ? <div className='hrm-head'><span className='ux-note'>{countOf(data.documents.length, 'document', 'documents')}</span><Button small onClick={() => setDocSheet(true)}><IoDownloadOutline /> Export the list</Button></div> : null}
+                                        {docSheet ? <SheetExport title={`Export the documents of ${name}`} file={`documents ${id}`} onClose={() => setDocSheet(false)} choices={[
+                                            { key: 'all', label: 'Every document', note: 'Type, file name, note, expiry and who added it. The files stay in HRM.', sheet: 'Documents', make: async () => asSheet({ columns: ['Type', 'File', 'Note', 'Expires', 'Added on', 'Added by'], rows: data.documents.map((item) => [item.docTypeName || '', item.name || '', item.note || '', item.expiresOn || '', String(item.uploadedAt || '').slice(0, 10), item.uploadedBy || '']) }) },
+                                        ]} /> : null}
                                         {!data.documents.length ? <Empty title='No documents yet' /> : (
                                             <TableRoom>
                                                 <table className='ux-table'>
@@ -401,6 +465,8 @@ const HrmEmployeePanel = ({ id, me, ask, say, lists, fileSrc, upload, onSaved, o
                                         )}
                                     </section>
                                 ) : null}
+
+                                {current === 'pay' ? <PayHistory ask={ask} id={id} name={name} /> : null}
 
                                 {current === 'appraisals' ? (
                                     <section className='hrm-group'>
@@ -441,6 +507,18 @@ const HrmEmployeePanel = ({ id, me, ask, say, lists, fileSrc, upload, onSaved, o
                             </>
                         )}
             </SlideOver>
+
+            {asking === 'rejoin' ? (
+                <Dialog
+                    title={`Undo ${name}'s exit`}
+                    onClose={() => setAsking('')}
+                    onSubmit={rejoin}
+                    footer={<><Button onClick={() => setAsking('')}>Cancel</Button><Button variant='primary' type='submit' disabled={rejoinWhy.trim().length < 3 || !!busy}>Undo the exit</Button></>}
+                >
+                    <p>They become active again and are on payroll runs from the next generate. The exit stays in their history. Their sign-in and permissions do not come back by themselves: give a sign-in from the Sign-in tab if they need one.</p>
+                    <Field wide label='Why'><textarea rows={3} maxLength={300} value={rejoinWhy} onChange={(event) => setRejoinWhy(event.target.value)} /></Field>
+                </Dialog>
+            ) : null}
 
             {asking === 'exit' ? (
                 <Dialog
