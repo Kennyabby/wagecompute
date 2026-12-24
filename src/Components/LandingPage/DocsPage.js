@@ -547,7 +547,7 @@ const DocsPage = () => {
             <p>Loans and salary advances go from the store manager to finance to the HR super admin. The payout goes into the accounts, and each approved payroll run takes the monthly instalment until the loan is repaid.</p>
 
             <h3>My HR and the dashboard</h3>
-            <p>Staff see their own record, payslips, attendance, leave, loans and pension, and nothing of anyone else's. HR and finance land on a dashboard of staff, attendance, leave, pay and loans; managers see their own locations.</p>
+            <p>Staff see their own record, payslips, attendance, leave, loans and pension, and nothing of anyone else's. An owner or admin whose sign-in is not linked to an employee record sees how to link it: put the sign-in in the Email ID of their own record. HR and finance land on a dashboard of staff, attendance, leave, pay and loans; managers see their own locations.</p>
 
             <h3>Asking Epsilon</h3>
             <p>On a workspace moved to HRM, Epsilon reads a month of HRM attendance and the payroll runs and lines, and can explain how one payslip was worked out. It answers with the asker's own HRM access: staff hear only about their own month and approved payslips, managers only about staff at their locations, and the workplace network list still applies.</p>

@@ -10,7 +10,8 @@ import { hasRole, holds, naira, showDay, todayInLagos } from './hrmShared'
 // the total and the monthly amount and decides who may act at each stage
 // (UserModule/HRM/hrmLoans.js); this page never sends figures of its own.
 
-export const seesLoansTab = (me) => !!me?.employee || holds(me, 'loan_management') || hasRole(me, 'super_admin', 'finance_manager', 'store_manager')
+// Own loans live under My HR; this tab is for the people who set up or decide loans.
+export const seesLoansTab = (me) => holds(me, 'loan_management') || hasRole(me, 'super_admin', 'finance_manager', 'store_manager')
 
 const Problem = ({ text }) => (text ? <div className='ux-message'><Notice tone='warn' title='This needs your attention'><span role='alert'>{text}</span></Notice></div> : null)
 const nextMonth = () => {

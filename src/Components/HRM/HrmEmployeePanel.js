@@ -14,8 +14,11 @@ const listLabel = (field, value, lists) => {
     return (lists[field.list] || []).find((entry) => entry.id === value)?.name || 'Not on the list'
 }
 
-const Input = ({ field, value, onChange, lists }) => {
-    const common = { name: field.name, value: value ?? '', onChange }
+// Field hands its child the kit class, the id its label points at and the
+// hint link. This wrapper has to pass them on to the real input, or the field
+// shows in the browser's own style and its label is not tied to it.
+const Input = ({ field, value, onChange, lists, id, className, 'aria-describedby': describedBy }) => {
+    const common = { name: field.name, value: value ?? '', onChange, id, className, 'aria-describedby': describedBy }
     if (field.options) return <select {...common}><option value=''>Not set</option>{field.options.map((option) => <option key={option} value={option}>{option}</option>)}</select>
     if (field.list) {
         const entries = lists[field.list] || []
@@ -337,16 +340,16 @@ const HrmEmployeePanel = ({ id, me, ask, say, lists, fileSrc, upload, onSaved, o
                                                         <Paged rows={history.rows} label='salary rows' size={10} keepAs={`salary ${id}`}>{(page) => (
                                                             <TableRoom>
                                                                 <table className='ux-table'>
-                                                                    <thead><tr><th>From</th><th>Gross</th><th>PAYE</th><th>Pension</th><th>Net</th><th>Why</th><th aria-label='Correct' /></tr></thead>
+                                                                    <thead><tr><th>From</th><th className='is-number'>Gross</th><th className='is-number'>PAYE</th><th className='is-number'>Pension</th><th className='is-number'>Net</th><th>Why</th><th aria-label='Correct' /></tr></thead>
                                                                     <tbody>
                                                                         {page.map((item) => (
                                                                             <tr key={item.id}>
                                                                                 <td data-label='From' className='ux-date'>{showDay(item.effectiveDate)}</td>
-                                                                                <td data-label='Gross'>{naira(item.gross)}{item.byHand ? <> <Tag>By hand</Tag></> : null}</td>
-                                                                                <td data-label='PAYE'>{naira(item.payeMonthly)}</td>
-                                                                                <td data-label='Pension'>{naira(item.pensionMonthly)}</td>
-                                                                                <td data-label='Net'>{naira(item.netSalary)}</td>
-                                                                                <td data-label='Why'>{item.reason || '-'}{item.changes?.length ? <div className='ux-note'>Corrected {item.changes.length === 1 ? 'once' : `${item.changes.length} times`}</div> : null}</td>
+                                                                                <td data-label='Gross' className='is-number'>{naira(item.gross)}{item.byHand ? <> <Tag>By hand</Tag></> : null}</td>
+                                                                                <td data-label='PAYE' className='is-number'>{naira(item.payeMonthly)}</td>
+                                                                                <td data-label='Pension' className='is-number'>{naira(item.pensionMonthly)}</td>
+                                                                                <td data-label='Net' className='is-number'>{naira(item.netSalary)}</td>
+                                                                                <td data-label='Why' className='hrm-why'>{item.reason || '-'}{item.changes?.length ? <div className='ux-note'>Corrected {item.changes.length === 1 ? 'once' : `${item.changes.length} times`}</div> : null}</td>
                                                                                 <td className='is-end'>{canSalary ? <Button small onClick={() => setRow({ id: item.id, gross: item.gross, effectiveDate: item.effectiveDate, reason: '', byHand: !!item.byHand, breakdown: item.byHand ? item.components : {} })}>Correct</Button> : null}</td>
                                                                             </tr>
                                                                         ))}

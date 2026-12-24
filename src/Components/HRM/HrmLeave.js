@@ -10,7 +10,9 @@ import { countOf, hasRole, holds, showDay, todayInLagos } from './hrmShared'
 // balance and decides who may act at each stage (UserModule/HRM/hrmLeave.js);
 // this page shows what it answers and never sends a day count of its own.
 
-export const seesLeaveTab = (me) => !!me?.employee || holds(me, 'leave_request_management') || holds(me, 'leave_approval')
+// Own requests live under My HR, so the Leave tab is only for people who file
+// for others or decide requests. Otherwise staff saw the same list twice.
+export const seesLeaveTab = (me) => holds(me, 'leave_request_management') || holds(me, 'leave_approval')
 
 const Problem = ({ text }) => (text ? <div className='ux-message'><Notice tone='warn' title='This needs your attention'><span role='alert'>{text}</span></Notice></div> : null)
 const statusTag = (request) => {

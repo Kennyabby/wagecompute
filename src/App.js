@@ -17,6 +17,7 @@ import Login from './Components/Login/Login';
 import Signup from './Components/Login/Signup';
 import ForgotPassword from './Components/Login/ForgotPassword';
 import HrmSetupPage from './Components/HRM/HrmSetupPage';
+import HrmAddress from './Components/HRM/HrmAddress';
 import OfflineLicensePortal from './Components/LandingPage/OfflineLicensePortal';
 import OfflineLicensePaymentComplete from './Components/LandingPage/OfflineLicensePaymentComplete';
 import DatabaseNotFound from './Components/LandingPage/DatabaseNotFound';
@@ -4505,6 +4506,8 @@ function App() {
           <Route path='/offline-license/payment-complete' element={<OfflineLicensePaymentComplete />}></Route>
           <Route path='/forgot-password' element={<ForgotPassword />}></Route>
           <Route path='/hrm-setup' element={<HrmSetupPage />}></Route>
+          {/* The reference's page addresses (/hrm/self, /hrm/approvals) open the matching HRM tab. */}
+          <Route path='/hrm/:page' element={<HrmAddress />}></Route>
           <Route path='/database-not-found' element={<DatabaseNotFound isProduction={isProduction} />}></Route>
           <Route path='/license-expired' element={<LicenseExpired />}></Route>
           <Route path='/renew' element={<TenantRenewal />}></Route>

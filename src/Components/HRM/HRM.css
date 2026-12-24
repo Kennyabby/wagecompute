@@ -131,6 +131,13 @@
 }
 .hrm-facts dt { color: var(--color-text-muted, #5f6b7a); }
 .hrm-facts dd { margin: 0; }
+/* Other modules define is-number in their own CSS, so HRM cannot lean on
+   theirs being loaded. Money stays on one line, right-aligned. */
+.ux table.ux-table td.is-number, .ux table.ux-table th.is-number { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ux table.ux-table td.hrm-why { min-width: 220px; }
+/* My record stacks several cards; one label width keeps their values in one line down the page. */
+.ux .hrm-me .hrm-facts { grid-template-columns: 200px 1fr; }
+@media (max-width: 720px) { .ux .hrm-me .hrm-facts { grid-template-columns: minmax(110px, 40%) 1fr; } }
 .ux .hrm-subhead { font-size: var(--ux-section); font-weight: 600; line-height: 1.35; margin: 24px 0 10px; }
 .ux .hrm-subhead:first-child { margin-top: 0; }
 .ux .hrm-note { max-width: 80ch; font-size: var(--ux-note); line-height: 1.45; color: var(--ux-muted); }

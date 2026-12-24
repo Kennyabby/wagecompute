@@ -27,8 +27,10 @@ const landingOf = (me, tabs) => {
     if (!me) return tabs[0]?.key
     if ((me.superAdmin || hasRole(me, 'hr_admin', 'finance_manager')) && has('dashboard')) return 'dashboard'
     if (hasRole(me, 'department_manager', 'store_manager')) return has('leave') ? 'leave' : has('dashboard') ? 'dashboard' : tabs[0]?.key
-    if (has('me')) return 'me'
-    return tabs[0]?.key
+    if (me.employee && has('me')) return 'me'
+    // My HR is always listed; without a linked record it only explains how to
+    // link one, so land on the first tab that does work for this person.
+    return (tabs.find((item) => item.key !== 'me') || tabs[0])?.key
 }
 
 /**
@@ -64,7 +66,10 @@ const HRM = () => {
 
     const tabs = me ? [
         ...(opensDashboard(me) ? [{ key: 'dashboard', label: 'Dashboard' }] : []),
-        ...(me.employee ? [{ key: 'me', label: 'My HR' }] : []),
+        // Shown to everyone. A sign-in not linked to an employee record sees how
+        // to link it, since an owner or admin with no record would otherwise
+        // never find the self-service page at all.
+        { key: 'me', label: 'My HR' },
         ...(holds(me, 'employee_management') || hasRole(me, 'super_admin', 'hr_admin', 'department_manager', 'store_manager') ? [{ key: 'employees', label: 'Employees' }] : []),
         ...(LIST_TABS.some((item) => holds(me, { departments: 'department_management', designations: 'designation_management', locations: 'department_management', levels: 'level_management', housingLevels: 'housing_cost_level_management', banks: 'bank_management', docTypes: 'document_type_management', leaveTypes: 'leave_type_management', holidays: 'holiday_management' }[item.key])) || hasRole(me, 'super_admin', 'hr_admin', 'finance_manager') ? [{ key: 'lists', label: 'Lists' }] : []),
         ...(seesAttendanceTab(me) ? [{ key: 'attendance', label: 'Attendance' }] : []),
@@ -90,7 +95,15 @@ const HRM = () => {
                             <>
                                 <Tabs label='HRM' items={tabs} value={current} onChange={setTab} />
                                 {current === 'dashboard' ? <HrmDashboard ask={ask} onOpen={setTab} />
-                                    : current === 'me' ? <HrmMyHR {...props} fileSrc={fileSrc} company={companyRecord} logoUrl={centralCompany?.logoUrl || ''} />
+                                    : current === 'me' ? (me.employee
+                                        ? <HrmMyHR {...props} fileSrc={fileSrc} company={companyRecord} logoUrl={centralCompany?.logoUrl || ''} />
+                                        : (
+                                            <Card title='My HR'>
+                                                <Empty title='Your sign-in is not linked to an employee record'>
+                                                    My HR shows your own record, payslips, attendance, leave, loans and pension once it is linked. On the Employees tab, open your record and put {me.emailid} in its Email ID. Anyone who can edit employees can do this.
+                                                </Empty>
+                                            </Card>
+                                        ))
                                     : current === 'employees' ? <HrmEmployees {...props} fileSrc={fileSrc} upload={upload} company={companyRecord?.name || company} />
                                     : current === 'lists' ? <HrmLists {...props} />
                                         : current === 'attendance' ? <HrmAttendance {...props} company={companyRecord} logoUrl={centralCompany?.logoUrl || ''} />
