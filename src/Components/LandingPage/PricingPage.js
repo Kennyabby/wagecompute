@@ -1,19 +1,28 @@
-import './SubPages.css'
-import "../Login/Login.css";
+/* ============================================================================
+   Pricing page.
+   ----------------------------------------------------------------------------
+   The billing logic (live plans and module prices from the server, the
+   dependency-aware module picker, workspace lookup, the redirect into the
+   tenant's own billing page and the in-tenant Paystack start) is unchanged
+   from the previous page. The layout is rebuilt on the home page's styles
+   (Home.css, .hp) with the page's own parts in Pricing.css (.pp).
+
+   The calculator total is the amount checkout charges, because it is summed
+   from the same per-module prices the server bills with. The server prices
+   the order again at checkout and its figure is the one charged.
+   ========================================================================= */
+
 import { useState, useEffect, useContext, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import ContextProvider from '../../Resources/ContextProvider'
-import { motion, AnimatePresence } from "framer-motion";
 import MODULE_ICONS from '../../Resources/moduleIcons'
-// Public design system. The billing logic below is unchanged, only the page
-// shell, hero and section chrome move onto the shared components, so the
-// Paystack flow, workspace resolution and module calculator behave exactly
-// as before.
 import PageShell from './ds/PageShell'
-import { Hero, Section, Container, Accordion, Button, ButtonRow } from './ds/DS'
-import { heroImg } from './ds/landingImages'
+import { Accordion, Button } from './ds/DS'
 import MonthsPicker from '../Shared/Billing/MonthsPicker'
 import { withDependencies, toggleModuleSelection, neededByNote, freeModulesFor } from '../../Resources/moduleSelection'
+import './ds/ds.css'
+import './Home.css'
+import './Pricing.css'
 
 const PRICING_SECTIONS = [
   { id: 'plans', label: 'Plans' },
@@ -29,6 +38,19 @@ const FREE_TRIAL_DAYS = 14
 const formatCurrency = (value) => `NGN ${Number(value || 0).toLocaleString()}`
 
 const EpsilonIcon = MODULE_ICONS.epsilon
+
+// Headings for the server catalogue's categories, in the order a business
+// usually adds them. A category the server adds later still shows, under
+// its own key, after these.
+const CATEGORY_NAMES = {
+  sales: 'Selling',
+  ops: 'Stock and buying',
+  accounting: 'Accounting',
+  hr: 'People and pay',
+  services: 'Hospitality',
+  integrations: 'Connections',
+}
+const CATEGORY_ORDER = Object.keys(CATEGORY_NAMES)
 
 const RESERVED_SUBDOMAINS = new Set(['www', 'api', 'app', 'server', 'wcdatabase', 'docs', 'doc', 'admin', 'localhost'])
 
@@ -74,33 +96,42 @@ const buildWorkspacePricingUrl = (subdomain, modules = [], months = 1) => {
   return `${protocol}//${subdomain}.${rootDomain}/pricing${query}`
 }
 
+// The part after the workspace name in its address, shown beside the field
+// so people type only their own part.
+const addressSuffix = () => {
+  const hostname = window.location.hostname || ''
+  if (hostname === 'localhost' || hostname === '127.0.0.1' || hostname.endsWith('.localhost')) return '.localhost'
+  const parts = hostname.split('.').filter(Boolean)
+  return `.${parts.length >= 2 ? parts.slice(-2).join('.') : hostname}`
+}
 
 const getAppInitials = (name) => {
   if (!name) return ''
   const parts = name.split(' ').filter(Boolean)
-  if (parts.length === 1) return parts[0].slice(0,2).toUpperCase()
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
   return (parts[0][0] + (parts[1][0] || '')).toUpperCase()
 }
 
 const PricingPage = () => {
   const { storePath, fetchServer, server } = useContext(ContextProvider)
   const navigate = useNavigate()
-  // (FAQ open/close state now lives inside the shared Accordion component.)
   const [selectedPlan, setSelectedPlan] = useState('standard')
   // Months paid for up front, 1 to 12, sent with the checkout.
   const [months, setMonths] = useState(1)
+  // Planning only. Every plan has unlimited users, and the panel says the
+  // price is the same at any size, which is the point of showing it.
   const [teamSize, setTeamSize] = useState(8)
   const [checkoutForm, setCheckoutForm] = useState({
     workspaceSubdomain: '',
   })
-  
-  const [message, setMessage] = useState("")
-  const [messageType, setMessageType] = useState("error") // 'success' | 'info' | 'error' | 'warning'
+
+  const [message, setMessage] = useState('')
+  const [messageType, setMessageType] = useState('error') // 'success' | 'info' | 'error' | 'warning'
 
   const showMsg = (msg, type = 'error') => {
     setMessage(msg)
     setMessageType(type)
-    setTimeout(() => setMessage(""), 5000)
+    setTimeout(() => setMessage(''), 5000)
   }
   const [selectedOptionalApps, setSelectedOptionalApps] = useState([])
   const [checkoutState, setCheckoutState] = useState({
@@ -115,11 +146,13 @@ const PricingPage = () => {
   const [liveStandardPlan, setLiveStandardPlan] = useState(null)
   const [liveTrialDays, setLiveTrialDays] = useState(FREE_TRIAL_DAYS)
   // Real module catalog + per-module pricing, fetched from the server (see
-  // wageserver/UserModule/Billing/moduleCatalog.js), this used to be a
-  // hardcoded, drifted-out-of-sync copy of the app's real 18 module routes
-  // with a purely decorative price estimate that was never sent to checkout.
+  // wageserver/UserModule/Billing/moduleCatalog.js).
   const [moduleCatalog, setModuleCatalog] = useState([])
   const [modulePricing, setModulePricing] = useState({})
+  // Loading, failed and loaded are shown differently, so a slow or failed
+  // price list never reads as "no modules" or "NGN 0".
+  const [catalogState, setCatalogState] = useState('loading')
+  const [catalogTry, setCatalogTry] = useState(0)
   const [workspaceCheck, setWorkspaceCheck] = useState({
     checking: false,
     exists: null,
@@ -147,66 +180,66 @@ const PricingPage = () => {
   }, [server])
 
   useEffect(() => {
+    let cancelled = false
     const loadModuleCatalog = async () => {
+      setCatalogState('loading')
       try {
         const response = await fetch(`${server}/platform-modules`)
         const data = await response.json()
+        if (cancelled) return
         if (data.ok) {
           setModuleCatalog(Array.isArray(data.catalog) ? data.catalog : [])
           setModulePricing(data.pricing || {})
+          setCatalogState('ready')
+        } else {
+          setCatalogState('failed')
         }
       } catch (err) {
         console.error('Failed to load module catalog', err)
+        if (!cancelled) setCatalogState('failed')
       }
     }
     loadModuleCatalog()
-  }, [server])
+    return () => { cancelled = true }
+  }, [server, catalogTry])
 
-  // Cheapest single standard-tier module, used as the "From ₦X/mo" floor on
-  // the Standard plan card. The old flat `liveStandardPlan.amountNaira` price
-  // shown here directly contradicted the module calculator lower on the same
-  // page (a tenant selecting 2 of 12 modules would see one number up top and
-  // a much lower one in the calculator), modular pricing has no single
-  // "the" price, so the card now points at the calculator instead of quoting
-  // a number that isn't actually what most tenants would pay.
-  // 'epsilon' excluded, its price is per-seat, not a flat monthly module
-  // price, so it can't be meaningfully compared against the rest here.
+  // Cheapest single standard-tier module, used as the "From" floor on the
+  // Standard plan card. Modular pricing has no single price, so the card
+  // points at the calculator rather than quoting a figure most tenants would
+  // not pay. Epsilon is excluded because it is priced per seat.
   const standardTierPrices = moduleCatalog.filter(a => a.tier === 'standard' && a.key !== 'epsilon').map(a => Number(modulePricing[a.key]) || 0).filter(Boolean)
   const cheapestModuleNaira = standardTierPrices.length ? Math.min(...standardTierPrices) : (liveStandardPlan?.amountNaira ?? FALLBACK_STANDARD_PRICE)
 
   const plans = useMemo(() => ([
     {
       key: 'free',
-      name: 'Free Trial',
-      priceLabel: '0',
+      name: 'Free trial',
+      priceLabel: 'NGN 0',
       period: `for ${liveTrialDays} days`,
-      desc: 'Every module unlocked, free, while you set up and test the workspace.',
-      highlight: false,
-      badge: 'Best for first setup',
+      desc: 'Every module unlocked while you set up and test the workspace.',
       features: [
-        `${liveTrialDays}-day free access to every module in the catalog`,
-        'Unlimited users can explore the same tenant workspace',
-        'Core apps, accounting, approvals, dashboard summaries, and offline sync',
+        `${liveTrialDays} days of every module in the catalogue`,
+        'Unlimited users in the same workspace',
+        'Core apps, accounting, approvals, dashboard and offline sync',
         'Choose which modules to keep before your first payment',
       ],
-      cta: 'Start Free Trial',
+      cta: 'Start the free trial',
       action: () => navigate('/signup'),
     },
     {
       key: 'standard',
       name: liveStandardPlan?.name || 'Standard',
       priceLabel: `From ${formatCurrency(cheapestModuleNaira)}`,
-      period: '/month',
+      period: 'a month, per module',
       desc: 'Core apps are free forever. Add only the operational and accounting modules your business needs.',
       highlight: true,
-      badge: 'Pay only for what you use',
       features: [
-        'Unlimited users on one tenant workspace',
-        'Core apps always free: Dashboard, Employees, Departments, Positions, Attendance, Settings',
-        'Add modules individually: POS, Sales, Inventory, Payroll, Purchase, Accounting and more',
-        'Add more modules anytime; the new price applies from your next renewal',
+        'Unlimited users in one workspace',
+        'Always free: Dashboard, Employees, Departments, Positions, Attendance, Settings',
+        'Add modules one by one: POS, Sales, Inventory, Payroll, Purchase, Accounting and more',
+        'Add modules at any time; the new price applies from your next renewal',
       ],
-      cta: 'Build Your Plan',
+      cta: 'Build your plan',
       action: () => {
         setSelectedPlan('standard')
         document.getElementById('pricing-checkout')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -217,17 +250,15 @@ const PricingPage = () => {
       name: 'Enterprise',
       priceLabel: 'Custom',
       period: '',
-      desc: 'For advanced rollouts, implementation partnerships, and specialized operating models.',
-      highlight: false,
-      badge: 'Custom scope',
+      desc: 'For large rollouts, implementation partnerships and specialised ways of operating.',
       features: [
-        'Custom onboarding and rollout sequencing',
+        'Custom onboarding and rollout order',
         'Commercial terms for large teams and special deployments',
-        'Tailored implementation support and account management',
-        'Scoping for bespoke integrations and operational extensions',
+        'Implementation support and a named account manager',
+        'Scoping for bespoke integrations and extensions',
       ],
-      cta: 'Talk to Sales',
-      action: () => navigate('/help'),
+      cta: 'Talk to sales',
+      action: () => navigate('/contact'),
     },
   ]), [navigate, liveStandardPlan, liveTrialDays, cheapestModuleNaira])
 
@@ -257,19 +288,18 @@ const PricingPage = () => {
   const comparison = [
     { feature: 'Users', free: 'Unlimited', standard: 'Unlimited', enterprise: 'Custom' },
     { feature: 'Core apps', free: 'Included', standard: 'Always free', enterprise: 'Always free' },
-    { feature: 'Operational & accounting modules', free: 'All unlocked during trial', standard: 'Pay per module enabled', enterprise: 'All modules + bespoke scope' },
-    { feature: 'Trial / billing', free: `${FREE_TRIAL_DAYS}-day trial`, standard: 'Modular monthly plan', enterprise: 'Custom quote' },
-    { feature: 'Dashboard summaries', free: 'Live', standard: 'Live', enterprise: 'Live + tailored rollout' },
+    { feature: 'Operational and accounting modules', free: 'All unlocked during the trial', standard: 'Pay per module chosen', enterprise: 'All modules plus bespoke scope' },
+    { feature: 'Trial and billing', free: `${liveTrialDays}-day trial`, standard: 'Monthly, or up to 12 months ahead', enterprise: 'Custom quote' },
+    { feature: 'Dashboard summaries', free: 'Live', standard: 'Live', enterprise: 'Live, with a tailored rollout' },
     { feature: 'Offline support', free: 'Included', standard: 'Included', enterprise: 'Included' },
-    { feature: 'Approvals & workflow', free: 'Included', standard: 'Included', enterprise: 'Included' },
-    { feature: 'Commercial model', free: 'Zero upfront', standard: 'Pay only for enabled modules', enterprise: 'Custom quote' },
+    { feature: 'Approvals and workflow', free: 'Included', standard: 'Included', enterprise: 'Included' },
+    { feature: 'Commercial model', free: 'Nothing up front', standard: 'Pay only for modules chosen', enterprise: 'Custom quote' },
   ]
 
   const calculator = useMemo(() => {
     const activePlan = selectedPlan === 'free' ? 'free' : 'standard'
 
     if (activePlan === 'free') {
-      // Free tier: core + basic HR + basic accounting = 0 cost
       const freeApps = freeModulesFor(moduleCatalog, [])
       return {
         activePlan,
@@ -282,10 +312,8 @@ const PricingPage = () => {
     }
 
     // Standard tier: real per-module pricing (server-provided), the actual
-    // amount charged at checkout is this same sum, not a proportional guess.
-    // 'epsilon' is excluded, it's a per-seat add-on with its own dedicated
-    // purchase flow (inside the tenant, Settings > Billing), never part of
-    // this flat per-module picker/estimate.
+    // amount charged at checkout is this same sum. Epsilon is excluded, it is
+    // a per-seat add-on bought inside the workspace.
     const standardApps = moduleCatalog.filter(a => a.tier === 'standard' && a.key !== 'epsilon')
     // The free HR modules are the ones of the family picked: HRM brings its
     // own in place of basic Employees, Departments, Positions and Attendance.
@@ -304,14 +332,24 @@ const PricingPage = () => {
       appCount: allSelectedApps.length,
       appsList: allSelectedApps.map(a => a.name),
       selectedApps: selectedStandardApps.map(a => a.key),
+      selectedStandard: selectedStandardApps,
+      freeApps: coreApps,
       standardAppCount: standardApps.length,
       selectedStandardCount: selectedStandardApps.length,
     }
   }, [months, selectedPlan, selectedOptionalApps, modulePricing, moduleCatalog])
 
-  // Title and hash scrolling are both handled by PageShell now, it sets the
-  // document title from its `title` prop and eases to any hash in the URL,
-  // including the /pricing#epsilon links in the header and on the home page.
+  // Priced modules grouped under the catalogue's own categories.
+  const groupedModules = useMemo(() => {
+    const priced = moduleCatalog.filter(a => a.tier === 'standard' && a.key !== 'epsilon')
+    const keys = [...CATEGORY_ORDER, ...new Set(priced.map(a => a.category).filter(c => !CATEGORY_ORDER.includes(c)))]
+    return keys
+      .map((key) => ({ key, name: CATEGORY_NAMES[key] || key.charAt(0).toUpperCase() + key.slice(1), apps: priced.filter(a => (a.category || 'other') === key) }))
+      .filter((g) => g.apps.length)
+  }, [moduleCatalog])
+
+  // Title and hash scrolling are both handled by PageShell, including the
+  // /pricing#epsilon links in the header and on the home page.
   useEffect(() => {
     storePath('pricing')
   }, [storePath])
@@ -330,9 +368,9 @@ const PricingPage = () => {
   }, [])
 
   // Re-select whatever module selection was carried across from the public
-  // marketing pricing page's redirect (see buildWorkspacePricingUrl), needs
-  // the catalog loaded first to validate/resolve against real keys.
-  // The months chosen there come across too, within what checkout allows.
+  // pricing page's redirect (see buildWorkspacePricingUrl). Needs the
+  // catalogue loaded first to check the keys. The months come across too,
+  // within what checkout allows.
   useEffect(() => {
     const carried = Math.floor(Number(new URLSearchParams(window.location.search).get('months')))
     if (carried >= 1 && carried <= 12) setMonths(carried)
@@ -421,7 +459,7 @@ const PricingPage = () => {
         loading: false,
         verifying: false,
         type: 'error',
-        message: 'Enter the tenant workspace subdomain first so we can route you into the correct billing environment.',
+        message: 'Enter your workspace address first, so you are taken to the right workspace to pay.',
         reference: '',
         paystackMode: '',
       })
@@ -432,7 +470,7 @@ const PricingPage = () => {
       loading: true,
       verifying: false,
       type: 'info',
-      message: 'Checking workspace and preparing your tenant billing redirect...',
+      message: 'Checking the workspace and preparing the move to its billing page...',
       reference: '',
       paystackMode: '',
     })
@@ -443,7 +481,7 @@ const PricingPage = () => {
         loading: false,
         verifying: false,
         type: 'error',
-        message: 'We could not find that workspace subdomain. Start a free trial instead, or confirm the tenant URL.',
+        message: 'There is no workspace at that address. Check the spelling, or start a free trial instead.',
         reference: '',
         paystackMode: '',
       })
@@ -455,13 +493,13 @@ const PricingPage = () => {
       loading: true,
       verifying: false,
       type: 'info',
-      message: 'Workspace located. Creating order and redirecting to checkout...',
+      message: 'Workspace found. Creating the order and opening checkout...',
       reference: '',
       paystackMode: '',
     })
 
     try {
-      // If we are already on the tenant host, initialize subscription here (tenant endpoint requires auth)
+      // Already on the tenant host: start the subscription here (the tenant endpoint requires sign-in).
       const currentHostSubdomain = detectWorkspaceSubdomain()
       if (currentHostSubdomain && currentHostSubdomain === subdomain) {
         const payload = {
@@ -470,31 +508,28 @@ const PricingPage = () => {
         }
         const initResp = await fetchServer('POST', payload, 'billing/initializeTenantSubscription', server)
         if (initResp?.err || !initResp?.authorizationUrl) {
-          setCheckoutState({ loading: false, verifying: false, type: 'error', message: initResp?.mess || initResp?.message || 'Could not initiate checkout.', reference: '', paystackMode: '' })
+          setCheckoutState({ loading: false, verifying: false, type: 'error', message: initResp?.mess || initResp?.message || 'Could not start checkout.', reference: '', paystackMode: '' })
           return
         }
         window.location.href = initResp.authorizationUrl
         return
       }
 
-      // Otherwise, redirect the visitor into the tenant pricing page so the tenant flow can initialize checkout there
+      // Otherwise send the visitor to the tenant's own pricing page, where checkout starts.
       const targetUrl = buildWorkspacePricingUrl(subdomain, selectedOptionalApps, months)
-      setCheckoutState({ loading: true, verifying: false, type: 'info', message: `Workspace located. Redirecting you to ${targetUrl} so subscription checkout happens inside the tenant billing settings.`, reference: '', paystackMode: '' })
+      setCheckoutState({ loading: true, verifying: false, type: 'info', message: `Workspace found. Taking you to ${targetUrl} so payment happens inside the workspace billing settings.`, reference: '', paystackMode: '' })
       window.location.href = targetUrl
       return
     } catch (err) {
-      setCheckoutState({ loading: false, verifying: false, type: 'error', message: err?.message || 'Unexpected error creating order', reference: '', paystackMode: '' })
+      setCheckoutState({ loading: false, verifying: false, type: 'error', message: err?.message || 'Something went wrong creating the order.', reference: '', paystackMode: '' })
     }
   }
 
-    // -----------------------
-    // App selection helpers
-    // -----------------------
   const resolveSelectionWithDeps = (selection) => {
-    // Client-side optimistic expansion only, for snappy checkbox behavior.
-    // The server (moduleCatalog.js's resolveModuleDependencies) always
-    // re-resolves and is the one whose output is actually billed/persisted.
-    // Only standard tier apps are kept: free tier is always included.
+    // Client-side expansion only, so the checkboxes respond at once. The
+    // server (moduleCatalog.js's resolveModuleDependencies) always resolves
+    // again and its result is the one billed. Only standard modules are kept:
+    // free ones are always included.
     return withDependencies(moduleCatalog, selection).filter((k) => {
       const app = moduleCatalog.find(x => x.key === k)
       return app && app.tier === 'standard'
@@ -505,420 +540,388 @@ const PricingPage = () => {
     setSelectedOptionalApps((prev) => resolveSelectionWithDeps(toggleModuleSelection(moduleCatalog, prev, key)))
   }
 
+  const nameOf = (key) => (moduleCatalog.find(x => x.key === key) || {}).name || key
+  const toCalculator = () => document.getElementById('pricing-checkout')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+
+  const workspaceStatus = workspaceCheck.checking
+    ? { tone: '', title: 'Checking the workspace...', text: '' }
+    : workspaceCheck.exists === true
+      ? { tone: 'is-good', title: 'Workspace found', text: workspaceCheck.companyName ? `This is the workspace for ${workspaceCheck.companyName}.` : 'Payment continues inside this workspace.' }
+      : workspaceCheck.exists === false
+        ? { tone: 'is-bad', title: 'No workspace at this address', text: 'Check the spelling, or start a free trial to create one.' }
+        : workspaceCheck.detectedFromHost
+          ? { tone: 'is-good', title: 'Filled in from this address', text: 'You are already on a workspace address, so payment can continue here.' }
+          : { tone: '', title: '', text: 'Type the first part of your workspace address. You will be taken to its billing page to pay.' }
+
+  const renderPicker = () => {
+    if (catalogState === 'loading') {
+      return (
+        <div className='pp-state' role='status'>
+          <span className='pp-spinner' aria-hidden='true' />
+          Loading modules and prices...
+        </div>
+      )
+    }
+    if (catalogState === 'failed') {
+      return (
+        <div className='pp-state is-bad' role='alert'>
+          <div>
+            <strong>The module prices did not load.</strong>
+            <span>Check your connection, then try again.</span>
+          </div>
+          <button type='button' className='ds-btn secondary sm' onClick={() => setCatalogTry((n) => n + 1)}>Load the prices again</button>
+        </div>
+      )
+    }
+    if (!groupedModules.length) {
+      return <div className='pp-state'>No priced modules are on sale right now. Contact sales to set up a plan.</div>
+    }
+    return (
+      <div className='pp-groups'>
+        {groupedModules.map((group) => (
+          <fieldset key={group.key} className='pp-group'>
+            <legend>{group.name}</legend>
+            <ul>
+              {group.apps.map((app) => {
+                const Icon = MODULE_ICONS[app.key]
+                const lockedNote = neededByNote(moduleCatalog, selectedOptionalApps, app.key)
+                const checked = selectedOptionalApps.includes(app.key)
+                return (
+                  <li key={app.key}>
+                    <label className={`pp-mod${checked ? ' is-on' : ''}${lockedNote ? ' is-locked' : ''}`}>
+                      <input
+                        type='checkbox'
+                        checked={checked}
+                        disabled={!!lockedNote}
+                        onChange={() => toggleOptionalApp(app.key)}
+                      />
+                      <span className='pp-mod-icon' aria-hidden='true'>{Icon ? <Icon /> : getAppInitials(app.name)}</span>
+                      <span className='pp-mod-main'>
+                        <span className='pp-mod-top'><span className='pp-mod-name'>{app.name}</span><span className='pp-mod-price'>{formatCurrency(modulePricing[app.key])}<small> a month</small></span></span>
+                        {app.deps && app.deps.length > 0 && <span className='pp-mod-note'>Needs {app.deps.map(nameOf).join(', ')}</span>}
+                        {lockedNote && <span className='pp-mod-note is-lock'>{lockedNote}</span>}
+                      </span>
+                    </label>
+                  </li>
+                )
+              })}
+            </ul>
+            {group.key === 'hr' && <p className='pp-group-note'>Payroll and HRM are alternatives. Picking one takes the other off.</p>}
+            {group.key === 'accounting' && <p className='pp-group-note'>Journals and Reports give you the chart of accounts, ledgers, trial balance, balance sheet and profit and loss.</p>}
+          </fieldset>
+        ))}
+      </div>
+    )
+  }
+
+  const statusMessage = checkoutState.message || message
+  // A total of NGN 0 while the prices are missing would read as free.
+  const pricesMissing = selectedPlan === 'standard' && catalogState !== 'ready'
+
   return (
     <PageShell
-      title="Pricing | Enterprise Compute"
-      description="Per-module pricing with unlimited users on every plan. Six core modules free permanently, a 14-day trial with everything unlocked, and a calculator that shows the exact checkout amount."
+      title='Pricing | Enterprise Compute'
+      description='Per-module pricing with unlimited users on every plan. Six core modules free permanently, a 14-day trial with everything unlocked, and a calculator that shows the exact checkout amount.'
       breadcrumbs={[{ name: 'Home', to: '/' }, { name: 'Pricing' }]}
-      subnavTitle="Pricing"
+      subnavTitle='Pricing'
       sections={PRICING_SECTIONS}
       subnavCta={{ label: 'Start free trial', to: '/signup' }}
     >
-      <Hero
-        eyebrow="Platform pricing"
-        title="Pay only for the modules your business actually uses"
-        lede={`Core apps are free on every workspace, permanently. Try the full catalogue free for ${liveTrialDays} days, then build a plan from only the operational and accounting modules you need. Add more at any time, and the new price applies from your next renewal.`}
-        image={heroImg('businessFinance')}
-      >
-        <div className="sp-badge-row sp-badge-row-start">
-          <span className="sp-plan-chip">{liveTrialDays}-day free trial</span>
-          <span className="sp-plan-chip">Unlimited users</span>
-          <span className="sp-plan-chip">Pay per module</span>
-          <span className="sp-plan-chip">Secure Paystack billing</span>
-        </div>
-      </Hero>
-
-      {(checkoutState.message || checkoutState.verifying) && (
-        <section className="ec-section">
-          <div className={`sp-status-banner ${checkoutState.type || 'info'}`}>
-            <strong>{checkoutState.type === 'success' ? 'Payment Confirmed' : checkoutState.type === 'error' ? 'Checkout Update' : 'Subscription Status'}</strong>
-            <p>{checkoutState.message}</p>
-            {checkoutState.reference ? <span>Reference: {checkoutState.reference}</span> : null}
-            {checkoutState.paystackMode ? <span>Paystack mode: {checkoutState.paystackMode}</span> : null}
+      <div className='hp pp'>
+        {/* ---------------------------------------------------------- hero -- */}
+        <section className='pp-hero'>
+          <div className='hp-wrap pp-hero-grid'>
+            <div>
+              <p className='hp-eyebrow'>Pricing</p>
+              <h1 className='hp-h1'>Pay for the modules you run. Every user is included.</h1>
+              <p className='hp-lede'>
+                Core apps are free on every workspace, permanently. Try the whole catalogue free for {liveTrialDays} days,
+                then keep only the operational and accounting modules you need. Add more at any time, and the new price
+                applies from your next renewal.
+              </p>
+              <div className='hp-actions'>
+                <Button variant='primary' size='lg' to='/signup' navigate={navigate}>Start the free trial</Button>
+                <Button variant='secondary' size='lg' onClick={toCalculator}>Build your plan</Button>
+              </div>
+            </div>
+            <ol className='pp-steps' aria-label='How paying works'>
+              <li>
+                <strong>Try everything for {liveTrialDays} days</strong>
+                <span>Every module unlocked. No card needed to begin.</span>
+              </li>
+              <li>
+                <strong>Choose what to keep</strong>
+                <span>Core apps stay free. You pick the priced modules before your first payment.</span>
+              </li>
+              <li>
+                <strong>Pay for 1 to 12 months</strong>
+                <span>Through Paystack, inside your own workspace. The payment is confirmed against your workspace order.</span>
+              </li>
+            </ol>
           </div>
         </section>
-      )}
 
-      <section className="ec-section" id="plans">
-        <div className="sp-pricing-grid">
-          {plans.map((plan) => (
-            <div
-              key={plan.key}
-              className={`sp-pricing-card ${plan.highlight ? 'featured' : 'supporting'} ${selectedPlan === plan.key ? 'sp-pricing-card-selected' : ''}`}
-              onClick={() => setSelectedPlan(plan.key)}
-            >
-              <div className="sp-pricing-badge-row">
-                <div className="sp-pricing-mini-badge">{plan.badge}</div>
-                {plan.highlight ? <div className="sp-popular-badge">Best Fit for Live Teams</div> : null}
-              </div>
-              <h3>{plan.name}</h3>
-              <div className="sp-price">
-                <span className="sp-amount">{plan.priceLabel}</span>
-                {plan.period ? <span className="sp-period">{plan.period}</span> : null}
-              </div>
-              <p className="sp-plan-desc">{plan.desc}</p>
-              <button className={`sp-plan-cta ${plan.highlight ? 'primary' : ''}`} onClick={plan.action}>
-                {plan.cta}
-              </button>
-              <ul className="sp-feature-list">
-                {plan.features.map((feature) => (
-                  <li key={feature}>
-                    <span className="sp-check">+</span>
-                    {feature}
-                  </li>
-                ))}
-              </ul>
+        {/* --------------------------------------------------------- plans -- */}
+        <section className='hp-section pp-plans-section' id='plans' aria-label='Plans'>
+          <div className='hp-wrap'>
+            <div className='pp-plans'>
+              {plans.map((plan) => (
+                <article
+                  key={plan.key}
+                  className={`pp-plan${plan.highlight ? ' is-main' : ''}${selectedPlan === plan.key ? ' is-picked' : ''}`}
+                  onClick={() => { if (plan.key !== 'enterprise') setSelectedPlan(plan.key) }}
+                >
+                  {plan.highlight && <span className='pp-plan-flag'>Most workspaces</span>}
+                  <h2 className='hp-h4'>{plan.name}</h2>
+                  <div className='pp-price'>
+                    {plan.key === 'standard' && catalogState === 'loading'
+                      ? <span className='pp-price-wait'>Loading price...</span>
+                      : <strong>{plan.priceLabel}</strong>}
+                    {plan.period && <span>{plan.period}</span>}
+                  </div>
+                  <p className='pp-plan-desc'>{plan.desc}</p>
+                  <button type='button' className={`ds-btn ${plan.highlight ? 'primary' : 'secondary'} pp-plan-cta`} onClick={(e) => { e.stopPropagation(); plan.action() }}>
+                    {plan.cta}
+                  </button>
+                  <ul className='hp-ticks is-plain'>
+                    {plan.features.map((feature) => <li key={feature}>{feature}</li>)}
+                  </ul>
+                </article>
+              ))}
             </div>
-          ))}
-        </div>
-      </section>
+          </div>
+        </section>
 
-      <section className="ec-section" id="pricing-checkout">
-        <div className="sp-checkout-shell">
-          <div className="sp-checkout-grid-layout">
-            <div className="sp-checkout-card sp-calculator-card">
-              <div className="ec-section-kicker">Plan Calculator</div>
-              <h2>Build your plan and see the exact monthly cost</h2>
-              <p>
-                Pick your modules below and the total updates live. This is the exact amount charged at checkout,
-                not an estimate. Team size never changes the price: every plan includes unlimited users.
-              </p>
+        {/* ---------------------------------------------------- calculator -- */}
+        <section className='hp-section is-soft' id='pricing-checkout' aria-labelledby='pp-calc'>
+          <div className='hp-wrap'>
+            <div className='hp-head'>
+              <div>
+                <p className='hp-eyebrow'>Plan calculator</p>
+                <h2 className='hp-h2' id='pp-calc'>Build your plan and see the exact monthly cost</h2>
+              </div>
+              <div className='hp-head-side'>
+                <p className='hp-sub'>
+                  Tick the modules you need and the total updates as you go. It is the amount charged at checkout,
+                  not an estimate. Modules another one needs are added for you, so picking Sales also adds Inventory.
+                </p>
+              </div>
+            </div>
 
-              <div className="sp-calculator-controls">
-                <div className="sp-billing-toggle">
-                  <button
-                    className={selectedPlan === 'free' ? 'active' : ''}
-                    onClick={() => setSelectedPlan('free')}
-                    type="button"
-                  >
-                    Free Trial
-                  </button>
-                  <button
-                    className={selectedPlan === 'standard' ? 'active' : ''}
-                    onClick={() => setSelectedPlan('standard')}
-                    type="button"
-                  >
-                    Standard
-                  </button>
+            <div className='pp-calc'>
+              <div className='pp-calc-main'>
+                <div className='pp-calc-bar'>
+                  <div className='pp-seg' role='group' aria-label='Plan'>
+                    <button type='button' aria-pressed={selectedPlan === 'free'} className={selectedPlan === 'free' ? 'is-on' : ''} onClick={() => setSelectedPlan('free')}>Free trial</button>
+                    <button type='button' aria-pressed={selectedPlan === 'standard'} className={selectedPlan === 'standard' ? 'is-on' : ''} onClick={() => setSelectedPlan('standard')}>Standard</button>
+                  </div>
+                  {selectedPlan === 'standard' && <MonthsPicker months={months} onChange={setMonths} label='Pay for' />}
                 </div>
 
-                {selectedPlan === 'standard' && (
-                  <div className="sp-billing-toggle-wrapper">
-                    <MonthsPicker months={months} onChange={setMonths} label='Pay for' />
+                {/* On narrow screens the summary sits below the list, so the running
+                    total follows the list down the screen. */}
+                {selectedPlan === 'standard' && catalogState === 'ready' && (
+                  <div className='pp-dock'>
+                    <span><b>{formatCurrency(calculator.billedTotal)}</b> {months === 1 ? 'a month' : `for ${months} months`}</span>
+                    <button type='button' className='ds-btn primary sm' onClick={() => document.getElementById('pp-summary')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>Review and pay</button>
+                  </div>
+                )}
+                {selectedPlan === 'standard' ? renderPicker() : (
+                  <div className='pp-trial'>
+                    <h3 className='hp-h4'>Every module is unlocked during the trial</h3>
+                    <p className='hp-body'>
+                      Set up the workspace, invite your team, test your own workflows and confirm the fit before any payment.
+                      Warning banners appear before the trial ends, and you can move to a paid plan at any time before the
+                      workspace is paused.
+                    </p>
+                    <button type='button' className='ds-btn secondary' onClick={() => setSelectedPlan('standard')}>See module prices</button>
                   </div>
                 )}
               </div>
 
-              <div className="sp-calculator-summary-grid">
-                <div className="sp-calculator-summary-card highlight">
-                  <span>{months === 1 ? 'Monthly cost' : `Total for ${months} months`}</span>
-                  <strong>{formatCurrency(calculator.billedTotal)}</strong>
-                  <p>{calculator.activePlan === 'free' ? 'No upfront charge during trial.' : (months === 1 ? 'Exact Paystack checkout amount for the modules selected below.' : `${months} months prepaid at ${formatCurrency(calculator.monthlyTotal)} a month.`)}</p>
+              <aside className='pp-summary' aria-labelledby='pp-summary'>
+                <h3 className='pp-summary-title' id='pp-summary'>Your plan</h3>
+                <div className='pp-total'>
+                  <span>{calculator.activePlan === 'free' ? 'During the trial' : (months === 1 ? 'Monthly cost' : `Total for ${months} months`)}</span>
+                  <strong aria-live='polite' className={pricesMissing ? 'is-wait' : ''}>{pricesMissing ? (catalogState === 'failed' ? 'Prices not loaded' : 'Loading prices...') : formatCurrency(calculator.billedTotal)}</strong>
+                  <small>
+                    {calculator.activePlan === 'free'
+                      ? `Nothing to pay for ${liveTrialDays} days.`
+                      : (months === 1 ? 'The Paystack checkout amount for the modules ticked.' : `${months} months paid ahead at ${formatCurrency(calculator.monthlyTotal)} a month.`)}
+                  </small>
                 </div>
-                <div className="sp-calculator-summary-card">
-                  <span>Selected plan</span>
-                  <strong>{calculator.activePlan === 'free' ? 'Free Trial' : 'Standard'}</strong>
-                  <p>{calculator.activePlan === 'free' ? `${FREE_TRIAL_DAYS}-day full-access trial` : 'Unlimited users + selected modules'}</p>
-                </div>
-                <div className="sp-calculator-summary-card">
-                  <span>Modules included</span>
-                  <strong>{calculator.appCount}</strong>
-                  <p>Free core apps + selected operational and accounting modules</p>
-                </div>
-                <div className="sp-calculator-summary-card">
-                  <span>Users</span>
-                  <strong>Unlimited</strong>
-                  <p>Every plan includes unlimited users in your workspace</p>
-                </div>
-              </div>
 
-              <div className="sp-optional-apps-card">
-                <div className="ec-section-kicker">Modules</div>
-                <p className="sp-optional-intro">
-                  Core apps are always free and already included above. Add the operational and accounting
-                  modules your business needs below. Dependencies are added automatically, so picking Sales also picks up Inventory.
-                </p>
-                <div className="sp-optional-list">
-                  {selectedPlan === 'standard' && moduleCatalog.filter(a => a.tier === 'standard' && a.key !== 'epsilon').map(app => {
-                    const Icon = MODULE_ICONS[app.key]
-                    return (
-                    <div key={app.key} className="sp-app-card">
-                      <label className="sp-app-select">
+                {calculator.activePlan === 'standard' && (
+                  <div className='pp-lines'>
+                    {calculator.selectedStandard.length ? (
+                      <ul>
+                        {calculator.selectedStandard.map((app) => (
+                          <li key={app.key}><span>{app.name}</span><span>{formatCurrency(modulePricing[app.key])}</span></li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className='pp-empty'>No priced modules ticked yet. The free core apps below are always included.</p>
+                    )}
+                    <div className='pp-free'>
+                      <span>Free, always included</span>
+                      <p>{calculator.freeApps.map(a => a.name).join(', ') || (catalogState === 'failed' ? 'Not loaded. Use the button on the left to try again.' : 'Loading...')}</p>
+                    </div>
+                  </div>
+                )}
+
+                <dl className='pp-facts'>
+                  <div><dt>Modules</dt><dd>{calculator.appCount}</dd></div>
+                  <div><dt>Users</dt><dd>Unlimited</dd></div>
+                </dl>
+
+                <label className='pp-team'>
+                  <span>Planning for <b>{teamSize} {teamSize === 1 ? 'person' : 'people'}</b>. The price is the same at any team size.</span>
+                  <input type='range' min='1' max='120' step='1' value={teamSize} onChange={(event) => setTeamSize(Number(event.target.value))} aria-label='Team size for planning' />
+                </label>
+
+                {selectedPlan === 'free' ? (
+                  <div className='pp-pay'>
+                    <button className='ds-btn primary pp-wide' type='button' onClick={() => navigate('/signup')}>Create a workspace and start the trial</button>
+                  </div>
+                ) : (
+                  <form className='pp-pay' onSubmit={handleSubscribe}>
+                    <label className='pp-field'>
+                      <span>Your workspace address</span>
+                      <span className='pp-address'>
                         <input
-                          type="checkbox"
-                          checked={selectedOptionalApps.includes(app.key)}
-                          disabled={!!neededByNote(moduleCatalog, selectedOptionalApps, app.key)}
-                          title={neededByNote(moduleCatalog, selectedOptionalApps, app.key)}
-                          onChange={() => toggleOptionalApp(app.key)}
+                          type='text'
+                          name='workspaceSubdomain'
+                          value={checkoutForm.workspaceSubdomain}
+                          onChange={handleInputChange}
+                          placeholder='your-workspace'
+                          autoComplete='off'
+                          spellCheck='false'
+                          required
                         />
-                        <div className="sp-app-logo" aria-hidden>
-                          {Icon ? <Icon /> : getAppInitials(app.name)}
-                        </div>
-                        <div className="sp-app-meta">
-                          <div className="sp-app-meta-head">
-                            <strong>{app.name}</strong>
-                            <div className="sp-app-tag">{formatCurrency(modulePricing[app.key])}/mo</div>
-                          </div>
-                          <div className="sp-app-deps">{app.deps && app.deps.length ? `Requires: ${app.deps.map(d => (moduleCatalog.find(x => x.key === d) || {}).name || d).join(', ')}` : ''}</div>
-                          {neededByNote(moduleCatalog, selectedOptionalApps, app.key) && (
-                            <div className="sp-app-deps module-needed-note">{neededByNote(moduleCatalog, selectedOptionalApps, app.key)}</div>
-                          )}
-                        </div>
-                      </label>
+                        <em>{addressSuffix()}</em>
+                      </span>
+                    </label>
+                    <div className={`pp-check ${workspaceStatus.tone}`} aria-live='polite'>
+                      {workspaceStatus.title && <strong>{workspaceStatus.title}</strong>}
+                      {workspaceStatus.text && <span>{workspaceStatus.text}</span>}
                     </div>
-                    )
-                  })}
-                </div>
-              </div>
-
-              <div className="sp-calculator-slider-card">
-                <div className="sp-calculator-slider-head">
-                  <span>Expected team size <em>(unlimited users are included, so this is for your own planning only)</em></span>
-                  <strong>{teamSize} user{teamSize > 1 ? 's' : ''}</strong>
-                </div>
-                <input
-                  className="sp-calculator-slider"
-                  type="range"
-                  min="1"
-                  max="120"
-                  step="1"
-                  value={teamSize}
-                  onChange={(event) => setTeamSize(Number(event.target.value))}
-                />
-                <div className="sp-calculator-slider-scale">
-                  <span>1</span>
-                  <span>60</span>
-                  <span>120</span>
-                </div>
-              </div>
-
-              <div className="sp-plan-meta">
-                <div>
-                  <span>Always free (every plan)</span>
-                  <strong>{freeModulesFor(moduleCatalog, selectedOptionalApps).slice(0,5).map(a=>a.name).join(', ')}</strong>
-                </div>
-                <div>
-                  <span>Accounting stack</span>
-                  <strong>COA, ledgers, TB, BS, P&amp;L</strong>
-                </div>
-                <div>
-                  <span>Billing flow</span>
-                  <strong>{'Trial -> Paystack -> Confirmation'}</strong>
-                </div>
-              </div>
+                    {disablePaystackPayment && (
+                      <p className='pp-note is-warn'>Card checkout is paused at the moment. Contact the Enterprise Compute Central Admin to activate a subscription manually after sending proof of payment.</p>
+                    )}
+                    <button className='ds-btn primary pp-wide' type='submit' disabled={checkoutState.loading || checkoutState.verifying}>
+                      {checkoutState.loading ? 'Working...' : 'Proceed to payment'}
+                    </button>
+                    <button className='ds-btn tertiary' type='button' onClick={() => navigate('/signup')}>No workspace yet? Start a free trial</button>
+                    {statusMessage && (
+                      <div className={`pp-note is-${checkoutState.message ? (checkoutState.type || 'info') : messageType}`} role={checkoutState.type === 'error' ? 'alert' : 'status'}>
+                        {statusMessage}
+                        {checkoutState.reference ? <span>Reference: {checkoutState.reference}</span> : null}
+                        {checkoutState.paystackMode ? <span>Paystack mode: {checkoutState.paystackMode}</span> : null}
+                      </div>
+                    )}
+                    {workspaceCheck.resolvedUrl && <p className='pp-small'>Payment opens at {workspaceCheck.resolvedUrl.split('?')[0]}</p>}
+                  </form>
+                )}
+              </aside>
             </div>
+          </div>
+        </section>
 
-            <div className="sp-checkout-card sp-checkout-card-sticky">
-              <div className="ec-section-kicker">Tenant Billing Access</div>
-              <h2>{selectedPlan === 'free' ? 'Start with the free trial' : 'Open the tenant billing workspace'}</h2>
-              <p>
-                {selectedPlan === 'free'
-                  ? `Create a tenant and begin your ${FREE_TRIAL_DAYS}-day Standard trial. You will get warning banners before the trial ends and can upgrade to Paystack checkout any time before suspension.`
-                  : `Use the tenant subdomain to route into the correct workspace. If you are already on a tenant host, the workspace field is detected automatically and the pricing flow can push you straight into that tenant's billing settings.`}
+        {/* ------------------------------------------------------- epsilon -- */}
+        <section className='hp-section is-deep ds-on-deep' id='epsilon' aria-labelledby='pp-eps'>
+          <div className='hp-wrap pp-eps'>
+            <div>
+              <p className='hp-eyebrow'>AI assistant, a paid add-on</p>
+              <h2 className='hp-h2' id='pp-eps'>Epsilon: an assistant that knows your data</h2>
+              <p className='hp-lede'>
+                Epsilon is built into every workspace but is never part of a plan or the free trial. It is bought per seat
+                from inside your workspace. It reads your real records, so it can say why a transaction is blocked, trace
+                why a balance is what it is, and name the person who can approve something.
               </p>
+              <ul className='hp-ticks'>
+                <li>Explains blockers and traces the transaction history behind any number, across every module</li>
+                <li>Reads your accounting trends and writes reports from your live figures</li>
+                <li>Suggests reorders and flags profit opportunities from your own revenue and expenses</li>
+                <li>Can draft a purchase order or a correction, but only proposes it. Nothing changes until you confirm</li>
+              </ul>
+            </div>
+            <div className='pp-eps-card'>
+              <span className='pp-eps-mark' aria-hidden='true'>{EpsilonIcon && <EpsilonIcon size={40} color='#173829' />}</span>
+              <span className='pp-eps-label'>Per seat, per month</span>
+              <strong className='pp-eps-price'>
+                {catalogState === 'loading' ? 'Loading...' : catalogState === 'failed' ? 'Price not loaded' : formatCurrency(modulePricing.epsilon)}
+              </strong>
+              <p>
+                Plus a usage balance charged per 1,000 tokens. Epsilon has no free trial of its own: create a workspace,
+                then add seats from Settings, Billing. It is left out of the calculator above because it is priced differently.
+              </p>
+              <button type='button' className='ds-btn primary pp-wide' onClick={() => navigate('/signup')}>Create your workspace</button>
+            </div>
+          </div>
+        </section>
 
-              <div className="sp-checkout-highlights">
-                <div className="sp-checkout-highlight">
-                  <span>Users</span>
-                  <strong>{teamSize} planned user{teamSize > 1 ? 's' : ''}</strong>
-                </div>
-                <div className="sp-checkout-highlight">
-                  <span>Billing basis</span>
-                  <strong>{selectedPlan === 'free' ? `${FREE_TRIAL_DAYS}-day trial` : 'Monthly subscription'}</strong>
-                </div>
-                <div className="sp-checkout-highlight">
-                  <span>Payment stack</span>
-                  <strong>Tenant billing + Paystack confirmation</strong>
-                </div>
+        {/* ------------------------------------------------------- compare -- */}
+        <section className='hp-section' id='compare' aria-labelledby='pp-compare'>
+          <div className='hp-wrap'>
+            <div className='hp-head'>
+              <div>
+                <p className='hp-eyebrow'>Plan comparison</p>
+                <h2 className='hp-h2' id='pp-compare'>The three plans side by side</h2>
               </div>
-
-              {selectedPlan === 'free' ? (
-                <div className="sp-free-trial-pane">
-                  <div className="sp-input-help">
-                    The free trial is ideal when you want to set up the workspace, invite your team, test workflows,
-                    and confirm the fit before the first payment is required.
-                  </div>
-                  <button className="sp-checkout-submit" type="button" onClick={() => navigate('/signup')}>
-                    Create Tenant and Start Free Trial
-                  </button>
-                </div>
-              ) : (
-                <form className="sp-checkout-grid" onSubmit={handleSubscribe}>
-                  <label className="sp-input-group">
-                    <span>Workspace subdomain</span>
-                    <input
-                      type="text"
-                      name="workspaceSubdomain"
-                      value={checkoutForm.workspaceSubdomain}
-                      onChange={handleInputChange}
-                      placeholder="your-workspace"
-                      required
-                    />
-                  </label>
-                  <div className="sp-input-group">
-                    <span>Workspace status</span>
-                    <div className={`sp-workspace-status-card ${workspaceCheck.exists === true ? 'success' : workspaceCheck.exists === false ? 'error' : ''}`}>
-                      <strong>
-                        {workspaceCheck.checking
-                          ? 'Checking workspace...'
-                          : workspaceCheck.exists === true
-                            ? 'Workspace located'
-                            : workspaceCheck.exists === false
-                              ? 'Workspace not found'
-                              : (workspaceCheck.detectedFromHost ? 'Detected from current host' : 'Enter a tenant subdomain')}
-                      </strong>
-                      <p>
-                        {workspaceCheck.exists === true
-                          ? `We found the tenant workspace${workspaceCheck.companyName ? ` for ${workspaceCheck.companyName}` : ''}.`
-                          : workspaceCheck.exists === false
-                            ? 'That subdomain is not registered yet.'
-                            : (workspaceCheck.detectedFromHost
-                              ? 'The current host already looks like a tenant workspace, so billing can continue there.'
-                              : 'If the tenant exists, we will route you into its billing settings page.')}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="sp-input-help">
-                    {workspaceCheck.resolvedUrl
-                      ? `Resolved workspace path: ${workspaceCheck.resolvedUrl}`
-                      : 'On the public host, enter the tenant subdomain and we will route you to the correct workspace billing page. On a tenant subdomain host, this field is auto-detected and can be reused immediately.'}
-                  </div>
-
-                  <button className="sp-checkout-submit" type="submit" disabled={checkoutState.loading || checkoutState.verifying}>
-                    {checkoutState.loading ? 'Processing...' : 'Proceed to payment'}
-                  </button>
-                  <button className="sp-confirm-secondary-btn" type="button" onClick={() => navigate('/signup')}>
-                    No workspace yet? Start Free Trial
-                  </button>
-                </form>
-              )}
+            </div>
+            <div className='pp-table-room'>
+              <table className='pp-table'>
+                <thead>
+                  <tr>
+                    <th scope='col'>Feature</th>
+                    <th scope='col'>Free trial</th>
+                    <th scope='col' className='is-main'>Standard</th>
+                    <th scope='col'>Enterprise</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {comparison.map((row) => (
+                    <tr key={row.feature}>
+                      <th scope='row'>{row.feature}</th>
+                      <td>{row.free}</td>
+                      <td className='is-main'>{row.standard}</td>
+                      <td>{row.enterprise}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           </div>
-        </div>
-      </section>
+        </section>
 
-      <section className="ec-section" id="epsilon">
-        <div className="sp-community-block">
-          <div className="sp-community-icon-box" style={{ background: 'linear-gradient(135deg, #173829, #2b6a4b)' }}>
-            {EpsilonIcon && <EpsilonIcon size={84} color="#fff" />}
-          </div>
-          <div className="sp-community-content">
-            <div className="ec-section-kicker">AI Assistant · Paid add-on</div>
-            <h2>Epsilon: an AI that actually knows your data</h2>
-            <p>
-              Epsilon is built into every workspace but never included in a plan or free trial. It is purchased
-              separately, per seat, from inside your workspace. Unlike a generic chatbot, it is wired directly into
-              your real records: it diagnoses why a specific transaction is blocked, traces exactly why a stock
-              quantity or balance is what it is, and tells you the actual person who can approve something instead
-              of just saying "ask your admin."
-            </p>
-            <ul className="sp-feature-list">
-              <li><span className="sp-check">✓</span> Explains blockers and traces the real transaction history behind any number, across every module and not just inventory.</li>
-              <li><span className="sp-check">✓</span> Interprets your accounting trends and generates reports on demand, grounded in your live figures.</li>
-              <li><span className="sp-check">✓</span> Recommends reorders and flags profit opportunities from your actual revenue and expense data.</li>
-              <li><span className="sp-check">✓</span> Can draft a purchase order or a data correction, but it only ever proposes. Nothing changes until you confirm it.</li>
-            </ul>
-            <div className="sp-epsilon-cta-row">
-              <div className="sp-epsilon-price">
-                <span>Per seat, per month</span>
-                <strong>{formatCurrency(modulePricing.epsilon)}</strong>
-              </div>
-              <button className="sp-plan-cta primary" type="button" onClick={() => navigate('/signup')}>
-                Create Your Workspace
-              </button>
+        {/* ----------------------------------------------------------- faq -- */}
+        <section className='hp-section is-cream' id='faq' aria-labelledby='pp-faq'>
+          <div className='hp-wrap pp-faq'>
+            <div>
+              <p className='hp-eyebrow'>FAQ</p>
+              <h2 className='hp-h2' id='pp-faq'>Questions before you subscribe</h2>
             </div>
-            <p className="sp-epsilon-note">
-              Epsilon has no free trial of its own. Create a workspace first, then add seats anytime from
-              Settings → Billing, plus a per-1,000-token usage balance. It is not part of the module calculator
-              above since its pricing works differently from every other module.
-            </p>
+            <Accordion items={faqs} />
           </div>
-        </div>
-      </section>
+        </section>
 
-      <section className="ec-section ec-section-alt" id="compare">
-        <div className="ec-section-header">
-          <div className="ec-section-kicker">Plan comparison</div>
-          <h2 className="ec-section-title">Commercial fit at a glance</h2>
-        </div>
-        <div className="sp-comparison-table">
-          <table>
-            <thead>
-              <tr>
-                <th>Feature</th>
-                <th>Free Trial</th>
-                <th className="highlight-col">Standard</th>
-                <th>Enterprise</th>
-              </tr>
-            </thead>
-            <tbody>
-              {comparison.map((row) => (
-                <tr key={row.feature}>
-                  <td className="sp-feature-name">{row.feature}</td>
-                  <td>{row.free}</td>
-                  <td className="highlight-col">{row.standard}</td>
-                  <td>{row.enterprise}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      <Section
-        rail id="faq" eyebrow="FAQ" title="Questions before you subscribe">
-        <Container width="narrow">
-          <Accordion items={faqs} />
-        </Container>
-      </Section>
-
-      <Section variant="deep-grad">
-        <Container width="narrow">
-          <div className="ds-center">
-            <span className="ds-eyebrow">Get started</span>
-            <h2 className="ds-h2">Ready to roll out the platform?</h2>
-            <p className="ds-lede">
-              Start with the free trial and every module unlocked, or move straight into
-              the Standard plan when your team is ready for production billing.
+        {/* ----------------------------------------------------------- cta -- */}
+        <section className='hp-cta ds-on-deep' aria-labelledby='pp-cta'>
+          <div className='hp-wrap'>
+            <p className='hp-eyebrow'>Get started</p>
+            <h2 className='hp-h2' id='pp-cta'>Ready to roll out the platform?</h2>
+            <p className='hp-lede'>
+              Start with the free trial and every module unlocked, or go straight to the Standard plan when your team is
+              ready for production billing.
             </p>
-            <ButtonRow className="ds-center" >
-              <Button variant="primary" size="lg" to="/signup" navigate={navigate}>Start free trial</Button>
-              <Button
-                variant="secondary"
-                size="lg"
-                onClick={() => document.getElementById('pricing-checkout')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-              >
-                Review the calculator
-              </Button>
-              <Button variant="tertiary" to="/roi-calculator" navigate={navigate}>Model the payback</Button>
-            </ButtonRow>
-          </div>
-        </Container>
-      </Section>
-
-      <AnimatePresence>
-        {message && (
-          <motion.div
-            key="login-toast"
-            initial={{ opacity: 0, y: 30, scale: 0.95 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 30, scale: 0.95 }}
-            transition={{ type: "spring", damping: 25, stiffness: 300 }}
-            className={`login-toast ${messageType}`}
-          >
-            <div className="login-toast-accent" />
-            <div className="login-toast-icon">
-              {messageType === 'success' ? '✓' : messageType === 'info' ? 'ℹ' : '!'}
+            <div className='hp-actions'>
+              <Button variant='primary' size='lg' to='/signup' navigate={navigate}>Start free trial</Button>
+              <Button variant='secondary' size='lg' onClick={toCalculator}>Review the calculator</Button>
+              <Button variant='tertiary' to='/roi-calculator' navigate={navigate}>Model the payback</Button>
             </div>
-            <span className="login-toast-text">{message}</span>
-            <button
-              className="login-toast-close"
-              onClick={() => setMessage("")}
-            >×</button>
-          </motion.div>
-        )}
-      </AnimatePresence>
+          </div>
+        </section>
+      </div>
     </PageShell>
   )
 }
