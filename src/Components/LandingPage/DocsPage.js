@@ -338,7 +338,10 @@ const DocsPage = () => {
             <h3>6. UOM & Product Categories</h3>
             <p>Define Units of Measurement (e.g., Kg, Litre, Pcs) and group your products for easier reporting and filtering.</p>
 
-            <h3>7. Advanced Operational Linking</h3>
+            <h3>7. Offline Sync Password</h3>
+            <p>In General Config, Offline Sync, an admin sets the password that people without full admin rights type to open the Offline Sync panel. Only a scrambled copy is kept, so it cannot be read back, only replaced or removed. With no password set, only admins can open the panel. Five wrong tries lock that person out for fifteen minutes.</p>
+
+            <h3>8. Advanced Operational Linking</h3>
             <p>Map your operational activities to G/L accounts so the computed ledger can produce correct Trial Balance, Balance Sheet, Profit and Loss, ledgers, and dashboard summaries.</p>
           </article>
         )
@@ -576,6 +579,7 @@ const DocsPage = () => {
               <li><strong>Kitchen Prints:</strong> Auto-send orders to the kitchen/bar printers.</li>
               <li><strong>Split Billing:</strong> Allow customers to pay separately for a shared order.</li>
               <li><strong>Offline Mode:</strong> Continue sales even if the internet goes down. Data syncs when back online.</li>
+              <li><strong>Offline Sync panel:</strong> Lists the changes a device has not sent yet, with the reason for any the server refused, and sends them on request. The menu entry shows for people with POS or Delivery and for admins with every permission. Admins open it directly. Anyone else needs the Offline Sync password, which an admin sets in Settings, General Config, Offline Sync. Changes are sent by themselves either way.</li>
             </ul>
           </article>
         )

@@ -10,7 +10,7 @@ import { GiPayMoney, GiPlayerTime, GiBuyCard, GiExpense } from "react-icons/gi";
 import { RiSettings2Fill } from "react-icons/ri";
 import { TbReportMoney } from "react-icons/tb";
 import { CgArrangeBack } from "react-icons/cg";
-import OfflineSyncModal from '../Offline Sync/OfflineSyncModal';
+import OfflineSyncModal, { mayUseOfflineSync } from '../Offline Sync/OfflineSyncModal';
 import { loadPendingChanges } from '../../Resources/offlineDb';
 import applogo from '../../Resources/assets/images/enterprisecompute.png'
 import NotificationCentre, { NotificationBell } from '../Notifications/NotificationCentre'
@@ -179,9 +179,13 @@ const SideNav = () => {
         return (enabledModules || []).includes(moduleKey) && hasPermission(moduleKey)
     }
 
+    // Offline Sync is only for people who can save on the device (POS and
+    // delivery) and for full admins, so nobody else gets the entry, the
+    // count, or the polling behind it.
+    const offlineAllowed = mayUseOfflineSync(companyRecord, enabledModules)
     const refreshOfflinePendingCount = async () => {
         try {
-            if (company && companyRecord?.emailid) {
+            if (offlineAllowed && company && companyRecord?.emailid) {
                 const list = await loadPendingChanges(company, companyRecord.emailid)
                 setOfflinePendingCount((list || []).length)
             }
@@ -191,6 +195,7 @@ const SideNav = () => {
     }
 
     useEffect(() => {
+        if (!offlineAllowed) { setOfflinePendingCount(0); return undefined }
         refreshOfflinePendingCount()
         const id = setInterval(() => {
             refreshOfflinePendingCount()
@@ -199,7 +204,7 @@ const SideNav = () => {
         // refreshOfflinePendingCount is remade on every render, so listing it would
         // rerun this each render. The listed values are the real triggers.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [company, companyRecord?.emailid])
+    }, [company, companyRecord?.emailid, offlineAllowed])
 
     const handleNav = (e) => {
         setIsMenuOpen(false)
@@ -411,7 +416,7 @@ const SideNav = () => {
         },
         hasModuleAccess('pos') && { name: 'pos', label: 'POS', meta: 'Counter', icon: MdPointOfSale },
         hasModuleAccess('delivery') && { name: 'delivery', label: 'Order Delivery', meta: 'Dispatch', icon: MdDeliveryDining },
-        {
+        offlineAllowed && {
             name: 'offline-sync',
             label: 'Offline Sync',
             meta: 'Pending changes',
@@ -588,11 +593,11 @@ const SideNav = () => {
                     // What a menu press does: the approval open on the last page
                     // must not follow to the next one.
                     onOpen={() => setCurApproval(null)}
-                    onAction={(action) => { if (action === 'offline') setShowOfflineModal(true) }}
+                    onAction={(action) => { if (action === 'offline' && offlineAllowed) setShowOfflineModal(true) }}
                 />
             ) : null}
             <OfflineSyncModal
-                isOpen={showOfflineModal}
+                isOpen={showOfflineModal && offlineAllowed}
                 onClose={() => {
                     setShowOfflineModal(false)
                     refreshOfflinePendingCount()

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { IoAdd, IoChevronForward } from 'react-icons/io5'
 import { Button, Card, Check, Dialog, Empty, Field, Paged, SearchBox, SectionHead, SlideOver, Switch, Tabs, Tag } from '../Shared/ui/kit'
 import { AccountOptions } from './AccountingLinks'
+import OfflineSyncPassword from './OfflineSyncPassword'
 import { buysNow, sellsNow, soldFrom } from '../../Resources/locations'
 import { twoDp } from '../../Resources/twoDp'
 
@@ -52,6 +53,9 @@ const listOf = (setting) => LISTS[setting?.name] || { noun: 'item', identity: 'n
 const SINGLES = [
     { name: 'posReconciliation', desc: 'POS Reconciliation', prop: 'locations' },
     { name: 'backlogAccess', desc: 'Backlog Access', prop: 'hours' },
+    // Kept in its own collection on the server, which saves only a hash, so
+    // the card loads and saves it itself.
+    { name: 'offlineSyncLock', desc: 'Offline Sync', prop: 'password' },
 ]
 
 const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1)
@@ -80,6 +84,7 @@ const GeneralConfig = (props) => {
             {!setting ? <Card><Empty title='Nothing is open'>Choose a section above.</Empty></Card> : null}
             {setting?.name === 'backlogAccess' ? <BacklogAccess {...props} /> : null}
             {setting?.name === 'posReconciliation' ? <PosReconciliation {...props} /> : null}
+            {setting?.name === 'offlineSyncLock' ? <OfflineSyncPassword /> : null}
             {setting && !isSingle ? (
                 <>
                     <div className='ux-toolbar'>
