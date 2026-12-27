@@ -5,6 +5,7 @@ import { useKept } from '../Shared/ui/place'
 import SheetExport from '../Shared/lists/SheetExport'
 import { asSheet } from './HrmAttendance'
 import { readsPayroll } from './HrmPayroll'
+import { monthLabel } from './hrmAttendancePdf'
 import { GROUPS, changesOf, formOf, nameOf } from './hrmEmployeeFields'
 import { EXIT_TYPES, RATINGS, countOf, giveFile, hasRole, holds, naira, openDocument, seesPay, showDay, todayInLagos } from './hrmShared'
 
@@ -75,7 +76,7 @@ const PayHistory = ({ ask, id, name }) => {
                             <thead><tr>{data.columns.map((heading, index) => <th key={heading} className={money.has(index) ? 'is-number' : undefined}>{heading}</th>)}</tr></thead>
                             <tbody>{page.map((row) => (
                                 <tr key={`${row[0]}-${row[1]}`}>
-                                    <td>{row[0]}</td><td>{row[1]}</td><td>{row[2] === 'Approved' ? <Tag tone='good'>Approved</Tag> : <Tag tone='warn'>Not approved</Tag>}</td>
+                                    <td>{monthLabel(row[0])}</td><td>{row[1]}</td><td>{row[2] === 'Approved' ? <Tag tone='good'>Approved</Tag> : <Tag tone='warn'>Not approved</Tag>}</td>
                                     {row.slice(3).map((value, index) => <td key={data.columns[index + 3]} className='is-number'>{naira(value)}</td>)}
                                 </tr>
                             ))}</tbody>

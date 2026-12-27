@@ -64,8 +64,8 @@ export const EveryDocument = ({ ask, lists, onOpenPerson }) => {
                 <Stat label='Expired' value={expired} note={expired ? 'Ask for a new copy.' : 'None'} />
                 <Stat label='Expire within 30 days' value={expiring} />
             </div>
-            <div className='ux-toolbar'>
-                <SearchBox label='Search by person, staff number, type, department or note' value={query} onChange={(event) => setQuery(event.target.value)} />
+            <div className='ux-toolbar hrm-filter-bar'>
+                <SearchBox label='Search people, types or notes' value={query} onChange={(event) => setQuery(event.target.value)} />
                 <Field label='Type'>
                     <select value={type} onChange={(event) => setType(event.target.value)}>
                         <option value=''>Every type</option>
@@ -96,15 +96,15 @@ export const EveryDocument = ({ ask, lists, onOpenPerson }) => {
                                 <thead><tr><th>Employee</th><th>Type</th><th>File</th><th>Note</th><th>Expires</th><th>Department</th><th>Location</th><th>Added</th><th><span className='hrm-sr'>Open</span></th></tr></thead>
                                 <tbody>{page.map((row) => (
                                     <tr key={row.id}>
-                                        <td>{onOpenPerson ? <button type='button' className='ux-row-button' onClick={() => onOpenPerson(row.employeeId)}>{row.name} ({row.employeeId})</button> : `${row.name} (${row.employeeId})`}{row.left ? <> <Tag>Left</Tag></> : null}</td>
+                                        <td className='hrm-keep'>{onOpenPerson ? <button type='button' className='ux-row-button' onClick={() => onOpenPerson(row.employeeId)}>{row.name} ({row.employeeId})</button> : `${row.name} (${row.employeeId})`}{row.left ? <> <Tag>Left</Tag></> : null}</td>
                                         <td>{row.docTypeName || '-'}</td>
                                         <td>{row.fileName || '-'}</td>
                                         <td>{row.note || '-'}</td>
                                         <td className='ux-date'>{row.expiresOn ? (row.expiresOn < today ? <Tag tone='bad'>Expired {showDay(row.expiresOn)}</Tag> : row.expiresOn <= soon() ? <Tag tone='warn'>{showDay(row.expiresOn)}</Tag> : showDay(row.expiresOn)) : '-'}</td>
                                         <td>{row.department || '-'}</td>
-                                        <td>{row.location || '-'}</td>
+                                        <td className='hrm-keep'>{row.location || '-'}</td>
                                         <td className='ux-date'>{showDay(row.uploadedAt)}</td>
-                                        <td><Button small disabled={opening === row.id} onClick={() => open(row)}><IoDocumentTextOutline aria-hidden='true' /> {opening === row.id ? 'Opening' : 'Open'}</Button></td>
+                                        <td className='is-end'><Button small disabled={opening === row.id} onClick={() => open(row)}><IoDocumentTextOutline aria-hidden='true' /> {opening === row.id ? 'Opening' : 'Open'}</Button></td>
                                     </tr>
                                 ))}</tbody>
                             </table>
@@ -160,8 +160,8 @@ export const EveryAppraisal = ({ ask, onOpenPerson }) => {
                 <Stat label='Next appraisal overdue' value={overdue} />
                 <Stat label='Due within 30 days' value={people.filter((row) => row.nextDate && row.nextDate >= today && row.nextDate <= soon()).length} />
             </div>
-            <div className='ux-toolbar'>
-                <SearchBox label='Search by person, staff number, department or appraiser' value={query} onChange={(event) => setQuery(event.target.value)} />
+            <div className='ux-toolbar hrm-filter-bar'>
+                <SearchBox label='Search people or appraisers' value={query} onChange={(event) => setQuery(event.target.value)} />
                 <Field label='Rating'>
                     <select value={rating} onChange={(event) => setRating(event.target.value)}>
                         <option value=''>Any rating</option>
@@ -192,12 +192,12 @@ export const EveryAppraisal = ({ ask, onOpenPerson }) => {
                                 <thead><tr><th>Employee</th><th>Rating</th><th>Appraised on</th><th>Next appraisal</th><th>Department</th><th>Location</th><th>By</th><th className='hrm-why'>Comments</th></tr></thead>
                                 <tbody>{page.map((row) => (
                                     <tr key={row.id}>
-                                        <td>{onOpenPerson ? <button type='button' className='ux-row-button' onClick={() => onOpenPerson(row.employeeId)}>{row.name} ({row.employeeId})</button> : `${row.name} (${row.employeeId})`}{row.left ? <> <Tag>Left</Tag></> : null}</td>
+                                        <td className='hrm-keep'>{onOpenPerson ? <button type='button' className='ux-row-button' onClick={() => onOpenPerson(row.employeeId)}>{row.name} ({row.employeeId})</button> : `${row.name} (${row.employeeId})`}{row.left ? <> <Tag>Left</Tag></> : null}</td>
                                         <td>{row.rating}{row.current ? null : <> <Tag>Earlier</Tag></>}</td>
                                         <td className='ux-date'>{showDay(row.lastDate)}</td>
                                         <td className='ux-date'>{!row.nextDate ? '-' : row.current && row.nextDate < today ? <Tag tone='bad'>Overdue {showDay(row.nextDate)}</Tag> : showDay(row.nextDate)}</td>
                                         <td>{row.department || '-'}</td>
-                                        <td>{row.location || '-'}</td>
+                                        <td className='hrm-keep'>{row.location || '-'}</td>
                                         <td>{row.createdBy || '-'}</td>
                                         <td className='hrm-why'>{[row.strengths && `Strengths: ${row.strengths}`, row.improve && `To improve: ${row.improve}`, row.comments].filter(Boolean).join('. ') || '-'}</td>
                                     </tr>

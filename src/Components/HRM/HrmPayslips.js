@@ -281,14 +281,14 @@ export const AllPayslips = ({ ask }) => {
                                             <tr key={slip.id}>
                                                 <td>{monthText(slip.month)}</td>
                                                 <td>{slip.runNo}</td>
-                                                <td>{slip.name} ({slip.employeeId})</td>
-                                                <td>{slip.department || '-'}</td>
-                                                <td>{slip.location || '-'}</td>
+                                                <td className='hrm-keep'>{slip.name} ({slip.employeeId})</td>
+                                                <td className='hrm-keep'>{slip.department || '-'}</td>
+                                                <td className='hrm-keep'>{slip.location || '-'}</td>
                                                 <td className='is-number'>{naira(slip.gross)}</td>
                                                 <td className='is-number'>{naira(slip.deductions)}</td>
                                                 <td className='is-number'><strong>{naira(slip.net)}</strong></td>
-                                                <td>{slip.sentAt ? showDay(slip.sentAt) : slip.email ? <Tag>Not yet</Tag> : <Tag tone='warn'>No email</Tag>}</td>
-                                                <td><Button small disabled={opening === slip.id} onClick={() => open(slip.id)}><IoDocumentTextOutline aria-hidden='true' /> {opening === slip.id ? 'Opening' : 'Open PDF'}</Button></td>
+                                                <td className='hrm-keep'>{slip.sentAt ? showDay(slip.sentAt) : slip.email ? <Tag>Not yet</Tag> : <Tag tone='warn'>No email</Tag>}</td>
+                                                <td className='is-end'><Button small disabled={opening === slip.id} onClick={() => open(slip.id)}><IoDocumentTextOutline aria-hidden='true' /> {opening === slip.id ? 'Opening' : 'Open PDF'}</Button></td>
                                             </tr>
                                         ))}</tbody>
                                     </table>
