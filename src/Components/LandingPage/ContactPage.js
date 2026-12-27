@@ -1,44 +1,65 @@
 /* ============================================================================
    /contact, one form, routed by category.
    ----------------------------------------------------------------------------
-   Submits to the same public endpoint the help centre already uses
-   (/public/support/enquiry), so there is no new backend surface and no
-   second inbox to monitor. The category field is what routes it internally.
+   Submits to the same public endpoint the help centre uses
+   (/public/support/enquiry), so there is no second inbox to watch. The
+   category chosen is what routes it inside the team. The server checks every
+   field again (one valid address, lengths, no line breaks in the subject)
+   and limits how often one network address can send.
+
+   The fastest ways to reach a person (email, phone, WhatsApp) sit at the
+   top, from the Central Admin's Company details. Only what is filled in
+   there is shown.
    ========================================================================= */
 
 import { useContext, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { motion, AnimatePresence } from 'framer-motion'
+import { FaWhatsapp } from 'react-icons/fa6'
+import { HiOutlineEnvelope, HiOutlinePhone, HiOutlineMapPin } from 'react-icons/hi2'
 import ContextProvider from '../../Resources/ContextProvider'
+import { usePlatformCompany, registrationLine } from '../../Resources/platformCompany'
 import PageShell from './ds/PageShell'
-import {
-  Button, ButtonRow, Card, Container, FastFacts, Grid, Hero, Section, TextLink,
-} from './ds/DS'
-import { img, heroImg } from './ds/landingImages'
+import { Button, TextLink } from './ds/DS'
+import { img } from './ds/landingImages'
 import { CONTACT_ROUTES } from './content/company'
-import '../Login/Login.css'
-import ContactDetails from './ContactDetails'
+import { SocialLinks } from './ContactDetails'
+import './ds/ds.css'
+import './Home.css'
+import './Contact.css'
 
 const SECTIONS = [
-  { id: 'routes', label: 'What do you need?' },
-  { id: 'form', label: 'Send a message' },
   { id: 'direct', label: 'Reach us directly' },
+  { id: 'form', label: 'Send a message' },
   { id: 'other', label: 'Other ways' },
 ]
 
-const ContactPage = () => {
-  const { storePath, server, company, viewAccess } = useContext(ContextProvider)
-  const navigate = useNavigate()
+// The same limits the server applies, so a visitor learns about them while
+// typing rather than after pressing Send.
+const LIMITS = { name: 120, email: 254, subject: 200, message: 5000 }
+const ONE_EMAIL = /^[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>"]+$/
 
-  const [form, setForm] = useState({
-    name: '',
-    email: '',
-    subject: '',
-    category: CONTACT_ROUTES[0].category,
-    message: '',
-  })
+const EMPTY = { name: '', email: '', subject: '', category: CONTACT_ROUTES[0].category, message: '' }
+
+const OTHER_WAYS = [
+  { image: 'officeLaptop', title: 'Documentation', text: 'Setup, configuration and module reference, including the data-loading templates.', link: 'Read the docs', to: '/docs' },
+  { image: 'supportAgent', title: 'Help centre', text: 'Searchable articles by module, plus the enquiry form for live workspaces.', link: 'Open the help centre', to: '/help' },
+  { image: 'teamCollaboration', title: 'Community', text: 'Forums and user groups where other operators have usually hit it first.', link: 'Join the community', to: '/community' },
+  { image: 'businessPresentation', title: 'Office hours', text: 'Open sessions with the product team every other week. Bring a configuration problem.', link: 'See the schedule', to: '/events' },
+]
+
+const ContactPage = () => {
+  const { storePath, server, company: tenant, viewAccess } = useContext(ContextProvider)
+  const navigate = useNavigate()
+  const platform = usePlatformCompany()
+
+  const [form, setForm] = useState(EMPTY)
   const [submitting, setSubmitting] = useState(false)
-  const [toast, setToast] = useState(null)
+  // { tone: 'good' | 'bad' | 'warn', text } shown beside the Send button.
+  const [notice, setNotice] = useState(null)
+  // The confirmation replaces the form once a message is accepted, so there
+  // is no doubt it went, and it says where the reply will come.
+  const [sentTo, setSentTo] = useState('')
+  const [touched, setTouched] = useState(false)
 
   useEffect(() => { storePath('contact') }, [storePath])
 
@@ -53,20 +74,20 @@ const ContactPage = () => {
     }))
   }, [viewAccess])
 
-  const show = (text, type = 'error') => {
-    setToast({ text, type })
-    setTimeout(() => setToast(null), 6000)
-  }
+  const set = (key) => (event) => setForm((previous) => ({ ...previous, [key]: event.target.value }))
 
-  const pickCategory = (category) => {
-    setForm((previous) => ({ ...previous, category }))
-    document.getElementById('form')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-  }
+  const emailBad = touched && form.email.trim() && !ONE_EMAIL.test(form.email.trim())
 
   const submit = async (event) => {
     event.preventDefault()
-    if (!form.name || !form.email || !form.message) {
-      show('Please fill in your name, email and message.', 'warning')
+    setTouched(true)
+    setNotice(null)
+    if (!form.name.trim() || !form.email.trim() || !form.message.trim()) {
+      setNotice({ tone: 'warn', text: 'Please fill in your name, email address and message.' })
+      return
+    }
+    if (!ONE_EMAIL.test(form.email.trim())) {
+      setNotice({ tone: 'warn', text: 'Please enter one valid email address, so the reply reaches you.' })
       return
     }
 
@@ -77,235 +98,223 @@ const ContactPage = () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           ...form,
-          tenant: company || '',
+          tenant: tenant || '',
           visitorUserEmail: viewAccess?.emailid || viewAccess?.username || '',
         }),
       })
-      const data = await response.json()
+      let data = {}
+      try { data = await response.json() } catch (e) { /* a non-JSON answer, such as a rate limit page */ }
       if (data.ok) {
-        show('Thank you. Your message is with us and we will come back to you shortly.', 'success')
-        setForm({ name: '', email: '', subject: '', category: CONTACT_ROUTES[0].category, message: '' })
+        setSentTo(form.email.trim())
+        setForm({ ...EMPTY, name: form.name, email: form.email })
+        setTouched(false)
+      } else if (response.status === 429) {
+        setNotice({ tone: 'bad', text: 'Too many messages have been sent from this connection. Please wait a few minutes, or email us directly.' })
       } else {
-        show(`We could not send that: ${data.error || 'unknown error'}`, 'error')
+        setNotice({ tone: 'bad', text: data.error || 'We could not send that. Please try again, or email us directly.' })
       }
     } catch (error) {
       console.error(error)
-      show('Network error. Please try again, or email us directly.', 'error')
+      setNotice({ tone: 'bad', text: 'The message did not send because the connection failed. Please try again, or email us directly.' })
     } finally {
       setSubmitting(false)
     }
   }
 
+  const pickRoute = (category) => setForm((previous) => ({ ...previous, category }))
+  const route = CONTACT_ROUTES.find((r) => r.category === form.category) || CONTACT_ROUTES[0]
+  const tel = String(platform.supportPhone || '').replace(/[^0-9+]/g, '')
+  const registration = registrationLine(platform)
+  const toForm = () => document.getElementById('form')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+
   return (
     <PageShell
-      title="Contact us | Enterprise Compute"
-      description="Talk to sales about a rollout, get support on a live workspace, discuss a partnership, request a security review, or make a press enquiry."
+      title='Contact us | Enterprise Compute'
+      description='Talk to sales about a rollout, get support on a live workspace, discuss a partnership, request a security review, or make a press enquiry.'
       breadcrumbs={[{ name: 'Home', to: '/' }, { name: 'Contact' }]}
-      subnavTitle="Contact"
+      subnavTitle='Contact'
       sections={SECTIONS}
       subnavCta={{ label: 'Start free trial', to: '/signup' }}
     >
-      <Hero
-        eyebrow="Contact us"
-        title="Tell us what you need and we will route it to a person"
-        lede="One form, six destinations. Pick the category that fits and it reaches the team that can actually answer rather than a general inbox."
-        image={heroImg('customerSupport')}
-      >
-        <ButtonRow>
-          <Button variant="primary" onClick={() => document.getElementById('form')?.scrollIntoView({ behavior: 'smooth' })}>
-            Send a message
-          </Button>
-          <Button variant="secondary" to="/help" navigate={navigate}>Search the help centre first</Button>
-        </ButtonRow>
-      </Hero>
+      <div className='hp cp'>
+        {/* ---------------------------------------------------------- hero -- */}
+        <section className='cp-hero' id='direct' aria-labelledby='cp-title'>
+          <div className='hp-wrap cp-hero-grid'>
+            <div>
+              <p className='hp-eyebrow'>Contact us</p>
+              <h1 className='hp-h1' id='cp-title'>Tell us what you need. A person will answer.</h1>
+              <p className='hp-lede'>
+                Pick what your message is about and it goes to the team that can answer it, not a general inbox.
+                For something urgent on a live workspace, call or message us.
+              </p>
+              <div className='hp-actions'>
+                <Button variant='primary' size='lg' onClick={toForm}>Send a message</Button>
+                <Button variant='secondary' size='lg' to='/help' navigate={navigate}>Search the help centre first</Button>
+              </div>
+              <ul className='hp-ticks cp-ticks'>
+                <li>The free trial needs no call with anyone</li>
+                <li>Security questionnaires answered in detail on request</li>
+                <li>We will say so when another product fits you better</li>
+              </ul>
+            </div>
 
-      <Section variant="alt" tight>
-        <FastFacts
-          cols={4}
-          items={[
-            { value: '6', label: 'Routes, so your message reaches the right team' },
-            { value: 'Free', label: 'Trial available without talking to anyone' },
-            { value: 'Detailed', label: 'Security questionnaire responses on request' },
-            { value: 'Honest', label: 'We will say when a different product fits better' },
-          ]}
-        />
-      </Section>
+            <aside className='cp-direct' aria-labelledby='cp-direct'>
+              <h2 className='hp-h4' id='cp-direct'>Reach us directly</h2>
+              <ul>
+                {platform.supportEmail && (
+                  <li>
+                    <span className='cp-ico' aria-hidden='true'><HiOutlineEnvelope /></span>
+                    <span className='cp-what'>Email</span>
+                    <a href={`mailto:${platform.supportEmail}`}>{platform.supportEmail}</a>
+                  </li>
+                )}
+                {platform.supportPhone && (
+                  <li>
+                    <span className='cp-ico' aria-hidden='true'><HiOutlinePhone /></span>
+                    <span className='cp-what'>Phone</span>
+                    <a href={`tel:${tel}`}>{platform.supportPhone}</a>
+                  </li>
+                )}
+                {platform.whatsappLink && (
+                  <li>
+                    <span className='cp-ico' aria-hidden='true'><FaWhatsapp /></span>
+                    <span className='cp-what'>WhatsApp</span>
+                    <a href={platform.whatsappLink} target='_blank' rel='noopener noreferrer'>{platform.whatsapp || 'Open a chat'}</a>
+                  </li>
+                )}
+                {platform.address && (
+                  <li>
+                    <span className='cp-ico' aria-hidden='true'><HiOutlineMapPin /></span>
+                    <span className='cp-what'>Office</span>
+                    <span className='cp-val'>{platform.address}</span>
+                  </li>
+                )}
+              </ul>
+              <SocialLinks company={platform} className='cp-social' />
+              {registration && <p className='cp-reg'>{`${platform.businessName} | ${registration}`}</p>}
+            </aside>
+          </div>
+        </section>
 
-      {/* --------------------------------------------------------- routes -- */}
-      <Section
-        id="routes"
-        eyebrow="What do you need?"
-        title="Pick a route"
-        subtitle="Choosing one sets the category on the form below, which is what determines who picks it up."
-        rail
-        split
-      >
-        <Grid cols={3}>
-          {CONTACT_ROUTES.map((route) => (
-            <Card
-              key={route.category}
-              image={img(route.image, 'card')}
-              title={route.title}
-              text={route.text}
-              link="Choose this"
-              onClick={() => pickCategory(route.category)}
-            />
-          ))}
-        </Grid>
-      </Section>
-
-      {/* ----------------------------------------------------------- form -- */}
-      <Section
-        rail id="form" variant="cream" eyebrow="Send a message" title="One form, straight to a person">
-        <Container width="narrow">
-          <form onSubmit={submit}>
-            <div className="ds-form-grid">
-              <label className="ds-field">
-                <span>Your name *</span>
-                <input
-                  type="text"
-                  value={form.name}
-                  onChange={(e) => setForm({ ...form, name: e.target.value })}
-                  placeholder="Full name"
-                  required
-                />
-              </label>
-              <label className="ds-field">
-                <span>Email address *</span>
-                <input
-                  type="email"
-                  value={form.email}
-                  onChange={(e) => setForm({ ...form, email: e.target.value })}
-                  placeholder="you@company.com"
-                  required
-                />
-              </label>
-              <label className="ds-field span-2">
-                <span>What is this about?</span>
-                <select
-                  value={form.category}
-                  onChange={(e) => setForm({ ...form, category: e.target.value })}
-                >
-                  {CONTACT_ROUTES.map((route) => (
-                    <option key={route.category} value={route.category}>
-                      {route.title}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="ds-field span-2">
-                <span>Subject</span>
-                <input
-                  type="text"
-                  value={form.subject}
-                  onChange={(e) => setForm({ ...form, subject: e.target.value })}
-                  placeholder="A one-line summary"
-                />
-              </label>
-              <label className="ds-field span-2">
-                <span>Message *</span>
-                <textarea
-                  value={form.message}
-                  onChange={(e) => setForm({ ...form, message: e.target.value })}
-                  placeholder="How many sites, what you are moving from, and when you need to be live. Or just the question."
-                  required
-                />
-                <span className="ds-field-hint">
-                  The more context you give, the more useful the first reply will be.
-                </span>
-              </label>
-              <div className="span-2">
-                <Button variant="primary" size="lg" type="submit" disabled={submitting}>
-                  {submitting ? 'Sending…' : 'Send message'}
-                </Button>
+        {/* ---------------------------------------------------------- form -- */}
+        <section className='hp-section is-soft' id='form' aria-labelledby='cp-form'>
+          <div className='hp-wrap'>
+            <div className='hp-head'>
+              <div>
+                <p className='hp-eyebrow'>Send a message</p>
+                <h2 className='hp-h2' id='cp-form'>One form, straight to a person</h2>
+              </div>
+              <div className='hp-head-side'>
+                <p className='hp-sub'>
+                  The topic you choose decides who picks it up. You get an email confirming it arrived, and the reply
+                  comes to the same address.
+                </p>
               </div>
             </div>
-          </form>
-        </Container>
-      </Section>
 
-      {/* --------------------------------------------------------- direct -- */}
-      <Section id="direct" eyebrow="Reach us directly" title="Email, call or message us" tight>
-        <Container width="narrow">
-          <ContactDetails title="" />
-        </Container>
-      </Section>
+            {sentTo ? (
+              <div className='cp-sent' role='status'>
+                <span className='cp-sent-mark' aria-hidden='true' />
+                <h3 className='hp-h3'>Your message is with us</h3>
+                <p className='hp-body'>
+                  We sent a confirmation to <b>{sentTo}</b>, and the reply will come to that address. If it does not
+                  arrive, check the spam folder.
+                </p>
+                <div className='hp-actions'>
+                  <button type='button' className='ds-btn secondary' onClick={() => { setSentTo(''); setNotice(null) }}>Send another message</button>
+                  <Button variant='tertiary' to='/help' navigate={navigate}>Browse the help centre</Button>
+                </div>
+              </div>
+            ) : (
+              <form className='cp-form' onSubmit={submit} noValidate>
+                <fieldset className='cp-routes'>
+                  <legend>What is this about?</legend>
+                  {CONTACT_ROUTES.map((r) => (
+                    <label key={r.category} className={`cp-route${form.category === r.category ? ' is-on' : ''}`}>
+                      <input type='radio' name='category' value={r.category} checked={form.category === r.category} onChange={() => pickRoute(r.category)} />
+                      <span className='cp-route-title'>{r.title}</span>
+                      <span className='cp-route-text'>{r.text}</span>
+                    </label>
+                  ))}
+                </fieldset>
 
-      {/* ---------------------------------------------------------- other -- */}
-      <Section
-        id="other"
-        eyebrow="Other ways"
-        title="You may not need us at all"
-        subtitle="Most questions have a faster answer than waiting for a reply."
-        split
-      >
-        <Grid cols={4}>
-          <Card
-            flat
-            image={img('officeLaptop', 'card')}
-            title="Documentation"
-            text="Setup, configuration and module reference, including the data-loading templates."
-            link="Read the docs"
-            to="/docs"
-            navigate={navigate}
-          />
-          <Card
-            flat
-            image={img('supportAgent', 'card')}
-            title="Help centre"
-            text="Searchable articles by module, plus the direct enquiry form for live workspaces."
-            link="Open help centre"
-            to="/help"
-            navigate={navigate}
-          />
-          <Card
-            flat
-            image={img('teamCollaboration', 'card')}
-            title="Community"
-            text="Forums and user groups where other operators have usually hit it first."
-            link="Join the community"
-            to="/community"
-            navigate={navigate}
-          />
-          <Card
-            flat
-            image={img('businessPresentation', 'card')}
-            title="Office hours"
-            text="Open sessions with the product team every other week. Bring a configuration problem."
-            link="See the schedule"
-            to="/events"
-            navigate={navigate}
-          />
-        </Grid>
-        <div className="ds-section-foot">
-          <div className="ds-link-list">
-            <TextLink to="/pricing" navigate={navigate}>Pricing and plan calculator</TextLink>
-            <TextLink to="/trust-center" navigate={navigate}>Security and compliance</TextLink>
-            <TextLink to="/partners" navigate={navigate}>Find an implementation partner</TextLink>
-            <TextLink to="/careers" navigate={navigate}>Open roles</TextLink>
+                <div className='cp-fields'>
+                  <p className='cp-to'>Going to: <b>{route.title}</b></p>
+                  <div className='cp-row'>
+                    <label className='cp-field'>
+                      <span>Your name</span>
+                      <input type='text' value={form.name} onChange={set('name')} placeholder='Full name' autoComplete='name' maxLength={LIMITS.name} required aria-invalid={touched && !form.name.trim() ? 'true' : undefined} />
+                    </label>
+                    <label className='cp-field'>
+                      <span>Email address</span>
+                      <input type='email' value={form.email} onChange={set('email')} onBlur={() => form.email && setTouched(true)} placeholder='you@company.com' autoComplete='email' maxLength={LIMITS.email} required aria-invalid={emailBad ? 'true' : undefined} aria-describedby={emailBad ? 'cp-email-bad' : undefined} />
+                      {emailBad && <em className='cp-bad' id='cp-email-bad'>Enter one address, such as you@company.com.</em>}
+                    </label>
+                  </div>
+                  <label className='cp-field'>
+                    <span>Subject <small>(optional)</small></span>
+                    <input type='text' value={form.subject} onChange={set('subject')} placeholder='A one-line summary' maxLength={LIMITS.subject} />
+                  </label>
+                  <label className='cp-field'>
+                    <span>Message</span>
+                    <textarea
+                      value={form.message}
+                      onChange={set('message')}
+                      placeholder='How many sites, what you are moving from, and when you need to be live. Or just the question.'
+                      maxLength={LIMITS.message}
+                      rows={7}
+                      required
+                      aria-invalid={touched && !form.message.trim() ? 'true' : undefined}
+                    />
+                    <span className='cp-hint'>
+                      <span>The more context you give, the more useful the first reply will be.</span>
+                      <span className={form.message.length > LIMITS.message - 200 ? 'is-near' : ''}>{form.message.length.toLocaleString()} / {LIMITS.message.toLocaleString()}</span>
+                    </span>
+                  </label>
+                  {notice && <p className={`cp-notice is-${notice.tone}`} role={notice.tone === 'bad' ? 'alert' : 'status'}>{notice.text}</p>}
+                  <div className='cp-send'>
+                    <button type='submit' className='ds-btn primary lg' disabled={submitting}>{submitting ? 'Sending...' : 'Send message'}</button>
+                    {platform.supportEmail && <span>Or email <a href={`mailto:${platform.supportEmail}`}>{platform.supportEmail}</a></span>}
+                  </div>
+                </div>
+              </form>
+            )}
           </div>
-        </div>
-      </Section>
+        </section>
 
-      <AnimatePresence>
-        {toast && (
-          <motion.div
-            key="contact-toast"
-            initial={{ opacity: 0, y: 30, scale: 0.95 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 30, scale: 0.95 }}
-            transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-            className={`login-toast ${toast.type}`}
-          >
-            <div className="login-toast-accent" />
-            <div className="login-toast-icon">
-              {toast.type === 'success' ? '✓' : toast.type === 'info' ? 'ℹ' : '!'}
+        {/* ---------------------------------------------------------- other -- */}
+        <section className='hp-section' id='other' aria-labelledby='cp-other'>
+          <div className='hp-wrap'>
+            <div className='hp-head'>
+              <div>
+                <p className='hp-eyebrow'>Other ways</p>
+                <h2 className='hp-h2' id='cp-other'>You may not need to wait for a reply</h2>
+              </div>
+              <div className='hp-head-side'>
+                <p className='hp-sub'>Most questions have a faster answer in the docs, the help centre or the community.</p>
+              </div>
             </div>
-            <span className="login-toast-text">{toast.text}</span>
-            <button className="login-toast-close" onClick={() => setToast(null)}>×</button>
-          </motion.div>
-        )}
-      </AnimatePresence>
+            <div className='hp-grid is-4'>
+              {OTHER_WAYS.map((way) => (
+                <button key={way.title} type='button' className='hp-card is-compact' onClick={() => navigate(way.to)}>
+                  <img {...img(way.image, 'card')} alt={img(way.image, 'card').alt} />
+                  <span className='hp-card-body'>
+                    <strong className='hp-card-title'>{way.title}</strong>
+                    <span className='hp-card-text'>{way.text}</span>
+                    <span className='hp-card-link'>{way.link} <span aria-hidden='true'>{'\u203a'}</span></span>
+                  </span>
+                </button>
+              ))}
+            </div>
+            <div className='cp-links'>
+              <TextLink to='/pricing' navigate={navigate}>Pricing and plan calculator</TextLink>
+              <TextLink to='/trust-center' navigate={navigate}>Security and compliance</TextLink>
+              <TextLink to='/partners' navigate={navigate}>Find an implementation partner</TextLink>
+              <TextLink to='/careers' navigate={navigate}>Open roles</TextLink>
+            </div>
+          </div>
+        </section>
+      </div>
     </PageShell>
   )
 }
