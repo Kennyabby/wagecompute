@@ -1,4 +1,3 @@
-import './CentralAdmin.css'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts'
 import MODULE_ICONS from '../../Resources/moduleIcons'
@@ -12,6 +11,12 @@ import { passwordProblem } from '../../Resources/passwordRule'
 import { ConfirmHost, confirmAction } from '../../Resources/confirmAction'
 import HrmSwitchCard from '../Settings/HrmSwitchCard'
 import { twoDp } from '../../Resources/twoDp'
+import { MdChevronLeft, MdChevronRight, MdClose, MdLogout, MdMenu, MdRefresh, MdVisibility, MdVisibilityOff, MdOutlineSpaceDashboard, MdOutlineApartment, MdOutlinePeopleAlt, MdOutlineWifiTethering, MdOutlineMonitorHeart, MdOutlineCreditCard, MdOutlineSmartToy, MdOutlineVpnKey, MdOutlineDesktopWindows, MdOutlineSupportAgent, MdOutlineArticle, MdOutlineInsights, MdOutlineLock, MdOutlineBlock, MdOutlineBuild, MdOutlineSettings } from 'react-icons/md'
+import { Button, Card, Check, Dialog, Empty, Field, LoadFailed, Loading, Notice, Paged, Pager, SearchBox, SectionHead, SlideOver, Stat, TableRoom, Tabs, Tag } from '../Shared/ui/kit'
+import '../Shared/ui/kit.css'
+import '../SideNav/SideNav.css'
+import './CentralAdminUx.css'
+import applogo from '../../Resources/assets/images/enterprisecompute.png'
 
 // Same single source of truth as the tenant app (App.js), REACT_APP_API_URL.
 // Previously fell back to the hardcoded "https://api.epxcentral.com", a
@@ -98,6 +103,45 @@ const requestAdmin = async (method, endpoint, body, isRetry = false) => {
     }
   }
 }
+
+// A subscription state as a coloured tag: good, waiting or stopped.
+const STATUS_TONES = [[/active|paid|healthy|online|success/, 'good'], [/trial|pending|grace|processing/, 'info'], [/expir|suspend|cancel|fail|revok|block|error|overdue/, 'bad']]
+const LOG_TONES = { info: 'info', warn: 'warn', error: 'bad', critical: 'bad' }
+const StatusTag = ({ value }) => {
+  const text = String(value || 'unconfigured').toLowerCase()
+  const tone = (STATUS_TONES.find(([test]) => test.test(text)) || [null, ''])[1]
+  return <Tag tone={tone}>{formatStatus(value)}</Tag>
+}
+
+// Every section, in the menu's order. The sidebar, the page title and what
+// opening a section loads all read from here.
+const SECTIONS = [
+  { key: 'overview', label: 'Overview', icon: MdOutlineSpaceDashboard, title: 'Overview', description: 'Every workspace at a glance.' },
+  { key: 'tenants', label: 'Tenants', icon: MdOutlineApartment, title: 'Tenants', description: 'Workspaces, their plans, modules and records.' },
+  { key: 'sessions', label: 'User Sessions', icon: MdOutlinePeopleAlt, title: 'User sessions', description: 'Who is signed in, and recent sign-ins.' },
+  { key: 'connectivity', label: 'Live Connectivity', icon: MdOutlineWifiTethering, title: 'Live connectivity', description: 'Devices connected right now.' },
+  { key: 'health', label: 'System Health', icon: MdOutlineMonitorHeart, title: 'System health', description: 'Server, database and platform logs.' },
+  { key: 'subscriptions', label: 'Subscriptions', icon: MdOutlineCreditCard, title: 'Subscriptions and billing', description: 'Plans, prices, invoices and payments.' },
+  { key: 'epsilonUsage', label: 'Epsilon AI Usage', icon: MdOutlineSmartToy, title: 'Epsilon AI usage and billing', description: 'Tokens used and granted per workspace.' },
+  { key: 'offlineLicenses', label: 'Offline Licenses', icon: MdOutlineVpnKey, title: 'Offline licenses', description: 'Desktop licenses and their modules.' },
+  { key: 'desktopReleases', label: 'Desktop Releases', icon: MdOutlineDesktopWindows, title: 'Desktop app releases', description: 'Builds the desktop app updates to.' },
+  { key: 'support', label: 'Help & Support', icon: MdOutlineSupportAgent, title: 'Help and support', description: 'Messages from visitors and workspaces.' },
+  { key: 'blog', label: 'Blog', icon: MdOutlineArticle, title: 'Blog', description: 'Posts on the public site.' },
+  { key: 'siteAnalytics', label: 'Site Analytics', icon: MdOutlineInsights, title: 'Public site analytics', description: 'Visits to the public site.' },
+  { key: 'authentication', label: 'Authentication', icon: MdOutlineLock, title: 'Authentication', description: 'Sign-in rules and two-step devices.' },
+  { key: 'blockedIps', label: 'Blocked IPs', icon: MdOutlineBlock, title: 'Blocked IPs', description: 'Addresses refused by the server.' },
+  { key: 'maintenance', label: 'Maintenance', icon: MdOutlineBuild, title: 'Maintenance and migrations', description: 'One-off jobs across workspaces.' },
+  { key: 'settings', label: 'Settings', icon: MdOutlineSettings, title: 'Admin settings', description: 'Admin accounts and platform settings.' },
+]
+const NAV_GROUPS = [
+  ['', ['overview']],
+  ['Workspaces', ['tenants', 'sessions', 'connectivity', 'health']],
+  ['Billing', ['subscriptions', 'epsilonUsage', 'offlineLicenses']],
+  ['Product', ['desktopReleases', 'support']],
+  ['Public site', ['blog', 'siteAnalytics']],
+  ['Security', ['authentication', 'blockedIps']],
+  ['System', ['maintenance', 'settings']],
+]
 
 const CentralAdminApp = () => {
   const [adminUser, setAdminUser] = useState(null)
@@ -266,6 +310,14 @@ const CentralAdminApp = () => {
   // no separation. Split into sub-tabs instead, the stats grid stays
   // always visible above them since it's a genuine at-a-glance summary.
   const [tenantDetailTab, setTenantDetailTab] = useState('billing')
+  // Side panels opened from a table row. Display only.
+  const [openSession, setOpenSession] = useState(null)
+  const [openConnection, setOpenConnection] = useState('')
+  const [openLog, setOpenLog] = useState(null)
+  const [openSubscription, setOpenSubscription] = useState('')
+  const [openPayment, setOpenPayment] = useState(null)
+  const [openRelease, setOpenRelease] = useState('')
+  const [openLicenseAccount, setOpenLicenseAccount] = useState('')
   // Admin Settings stacked 3 unrelated concerns (account security, pricing
   // plans, global config) in one continuous scroll, split into sub-tabs.
   const [settingsSubTab, setSettingsSubTab] = useState('security')
@@ -362,6 +414,26 @@ const CentralAdminApp = () => {
       console.error('Refresh error', err)
     } finally {
       setIsBusy(false)
+    }
+  }
+
+  // Opens a conversation in the side panel and marks it read on the server
+  // when it has anything unread, so the sidebar count drops at once.
+  const openEnquiry = async (enq) => {
+    setSelectedEnquiry(enq);
+    setNotice('info', `Viewing enquiry from ${enq.name}`);
+
+    if (getUnreadCount(enq) > 0) {
+      try {
+        await requestAdmin('POST', 'central/support/mark-as-read', { enquiryId: enq._id });
+        setEnquiries(prev => prev.map(item =>
+          item._id === enq._id
+            ? { ...item, read: true, replies: (item.replies || []).map(r => r.repliedBy === 'visitor' ? { ...r, read: true } : r) }
+            : item
+        ));
+      } catch (err) {
+        console.error('Failed to mark as read', err);
+      }
     }
   }
 
@@ -833,35 +905,39 @@ const CentralAdminApp = () => {
   }
 
   const renderOfflineModulePicker = (selectedModules, setModules) => (
-    <div className='full'>
-      <span style={{ display: 'block', marginBottom: 6 }}>Modules</span>
-      <div style={{ fontSize: 12, color: 'var(--ca-text-muted)', marginBottom: 8 }}>
+    <fieldset className='cax-group'>
+      <legend>Modules</legend>
+      <p className='ux-note cax-gap'>
         Essential (always included automatically, no selection needed): {desktopModules(offlineModulePricing).filter(m => m.tier === 'free').map(m => m.name).join(', ') || 'none'}
-      </div>
+      </p>
       {/* Epsilon is never offered here, it's excluded from the Electron/
           offline build entirely (no Anthropic key, no per-seat billing
           concept there), so a desktop license could never actually use it
           even if selected. */}
-      <div className='ca-module-grid'>
+      <div className='cax-modules'>
         {desktopModules(offlineModulePricing).filter(m => m.tier === 'standard' && m.key !== 'epsilon').map((m) => {
           const Icon = MODULE_ICONS[m.key]
+          const needed = neededByNote(offlineModulePricing, selectedModules, m.key)
           return (
-            <label key={m.key} className='ca-module-chip'>
+            <label key={m.key} className='cax-module'>
               <input
                 type='checkbox'
                 checked={selectedModules.includes(m.key)}
-                disabled={!!neededByNote(offlineModulePricing, selectedModules, m.key)}
-                title={neededByNote(offlineModulePricing, selectedModules, m.key)}
+                disabled={!!needed}
+                title={needed}
                 onChange={() => toggleOfflineFormModule(selectedModules, setModules, m.key)}
               />
-              {Icon && <span className='ca-module-icon'><Icon /></span>}
-              <span className='ca-module-chip-name'>{m.name}{neededByNote(offlineModulePricing, selectedModules, m.key) && <small className='module-needed-note'>{neededByNote(offlineModulePricing, selectedModules, m.key)}</small>}</span>
-              <span className='ca-module-chip-price'>₦{Number(m.offlineYearlyPriceNaira || 0).toLocaleString()}/yr</span>
+              {Icon ? <Icon className='cax-module-icon' aria-hidden='true' /> : null}
+              <span>
+                {m.name}
+                <small className='ux-note'>₦{Number(m.offlineYearlyPriceNaira || 0).toLocaleString()}/yr</small>
+                {needed ? <small className='ux-note'>{needed}</small> : null}
+              </span>
             </label>
           )
         })}
       </div>
-    </div>
+    </fieldset>
   )
 
   const handleSaveTenantModules = async () => {
@@ -1066,6 +1142,8 @@ const CentralAdminApp = () => {
       if (response.err || !response.ok) throw new Error(response.mess || 'Deletion failed.');
       setNotice('success', 'Transaction removed.');
       await loadSnapshot();
+      // Lets the side panel close only when the record is really gone.
+      return true;
     } catch (error) {
       setNotice('error', error.message);
     } finally {
@@ -1204,16 +1282,32 @@ const CentralAdminApp = () => {
     const result = deleteReleaseResults[version];
     if (!result) return null;
     return (
-      <div style={{ marginTop: 6, fontSize: 12 }}>
+      <ul className='cax-list cax-release-result'>
         {(result.results || []).map((r) => (
-          <div key={r.name} style={{ color: r.success ? '#2e7d32' : '#c62828' }}>
-            {r.success ? '✓' : '✗'} {r.name}: {r.reason}
-          </div>
+          <li key={r.name}><Tag tone={r.success ? 'good' : 'bad'}>{r.success ? 'Deleted' : 'Failed'}</Tag> {r.name}: {r.reason}</li>
         ))}
-        {!result.ok && <p style={{ color: '#c62828', margin: '4px 0 0' }}>{result.mess}</p>}
-      </div>
+        {!result.ok && <li><Notice tone='warn'>{result.mess}</Notice></li>}
+      </ul>
     );
   }
+
+  const renderReleaseFiles = (release) => (
+    <TableRoom>
+      <table className='ux-table'>
+        <thead><tr><th>File</th><th className='is-number'>Size</th><th className='is-end'>Download</th></tr></thead>
+        <tbody>
+          {(release.files || []).map((f) => (
+            <tr key={f.name}>
+              <td data-label='File'>{f.name}</td>
+              <td data-label='Size' className='is-number'>{(f.size / 1024 / 1024).toFixed(1)} MB</td>
+              <td data-label='Download' className='is-end'><a href={f.downloadLink} target='_blank' rel='noreferrer'>Download</a></td>
+            </tr>
+          ))}
+          {!(release.files || []).length ? <tr><td colSpan='3'>No files on this release.</td></tr> : null}
+        </tbody>
+      </table>
+    </TableRoom>
+  )
 
   const loadOfflineModulePricing = async () => {
     setIsBusy(true)
@@ -1255,90 +1349,75 @@ const CentralAdminApp = () => {
     if (subTab === 'pricing') loadOfflineModulePricing()
   }
   const renderSettingsPointer = (text, subTab) => (
-    <section className='ca-panel' style={{ marginTop: 24 }}>
-      <div className='ca-panel-content' style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center', justifyContent: 'space-between' }}>
-        <span className='ca-panel-description' style={{ margin: 0 }}>{text}</span>
-        <button type='button' className='ca-inline-btn' onClick={() => openSettings(subTab)}>Open in Settings</button>
-      </div>
-    </section>
+    <Notice tone='plain' action={<Button small onClick={() => openSettings(subTab)}>Open in Settings</Button>}>{text}</Notice>
   )
 
   // What every tenant pays for Epsilon. Both figures feed the pricing page and
   // the in-app purchase flow directly.
   const renderEpsilonPricing = () => (
-    <section className='ca-panel' style={{ marginTop: 24 }}>
-      <div className='ca-panel-head'>
-        <h3>Epsilon pricing</h3>
+    <Card title='Epsilon pricing' description='What every tenant pays for Epsilon. Both figures feed the pricing page and the in-app purchase flow directly.'>
+      <div className='cax-filters'>
+        <Field label='Price per seat, per month (₦)'>
+          <input type='number' min='0' value={twoDp(epsilonSeatPriceDraft)} onChange={(e) => setEpsilonSeatPriceDraft(e.target.value)} />
+        </Field>
+        <Field label='Token price (₦ per 1,000 tokens)'>
+          <input type='number' min='0' value={twoDp(globalSettingsForm.epsilonTokenPriceNaira)} onChange={(e) => setGlobalSettingsForm({ ...globalSettingsForm, epsilonTokenPriceNaira: Number(e.target.value) })} />
+        </Field>
       </div>
-      <div className='ca-panel-content'>
-        <p className='ca-panel-note'>
-          What every tenant pays for Epsilon. Both figures feed the pricing page and the in-app purchase flow directly.
-        </p>
-        <div className='ca-form-grid'>
-          <label>
-            <span>Price per seat, per month (₦)</span>
-            <input
-              type='number'
-              min='0'
-              value={twoDp(epsilonSeatPriceDraft)}
-              onChange={(e) => setEpsilonSeatPriceDraft(e.target.value)}
-            />
-          </label>
-          <label>
-            <span>Token price (₦ per 1,000 tokens)</span>
-            <input
-              type='number'
-              min='0'
-              value={twoDp(globalSettingsForm.epsilonTokenPriceNaira)}
-              onChange={(e) => setGlobalSettingsForm({ ...globalSettingsForm, epsilonTokenPriceNaira: Number(e.target.value) })}
-            />
-          </label>
-        </div>
-        <div className='ca-panel-head-actions'>
-          <button className='ca-primary-btn' type='button' onClick={handleSaveEpsilonSeatPrice} disabled={isSavingSeatPrice}>
-            {isSavingSeatPrice ? 'Saving...' : 'Save Seat Price'}
-          </button>
-          <button
-            className='ca-primary-btn'
-            type='button'
-            onClick={async () => {
-              setIsSavingTokenPrice(true)
-              await handleUpdateGlobalSettings()
-              setIsSavingTokenPrice(false)
-            }}
-            disabled={isSavingTokenPrice}
-          >
-            {isSavingTokenPrice ? 'Saving...' : 'Save Token Price'}
-          </button>
-        </div>
+      <div className='cax-form-actions'>
+        <Button variant='primary' onClick={handleSaveEpsilonSeatPrice} disabled={isSavingSeatPrice}>
+          {isSavingSeatPrice ? 'Saving...' : 'Save seat price'}
+        </Button>
+        <Button
+          variant='primary'
+          onClick={async () => {
+            setIsSavingTokenPrice(true)
+            await handleUpdateGlobalSettings()
+            setIsSavingTokenPrice(false)
+          }}
+          disabled={isSavingTokenPrice}
+        >
+          {isSavingTokenPrice ? 'Saving...' : 'Save token price'}
+        </Button>
       </div>
-    </section>
+    </Card>
   )
 
-  const renderModulePricing = () => (
-    <section className='ca-panel' style={{ marginTop: 24 }}>
-      <div className='ca-panel-head'><h3>Module pricing</h3></div>
-      <div className='ca-panel-content'>
-        <p className='ca-panel-description'>Each module has its own price. Change a figure and click away to save it. A new price applies to checkouts and invoices from then on, and to each tenant at their next renewal.</p>
-        {offlineModulePricing.filter((m) => m.tier === 'standard').map((m) => (
-          <div key={m.key} style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', padding: '6px 0' }}>
-            <span style={{ flex: 1, minWidth: 180 }}>{m.name}{m.key === 'epsilon' ? ' (per seat/month)' : ''}{!m.priceNaira && m.key !== 'epsilon' ? ' (no price set)' : ''}</span>
-            <span>{m.key === 'epsilon' ? 'Per seat, monthly: ₦' : 'Online monthly: ₦'}</span>
-            <input type='number' min='0' style={{ width: 120 }} defaultValue={m.priceNaira}
-              onBlur={(e) => { const v = Number(e.target.value); if (v !== Number(m.priceNaira)) handleUpdateModulePricing(m.key, v, m.offlineYearlyPriceNaira) }} />
-            {/* HRM runs on the hosted platform only, so it has no desktop price. */}
-            {m.key !== 'epsilon' && m.variant !== 'advanced' && (
-              <>
-                <span>Offline yearly: ₦</span>
-                <input type='number' min='0' style={{ width: 140 }} defaultValue={m.offlineYearlyPriceNaira}
-                  onBlur={(e) => { const v = Number(e.target.value); if (v !== Number(m.offlineYearlyPriceNaira)) handleUpdateModulePricing(m.key, m.priceNaira, v) }} />
-              </>
-            )}
-          </div>
-        ))}
-      </div>
-    </section>
-  )
+  const renderModulePricing = () => {
+    const rows = offlineModulePricing.filter((m) => m.tier === 'standard')
+    return (
+      <Card title='Module pricing' description='Each module has its own price. Change a figure and click away to save it. A new price applies to checkouts and invoices from then on, and to each tenant at their next renewal.' flush>
+        {!rows.length ? (isBusy ? <Loading label='Loading module prices' rows={5} /> : <LoadFailed onRetry={loadOfflineModulePricing}>Module prices could not be loaded.</LoadFailed>) : (
+          <TableRoom>
+            <table className='ux-table cax-price-table'>
+              <thead><tr><th>Module</th><th className='is-number'>Online, monthly (₦)</th><th className='is-number'>Offline, yearly (₦)</th></tr></thead>
+              <tbody>
+                {rows.map((m) => (
+                  <tr key={m.key}>
+                    <td data-label='Module'>
+                      {m.name}{m.key === 'epsilon' ? ' (per seat, monthly)' : ''}
+                      {!m.priceNaira && m.key !== 'epsilon' ? <> <Tag tone='warn'>No price set</Tag></> : null}
+                    </td>
+                    <td data-label='Online, monthly (₦)' className='is-number'>
+                      <input className='ux-input' type='number' min='0' aria-label={`${m.name} ${m.key === 'epsilon' ? 'price per seat, monthly' : 'online monthly price'}`} defaultValue={m.priceNaira}
+                        onBlur={(e) => { const v = Number(e.target.value); if (v !== Number(m.priceNaira)) handleUpdateModulePricing(m.key, v, m.offlineYearlyPriceNaira) }} />
+                    </td>
+                    <td data-label='Offline, yearly (₦)' className='is-number'>
+                      {/* HRM runs on the hosted platform only, so it has no desktop price. */}
+                      {m.key !== 'epsilon' && m.variant !== 'advanced' ? (
+                        <input className='ux-input' type='number' min='0' aria-label={`${m.name} offline yearly price`} defaultValue={m.offlineYearlyPriceNaira}
+                          onBlur={(e) => { const v = Number(e.target.value); if (v !== Number(m.offlineYearlyPriceNaira)) handleUpdateModulePricing(m.key, m.priceNaira, v) }} />
+                      ) : <span className='ux-note'>Not sold offline</span>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </TableRoom>
+        )}
+      </Card>
+    )
+  }
 
   const handleUpdateOfflineLicense = async (e) => {
     if (e) e.preventDefault()
@@ -1475,453 +1554,426 @@ const CentralAdminApp = () => {
     }
   }
 
+  // The sign-in follows option B of the redesign models (design-options,
+  // Sign in): the form on white beside a cream panel, which a phone hides.
+  const signAside = (
+    <aside className='cax-sign-aside' aria-hidden='true'>
+      <b>Every workspace, subscription and release in one place.</b>
+      <p>Changes made here apply across the platform, and each one is logged.</p>
+    </aside>
+  )
+  const signLogo = <span className='cax-logo'><img src={applogo} alt='' />Enterprise Compute</span>
+
   if (isAuthChecking) {
     return (
-      <div className='ca-loading-view'>
-        <div className='ca-loading-content'>
-          <div className='ca-loading-mark'>EC</div>
-          <h2>Initialising Control Plane</h2>
-          <p>Connecting to secure infrastructure...</p>
-          <div className='ca-loading-bar'>
-            <div className='ca-loading-progress'></div>
+      <div className='ux cax-sign'>
+        <div className='cax-sign-form' aria-busy='true'>
+          {signLogo}
+          <div>
+            <h1>Central Admin</h1>
+            <p className='cax-muted'>Checking your sign-in.</p>
           </div>
-          <span className='ca-loading-status'>Authenticating administrator...</span>
+          <Loading label='Checking your sign-in' rows={2} />
         </div>
+        {signAside}
       </div>
     )
   }
 
   if (!adminUser) {
+    const resetLogin = () => { setLoginStep({ step: 'password', challenge: '', enrolment: null, qr: '' }); setLoginCode('') }
+    const enrolling = loginStep.step === 'enroll'
+    const message = feedback.message ? (
+      <Notice tone={feedback.type === 'success' ? '' : 'warn'}><span role={feedback.type === 'success' ? 'status' : 'alert'}>{feedback.message}</span></Notice>
+    ) : null
     return (
-      <div className='ca-login-page'>
-        <div className='ca-login-card'>
-          <div className='ca-login-mark'>EC</div>
-          <div className='ca-login-kicker'>Enterprise Compute Central Admin</div>
-          <h1>Independent platform control plane</h1>
-          {feedback.message ? <div className={`ca-alert ${feedback.type}`}>{feedback.message}</div> : null}
-          {loginStep.step !== 'password' ? (
-            <form className='ca-login-form' onSubmit={handleLoginCode}>
-              {loginStep.step === 'enroll' ? (
-                <div className='ca-enrol'>
-                  <p>Two-step sign-in is required for Central Admin. Scan this with an authenticator app (Google Authenticator, Microsoft Authenticator, 1Password), then enter the 6-digit code it shows.</p>
-                  {loginStep.qr ? <img className='ca-enrol-qr' src={loginStep.qr} alt='Authenticator set-up code' /> : null}
-                  <p className='ca-enrol-key'>Or enter this key by hand: <code>{(loginStep.enrolment?.secret || '').replace(/(.{4})/g, '$1 ').trim()}</code></p>
-                </div>
-              ) : (
-                <p>Enter the 6-digit code from your authenticator app.</p>
-              )}
-              {loginStep.step === 'enroll' ? (
-                <label>
-                  <span>Name the phone you scanned it with</span>
-                  <input name='deviceName' maxLength={60} value={loginDeviceName} placeholder='For example: Work iPhone' onChange={(e) => setLoginDeviceName(e.target.value)} />
-                </label>
-              ) : null}
-              <label>
-                <span>Code</span>
-                <input name='code' inputMode='numeric' autoComplete='one-time-code' maxLength={6} value={loginCode} onChange={(e) => setLoginCode(e.target.value.replace(/\D/g, ''))} autoFocus />
-              </label>
-              <button type='submit' disabled={isBusy || loginCode.length !== 6 || (loginStep.step === 'enroll' && !loginDeviceName.trim())}>{isBusy ? 'Checking...' : (loginStep.step === 'enroll' ? 'Turn on two-step sign-in' : 'Verify code')}</button>
-              <button type='button' className='ca-link-button' onClick={() => { setLoginStep({ step: 'password', challenge: '', enrolment: null, qr: '' }); setLoginCode('') }}>Start again</button>
-            </form>
-          ) : (
-          <form className='ca-login-form' onSubmit={handleLogin}>
-            <label>
-              <span>Admin username</span>
-              <div className='ca-input-with-icon'>
-                <span className='ca-input-icon'>👤</span>
-                <input name='username' value={loginForm.username} onChange={handleLoginInput} />
+      <div className='ux cax-sign'>
+        {loginStep.step !== 'password' ? (
+          <form className='cax-sign-form' onSubmit={handleLoginCode}>
+            {signLogo}
+            <div>
+              <h1>{enrolling ? 'Set up two-step sign-in' : 'Enter your code'}</h1>
+              <p className='cax-muted'>{enrolling
+                ? 'Two-step sign-in is required for Central Admin. Scan this with an authenticator app (Google Authenticator, Microsoft Authenticator, 1Password), then enter the 6-digit code it shows.'
+                : 'Enter the 6-digit code from your authenticator app.'}</p>
+            </div>
+            {message}
+            {enrolling ? (
+              <div className='cax-enrol'>
+                {loginStep.qr ? <img className='cax-enrol-qr' src={loginStep.qr} alt='Authenticator set-up code' /> : null}
+                <p className='ux-note'>Or enter this key by hand: <code className='cax-code'>{(loginStep.enrolment?.secret || '').replace(/(.{4})/g, '$1 ').trim()}</code></p>
               </div>
-            </label>
-            <label>
-              <span>Password</span>
-              <div className='ca-input-with-icon'>
-                <span className='ca-input-icon'>🔒</span>
-                <input name='password' type={showLoginPassword ? 'text' : 'password'} value={loginForm.password} onChange={handleLoginInput} />
-                <button type='button' className='ca-toggle-pass' onClick={() => setShowLoginPassword((prev) => !prev)} tabIndex={-1}>
-                  {showLoginPassword ? '🙈' : '👁️'}
-                </button>
-              </div>
-            </label>
-            <button type='submit' disabled={isBusy}>{isBusy ? 'Signing in...' : 'Sign in to Central Admin'}</button>
+            ) : null}
+            {enrolling ? (
+              <Field label='Name the phone you scanned it with'>
+                <input name='deviceName' maxLength={60} value={loginDeviceName} placeholder='For example: Work iPhone' onChange={(e) => setLoginDeviceName(e.target.value)} />
+              </Field>
+            ) : null}
+            <Field label='Code'>
+              <input name='code' className='cax-otp' inputMode='numeric' autoComplete='one-time-code' maxLength={6} value={loginCode} onChange={(e) => setLoginCode(e.target.value.replace(/\D/g, ''))} autoFocus />
+            </Field>
+            <Button type='submit' variant='primary' className='cax-sign-submit' disabled={isBusy || loginCode.length !== 6 || (enrolling && !loginDeviceName.trim())}>{isBusy ? 'Checking...' : (enrolling ? 'Turn on two-step sign-in' : 'Verify code')}</Button>
+            <div className='cax-sign-links'><button type='button' className='cax-link' onClick={resetLogin}>Start again</button></div>
           </form>
-          )}
-        </div>
+        ) : (
+          <form className='cax-sign-form' onSubmit={handleLogin}>
+            {signLogo}
+            <div>
+              <h1>Sign in</h1>
+              <p className='cax-muted'>Central Admin. Use your admin username and password.</p>
+            </div>
+            {message}
+            <Field label='Admin username'>
+              <input name='username' autoComplete='username' value={loginForm.username} onChange={handleLoginInput} />
+            </Field>
+            <div className='ux-field'>
+              <label htmlFor='cax-password'>Password</label>
+              <div className='cax-pass'>
+                <input id='cax-password' className='ux-input' name='password' autoComplete='current-password' type={showLoginPassword ? 'text' : 'password'} value={loginForm.password} onChange={handleLoginInput} />
+                <Button variant='quiet' iconOnly className='cax-pass-toggle' aria-label={showLoginPassword ? 'Hide the password' : 'Show the password'} aria-pressed={showLoginPassword} onClick={() => setShowLoginPassword((prev) => !prev)}>
+                  {showLoginPassword ? <MdVisibilityOff /> : <MdVisibility />}
+                </Button>
+              </div>
+            </div>
+            <Button type='submit' variant='primary' className='cax-sign-submit' disabled={isBusy}>{isBusy ? 'Signing in...' : 'Sign in to Central Admin'}</Button>
+          </form>
+        )}
+        {signAside}
       </div>
     )
   }
 
+  const section = SECTIONS.find((entry) => entry.key === activeTab) || SECTIONS[SECTIONS.length - 1]
+  // What opening each section loads, as the old menu did.
+  const openSection = (key) => {
+    setActiveTab(key)
+    setIsSidebarOpen(false)
+    if (key === 'support') loadEnquiries()
+    if (key === 'sessions' || key === 'connectivity') loadSessions()
+    if (key === 'health') loadPlatformHealth()
+    if (key === 'epsilonUsage') { loadEpsilonOverview(); loadOfflineModulePricing() }
+    if (key === 'offlineLicenses') { loadOfflineLicenses(); loadOfflineModulePricing() }
+    if (key === 'subscriptions' || key === 'settings') loadOfflineModulePricing()
+    if (key === 'desktopReleases') loadDesktopReleases()
+  }
+  const navGroups = NAV_GROUPS.map(([title, keys]) => [title, keys.map((key) => SECTIONS.find((entry) => entry.key === key)).filter(Boolean)])
+
   return (
-    <div className={`ca-shell ${isSidebarCollapsed ? 'collapsed' : ''} ${isSidebarOpen ? 'mob-open' : ''}`}>
+    <div className='cax-shell'>
       {codePrompt ? (
-        <div className='ca-code-prompt' role='dialog' aria-modal='true' aria-label='Confirm with your authenticator code'>
-          <form className='ca-code-prompt-card' onSubmit={(e) => { e.preventDefault(); if (codePromptValue.length === 6) closeCodePrompt(codePromptValue) }}>
-            <h3>Confirm this action</h3>
-            <p>{codePrompt.message}</p>
-            <input inputMode='numeric' autoComplete='one-time-code' maxLength={6} value={codePromptValue} onChange={(e) => setCodePromptValue(e.target.value.replace(/\D/g, ''))} autoFocus aria-label='Authenticator code' />
-            <div className='ca-code-prompt-actions'>
-              <button type='button' className='ca-link-button' onClick={() => closeCodePrompt(null)}>Cancel</button>
-              <button type='submit' disabled={codePromptValue.length !== 6}>Confirm</button>
-            </div>
-          </form>
-        </div>
-      ) : null}
-      <div className='ca-mobile-header'>
-        <button className='ca-menu-toggle' onClick={() => setIsSidebarOpen(!isSidebarOpen)}>
-          {isSidebarOpen ? '✕' : '☰'}
-        </button>
-        <strong>Central Admin</strong>
-      </div>
-
-      <aside className={`ca-sidebar ${isSidebarOpen ? 'open' : ''} ${isSidebarCollapsed ? 'collapsed' : ''}`}>
-        <button className='ca-collapse-toggle' onClick={() => setIsSidebarCollapsed(!isSidebarCollapsed)} title={isSidebarCollapsed ? "Expand Sidebar" : "Collapse Sidebar"}>
-          {isSidebarCollapsed ? '→' : '←'}
-        </button>
-
-        <div className='ca-brand'>
-          <div className='ca-brand-mark'>EC</div>
-          {!isSidebarCollapsed && (
-            <div>
-              <strong>Central Admin</strong>
-              <span>admin.localhost / admin.epxcentral.com</span>
-            </div>
+        <Dialog
+          title='Confirm this action'
+          onClose={() => closeCodePrompt(null)}
+          onSubmit={() => { if (codePromptValue.length === 6) closeCodePrompt(codePromptValue) }}
+          footer={(
+            <>
+              <Button onClick={() => closeCodePrompt(null)}>Cancel</Button>
+              <Button type='submit' variant='primary' disabled={codePromptValue.length !== 6}>Confirm</Button>
+            </>
           )}
-        </div>
+        >
+          <p className='cax-lead'>{codePrompt.message}</p>
+          <Field label='Authenticator code'>
+            <input className='cax-otp' inputMode='numeric' autoComplete='one-time-code' maxLength={6} value={codePromptValue} onChange={(e) => setCodePromptValue(e.target.value.replace(/\D/g, ''))} autoFocus />
+          </Field>
+        </Dialog>
+      ) : null}
 
-        {!isSidebarCollapsed && (
-          <div className='ca-admin-badge'>
-            <strong>{adminUser.displayName || adminUser.username}</strong>
-            <span>{adminUser.mustChangePassword ? 'Password change recommended' : 'Access verified'}</span>
-          </div>
-        )}
+      <button
+        type='button'
+        className={`ux nav-open ${isSidebarOpen ? 'is-open' : ''}`}
+        onClick={() => setIsSidebarOpen(!isSidebarOpen)}
+        aria-label={isSidebarOpen ? 'Close menu' : 'Open menu'}
+        aria-expanded={isSidebarOpen}
+      >
+        {isSidebarOpen ? <MdClose /> : <MdMenu />}
+        {!isSidebarOpen && totalSupportUnread > 0 ? <span className='nav-counts'><span className='nav-count' title='Unread support messages'>{totalSupportUnread > 99 ? '99+' : totalSupportUnread}</span></span> : null}
+      </button>
+      <div className={`nav-overlay ${isSidebarOpen ? 'is-open' : ''}`} onClick={() => setIsSidebarOpen(false)} />
 
-        <nav className='ca-nav'>
-          {[
-            ['overview', 'Overview', '📊'],
-            ['tenants', 'Tenants', '🏢'],
-            ['sessions', 'User Sessions', '👥'],
-            ['connectivity', 'Live Connectivity', '📡'],
-            ['health', 'System Health', '🩺'],
-            ['subscriptions', 'Subscriptions', '💳'],
-            ['epsilonUsage', 'Epsilon AI Usage', '🤖'],
-            ['offlineLicenses', 'Offline Licenses', '🔑'],
-            ['desktopReleases', 'Desktop Releases', '💿'],
-            ['support', 'Help & Support', '💬'],
-            ['blog', 'Blog', '📝'],
-            ['siteAnalytics', 'Site Analytics', '📈'],
-            ['authentication', 'Authentication', '🔐'],
-            ['blockedIps', 'Blocked IPs', '⛔'],
-            ['maintenance', 'Maintenance', '🛠️'],
-            ['settings', 'Settings', '⚙️'],
-          ].map(([key, label, icon]) => (
-            <button
-              key={key}
-              className={`ca-nav-item ${activeTab === key ? 'active' : ''}`}
-              title={isSidebarCollapsed ? label : ''}
-              onClick={() => {
-                setActiveTab(key);
-                setIsSidebarOpen(false); // Close on mobile
-                if (key === 'support') loadEnquiries();
-                if (key === 'sessions' || key === 'connectivity') loadSessions();
-                if (key === 'health') loadPlatformHealth();
-                if (key === 'epsilonUsage') { loadEpsilonOverview(); loadOfflineModulePricing(); }
-                if (key === 'offlineLicenses') { loadOfflineLicenses(); loadOfflineModulePricing(); }
-                if (key === 'subscriptions' || key === 'settings') loadOfflineModulePricing();
-                if (key === 'desktopReleases') loadDesktopReleases();
-              }}
-            >
-              <span className='ca-nav-icon'>
-                {icon}
-                {key === 'support' && totalSupportUnread > 0 && (
-                  <span className='ca-nav-badge'>{totalSupportUnread}</span>
-                )}
+      <div className={`ux sidenav cax-nav ${isSidebarOpen ? 'open' : ''} ${isSidebarCollapsed ? 'collapsed' : ''}`}>
+        <div className='nav-head'>
+          <div className='nav-brand cax-brand'>
+            <img src={applogo} alt='' />
+            {!isSidebarCollapsed && (
+              <span className='nav-brand-text'>
+                <strong>Central Admin</strong>
+                <span title={adminUser.mustChangePassword ? 'Password change recommended' : 'Access verified'}>{adminUser.displayName || adminUser.username}{adminUser.mustChangePassword ? ', change password' : ''}</span>
               </span>
-              {!isSidebarCollapsed && <span className='ca-nav-label'>{label}</span>}
-            </button>
+            )}
+          </div>
+          <button
+            type='button'
+            className='nav-collapse cax-collapse'
+            onClick={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
+            aria-label={isSidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            title={isSidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          >
+            {isSidebarCollapsed ? <MdChevronRight /> : <MdChevronLeft />}
+          </button>
+        </div>
+        <nav className='nav-list' aria-label='Central Admin sections'>
+          {navGroups.map(([title, items]) => (
+            <div className='nav-group' key={title || 'top'}>
+              {title && !isSidebarCollapsed ? <h2>{title}</h2> : null}
+              <ul>
+                {items.map(({ key, label, icon: Icon }) => (
+                  <li key={key}>
+                    <button
+                      type='button'
+                      className='nav-item'
+                      aria-current={activeTab === key ? 'page' : undefined}
+                      aria-label={isSidebarCollapsed ? label : undefined}
+                      title={isSidebarCollapsed ? label : undefined}
+                      onClick={() => openSection(key)}
+                    >
+                      <Icon className='nav-icon' aria-hidden='true' />
+                      {!isSidebarCollapsed ? <span className='nav-label'>{label}</span> : null}
+                      {key === 'support' && totalSupportUnread > 0 ? <span className='nav-counts'><span className='nav-count' title='Unread support messages'>{totalSupportUnread > 99 ? '99+' : totalSupportUnread}</span></span> : null}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
           ))}
         </nav>
-
-        <div className='ca-sidebar-footer'>
-          <button className='ca-ghost-btn' onClick={refreshAllCentralAdminData} disabled={isBusy} title={isSidebarCollapsed ? "Refresh" : ""}>
-             {isSidebarCollapsed ? '🔄' : (isBusy ? 'Refreshing...' : 'Refresh Central Data')}
+        <div className='nav-foot cax-foot'>
+          <button type='button' className='nav-item' onClick={refreshAllCentralAdminData} disabled={isBusy} aria-label={isSidebarCollapsed ? 'Refresh everything' : undefined} title={isSidebarCollapsed ? 'Refresh everything' : 'Load every section again'}>
+            <MdRefresh className='nav-icon' aria-hidden='true' />
+            {!isSidebarCollapsed ? <span className='nav-label'>{isBusy ? 'Refreshing...' : 'Refresh everything'}</span> : null}
           </button>
-          {!isSidebarCollapsed && <button className='ca-logout-btn' onClick={handleLogout}>Log out</button>}
-          {isSidebarCollapsed && <button className='ca-logout-btn' onClick={handleLogout} title="Logout">🚪</button>}
+          <button type='button' className='nav-item' onClick={handleLogout} aria-label={isSidebarCollapsed ? 'Log out' : undefined} title={isSidebarCollapsed ? 'Log out' : undefined}>
+            <MdLogout className='nav-icon' aria-hidden='true' />
+            {!isSidebarCollapsed ? <span className='nav-label'>Log out</span> : null}
+          </button>
         </div>
-      </aside>
+      </div>
 
-      <main className={`ca-main ca-${activeTab}-active`}>
-        <header className='ca-header'>
-          <div>
-            <div className='ca-page-kicker'>Central admin platform</div>
-            <h2>{activeTab === 'overview' ? 'Global operations view' : activeTab === 'tenants' ? 'Tenant estate' : activeTab === 'subscriptions' ? 'Subscriptions & billing' : activeTab === 'epsilonUsage' ? 'Epsilon AI usage & billing' : activeTab === 'offlineLicenses' ? 'Offline licenses' : activeTab === 'desktopReleases' ? 'Desktop app releases' : activeTab === 'maintenance' ? 'Maintenance & migrations' : activeTab === 'blog' ? 'Blog' : activeTab === 'siteAnalytics' ? 'Public site analytics' : activeTab === 'authentication' ? 'Authentication' : activeTab === 'blockedIps' ? 'Blocked IPs' : 'Admin settings'}</h2>
-            <p>Generated {formatDateTime(snapshot.generatedAt || Date.now())}</p>
-          </div>
-          <div className='ca-header-actions'>
-            <div className='ca-header-chip'>
-              <strong>{snapshot.summary.totalTenants || 0}</strong>
-              <span>Tenants</span>
+      <main className='ux cax-main'>
+        <SectionHead
+          title={section.title}
+          description={`${section.description} Figures from ${formatDateTime(snapshot.generatedAt || Date.now())}.`}
+          actions={(
+            <div className='cax-head-tools'>
+              <div className='cax-chips' aria-label='Workspaces at a glance'>
+                <span className='cax-chip'><strong>{snapshot.summary.totalTenants || 0}</strong> tenants</span>
+                <span className='cax-chip is-warn'><strong>{snapshot.summary.expiringSoon || 0}</strong> expiring</span>
+                <span className='cax-chip is-bad'><strong>{snapshot.summary.suspendedTenants || 0}</strong> suspended</span>
+              </div>
+              <SearchBox label='Search company or database' value={tenantFilter} onChange={(event) => setTenantFilter(event.target.value)} />
             </div>
-            <div className='ca-header-chip warning'>
-              <strong>{snapshot.summary.expiringSoon || 0}</strong>
-              <span>Expiring</span>
-            </div>
-            <div className='ca-header-chip danger'>
-              <strong>{snapshot.summary.suspendedTenants || 0}</strong>
-              <span>Suspended</span>
-            </div>
-            <input
-              className='ca-search'
-              placeholder='Search company or database'
-              value={tenantFilter}
-              onChange={(event) => setTenantFilter(event.target.value)}
-            />
-          </div>
-        </header>
+          )}
+        />
 
-        {feedback.message ? <div className={`ca-alert ${feedback.type}`}>{feedback.message}</div> : null}
+        {feedback.message ? (
+          <div className='cax-gap'>
+            <Notice tone={feedback.type === 'success' ? '' : 'warn'}><span role={feedback.type === 'success' ? 'status' : 'alert'}>{feedback.message}</span></Notice>
+          </div>
+        ) : null}
 
         {activeTab === 'overview' && (
-          <>
-            <section className='ca-summary-grid'>
-              {overviewMetrics.map((metric) => (
-                <div className='ca-card' key={metric.label}>
-                  <span>{metric.label}</span>
-                  <strong>{metric.value}</strong>
-                  <p>{metric.note}</p>
-                </div>
-              ))}
-              <div className='ca-card ca-card-accent'>
-                <span>Attention Queue</span>
-                <strong>{(snapshot.summary.expiringSoon || 0) + (snapshot.summary.suspendedTenants || 0)}</strong>
-                <p>Expiring and suspended tenants that may require admin intervention.</p>
-              </div>
-              <div className='ca-card ca-card-accent danger'>
-                <span>Admin Accounts</span>
-                <strong>{snapshot.adminUsers.length}</strong>
-                <p>Central admin identities with direct platform oversight permissions.</p>
-              </div>
-            </section>
-
-            <section className='ca-grid-two'>
-              <div className='ca-panel'>
-                <div className='ca-panel-head'>
-                  <h3>Recent tenant activity</h3>
-                </div>
-                <div className='ca-table-wrap'>
-                  <table className='ca-table'>
-                    <thead>
-                      <tr>
-                        <th>Tenant</th>
-                        <th>Database</th>
-                        <th>Last activity</th>
-                        <th>Users</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {filteredTenants.length ? filteredTenants.slice(0, 8).map((tenant) => (
-                        <tr key={tenant.database}>
-                          <td>{tenant.companyName}</td>
-                          <td>{tenant.database}</td>
-                          <td>{formatDateTime(tenant.lastActivityAt)}</td>
-                          <td>{tenant.usersCount || 0}</td>
-                        </tr>
-                      )) : (
-                        <tr><td colSpan='4' className='ca-empty'>No tenant records have been discovered yet.</td></tr>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
+          !snapshot.generatedAt ? (
+            <Card><LoadFailed onRetry={loadSnapshot}>The platform figures could not be loaded.</LoadFailed></Card>
+          ) : (
+            <div className='cax-stack'>
+              <div className='cax-stats'>
+                {overviewMetrics.map((metric) => (
+                  <Stat
+                    key={metric.label}
+                    label={metric.label}
+                    value={metric.label === 'Platform Health' ? formatStatus(String(metric.value).toLowerCase()) : metric.value}
+                    tone={metric.label === 'Platform Health' ? (String(metric.status || 'healthy').toLowerCase() === 'healthy' ? 'good' : 'bad') : ''}
+                    note={metric.note}
+                  />
+                ))}
+                <Stat label='Attention queue' value={(snapshot.summary.expiringSoon || 0) + (snapshot.summary.suspendedTenants || 0)} tone={(snapshot.summary.expiringSoon || 0) + (snapshot.summary.suspendedTenants || 0) ? 'bad' : ''} note='Expiring and suspended tenants that may need an admin.' />
+                <Stat label='Admin accounts' value={snapshot.adminUsers.length} note='Central admin identities with platform oversight.' />
               </div>
 
-              <div className='ca-panel'>
-                <div className='ca-panel-head'>
-                  <h3>Central admin activity</h3>
-                </div>
-                <div className='ca-table-wrap'>
-                  <table className='ca-table'>
-                    <thead>
-                      <tr>
-                        <th>Actor</th>
-                        <th>Action</th>
-                        <th>Target</th>
-                        <th>When</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {snapshot.recentActivities.length ? snapshot.recentActivities.map((entry, index) => (
-                        <tr key={`${entry.createdAt}-${index}`}>
-                          <td>{entry.actor || '--'}</td>
-                          <td>{entry.action || '--'}</td>
-                          <td>{entry.target || '--'}</td>
-                          <td>{formatDateTime(entry.createdAt)}</td>
-                        </tr>
-                      )) : (
-                        <tr><td colSpan='4' className='ca-empty'>No admin activity recorded yet.</td></tr>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
+              <div className='cax-two'>
+                <Card title='Recent tenant activity' description='The eight most recently active workspaces.' actions={<Button small onClick={() => openSection('tenants')}>Open Tenants</Button>} flush>
+                  {filteredTenants.length ? (
+                    <TableRoom>
+                      <table className='ux-table'>
+                        <thead><tr><th>Tenant</th><th>Database</th><th>Last activity</th><th className='is-number'>Users</th></tr></thead>
+                        <tbody>
+                          {filteredTenants.slice(0, 8).map((tenant) => (
+                            <tr key={tenant.database}>
+                              <td data-label='Tenant'><button type='button' className='ux-row-button' onClick={() => { openSection('tenants'); loadTenantDetails(tenant.database) }}>{tenant.companyName}</button></td>
+                              <td data-label='Database'>{tenant.database}</td>
+                              <td data-label='Last activity'>{formatDateTime(tenant.lastActivityAt)}</td>
+                              <td data-label='Users' className='is-number'>{tenant.usersCount || 0}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </TableRoom>
+                  ) : <Empty title='No tenants yet'>Workspaces show here as they are discovered.</Empty>}
+                </Card>
+
+                <Card title='Central admin activity' description='What admins did here most recently.' flush>
+                  {snapshot.recentActivities.length ? (
+                    <Paged rows={snapshot.recentActivities} label='admin actions' size={8}>{(page) => (
+                      <table className='ux-table'>
+                        <thead><tr><th>When</th><th>Actor</th><th>Action</th><th>Target</th></tr></thead>
+                        <tbody>
+                          {page.map((entry, index) => (
+                            <tr key={`${entry.createdAt}-${index}`}>
+                              <td data-label='When'>{formatDateTime(entry.createdAt)}</td>
+                              <td data-label='Actor'>{entry.actor || '--'}</td>
+                              <td data-label='Action'>{entry.action || '--'}</td>
+                              <td data-label='Target'>{entry.target || '--'}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    )}</Paged>
+                  ) : <Empty title='Nothing yet'>No admin activity recorded yet.</Empty>}
+                </Card>
               </div>
-            </section>
-          </>
+            </div>
+          )
         )}
 
         {activeTab === 'tenants' && (
           <>
-            <section className='ca-panel'>
-              <div className='ca-panel-head'>
-                <h3>All tenants, usage status, users, profiles, and database footprint</h3>
-              </div>
-              <div className='ca-table-wrap'>
-                <table className='ca-table wide'>
-                  <thead>
-                    <tr>
-                      <th>Tenant</th>
-                      <th>Subdomain</th>
-                      <th>Subscription</th>
-                      <th>Users</th>
-                      <th>Profiles</th>
-                      <th>Employees</th>
-                      <th>Data size</th>
-                      <th>Last activity</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filteredTenants.length ? filteredTenants.map((tenant) => (
-                      <tr key={tenant.database} className={selectedTenant === tenant.database ? 'selected' : ''} onClick={() => loadTenantDetails(tenant.database)}>
-                        <td>
-                          <strong>{tenant.companyName}</strong>
-                          <span>{tenant.database}</span>
-                        </td>
-                        <td>{tenant.subdomain || '--'}</td>
-                        <td><span className={`ca-badge ${String(tenant.subscription?.statusLabel || '').toLowerCase()}`}>{formatStatus(tenant.subscription?.statusLabel)}</span></td>
-                        <td>{tenant.usersCount || 0}</td>
-                        <td>{tenant.profilesCount || 0}</td>
-                        <td>{tenant.employeesCount || 0}</td>
-                        <td>{tenant.dataSizeMb || 0} MB</td>
-                        <td>{formatDateTime(tenant.lastActivityAt)}</td>
-                      </tr>
-                    )) : (
-                      <tr><td colSpan='8' className='ca-empty'>No tenants are available yet. The central admin will populate this table as tenant records are discovered.</td></tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </section>
+            <Card title='All tenants' description='Usage, users, profiles and database size. Open a tenant to manage its billing, modules, Epsilon and users.' flush>
+              {!snapshot.generatedAt ? <LoadFailed onRetry={loadSnapshot}>The tenant list could not be loaded.</LoadFailed>
+                : !filteredTenants.length ? <Empty title={tenantFilter ? 'No tenant matches the search' : 'No tenants yet'}>{tenantFilter ? 'Try another company or database name.' : 'The list fills as tenant records are discovered.'}</Empty>
+                  : (
+                    <Paged rows={filteredTenants} label='tenants' size={20} sizes={[50, 100]} resetKey={tenantFilter} keepAs='ca-tenants'>{(page) => (
+                      <table className='ux-table'>
+                        <thead>
+                          <tr>
+                            <th>Tenant</th><th>Database</th><th>Subdomain</th><th>Subscription</th>
+                            <th className='is-number'>Users</th><th className='is-number'>Profiles</th><th className='is-number'>Employees</th>
+                            <th className='is-number'>Data size</th><th>Last activity</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {page.map((tenant) => (
+                            <tr key={tenant.database} className={selectedTenant === tenant.database ? 'is-selected' : ''}>
+                              <td data-label='Tenant'><button type='button' className='ux-row-button' onClick={() => loadTenantDetails(tenant.database)}>{tenant.companyName}</button></td>
+                              <td data-label='Database'>{tenant.database}</td>
+                              <td data-label='Subdomain'>{tenant.subdomain || '--'}</td>
+                              <td data-label='Subscription'><StatusTag value={tenant.subscription?.statusLabel} /></td>
+                              <td data-label='Users' className='is-number'>{tenant.usersCount || 0}</td>
+                              <td data-label='Profiles' className='is-number'>{tenant.profilesCount || 0}</td>
+                              <td data-label='Employees' className='is-number'>{tenant.employeesCount || 0}</td>
+                              <td data-label='Data size' className='is-number'>{tenant.dataSizeMb || 0} MB</td>
+                              <td data-label='Last activity'>{formatDateTime(tenant.lastActivityAt)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    )}</Paged>
+                  )}
+            </Card>
 
             {(selectedTenant || tenantDetailsLoading) && (
-              <section className='ca-panel'>
-                <div className='ca-panel-head'>
-                  <h3>{tenantDetailsLoading ? 'Loading tenant details...' : `Tenant detail: ${tenantDetails?.companyProfile?.name || selectedTenant}`}</h3>
-                </div>
-                {!tenantDetailsLoading && tenantDetails && (
-                  <>
-                    <div className='ca-mini-grid'>
-                      <div className='ca-mini-card'><span>Database</span><strong>{tenantDetails.companyProfile?.db || '--'}</strong></div>
-                      <div className='ca-mini-card'><span>Subdomain</span><strong>{tenantDetails.companyProfile?.subdomain || '--'}</strong></div>
-                      <div className='ca-mini-card'><span>Subscription</span><strong>{formatStatus(tenantDetails.subscriptionStatus?.statusLabel)}</strong></div>
-                      <div className='ca-mini-card'><span>Expires</span><strong>{formatDateTime(tenantDetails.subscriptionStatus?.expiresAt)}</strong></div>
-                      <div className='ca-mini-card'><span>Trial status</span><strong>{formatStatus(tenantDetails.subscriptionStatus?.trialSuspended ? 'trial_suspended' : (tenantDetails.subscriptionStatus?.trialActive ? 'trial_active' : tenantDetails.subscriptionStatus?.trialExpired ? 'trial_expired' : 'not_on_trial'))}</strong></div>
-                      <div className='ca-mini-card'><span>Trial expiry</span><strong>{formatDateTime(tenantDetails.subscriptionStatus?.trialExpiresAt)}</strong></div>
-                      <div className='ca-mini-card'>
-                        <span>Access channel</span>
-                        <strong>{tenantDetails.offlineLicenseInfo ? `Offline (${tenantDetails.offlineLicenseInfo.isPrimary ? 'primary' : 'branch'})` : 'Online'}</strong>
-                      </div>
-                      {tenantDetails.offlineLicenseInfo && (
-                        <>
-                          <div className='ca-mini-card'><span>Offline license key</span><strong>{tenantDetails.offlineLicenseInfo.licenseKey || '--'}</strong></div>
-                          <div className='ca-mini-card'><span>Offline license status</span><strong>{formatStatus(tenantDetails.offlineLicenseInfo.licenseStatus)}</strong></div>
-                          <div className='ca-mini-card'><span>Offline license expires</span><strong>{formatDateTime(tenantDetails.offlineLicenseInfo.expiresAt)}</strong></div>
-                        </>
-                      )}
-                    </div>
-
-                    <div style={{ margin: '12px 0' }}>
-                      <button type='button' className='ca-inline-btn' onClick={() => { setInvoiceTenant(tenantDetails.companyProfile?.db || selectedTenant); setActiveTab('subscriptions'); loadOfflineModulePricing() }}>
-                        Bank transfer invoices for this tenant
-                      </button>
-                    </div>
-
-                    <div className='ca-detail-tabs'>
-                      <button type='button' className={`ca-detail-tab ${tenantDetailTab === 'billing' ? 'active' : ''}`} onClick={() => setTenantDetailTab('billing')}>Billing</button>
-                      <button type='button' className={`ca-detail-tab ${tenantDetailTab === 'modules' ? 'active' : ''}`} onClick={() => setTenantDetailTab('modules')}>Modules</button>
-                      <button type='button' className={`ca-detail-tab ${tenantDetailTab === 'epsilon' ? 'active' : ''}`} onClick={() => setTenantDetailTab('epsilon')}>Epsilon AI</button>
-                      <button type='button' className={`ca-detail-tab ${tenantDetailTab === 'users' ? 'active' : ''}`} onClick={() => setTenantDetailTab('users')}>Users</button>
-                      <button type='button' className={`ca-detail-tab ${tenantDetailTab === 'activity' ? 'active' : ''}`} onClick={() => setTenantDetailTab('activity')}>Activity</button>
-                    </div>
-
-                    {tenantDetailTab === 'billing' && (
-                      <div className='ca-detail-stack'>
-                        <div className='ca-control-strip'>
-                          <div>
-                            <strong>Paystack card subscription</strong>
-                            <span>{tenantDetails.subscriptionStatus?.subscriptionAutoRenew ? 'Auto-renewal is enabled for this tenant.' : 'No active auto-renewal is currently enabled.'}</span>
-                          </div>
-                          <div className='ca-inline-action-row'>
-                            <button
-                              className='ca-inline-btn danger'
-                              onClick={() => handleTenantBillingControl(selectedTenant, 'cancel-subscription')}
-                              disabled={actionDatabase === selectedTenant}
-                            >
-                              {actionDatabase === selectedTenant ? 'Updating...' : 'Cancel Auto-renewal'}
-                            </button>
-                            <button
-                              className='ca-inline-btn danger'
-                              onClick={() => handleTenantBillingControl(selectedTenant, 'remove-card', tenantDetails.subscriptionCards?.[0]?.authorizationCode || '')}
-                              disabled={actionDatabase === selectedTenant || !tenantDetails.subscriptionCards?.length}
-                            >
-                              {actionDatabase === selectedTenant ? 'Updating...' : 'Remove Linked Card'}
-                            </button>
-                          </div>
+              <SlideOver
+                wide
+                className='cax-overlay'
+                title={tenantDetails?.companyProfile?.name || selectedTenant || 'Tenant'}
+                subtitle={tenantDetails?.companyProfile?.db || selectedTenant}
+                onClose={() => setSelectedTenant('')}
+              >
+                {tenantDetailsLoading ? <Loading label='Loading tenant details' rows={6} />
+                  : !tenantDetails ? <LoadFailed onRetry={() => loadTenantDetails(selectedTenant)}>The tenant details could not be loaded.</LoadFailed>
+                    : (
+                      <div className='cax-stack'>
+                        <dl className='cax-facts'>
+                          <div><dt>Database</dt><dd>{tenantDetails.companyProfile?.db || '--'}</dd></div>
+                          <div><dt>Subdomain</dt><dd>{tenantDetails.companyProfile?.subdomain || '--'}</dd></div>
+                          <div><dt>Subscription</dt><dd><StatusTag value={tenantDetails.subscriptionStatus?.statusLabel} /></dd></div>
+                          <div><dt>Expires</dt><dd>{formatDateTime(tenantDetails.subscriptionStatus?.expiresAt)}</dd></div>
+                          <div><dt>Trial status</dt><dd>{formatStatus(tenantDetails.subscriptionStatus?.trialSuspended ? 'trial_suspended' : (tenantDetails.subscriptionStatus?.trialActive ? 'trial_active' : tenantDetails.subscriptionStatus?.trialExpired ? 'trial_expired' : 'not_on_trial'))}</dd></div>
+                          <div><dt>Trial expiry</dt><dd>{formatDateTime(tenantDetails.subscriptionStatus?.trialExpiresAt)}</dd></div>
+                          <div><dt>Access channel</dt><dd>{tenantDetails.offlineLicenseInfo ? `Offline (${tenantDetails.offlineLicenseInfo.isPrimary ? 'primary' : 'branch'})` : 'Online'}</dd></div>
+                          {tenantDetails.offlineLicenseInfo && (
+                            <>
+                              <div><dt>Offline license key</dt><dd>{tenantDetails.offlineLicenseInfo.licenseKey || '--'}</dd></div>
+                              <div><dt>Offline license status</dt><dd>{formatStatus(tenantDetails.offlineLicenseInfo.licenseStatus)}</dd></div>
+                              <div><dt>Offline license expires</dt><dd>{formatDateTime(tenantDetails.offlineLicenseInfo.expiresAt)}</dd></div>
+                            </>
+                          )}
+                        </dl>
+                        <div>
+                          <Button small onClick={() => { setInvoiceTenant(tenantDetails.companyProfile?.db || selectedTenant); setSelectedTenant(''); openSection('subscriptions') }}>
+                            Bank transfer invoices for this tenant
+                          </Button>
                         </div>
-                      </div>
-                    )}
 
-                    {tenantDetailTab === 'modules' && (
-                      <div className='ca-detail-stack'>
-                        <div className='ca-control-strip ca-module-panel'>
-                          <div>
-                            <strong>Enabled modules</strong>
-                            <span>Only checked modules are available to this tenant's admin and employees. Dependencies are selected automatically.</span>
-                          </div>
-                          <div className='ca-module-grid'>
-                            {/* Epsilon is deliberately excluded here, unlike every
-                                other module, its real entitlement isn't
-                                enabledModules membership at all, but a dedicated
-                                seat count (see the Epsilon AI tab). Checking it
-                                in this generic grid would add 'epsilon' to
-                                enabledModules with zero seats behind it, which
-                                is a misleading, broken state. */}
-                            {(tenantDetails.moduleCatalog || []).filter((app) => app.key !== 'epsilon' && (app.tier !== 'free' || freeModulesFor(tenantDetails.moduleCatalog, tenantDetails.hrFamily === 'advanced' ? ['hrm'] : []).some((m) => m.key === app.key))).map((app) => {
-                              const Icon = MODULE_ICONS[app.key]
-                              return (
-                              <label key={app.key} className={`ca-module-chip ${app.tier === 'free' ? 'locked' : ''}`}>
-                                <input
-                                  type='checkbox'
-                                  checked={app.tier === 'free' || draftModules.includes(app.key)}
-                                  disabled={app.tier === 'free' || !!neededByNote(tenantDetails.moduleCatalog, draftModules, app.key)}
-                                  title={app.tier === 'free' ? '' : neededByNote(tenantDetails.moduleCatalog, draftModules, app.key)}
-                                  onChange={() => toggleDraftModule(app.key)}
-                                />
-                                {Icon && <span className='ca-module-icon'><Icon /></span>}
-                                <span>{app.name}{app.tier === 'free' ? ' (always on)' : ''}{app.tier !== 'free' && neededByNote(tenantDetails.moduleCatalog, draftModules, app.key) && <small className='module-needed-note'>{neededByNote(tenantDetails.moduleCatalog, draftModules, app.key)}</small>}</span>
-                              </label>
-                              )
-                            })}
-                          </div>
-                          <div className='ca-inline-action-row'>
-                            <button
-                              className='ca-inline-btn primary'
-                              onClick={handleSaveTenantModules}
-                              disabled={isSavingModules}
+                        <Tabs
+                          label='Tenant sections'
+                          items={[
+                            { key: 'billing', label: 'Billing' },
+                            { key: 'modules', label: 'Modules' },
+                            { key: 'epsilon', label: 'Epsilon AI' },
+                            { key: 'users', label: 'Users' },
+                            { key: 'activity', label: 'Activity' },
+                          ]}
+                          value={tenantDetailTab}
+                          onChange={setTenantDetailTab}
+                        />
+
+                        {tenantDetailTab === 'billing' && (
+                          <Card
+                            title='Paystack card subscription'
+                            description={tenantDetails.subscriptionStatus?.subscriptionAutoRenew ? 'Auto-renewal is on for this tenant.' : 'Auto-renewal is not on for this tenant.'}
+                            footer={(
+                              <>
+                                <Button variant='danger' onClick={() => handleTenantBillingControl(selectedTenant, 'cancel-subscription')} disabled={actionDatabase === selectedTenant}>
+                                  {actionDatabase === selectedTenant ? 'Updating...' : 'Cancel auto-renewal'}
+                                </Button>
+                                <Button variant='danger' onClick={() => handleTenantBillingControl(selectedTenant, 'remove-card', tenantDetails.subscriptionCards?.[0]?.authorizationCode || '')} disabled={actionDatabase === selectedTenant || !tenantDetails.subscriptionCards?.length}>
+                                  {actionDatabase === selectedTenant ? 'Updating...' : 'Remove linked card'}
+                                </Button>
+                              </>
+                            )}
+                          />
+                        )}
+
+                        {tenantDetailTab === 'modules' && (
+                          <>
+                            <Card
+                              title='Enabled modules'
+                              description="Only ticked modules are open to this tenant's admin and employees. Modules others depend on are ticked by themselves."
+                              footer={<Button variant='primary' onClick={handleSaveTenantModules} disabled={isSavingModules}>{isSavingModules ? 'Saving...' : 'Save modules'}</Button>}
                             >
-                              {isSavingModules ? 'Saving...' : 'Save Modules'}
-                            </button>
-                          </div>
-                          {/* The same switch as the workspace's own Settings, Billing.
-                              The server asks for a fresh authenticator code too. */}
-                          {tenantDetails.hrFamily !== 'advanced' ? (
-                            <div className='ux ca-hrm-switch'>
+                              <div className='cax-modules'>
+                                {/* Epsilon is deliberately excluded here, unlike every
+                                    other module, its real entitlement isn't
+                                    enabledModules membership at all, but a dedicated
+                                    seat count (see the Epsilon AI tab). Ticking it
+                                    in this generic grid would add 'epsilon' to
+                                    enabledModules with zero seats behind it, which
+                                    is a misleading, broken state. */}
+                                {(tenantDetails.moduleCatalog || []).filter((app) => app.key !== 'epsilon' && (app.tier !== 'free' || freeModulesFor(tenantDetails.moduleCatalog, tenantDetails.hrFamily === 'advanced' ? ['hrm'] : []).some((m) => m.key === app.key))).map((app) => {
+                                  const Icon = MODULE_ICONS[app.key]
+                                  const needed = app.tier === 'free' ? '' : neededByNote(tenantDetails.moduleCatalog, draftModules, app.key)
+                                  return (
+                                    <label key={app.key} className={`cax-module ${app.tier === 'free' ? 'is-locked' : ''}`}>
+                                      <input
+                                        type='checkbox'
+                                        checked={app.tier === 'free' || draftModules.includes(app.key)}
+                                        disabled={app.tier === 'free' || !!needed}
+                                        title={needed}
+                                        onChange={() => toggleDraftModule(app.key)}
+                                      />
+                                      {Icon ? <Icon className='cax-module-icon' aria-hidden='true' /> : null}
+                                      <span>
+                                        {app.name}{app.tier === 'free' ? ' (always on)' : ''}
+                                        {needed ? <small className='ux-note'>{needed}</small> : null}
+                                      </span>
+                                    </label>
+                                  )
+                                })}
+                              </div>
+                            </Card>
+                            {/* The same switch as the workspace's own Settings, Billing.
+                                The server asks for a fresh authenticator code too. */}
+                            {tenantDetails.hrFamily !== 'advanced' ? (
                               <HrmSwitchCard
                                 key={selectedTenant}
                                 database={selectedTenant}
@@ -1929,523 +1981,346 @@ const CentralAdminApp = () => {
                                 say={(text) => setNotice('success', text)}
                                 onMoved={() => loadTenantDetails(selectedTenant)}
                               />
-                            </div>
-                          ) : null}
-                        </div>
-                      </div>
-                    )}
+                            ) : null}
+                          </>
+                        )}
 
-                    {tenantDetailTab === 'epsilon' && (
-                      <div className='ca-detail-stack'>
-                        <div className='ca-control-strip'>
-                          <div>
-                            <strong>Epsilon AI seats (free grant)</strong>
-                            <span>
-                              Sets this tenant's Epsilon seat count directly, bypassing payment. The other way a
-                              tenant gets seats is the tenant admin purchasing them from Settings &gt; Billing.
-                              Currently: {Number(tenantDetails.companyProfile?.epsilonSeats || 0)} seat(s).
-                            </span>
-                          </div>
-                          <div className='ca-inline-action-row'>
-                            <input
-                              type='number'
-                              min='0'
-                              style={{ width: 100 }}
-                              defaultValue={Number(tenantDetails.companyProfile?.epsilonSeats || 0)}
-                              key={selectedTenant}
-                              onBlur={(e) => setEpsilonSeatsGrantDraft(Math.max(0, Math.floor(Number(e.target.value) || 0)))}
-                            />
-                            <button
-                              className='ca-inline-btn primary'
-                              onClick={() => handleGrantEpsilonSeats(selectedTenant)}
-                              disabled={isGrantingEpsilonSeats}
+                        {tenantDetailTab === 'epsilon' && (
+                          <>
+                            <Card
+                              title='Epsilon AI seats (free grant)'
+                              description={`Sets the seat count directly, with no payment. A tenant admin can also buy seats in Settings, Billing. Now: ${Number(tenantDetails.companyProfile?.epsilonSeats || 0)} seat(s).`}
+                              footer={<Button variant='primary' onClick={() => handleGrantEpsilonSeats(selectedTenant)} disabled={isGrantingEpsilonSeats}>{isGrantingEpsilonSeats ? 'Saving...' : 'Set Epsilon seats'}</Button>}
                             >
-                              {isGrantingEpsilonSeats ? 'Saving...' : 'Set Epsilon Seats'}
-                            </button>
-                          </div>
-                        </div>
-
-                        <div className='ca-control-strip'>
-                          <div>
-                            <strong>Epsilon AI token balance (free grant)</strong>
-                            <span>
-                              Sets this tenant's token balance directly, bypassing payment, and separate from seats. The
-                              other way a tenant gets tokens is a seat purchase, which also funds the wallet at the
-                              configured ₦-per-1000-tokens rate (Settings tab). Currently: {(epsilonUsage?.epsilonTokenBalance ?? 0).toLocaleString()} token(s).
-                            </span>
-                          </div>
-                          <div className='ca-inline-action-row'>
-                            <input
-                              type='number'
-                              min='0'
-                              style={{ width: 140 }}
-                              defaultValue={epsilonUsage?.epsilonTokenBalance ?? 0}
-                              key={`${selectedTenant}-tokens`}
-                              onBlur={(e) => setEpsilonTokensGrantDraft(Math.max(0, Math.floor(Number(e.target.value) || 0)))}
-                            />
-                            <button
-                              className='ca-inline-btn primary'
-                              onClick={() => handleGrantEpsilonTokens(selectedTenant)}
-                              disabled={isGrantingEpsilonTokens}
+                              <Field label='Seats'>
+                                <input type='number' min='0' className='cax-narrow' defaultValue={Number(tenantDetails.companyProfile?.epsilonSeats || 0)} key={selectedTenant} onBlur={(e) => setEpsilonSeatsGrantDraft(Math.max(0, Math.floor(Number(e.target.value) || 0)))} />
+                              </Field>
+                            </Card>
+                            <Card
+                              title='Epsilon AI token balance (free grant)'
+                              description={`Sets the token balance directly, with no payment and apart from seats. Buying seats also funds the wallet at the Naira per 1000 tokens rate in Settings. Now: ${(epsilonUsage?.epsilonTokenBalance ?? 0).toLocaleString()} token(s).`}
+                              footer={<Button variant='primary' onClick={() => handleGrantEpsilonTokens(selectedTenant)} disabled={isGrantingEpsilonTokens}>{isGrantingEpsilonTokens ? 'Saving...' : 'Set token balance'}</Button>}
                             >
-                              {isGrantingEpsilonTokens ? 'Saving...' : 'Set Token Balance'}
-                            </button>
-                          </div>
-                        </div>
+                              <Field label='Tokens'>
+                                <input type='number' min='0' className='cax-narrow' defaultValue={epsilonUsage?.epsilonTokenBalance ?? 0} key={`${selectedTenant}-tokens`} onBlur={(e) => setEpsilonTokensGrantDraft(Math.max(0, Math.floor(Number(e.target.value) || 0)))} />
+                              </Field>
+                            </Card>
+                            <Card
+                              title='Epsilon AI usage for this tenant'
+                              description={`Bought in all: ${(epsilonUsage?.epsilonTokensPurchasedTotal ?? 0).toLocaleString()} tokens. Used: ${(epsilonUsage?.epsilonTokensConsumedTotal ?? 0).toLocaleString()} tokens.`}
+                              actions={<Button small onClick={() => loadEpsilonTenantUsage(selectedTenant)} disabled={epsilonUsageLoading}><MdRefresh aria-hidden='true' /> {epsilonUsageLoading ? 'Loading...' : 'Refresh'}</Button>}
+                            >
+                              {epsilonUsageLoading && !epsilonUsage ? <Loading label='Loading usage' rows={3} /> : (
+                                <div className='cax-stack'>
+                                  {epsilonUsage?.dailySeries?.length ? (
+                                    <div className='cax-chart'>
+                                      <ResponsiveContainer>
+                                        <AreaChart data={epsilonUsage.dailySeries}>
+                                          <CartesianGrid strokeDasharray='3 3' stroke='#e2e8e4' />
+                                          <XAxis dataKey='date' tick={{ fontSize: 11 }} />
+                                          <YAxis tick={{ fontSize: 11 }} />
+                                          <Tooltip formatter={(value, name) => [value.toLocaleString(), name === 'totalTokens' ? 'Tokens' : 'Naira']} />
+                                          <Area type='monotone' dataKey='totalTokens' stroke='#2b6a4b' fill='#2b6a4b' fillOpacity={0.25} />
+                                        </AreaChart>
+                                      </ResponsiveContainer>
+                                    </div>
+                                  ) : <Empty>No daily usage in the last 30 days.</Empty>}
+                                  {epsilonUsage?.perUser?.length ? (
+                                    <Paged rows={epsilonUsage.perUser} label='employees' size={10}>{(page) => (
+                                      <table className='ux-table'>
+                                        <thead><tr><th>Employee</th><th className='is-number'>Messages</th><th className='is-number'>Tokens</th><th className='is-number'>About (Naira)</th><th>Last used</th></tr></thead>
+                                        <tbody>
+                                          {page.map((row) => (
+                                            <tr key={row.userEmail}>
+                                              <td data-label='Employee'>{row.userEmail}</td>
+                                              <td data-label='Messages' className='is-number'>{row.messageCount}</td>
+                                              <td data-label='Tokens' className='is-number'>{row.totalTokens.toLocaleString()}</td>
+                                              <td data-label='About (Naira)' className='is-number'>₦{row.totalNaira.toLocaleString()}</td>
+                                              <td data-label='Last used'>{formatDateTime(row.lastUsedAt)}</td>
+                                            </tr>
+                                          ))}
+                                        </tbody>
+                                      </table>
+                                    )}</Paged>
+                                  ) : <Empty>No Epsilon usage recorded for this tenant yet.</Empty>}
+                                </div>
+                              )}
+                            </Card>
+                          </>
+                        )}
 
-                        <section className='ca-panel'>
-                          <div className='ca-panel-head'>
-                            <div className='ca-panel-title'>
-                              <h3>Epsilon AI usage for this tenant</h3>
-                              <p>Lifetime purchased: {(epsilonUsage?.epsilonTokensPurchasedTotal ?? 0).toLocaleString()} tokens · consumed: {(epsilonUsage?.epsilonTokensConsumedTotal ?? 0).toLocaleString()} tokens</p>
-                            </div>
-                            <button className='ca-inline-btn' onClick={() => loadEpsilonTenantUsage(selectedTenant)} disabled={epsilonUsageLoading}>
-                              {epsilonUsageLoading ? 'Loading...' : '🔄 Refresh'}
-                            </button>
-                          </div>
-
-                          {epsilonUsage?.dailySeries?.length ? (
-                            <div style={{ width: '100%', height: 220, marginBottom: 20 }}>
-                              <ResponsiveContainer>
-                                <AreaChart data={epsilonUsage.dailySeries}>
-                                  <CartesianGrid strokeDasharray='3 3' />
-                                  <XAxis dataKey='date' tick={{ fontSize: 11 }} />
-                                  <YAxis tick={{ fontSize: 11 }} />
-                                  <Tooltip formatter={(value, name) => [value.toLocaleString(), name === 'totalTokens' ? 'Tokens' : 'Naira']} />
-                                  <Area type='monotone' dataKey='totalTokens' stroke='#10b981' fill='#10b981' fillOpacity={0.4} />
-                                </AreaChart>
-                              </ResponsiveContainer>
-                            </div>
-                          ) : (
-                            <div className='ca-empty'>No daily usage yet for the last 30 days.</div>
-                          )}
-
-                          <div className='ca-table-wrap'>
-                            <table className='ca-table'>
-                              <thead>
-                                <tr><th>Employee</th><th>Messages</th><th>Tokens</th><th>≈ Naira</th><th>Last used</th></tr>
-                              </thead>
-                              <tbody>
-                                {epsilonUsage?.perUser?.length ? epsilonUsage.perUser.map((row) => (
-                                  <tr key={row.userEmail}>
-                                    <td>{row.userEmail}</td>
-                                    <td>{row.messageCount}</td>
-                                    <td>{row.totalTokens.toLocaleString()}</td>
-                                    <td>₦{row.totalNaira.toLocaleString()}</td>
-                                    <td>{formatDateTime(row.lastUsedAt)}</td>
-                                  </tr>
-                                )) : (
-                                  <tr><td colSpan='5' className='ca-empty'>No Epsilon usage recorded for this tenant yet.</td></tr>
-                                )}
-                              </tbody>
-                            </table>
-                          </div>
-                        </section>
-                      </div>
-                    )}
-
-                    {tenantDetailTab === 'users' && (
-                      <div className='ca-detail-stack'>
-                        <div className='ca-table-wrap'>
-                          <table className='ca-table'>
-                            <thead>
-                              <tr>
-                                <th>Employee ID</th>
-                                <th>Name</th>
-                                <th>Dismissed</th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {tenantDetails.employees?.length ? tenantDetails.employees.map((employee, index) => (
-                                <tr key={`${employee.i_d}-${index}`}>
-                                  <td>{employee.i_d}</td>
-                                  <td>{`${employee.firstName || ''} ${employee.lastName || ''}`.trim() || '--'}</td>
-                                  <td>{employee.dismissalDate ? 'Yes' : 'No'}</td>
-                                </tr>
-                              )) : <tr><td colSpan='3' className='ca-empty'>No employee records found.</td></tr>}
-                            </tbody>
-                          </table>
-                        </div>
-
-                        {(() => {
-                          // Computed straight from what's already loaded, no
-                          // extra fetch, and reused by both the summary line
-                          // and the Grant button's disabled state right below,
-                          // so they can never disagree with each other.
+                        {tenantDetailTab === 'users' && (() => {
+                          // Worked out from what is already loaded, no extra
+                          // fetch, and used by both the summary line and each
+                          // Grant button, so they can never disagree.
                           const epsilonSeatsTotal = Number(tenantDetails.companyProfile?.epsilonSeats || 0)
                           const epsilonSeatsUsed = (tenantDetails.tenantProfiles || []).filter((p) => p.aiAccess === true).length
                           const epsilonSeatsFull = epsilonSeatsTotal <= 0 || epsilonSeatsUsed >= epsilonSeatsTotal
                           return (
-                            <div className='ca-table-wrap'>
-                              <div style={{ padding: '10px 14px', fontSize: '13px', color: '#5b6b63' }}>
-                                Epsilon seats: <strong>{epsilonSeatsUsed} of {epsilonSeatsTotal}</strong> in use
-                                {epsilonSeatsFull && (epsilonSeatsTotal > 0
-                                  ? '. All seats are in use, so revoke one below before granting another.'
-                                  : '. This tenant has not purchased or been granted any Epsilon seats yet.')}
-                              </div>
-                              <table className='ca-table'>
-                                <thead>
-                                  <tr>
-                                    <th>Tenant profiles</th>
-                                    <th>Status</th>
-                                    <th>Permissions</th>
-                                    <th>Epsilon AI</th>
-                                  </tr>
-                                </thead>
-                            <tbody>
-                              {tenantDetails.tenantProfiles?.length ? tenantDetails.tenantProfiles.map((profile, index) => (
-                                <tr key={`${profile.emailid}-${index}`}>
-                                  <td>{profile.emailid}</td>
-                                  <td>{profile.status || profile.access || '--'}</td>
-                                  <td>{Array.isArray(profile.permissions) ? profile.permissions.slice(0, 4).join(', ') : '--'}</td>
-                                  <td>
-                                    <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
-                                      <button
-                                        className='ca-inline-btn'
-                                        type='button'
-                                        onClick={() => handleToggleEmployeeAiAccess(selectedTenant, profile.emailid, !profile.aiAccess)}
-                                        disabled={isTogglingAiAccess === profile.emailid || (!profile.aiAccess && epsilonSeatsFull)}
-                                        title={
-                                          profile.aiAccess
-                                            ? 'Revoke this employee\'s Epsilon seat'
-                                            : epsilonSeatsFull
-                                              ? 'No spare seats. Revoke one from another employee first, or purchase more.'
-                                              : 'Grant this employee an Epsilon seat'
-                                        }
-                                      >
-                                        {isTogglingAiAccess === profile.emailid
-                                          ? (profile.aiAccess ? 'Revoking...' : 'Granting...')
-                                          : (profile.aiAccess ? 'Revoke Seat' : 'Grant Seat')}
-                                      </button>
-                                      {profile.aiAccess && (
-                                        <button
-                                          className='ca-inline-btn'
-                                          type='button'
-                                          onClick={() => handleResetEmployeeRateLimit(selectedTenant, profile.emailid)}
-                                          disabled={isResettingEmployeeRateLimit === profile.emailid}
-                                        >
-                                          {isResettingEmployeeRateLimit === profile.emailid ? 'Resetting...' : 'Reset Rate Limit'}
-                                        </button>
-                                      )}
-                                    </div>
-                                  </td>
-                                </tr>
-                              )) : <tr><td colSpan='4' className='ca-empty'>No tenant profile records found.</td></tr>}
-                                </tbody>
-                              </table>
-                            </div>
+                            <>
+                              <Card title='Employees' flush>
+                                {tenantDetails.employees?.length ? (
+                                  <Paged rows={tenantDetails.employees} label='employees' size={10}>{(page) => (
+                                    <table className='ux-table'>
+                                      <thead><tr><th>Employee ID</th><th>Name</th><th>Dismissed</th></tr></thead>
+                                      <tbody>
+                                        {page.map((employee, index) => (
+                                          <tr key={`${employee.i_d}-${index}`}>
+                                            <td data-label='Employee ID'>{employee.i_d}</td>
+                                            <td data-label='Name'>{`${employee.firstName || ''} ${employee.lastName || ''}`.trim() || '--'}</td>
+                                            <td data-label='Dismissed'>{employee.dismissalDate ? <Tag tone='bad'>Yes</Tag> : 'No'}</td>
+                                          </tr>
+                                        ))}
+                                      </tbody>
+                                    </table>
+                                  )}</Paged>
+                                ) : <Empty>No employee records found.</Empty>}
+                              </Card>
+
+                              <Card
+                                title='Tenant profiles'
+                                description={`Epsilon seats: ${epsilonSeatsUsed} of ${epsilonSeatsTotal} in use${epsilonSeatsFull ? (epsilonSeatsTotal > 0 ? '. All seats are in use, so revoke one before granting another.' : '. This tenant has not bought or been granted any Epsilon seats yet.') : '.'}`}
+                                flush
+                              >
+                                {tenantDetails.tenantProfiles?.length ? (
+                                  <Paged rows={tenantDetails.tenantProfiles} label='profiles' size={10}>{(page) => (
+                                    <table className='ux-table'>
+                                      <thead><tr><th>Profile</th><th>Status</th><th>Permissions</th><th className='is-end'>Epsilon AI</th></tr></thead>
+                                      <tbody>
+                                        {page.map((profile, index) => (
+                                          <tr key={`${profile.emailid}-${index}`}>
+                                            <td data-label='Profile'>{profile.emailid}</td>
+                                            <td data-label='Status'>{profile.status || profile.access || '--'}</td>
+                                            <td data-label='Permissions'>{Array.isArray(profile.permissions) ? profile.permissions.slice(0, 4).join(', ') : '--'}</td>
+                                            <td data-label='Epsilon AI' className='is-end'>
+                                              <div className='cax-row-actions'>
+                                                <Button
+                                                  small
+                                                  onClick={() => handleToggleEmployeeAiAccess(selectedTenant, profile.emailid, !profile.aiAccess)}
+                                                  disabled={isTogglingAiAccess === profile.emailid || (!profile.aiAccess && epsilonSeatsFull)}
+                                                  title={profile.aiAccess ? 'Revoke this employee\'s Epsilon seat' : epsilonSeatsFull ? 'No spare seats. Revoke one from another employee first, or purchase more.' : 'Grant this employee an Epsilon seat'}
+                                                >
+                                                  {isTogglingAiAccess === profile.emailid ? (profile.aiAccess ? 'Revoking...' : 'Granting...') : (profile.aiAccess ? 'Revoke seat' : 'Grant seat')}
+                                                </Button>
+                                                {profile.aiAccess && (
+                                                  <Button small onClick={() => handleResetEmployeeRateLimit(selectedTenant, profile.emailid)} disabled={isResettingEmployeeRateLimit === profile.emailid}>
+                                                    {isResettingEmployeeRateLimit === profile.emailid ? 'Resetting...' : 'Reset rate limit'}
+                                                  </Button>
+                                                )}
+                                              </div>
+                                            </td>
+                                          </tr>
+                                        ))}
+                                      </tbody>
+                                    </table>
+                                  )}</Paged>
+                                ) : <Empty>No tenant profile records found.</Empty>}
+                              </Card>
+
+                              <Card title='Central users' description='Sign-ins kept in the central database for this tenant.' flush>
+                                {tenantDetails.wcProfiles?.length ? (
+                                  <Paged rows={tenantDetails.wcProfiles} label='central users' size={10}>{(page) => (
+                                    <table className='ux-table'>
+                                      <thead><tr><th>Email</th><th>Name</th><th>Tenant database</th></tr></thead>
+                                      <tbody>
+                                        {page.map((profile, index) => (
+                                          <tr key={`${profile.emailid}-${index}`}>
+                                            <td data-label='Email'>{profile.emailid}</td>
+                                            <td data-label='Name'>{profile.name || '--'}</td>
+                                            <td data-label='Tenant database'>{profile.db || '--'}</td>
+                                          </tr>
+                                        ))}
+                                      </tbody>
+                                    </table>
+                                  )}</Paged>
+                                ) : <Empty>No central profile records found.</Empty>}
+                              </Card>
+                            </>
                           )
                         })()}
 
-                        <div className='ca-table-wrap'>
-                          <table className='ca-table'>
-                            <thead>
-                              <tr>
-                                <th>Central users</th>
-                                <th>Name</th>
-                                <th>Tenant DB</th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {tenantDetails.wcProfiles?.length ? tenantDetails.wcProfiles.map((profile, index) => (
-                                <tr key={`${profile.emailid}-${index}`}>
-                                  <td>{profile.emailid}</td>
-                                  <td>{profile.name || '--'}</td>
-                                  <td>{profile.db || '--'}</td>
-                                </tr>
-                              )) : <tr><td colSpan='3' className='ca-empty'>No WCDatabase profile records found.</td></tr>}
-                            </tbody>
-                          </table>
-                        </div>
+                        {tenantDetailTab === 'activity' && (
+                          <div className='cax-three'>
+                            {[
+                              ['Recent sales', tenantDetails.recentSales, (entry) => `${entry.customerName || 'Sale'}`, (entry) => entry.postingDate, 'No recent sales.'],
+                              ['Recent orders', tenantDetails.recentOrders, (entry) => `${entry.orderNumber || 'Order'}`, (entry) => entry.createdAt, 'No recent orders.'],
+                              ['Recent expenses', tenantDetails.recentExpenses, (entry) => `${entry.category || 'Expense'}`, (entry) => entry.postingDate, 'No recent expenses.'],
+                            ].map(([title, list, name, at, none]) => (
+                              <Card key={title} title={title}>
+                                {(list || []).length ? (
+                                  <ul className='cax-list'>
+                                    {list.map((entry, index) => <li key={`${title}-${index}`}><span>{name(entry)}</span><span className='ux-note'>{formatDateTime(at(entry))}</span></li>)}
+                                  </ul>
+                                ) : <Empty>{none}</Empty>}
+                              </Card>
+                            ))}
+                          </div>
+                        )}
                       </div>
                     )}
-
-                    {tenantDetailTab === 'activity' && (
-                      <div className='ca-detail-stack'>
-                        <div className='ca-activity-columns'>
-                          <div>
-                            <h4>Recent sales</h4>
-                            <ul className='ca-activity-list'>
-                              {(tenantDetails.recentSales || []).map((entry, index) => (
-                                <li key={`sale-${index}`}>{entry.customerName || 'Sale'} • {formatDateTime(entry.postingDate)}</li>
-                              ))}
-                            </ul>
-                          </div>
-                          <div>
-                            <h4>Recent orders</h4>
-                            <ul className='ca-activity-list'>
-                              {(tenantDetails.recentOrders || []).map((entry, index) => (
-                                <li key={`order-${index}`}>{entry.orderNumber || 'Order'} • {formatDateTime(entry.createdAt)}</li>
-                              ))}
-                            </ul>
-                          </div>
-                          <div>
-                            <h4>Recent expenses</h4>
-                            <ul className='ca-activity-list'>
-                              {(tenantDetails.recentExpenses || []).map((entry, index) => (
-                                <li key={`expense-${index}`}>{entry.category || 'Expense'} • {formatDateTime(entry.postingDate)}</li>
-                              ))}
-                            </ul>
-                          </div>
-                        </div>
-                      </div>
-                    )}
-                  </>
-                )}
-              </section>
+              </SlideOver>
             )}
           </>
         )}
 
         {activeTab === 'subscriptions' && (
-          <>
-            <section className='ca-grid-two'>
-              <form className='ca-panel' onSubmit={handleManualMarkPaid}>
-                <div className='ca-panel-head'>
-                  <h3>Create or extend tenant subscription</h3>
-                </div>
-                <div className='ca-form-grid'>
-                  <label>
-                    <span>Tenant database</span>
-                    <select name='database' value={manualForm.database} onChange={handleManualField}>
-                      <option value=''>Select tenant</option>
-                      {snapshot.tenants.map((tenant) => (
-                        <option key={tenant.database} value={tenant.database}>{tenant.companyName} ({tenant.database})</option>
-                      ))}
-                    </select>
-                  </label>
-                  <label>
-                    <span>Months</span>
-                    <input type='number' min='1' name='months' value={twoDp(manualForm.months)} onChange={handleManualField} />
-                  </label>
-                  <label>
-                    <span>Amount (NGN)</span>
-                    <input type='number' min='0' name='amountNaira' value={twoDp(manualForm.amountNaira)} onChange={handleManualField} />
-                  </label>
-                  <label>
-                    <span>Paid date</span>
-                    <input type='date' name='paidAt' value={manualForm.paidAt} onChange={handleManualField} />
-                  </label>
-                  <label className='full'>
-                    <span>Note</span>
-                    <input type='text' name='note' value={manualForm.note} onChange={handleManualField} />
-                  </label>
-                </div>
-                <button className='ca-primary-btn' type='submit' disabled={actionDatabase === manualForm.database}>
-                  {actionDatabase === manualForm.database ? 'Processing...' : 'Apply Subscription'}
-                </button>
-              </form>
-
-              <div className='ca-panel'>
-                <div className='ca-panel-head'>
-                  <h3>Tenant subscription controls</h3>
-                  <div className='ca-panel-head-actions'>
-                    <button className='ca-inline-btn' onClick={handleVerifyPendingPayments} disabled={isReconcilingPending}>
-                      {isReconcilingPending ? 'Checking Paystack...' : 'Verify Pending Paystack Orders'}
-                    </button>
-                    <button className='ca-inline-btn danger' onClick={handleCleanupTestData} disabled={isCleaningTestData || !snapshot.summary.testDataCount}>
-                      {isCleaningTestData ? 'Cleaning...' : `Purge Test Data (${snapshot.summary.testDataCount || 0})`}
-                    </button>
-                  </div>
-                </div>
-                <div className='ca-trial-control-card'>
-                  <div className='ca-trial-control-head'>
-                    <div>
-                      <h4>Free trial controls</h4>
-                      <p>Start, extend, or suspend a tenant free trial without affecting the subscription orders and payments history.</p>
-                    </div>
-                  </div>
-                  <div className='ca-form-grid'>
-                    <label>
-                      <span>Tenant database</span>
-                      <select name='database' value={trialForm.database} onChange={handleTrialField}>
+          <div className='cax-stack'>
+            <div className='cax-two'>
+              <Card title='Create or extend a subscription' description='Records a paid subscription for a tenant, for example after a bank transfer.'>
+                <form onSubmit={handleManualMarkPaid}>
+                  <div className='cax-filters'>
+                    <Field label='Tenant' wide>
+                      <select name='database' value={manualForm.database} onChange={handleManualField}>
                         <option value=''>Select tenant</option>
                         {snapshot.tenants.map((tenant) => (
                           <option key={tenant.database} value={tenant.database}>{tenant.companyName} ({tenant.database})</option>
                         ))}
                       </select>
-                    </label>
-                    <label>
-                      <span>Trial days</span>
-                      <input type='number' min='1' name='trialDays' value={twoDp(trialForm.trialDays)} onChange={handleTrialField} />
-                    </label>
-                    <label>
-                      <span>Trial start date</span>
-                      <input type='date' name='trialStartAt' value={trialForm.trialStartAt} onChange={handleTrialField} />
-                    </label>
-                    <label className='full'>
-                      <span>Admin note</span>
-                      <input type='text' name='note' value={trialForm.note} onChange={handleTrialField} />
-                    </label>
+                    </Field>
+                    <Field label='Months'>
+                      <input type='number' min='1' name='months' value={twoDp(manualForm.months)} onChange={handleManualField} />
+                    </Field>
+                    <Field label='Amount (NGN)'>
+                      <input type='number' min='0' name='amountNaira' value={twoDp(manualForm.amountNaira)} onChange={handleManualField} />
+                    </Field>
+                    <Field label='Paid date'>
+                      <input type='date' name='paidAt' value={manualForm.paidAt} onChange={handleManualField} />
+                    </Field>
+                    <Field label='Note' wide>
+                      <input type='text' name='note' value={manualForm.note} onChange={handleManualField} />
+                    </Field>
                   </div>
-                  <div className='ca-inline-action-row'>
-                    <button
-                      className='ca-inline-btn'
-                      onClick={() => handleTrialAction('create')}
-                      disabled={actionDatabase === trialForm.database}
-                    >
-                      {actionDatabase === trialForm.database ? 'Updating...' : 'Create Trial'}
-                    </button>
-                    <button
-                      className='ca-inline-btn'
-                      onClick={() => handleTrialAction('extend')}
-                      disabled={actionDatabase === trialForm.database}
-                    >
-                      {actionDatabase === trialForm.database ? 'Updating...' : 'Extend Trial'}
-                    </button>
-                    <button
-                      className='ca-inline-btn danger'
-                      onClick={() => handleTrialAction('suspend')}
-                      disabled={actionDatabase === trialForm.database}
-                    >
-                      {actionDatabase === trialForm.database ? 'Updating...' : 'Suspend Trial'}
-                    </button>
-                    <button
-                      className='ca-inline-btn'
-                      onClick={() => handleTrialAction('resume')}
-                      disabled={actionDatabase === trialForm.database}
-                    >
-                      {actionDatabase === trialForm.database ? 'Updating...' : 'Resume Trial'}
-                    </button>
+                  <div className='cax-form-actions'>
+                    <Button variant='primary' type='submit' disabled={actionDatabase === manualForm.database}>
+                      {actionDatabase === manualForm.database ? 'Processing...' : 'Apply subscription'}
+                    </Button>
                   </div>
-                </div>
-                <div className='ca-table-wrap'>
-                  <table className='ca-table'>
-                    <thead>
-                      <tr>
-                        <th>Tenant</th>
-                        <th>Status</th>
-                        <th>Trial</th>
-                        <th>Expires</th>
-                        <th>Amount</th>
-                        <th></th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {filteredTenants.length ? filteredTenants.slice(0, 12).map((tenant) => (
-                        <tr key={tenant.database}>
-                          <td>{tenant.companyName}</td>
-                          <td><span className={`ca-badge ${String(tenant.subscription?.statusLabel || '').toLowerCase()}`}>{formatStatus(tenant.subscription?.statusLabel)}</span></td>
-                          <td>{formatDateTime(tenant.subscription?.trialExpiresAt)}</td>
-                          <td>{formatDateTime(tenant.subscription?.expiresAt)}</td>
-                          <td>{formatMoney(tenant.subscription?.amountNaira || 0)}</td>
-                          <td>
-                            <div className='ca-table-action-stack'>
-                              <button
-                                className='ca-inline-btn'
-                                onClick={() => handleTogglePause(tenant.database, !tenant.manualPauseDB)}
-                                disabled={actionDatabase === tenant.database}
-                              >
-                                {actionDatabase === tenant.database ? 'Updating...' : (tenant.manualPauseDB ? 'Restore' : 'Suspend')}
-                              </button>
-                              <button
-                                className='ca-inline-btn'
-                                onClick={() => handleTrialAction('extend', tenant.database)}
-                                disabled={actionDatabase === tenant.database}
-                              >
-                                {actionDatabase === tenant.database ? 'Updating...' : 'Add Trial Days'}
-                              </button>
-                              <button
-                                className='ca-inline-btn'
-                                onClick={() => handleTrialAction('resume', tenant.database)}
-                                disabled={actionDatabase === tenant.database}
-                              >
-                                {actionDatabase === tenant.database ? 'Updating...' : 'Resume Trial'}
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      )) : (
-                        <tr><td colSpan='6' className='ca-empty'>No tenant subscription records have been discovered yet.</td></tr>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            </section>
+                </form>
+              </Card>
 
-            <section className='ca-grid-two'>
-              <div className='ca-panel'>
-                <div className='ca-panel-head'>
-                  <h3>Recent subscription payments</h3>
+              <Card title='Free trial' description='Start, extend, suspend or resume a trial. Subscription orders and payment history stay as they are.'>
+                <div className='cax-filters'>
+                  <Field label='Tenant' wide>
+                    <select name='database' value={trialForm.database} onChange={handleTrialField}>
+                      <option value=''>Select tenant</option>
+                      {snapshot.tenants.map((tenant) => (
+                        <option key={tenant.database} value={tenant.database}>{tenant.companyName} ({tenant.database})</option>
+                      ))}
+                    </select>
+                  </Field>
+                  <Field label='Trial days'>
+                    <input type='number' min='1' name='trialDays' value={twoDp(trialForm.trialDays)} onChange={handleTrialField} />
+                  </Field>
+                  <Field label='Trial start date'>
+                    <input type='date' name='trialStartAt' value={trialForm.trialStartAt} onChange={handleTrialField} />
+                  </Field>
+                  <Field label='Admin note' wide>
+                    <input type='text' name='note' value={trialForm.note} onChange={handleTrialField} />
+                  </Field>
                 </div>
-                <div className='ca-table-wrap'>
-                  <table className='ca-table'>
-                    <thead>
-                      <tr>
-                        <th>Tenant</th>
-                        <th>Invoice</th>
-                        <th>Paid</th>
-                        <th>Amount</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {snapshot.recentPayments.length ? snapshot.recentPayments.map((payment, index) => (
-                        <tr key={`${payment.reference}-${index}`}>
-                          <td>
-                            {payment.companyName || payment.database}
-                            {payment.licenseAccountId && <span className="ca-badge mini" style={{ marginLeft: '8px', fontSize: '9px', padding: '2px 6px' }}>OFFLINE</span>}
-                            {payment.isTest && <span className="ca-badge danger mini" style={{ marginLeft: '8px', fontSize: '9px', padding: '2px 6px' }}>TEST</span>}
-                          </td>
-                          <td>{payment.invoiceNumber || '--'}</td>
-                          <td>{formatDateTime(payment.paidAt || payment.createdAt)}</td>
-                          <td>
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                              {formatMoney(payment.amountNaira)}
-                              {payment.isTest && (
-                                <button className="ca-inline-btn danger mini" onClick={() => handleDeleteTransaction(payment.reference, payment.database)} style={{ minHeight: '24px', padding: '0 8px', fontSize: '10px' }}>Delete</button>
-                              )}
-                            </div>
-                          </td>
-                        </tr>
-                      )) : (
-                        <tr><td colSpan='4' className='ca-empty'>No subscription payments recorded yet.</td></tr>
-                      )}
-                    </tbody>
-                  </table>
+                <div className='cax-form-actions'>
+                  <Button variant='primary' onClick={() => handleTrialAction('create')} disabled={actionDatabase === trialForm.database}>
+                    {actionDatabase === trialForm.database ? 'Updating...' : 'Start trial'}
+                  </Button>
+                  <Button onClick={() => handleTrialAction('extend')} disabled={actionDatabase === trialForm.database}>
+                    {actionDatabase === trialForm.database ? 'Updating...' : 'Extend trial'}
+                  </Button>
+                  <Button onClick={() => handleTrialAction('resume')} disabled={actionDatabase === trialForm.database}>
+                    {actionDatabase === trialForm.database ? 'Updating...' : 'Resume trial'}
+                  </Button>
+                  <Button variant='danger' onClick={() => handleTrialAction('suspend')} disabled={actionDatabase === trialForm.database}>
+                    {actionDatabase === trialForm.database ? 'Updating...' : 'Suspend trial'}
+                  </Button>
                 </div>
-              </div>
+              </Card>
+            </div>
 
-              <div className='ca-panel'>
-                <div className='ca-panel-head'>
-                  <h3>Recent subscription orders</h3>
-                </div>
-                <div className='ca-table-wrap'>
-                  <table className='ca-table'>
-                    <thead>
-                      <tr>
-                        <th>Tenant</th>
-                        <th>Order</th>
-                        <th>Status</th>
-                        <th>Created</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {snapshot.recentOrders.length ? snapshot.recentOrders.map((order, index) => (
-                        <tr key={`${order.reference}-${index}`}>
-                          <td>
-                            {order.companyName || order.database}
-                            {order.isTest && <span className="ca-badge danger mini" style={{ marginLeft: '8px', fontSize: '9px', padding: '2px 6px' }}>TEST</span>}
-                          </td>
-                          <td>{order.orderNumber || '--'}</td>
-                          <td>
-                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                               <span className={`ca-badge ${String(order.status || '').toLowerCase()}`}>{formatStatus(order.status)}</span>
-                               {order.isTest && (
-                                 <button className="ca-inline-btn danger mini" onClick={() => handleDeleteTransaction(order.reference, order.database)} style={{ minHeight: '24px', padding: '0 8px', fontSize: '10px' }}>Delete</button>
-                               )}
-                             </div>
-                          </td>
-                          <td>{formatDateTime(order.createdAt)}</td>
-                        </tr>
-                      )) : (
-                        <tr><td colSpan='4' className='ca-empty'>No subscription orders recorded yet.</td></tr>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            </section>
+            <Card
+              title='Tenant subscriptions'
+              description='Open a tenant to suspend or restore it, or to add trial days.'
+              flush
+              actions={(
+                <>
+                  <Button small onClick={handleVerifyPendingPayments} disabled={isReconcilingPending}>
+                    {isReconcilingPending ? 'Checking Paystack...' : 'Verify pending Paystack orders'}
+                  </Button>
+                  <Button small variant='danger' onClick={handleCleanupTestData} disabled={isCleaningTestData || !snapshot.summary.testDataCount}>
+                    {isCleaningTestData ? 'Cleaning...' : `Purge test data (${snapshot.summary.testDataCount || 0})`}
+                  </Button>
+                </>
+              )}
+            >
+              {!snapshot.generatedAt ? <LoadFailed onRetry={loadSnapshot}>Subscriptions could not be loaded.</LoadFailed>
+                : !filteredTenants.length ? <Empty title='No subscriptions'>No tenant subscription records have been discovered yet.</Empty>
+                  : (
+                    <Paged rows={filteredTenants} label='tenants' size={20} sizes={[50, 100]} resetKey={tenantFilter} keepAs='ca-subscriptions'>{(page) => (
+                      <table className='ux-table'>
+                        <thead><tr><th>Tenant</th><th>Status</th><th>Trial ends</th><th>Expires</th><th className='is-number'>Amount</th><th>Suspended</th></tr></thead>
+                        <tbody>
+                          {page.map((tenant) => (
+                            <tr key={tenant.database} className={openSubscription === tenant.database ? 'is-selected' : ''}>
+                              <td data-label='Tenant'><button type='button' className='ux-row-button' onClick={() => setOpenSubscription(tenant.database)}>{tenant.companyName}</button></td>
+                              <td data-label='Status'><StatusTag value={tenant.subscription?.statusLabel} /></td>
+                              <td data-label='Trial ends'>{formatDateTime(tenant.subscription?.trialExpiresAt)}</td>
+                              <td data-label='Expires'>{formatDateTime(tenant.subscription?.expiresAt)}</td>
+                              <td data-label='Amount' className='is-number'>{formatMoney(tenant.subscription?.amountNaira || 0)}</td>
+                              <td data-label='Suspended'>{tenant.manualPauseDB ? <Tag tone='bad'>Suspended</Tag> : 'No'}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    )}</Paged>
+                  )}
+            </Card>
+
+            <div className='cax-two'>
+              <Card title='Recent subscription payments' description='Open a payment for its reference. Test payments can be deleted there.' flush>
+                {snapshot.recentPayments.length ? (
+                  <Paged rows={snapshot.recentPayments} label='payments' size={10} sizes={[20, 50]}>{(page) => (
+                    <table className='ux-table'>
+                      <thead><tr><th>Tenant</th><th>Invoice</th><th>Paid</th><th className='is-number'>Amount</th></tr></thead>
+                      <tbody>
+                        {page.map((payment, index) => (
+                          <tr key={`${payment.reference}-${index}`}>
+                            <td data-label='Tenant'>
+                              <button type='button' className='ux-row-button' onClick={() => setOpenPayment({ ...payment, kind: 'payment' })}>{payment.companyName || payment.database}</button>
+                              {payment.licenseAccountId ? <> <Tag tone='info'>Offline</Tag></> : null}
+                              {payment.isTest ? <> <Tag tone='bad'>Test</Tag></> : null}
+                            </td>
+                            <td data-label='Invoice'>{payment.invoiceNumber || '--'}</td>
+                            <td data-label='Paid'>{formatDateTime(payment.paidAt || payment.createdAt)}</td>
+                            <td data-label='Amount' className='is-number'>{formatMoney(payment.amountNaira)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}</Paged>
+                ) : <Empty title='No payments'>No subscription payments recorded yet.</Empty>}
+              </Card>
+
+              <Card title='Recent subscription orders' description='Open an order for its reference. Test orders can be deleted there.' flush>
+                {snapshot.recentOrders.length ? (
+                  <Paged rows={snapshot.recentOrders} label='orders' size={10} sizes={[20, 50]}>{(page) => (
+                    <table className='ux-table'>
+                      <thead><tr><th>Tenant</th><th>Order</th><th>Status</th><th>Created</th></tr></thead>
+                      <tbody>
+                        {page.map((order, index) => (
+                          <tr key={`${order.reference}-${index}`}>
+                            <td data-label='Tenant'>
+                              <button type='button' className='ux-row-button' onClick={() => setOpenPayment({ ...order, kind: 'order' })}>{order.companyName || order.database}</button>
+                              {order.isTest ? <> <Tag tone='bad'>Test</Tag></> : null}
+                            </td>
+                            <td data-label='Order'>{order.orderNumber || '--'}</td>
+                            <td data-label='Status'><StatusTag value={order.status} /></td>
+                            <td data-label='Created'>{formatDateTime(order.createdAt)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}</Paged>
+                ) : <Empty title='No orders'>No subscription orders recorded yet.</Empty>}
+              </Card>
+            </div>
 
             <InvoicesAdminPanel
               requestAdmin={requestAdmin}
@@ -2459,7 +2334,80 @@ const CentralAdminApp = () => {
             />
 
             {renderSettingsPointer('Module prices, used by the pricing page, renewals, Paystack and invoices, are set in Settings > Pricing.', 'pricing')}
-          </>
+
+            {(() => {
+              const tenant = snapshot.tenants.find((t) => t.database === openSubscription)
+              if (!tenant) return null
+              const busy = actionDatabase === tenant.database
+              return (
+                <SlideOver
+                  className='cax-overlay'
+                  title={tenant.companyName}
+                  subtitle={tenant.database}
+                  onClose={() => setOpenSubscription('')}
+                  footer={(
+                    <>
+                      <Button variant={tenant.manualPauseDB ? 'primary' : 'danger'} onClick={() => handleTogglePause(tenant.database, !tenant.manualPauseDB)} disabled={busy}>
+                        {busy ? 'Updating...' : (tenant.manualPauseDB ? 'Restore tenant' : 'Suspend tenant')}
+                      </Button>
+                      <Button onClick={() => handleTrialAction('extend', tenant.database)} disabled={busy}>
+                        {busy ? 'Updating...' : `Add ${trialForm.trialDays || 0} trial days`}
+                      </Button>
+                      <Button onClick={() => handleTrialAction('resume', tenant.database)} disabled={busy}>
+                        {busy ? 'Updating...' : 'Resume trial'}
+                      </Button>
+                    </>
+                  )}
+                >
+                  <div className='cax-stack'>
+                    <dl className='cax-facts'>
+                      <div><dt>Status</dt><dd><StatusTag value={tenant.subscription?.statusLabel} /></dd></div>
+                      <div><dt>Suspended</dt><dd>{tenant.manualPauseDB ? 'Yes' : 'No'}</dd></div>
+                      <div><dt>Trial ends</dt><dd>{formatDateTime(tenant.subscription?.trialExpiresAt)}</dd></div>
+                      <div><dt>Expires</dt><dd>{formatDateTime(tenant.subscription?.expiresAt)}</dd></div>
+                      <div><dt>Amount</dt><dd>{formatMoney(tenant.subscription?.amountNaira || 0)}</dd></div>
+                      <div><dt>Subdomain</dt><dd>{tenant.subdomain || '--'}</dd></div>
+                    </dl>
+                    <Notice tone='plain'>Add trial days uses the number of days in the Free trial card ({trialForm.trialDays || 0}). Change it there first if you need a different figure.</Notice>
+                  </div>
+                </SlideOver>
+              )
+            })()}
+
+            {openPayment ? (
+              <SlideOver
+                className='cax-overlay'
+                title={openPayment.companyName || openPayment.database}
+                subtitle={openPayment.kind === 'payment' ? 'Subscription payment' : 'Subscription order'}
+                onClose={() => setOpenPayment(null)}
+                footer={openPayment.isTest ? (
+                  <Button variant='danger' disabled={isBusy} onClick={async () => { if (await handleDeleteTransaction(openPayment.reference, openPayment.database)) setOpenPayment(null) }}>
+                    Delete test {openPayment.kind}
+                  </Button>
+                ) : null}
+              >
+                <dl className='cax-facts'>
+                  <div><dt>Database</dt><dd>{openPayment.database || '--'}</dd></div>
+                  <div><dt>Reference</dt><dd>{openPayment.reference || '--'}</dd></div>
+                  {openPayment.kind === 'payment' ? (
+                    <>
+                      <div><dt>Invoice</dt><dd>{openPayment.invoiceNumber || '--'}</dd></div>
+                      <div><dt>Paid</dt><dd>{formatDateTime(openPayment.paidAt || openPayment.createdAt)}</dd></div>
+                      <div><dt>Amount</dt><dd>{formatMoney(openPayment.amountNaira)}</dd></div>
+                      <div><dt>Channel</dt><dd>{openPayment.licenseAccountId ? 'Offline license' : 'Online'}</dd></div>
+                    </>
+                  ) : (
+                    <>
+                      <div><dt>Order</dt><dd>{openPayment.orderNumber || '--'}</dd></div>
+                      <div><dt>Status</dt><dd><StatusTag value={openPayment.status} /></dd></div>
+                      <div><dt>Created</dt><dd>{formatDateTime(openPayment.createdAt)}</dd></div>
+                    </>
+                  )}
+                  <div><dt>Test record</dt><dd>{openPayment.isTest ? 'Yes' : 'No'}</dd></div>
+                </dl>
+              </SlideOver>
+            ) : null}
+          </div>
         )}
 
         {activeTab === 'blog' && (
@@ -2477,250 +2425,298 @@ const CentralAdminApp = () => {
         )}
 
         {activeTab === 'maintenance' && (
-          <>
-            <section className='ca-panel' style={{ marginBottom: 24 }}>
-              <div className='ca-panel-head'>
-                <h3>Document-numbering migration (Phase 2)</h3>
-              </div>
-              <div className='ca-panel-content'>
-                <p className='ca-panel-description'>
-                  Backfills a real, sequential documentNo and a clientTxnId idempotency key onto every existing
-                  Sales/Purchase/Expenses/Approvals/Departments/Positions/Accommodations/Rentals/Attendance/POSSessions/SessionManagers/InventoryTransactions
-                  record, and builds the new unique index that prevents duplicate postings. Safe to re-run, because already-migrated
-                  records are left untouched, so this can be run repeatedly against live production data before the
-                  corresponding app update is published (each run just catches up anything created since the last run).
-                </p>
-
-                <label className='ca-checkbox-row'>
-                  <input
-                    type='checkbox'
-                    checked={migrationRunAll}
-                    onChange={(e) => setMigrationRunAll(e.target.checked)}
-                  />
-                  <span>Run for all tenants</span>
-                </label>
-
+          <div className='cax-stack'>
+            <Card
+              title='Document numbering migration (phase 2)'
+              description='Backfills a real, sequential documentNo and a clientTxnId idempotency key onto every existing record, and builds the unique index that stops duplicate postings. Records already migrated are left untouched, so it is safe to run again against live data before the matching app update is published. Each run catches up anything created since the last one.'
+            >
+              <p className='ux-note cax-gap'>
+                Collections covered: Sales, Purchase, Expenses, Approvals, Departments, Positions, Accommodations, Rentals, Attendance, POSSessions, SessionManagers and InventoryTransactions.
+              </p>
+              <div className='cax-stack'>
+                <Check label='Run for all tenants' checked={migrationRunAll} onChange={(e) => setMigrationRunAll(e.target.checked)} />
                 {!migrationRunAll && (
-                  <div className='ca-form-grid' style={{ padding: 0, marginTop: 16 }}>
-                    <label>
-                      <span>Tenant</span>
+                  <div className='cax-filters'>
+                    <Field label='Tenant'>
                       <select value={migrationTenant} onChange={(e) => setMigrationTenant(e.target.value)}>
-                        <option value=''>Select a tenant…</option>
+                        <option value=''>Select a tenant</option>
                         {snapshot.tenants.map((t) => (
                           <option key={t.database} value={t.database}>{t.companyName}</option>
                         ))}
                       </select>
-                    </label>
+                    </Field>
                   </div>
                 )}
-
-                <label className='ca-checkbox-row ca-checkbox-row-warning'>
-                  <input
-                    type='checkbox'
+                <Notice tone='warn'>
+                  <Check
+                    label='Also drop old indexes'
+                    note='One way. Only tick this after the new app build is confirmed live.'
                     checked={migrationDropOldIndexes}
                     onChange={(e) => setMigrationDropOldIndexes(e.target.checked)}
                   />
-                  <span>Also drop old indexes (one-way, so only after the new app build is confirmed live)</span>
-                </label>
-
-                <button
-                  type='button'
-                  className='ca-primary-btn'
-                  style={{ marginTop: 20, marginLeft: 0 }}
-                  disabled={migrationRunning}
-                  onClick={handleRunDocumentNumberingMigration}
-                >
-                  {migrationRunning ? 'Running…' : 'Run migration'}
-                </button>
-
-                {migrationOutcome && (
-                  <div className='ca-migration-outcome'>
-                    <h4>{migrationOutcome.ok ? 'Results' : 'Error'}</h4>
-                    {!migrationOutcome.ok && <p className='ca-error-text'>{migrationOutcome.mess}</p>}
-                    {migrationOutcome.ok && migrationOutcome.results.map((tenantResult) => (
-                      <div key={tenantResult.database} className='ca-migration-tenant-result'>
-                        <strong>{tenantResult.database}</strong>
-                        <div className='ca-table-wrap'>
-                          <table className='ca-table wide'>
-                            <thead>
-                              <tr><th>Collection</th><th>Docs</th><th>clientTxnId backfilled</th><th>documentNo backfilled</th><th>Counter</th><th>Old index dropped</th></tr>
-                            </thead>
-                            <tbody>
-                              {tenantResult.results.map((r, idx) => (
-                                <tr key={`${r.collection}-${idx}`}>
-                                  <td>{r.collection}</td>
-                                  <td>{r.docs ?? '-'}</td>
-                                  <td>{r.backfilledTxnId ?? '-'}</td>
-                                  <td>{r.backfilledDocNo ?? '-'}</td>
-                                  <td>{r.counterAdvancedTo ?? '-'}</td>
-                                  <td>{r.droppedOldIndex ? <span className='ca-badge active'>Yes</span> : <span className='ca-badge unconfigured'>No</span>}</td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </div>
-                      </div>
-                    ))}
-                    <details className='ca-raw-log'>
-                      <summary>Raw log</summary>
-                      <pre>{(migrationOutcome.log || []).join('\n')}</pre>
-                    </details>
-                  </div>
-                )}
+                </Notice>
               </div>
-            </section>
-          </>
+              <div className='cax-form-actions'>
+                <Button variant='primary' disabled={migrationRunning} onClick={handleRunDocumentNumberingMigration}>
+                  {migrationRunning ? 'Running...' : 'Run migration'}
+                </Button>
+              </div>
+            </Card>
+
+            {migrationRunning && !migrationOutcome ? <Card><Loading label='Running the migration' rows={4} /></Card> : null}
+
+            {migrationOutcome && !migrationOutcome.ok ? (
+              <Notice tone='warn' title='The migration stopped with an error'>{migrationOutcome.mess}</Notice>
+            ) : null}
+
+            {migrationOutcome && migrationOutcome.ok ? (
+              <Paged rows={migrationOutcome.results} label='tenants' size={5} sizes={[10, 20]}>{(page) => (
+                <div className='cax-stack'>
+                  {page.map((tenantResult) => (
+                    <Card key={tenantResult.database} title={tenantResult.database} description='Migration results' flush>
+                      <TableRoom>
+                        <table className='ux-table'>
+                          <thead>
+                            <tr><th>Collection</th><th className='is-number'>Docs</th><th className='is-number'>clientTxnId backfilled</th><th className='is-number'>documentNo backfilled</th><th className='is-number'>Counter</th><th>Old index dropped</th></tr>
+                          </thead>
+                          <tbody>
+                            {tenantResult.results.map((r, idx) => (
+                              <tr key={`${r.collection}-${idx}`}>
+                                <td data-label='Collection'>{r.collection}</td>
+                                <td data-label='Docs' className='is-number'>{r.docs ?? '-'}</td>
+                                <td data-label='clientTxnId backfilled' className='is-number'>{r.backfilledTxnId ?? '-'}</td>
+                                <td data-label='documentNo backfilled' className='is-number'>{r.backfilledDocNo ?? '-'}</td>
+                                <td data-label='Counter' className='is-number'>{r.counterAdvancedTo ?? '-'}</td>
+                                <td data-label='Old index dropped'>{r.droppedOldIndex ? <Tag tone='good'>Yes</Tag> : <Tag>No</Tag>}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </TableRoom>
+                    </Card>
+                  ))}
+                </div>
+              )}</Paged>
+            ) : null}
+
+            {migrationOutcome ? (
+              <Card title='Raw log'>
+                <details>
+                  <summary>Show the full log</summary>
+                  <pre className='cax-pre'>{(migrationOutcome.log || []).join('\n')}</pre>
+                </details>
+              </Card>
+            ) : null}
+          </div>
         )}
 
         {activeTab === 'desktopReleases' && (
-          <>
-            <section className='ca-panel' style={{ marginBottom: 24 }}>
-              <div className='ca-panel-head'><h3>Current version</h3></div>
-              <div className='ca-panel-content'>
-                {!desktopReleases.length && <p>No desktop release published yet. Run "npm run release" from the Electron wrapper project.</p>}
-                {desktopReleases[0] && (
-                  <div className='ca-tenant-card'>
-                    <h4>v{desktopReleases[0].version}</h4>
-                    <p>Published {formatDateTime(desktopReleases[0].publishedAt)} by {desktopReleases[0].publishedBy || '--'}</p>
-                    <p>Download method: <strong>{desktopReleases[0].downloadMethod || 'direct'}</strong>{desktopReleases[0].downloadMethod === 'proxy' && ' (Drive public links didn\'t work for this release, so it is routed through wageserver instead)'}</p>
-                    {(desktopReleases[0].files || []).map((f) => (
-                      <div key={f.name} style={{ padding: '4px 0' }}>
-                        {f.name} ({(f.size / 1024 / 1024).toFixed(1)} MB) &middot; <a href={f.downloadLink} target='_blank' rel='noreferrer'>Download</a>
-                      </div>
-                    ))}
-                    <button
-                      className='ca-inline-btn danger mini'
-                      style={{ marginTop: 8 }}
-                      disabled={deletingReleaseVersion === desktopReleases[0].version}
-                      onClick={() => handleDeleteDesktopRelease(desktopReleases[0].version)}
-                    >
-                      {deletingReleaseVersion === desktopReleases[0].version ? 'Deleting…' : 'Delete this release'}
-                    </button>
+          <div className='cax-stack'>
+            <Card title='Current version' description='The build the desktop app downloads.'>
+              {!desktopReleases.length ? <Empty title='No desktop release published yet'>Run "npm run release" from the Electron wrapper project.</Empty> : null}
+              {desktopReleases[0] && (
+                <div className='cax-stack'>
+                  <dl className='cax-facts'>
+                    <div><dt>Version</dt><dd>v{desktopReleases[0].version}</dd></div>
+                    <div><dt>Published</dt><dd>{formatDateTime(desktopReleases[0].publishedAt)}</dd></div>
+                    <div><dt>Published by</dt><dd>{desktopReleases[0].publishedBy || '--'}</dd></div>
+                    <div><dt>Download method</dt><dd>{desktopReleases[0].downloadMethod || 'direct'}</dd></div>
+                  </dl>
+                  {desktopReleases[0].downloadMethod === 'proxy' ? <Notice tone='plain'>Drive public links didn&apos;t work for this release, so it is routed through wageserver instead.</Notice> : null}
+                  {renderReleaseFiles(desktopReleases[0])}
+                  <div>
+                    <Button small variant='danger' disabled={deletingReleaseVersion === desktopReleases[0].version} onClick={() => handleDeleteDesktopRelease(desktopReleases[0].version)}>
+                      {deletingReleaseVersion === desktopReleases[0].version ? 'Deleting...' : 'Delete this release'}
+                    </Button>
                     {renderReleaseDeleteResult(desktopReleases[0].version)}
                   </div>
-                )}
-              </div>
-            </section>
+                </div>
+              )}
+            </Card>
 
-            <section className='ca-panel'>
-              <div className='ca-panel-head'><h3>Release history</h3></div>
-              <div className='ca-panel-content'>
-                {desktopReleases.slice(1).map((release) => (
-                  <div key={release.version} className='ca-tenant-card'>
-                    <h4>v{release.version}</h4>
-                    <p>Published {formatDateTime(release.publishedAt)} by {release.publishedBy || 'unknown'}. Download method: {release.downloadMethod || 'direct'}</p>
-                    {(release.files || []).map((f) => (
-                      <div key={f.name} style={{ padding: '4px 0' }}>
-                        {f.name} ({(f.size / 1024 / 1024).toFixed(1)} MB) &middot; <a href={f.downloadLink} target='_blank' rel='noreferrer'>Download</a>
-                      </div>
-                    ))}
-                    <button
-                      className='ca-inline-btn danger mini'
-                      style={{ marginTop: 8 }}
-                      disabled={deletingReleaseVersion === release.version}
-                      onClick={() => handleDeleteDesktopRelease(release.version)}
-                    >
-                      {deletingReleaseVersion === release.version ? 'Deleting…' : 'Delete this release'}
-                    </button>
+            <Card title='Release history' description='Open a release for its files.' flush>
+              {desktopReleases.length <= 1 ? <Empty title='No earlier releases yet' /> : (
+                <Paged rows={desktopReleases.slice(1)} label='releases' size={10} sizes={[20, 50]}>{(page) => (
+                  <table className='ux-table'>
+                    <thead><tr><th>Version</th><th>Published</th><th>Published by</th><th>Download method</th><th className='is-number'>Files</th></tr></thead>
+                    <tbody>
+                      {page.map((release) => (
+                        <tr key={release.version} className={openRelease === release.version ? 'is-selected' : ''}>
+                          <td data-label='Version'><button type='button' className='ux-row-button' onClick={() => setOpenRelease(release.version)}>v{release.version}</button></td>
+                          <td data-label='Published'>{formatDateTime(release.publishedAt)}</td>
+                          <td data-label='Published by'>{release.publishedBy || 'unknown'}</td>
+                          <td data-label='Download method'>{release.downloadMethod || 'direct'}</td>
+                          <td data-label='Files' className='is-number'>{(release.files || []).length}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}</Paged>
+              )}
+            </Card>
+
+            {(() => {
+              const release = desktopReleases.slice(1).find((r) => r.version === openRelease)
+              if (!release) return null
+              return (
+                <SlideOver
+                  className='cax-overlay'
+                  title={`v${release.version}`}
+                  subtitle={`Published ${formatDateTime(release.publishedAt)}`}
+                  onClose={() => setOpenRelease('')}
+                  footer={(
+                    <Button variant='danger' disabled={deletingReleaseVersion === release.version} onClick={() => handleDeleteDesktopRelease(release.version)}>
+                      {deletingReleaseVersion === release.version ? 'Deleting...' : 'Delete this release'}
+                    </Button>
+                  )}
+                >
+                  <div className='cax-stack'>
+                    <dl className='cax-facts'>
+                      <div><dt>Published by</dt><dd>{release.publishedBy || 'unknown'}</dd></div>
+                      <div><dt>Download method</dt><dd>{release.downloadMethod || 'direct'}</dd></div>
+                    </dl>
+                    {renderReleaseFiles(release)}
                     {renderReleaseDeleteResult(release.version)}
                   </div>
-                ))}
-                {desktopReleases.length <= 1 && <p className='ca-empty'>No earlier releases yet.</p>}
-              </div>
-            </section>
-          </>
+                </SlideOver>
+              )
+            })()}
+          </div>
         )}
 
         {activeTab === 'offlineLicenses' && (
-          <>
-            <section className='ca-panel' style={{ marginBottom: 24 }}>
-              <div className='ca-panel-head'>
-                <h3>Offline license accounts</h3>
-                <button className='ca-primary-btn' onClick={() => setNewOfflineLicenseForm({ email: '', password: '', fullName: '', companyName: '', primarySubdomain: '', modules: [] })}>
-                  + Manually Create License
-                </button>
-              </div>
-              <div className='ca-panel-content'>
-                {offlineAccounts.length === 0 && <p>No offline license accounts yet.</p>}
-                {offlineAccounts.map((account) => (
-                  <div key={account.accountId} className='ca-tenant-card'>
-                    <h4>{account.companyName} ({account.email})</h4>
-                    <p>Primary subdomain: {account.primarySubdomain} | Account status: {account.status}</p>
+          <div className='cax-stack'>
+            <Card
+              title='Offline license accounts'
+              description='Open an account to see and edit its licenses.'
+              flush
+              actions={<Button variant='primary' small onClick={() => setNewOfflineLicenseForm({ email: '', password: '', fullName: '', companyName: '', primarySubdomain: '', modules: [] })}>Create license manually</Button>}
+            >
+              {!offlineAccounts.length ? <Empty title='No offline license accounts yet'>Accounts appear here when a desktop license is bought or created.</Empty> : (
+                <Paged rows={offlineAccounts} label='accounts' size={20} sizes={[50]} keepAs='ca-offline-accounts'>{(page) => (
+                  <table className='ux-table'>
+                    <thead><tr><th>Company</th><th>Email</th><th>Primary subdomain</th><th>Account status</th><th className='is-number'>Licenses</th><th>Next expiry</th></tr></thead>
+                    <tbody>
+                      {page.map((account) => {
+                        const expiries = (account.licenses || []).map((l) => Number(l.expiresAt)).filter(Boolean)
+                        return (
+                          <tr key={account.accountId} className={openLicenseAccount === account.accountId ? 'is-selected' : ''}>
+                            <td data-label='Company'><button type='button' className='ux-row-button' onClick={() => setOpenLicenseAccount(account.accountId)}>{account.companyName}</button></td>
+                            <td data-label='Email'>{account.email}</td>
+                            <td data-label='Primary subdomain'>{account.primarySubdomain}</td>
+                            <td data-label='Account status'><StatusTag value={account.status} /></td>
+                            <td data-label='Licenses' className='is-number'>{(account.licenses || []).length}</td>
+                            <td data-label='Next expiry'>{expiries.length ? new Date(Math.min(...expiries)).toLocaleDateString() : '--'}</td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                )}</Paged>
+              )}
+            </Card>
+
+            {renderSettingsPointer('Module prices, including the offline yearly prices, are set in Settings > Pricing.', 'pricing')}
+
+            {(() => {
+              // The edit form takes the panel's place while it is open, so
+              // only one panel shows at a time. Closing it brings the account back.
+              if (editingLicense) return null
+              const account = offlineAccounts.find((a) => a.accountId === openLicenseAccount)
+              if (!account) return null
+              return (
+                <SlideOver wide className='cax-overlay' title={account.companyName} subtitle={account.email} onClose={() => setOpenLicenseAccount('')}>
+                  <div className='cax-stack'>
+                    <dl className='cax-facts'>
+                      <div><dt>Primary subdomain</dt><dd>{account.primarySubdomain}</dd></div>
+                      <div><dt>Account status</dt><dd><StatusTag value={account.status} /></dd></div>
+                    </dl>
+                    {!(account.licenses || []).length ? <Empty title='No licenses on this account' /> : null}
                     {(account.licenses || []).map((license) => (
-                      <div key={license.licenseId} style={{ border: '1px solid rgba(0,0,0,0.08)', borderRadius: 8, padding: 10, marginTop: 8 }}>
-                        <div><strong>License key:</strong> {license.licenseKey}</div>
-                        <div><strong>Status:</strong> {license.status}</div>
-                        <div><strong>Expires:</strong> {new Date(license.expiresAt).toLocaleDateString()} ({Math.ceil((license.expiresAt - Date.now()) / (24 * 60 * 60 * 1000))} day(s) remaining)</div>
-                        <div><strong>Modules:</strong> {(license.modules || []).join(', ') || 'none'}</div>
-                        <div><strong>Branches:</strong> {(license.branches || []).map(b => b.subdomain).join(', ') || 'none'}</div>
-                        <button className='ca-secondary-btn' style={{ marginTop: 8 }}
-                          onClick={() => setEditingLicense({ licenseId: license.licenseId, modules: license.modules || [], expiresAt: license.expiresAt, status: license.status })}>
-                          Edit
-                        </button>
-                      </div>
+                      <Card
+                        key={license.licenseId}
+                        title={license.licenseKey}
+                        actions={<Button small onClick={() => setEditingLicense({ licenseId: license.licenseId, modules: license.modules || [], expiresAt: license.expiresAt, status: license.status })}>Edit license</Button>}
+                      >
+                        <dl className='cax-facts'>
+                          <div><dt>Status</dt><dd><StatusTag value={license.status} /></dd></div>
+                          <div><dt>Expires</dt><dd>{new Date(license.expiresAt).toLocaleDateString()} ({Math.ceil((license.expiresAt - Date.now()) / (24 * 60 * 60 * 1000))} day(s) remaining)</dd></div>
+                          <div className='is-wide'><dt>Modules</dt><dd>{(license.modules || []).join(', ') || 'none'}</dd></div>
+                          <div className='is-wide'><dt>Branches</dt><dd>{(license.branches || []).map(b => b.subdomain).join(', ') || 'none'}</dd></div>
+                        </dl>
+                      </Card>
                     ))}
                   </div>
-                ))}
-              </div>
-            </section>
+                </SlideOver>
+              )
+            })()}
 
             {editingLicense && (
-              <section className='ca-panel' style={{ marginBottom: 24 }}>
-                <div className='ca-panel-head'><h3>Edit license</h3></div>
-                <form className='ca-form-grid' onSubmit={handleUpdateOfflineLicense}>
+              <SlideOver
+                wide
+                className='cax-overlay'
+                title='Edit license'
+                subtitle={editingLicense.licenseId}
+                onClose={() => setEditingLicense(null)}
+              >
+                <form onSubmit={handleUpdateOfflineLicense} className='cax-stack'>
                   {renderOfflineModulePicker(editingLicense.modules || [], (mods) => setEditingLicense({ ...editingLicense, modules: mods }))}
-                  <label>
-                    <span>Expires at</span>
-                    <input type='date' value={new Date(editingLicense.expiresAt).toISOString().slice(0, 10)}
-                      onChange={(e) => setEditingLicense({ ...editingLicense, expiresAt: new Date(e.target.value).getTime() })} />
-                  </label>
-                  <label>
-                    <span>Status</span>
-                    <select value={editingLicense.status} onChange={(e) => setEditingLicense({ ...editingLicense, status: e.target.value })}>
-                      <option value='active'>active</option>
-                      <option value='expired'>expired</option>
-                      <option value='terminated'>terminated</option>
-                    </select>
-                  </label>
-                  <div className='full'>
-                    <button className='ca-primary-btn' type='submit' disabled={isBusy}>Save</button>
-                    <button className='ca-secondary-btn' type='button' onClick={() => setEditingLicense(null)}>Cancel</button>
+                  <div className='cax-filters'>
+                    <Field label='Expires at'>
+                      <input type='date' value={new Date(editingLicense.expiresAt).toISOString().slice(0, 10)}
+                        onChange={(e) => setEditingLicense({ ...editingLicense, expiresAt: new Date(e.target.value).getTime() })} />
+                    </Field>
+                    <Field label='Status'>
+                      <select value={editingLicense.status} onChange={(e) => setEditingLicense({ ...editingLicense, status: e.target.value })}>
+                        <option value='active'>active</option>
+                        <option value='expired'>expired</option>
+                        <option value='terminated'>terminated</option>
+                      </select>
+                    </Field>
+                  </div>
+                  <div className='cax-form-actions'>
+                    <Button variant='primary' type='submit' disabled={isBusy}>Save license</Button>
+                    <Button onClick={() => setEditingLicense(null)}>Cancel</Button>
                   </div>
                 </form>
-              </section>
+              </SlideOver>
             )}
 
             {newOfflineLicenseForm && (
-              <section className='ca-panel' style={{ marginBottom: 24 }}>
-                <div className='ca-panel-head'><h3>Manually create offline license</h3></div>
-                <form className='ca-form-grid' onSubmit={handleCreateOfflineLicense}>
-                  <label><span>Email</span><input type='email' value={newOfflineLicenseForm.email} onChange={(e) => setNewOfflineLicenseForm({ ...newOfflineLicenseForm, email: e.target.value })} required /></label>
-                  <label><span>Password</span><input type='text' value={newOfflineLicenseForm.password} onChange={(e) => setNewOfflineLicenseForm({ ...newOfflineLicenseForm, password: e.target.value })} required /></label>
-                  <label><span>Full name</span><input type='text' value={newOfflineLicenseForm.fullName} onChange={(e) => setNewOfflineLicenseForm({ ...newOfflineLicenseForm, fullName: e.target.value })} required /></label>
-                  <label><span>Company name</span><input type='text' value={newOfflineLicenseForm.companyName} onChange={(e) => setNewOfflineLicenseForm({ ...newOfflineLicenseForm, companyName: e.target.value })} required /></label>
-                  <label><span>Primary subdomain</span><input type='text' value={newOfflineLicenseForm.primarySubdomain} onChange={(e) => setNewOfflineLicenseForm({ ...newOfflineLicenseForm, primarySubdomain: e.target.value })} required /></label>
+              <SlideOver wide className='cax-overlay' title='Create offline license' subtitle='For a buyer who paid outside the website' onClose={() => setNewOfflineLicenseForm(null)}>
+                <form onSubmit={handleCreateOfflineLicense} className='cax-stack'>
+                  <div className='cax-filters'>
+                    <Field label='Email'><input type='email' value={newOfflineLicenseForm.email} onChange={(e) => setNewOfflineLicenseForm({ ...newOfflineLicenseForm, email: e.target.value })} required /></Field>
+                    <Field label='Password'><input type='text' value={newOfflineLicenseForm.password} onChange={(e) => setNewOfflineLicenseForm({ ...newOfflineLicenseForm, password: e.target.value })} required /></Field>
+                    <Field label='Full name'><input type='text' value={newOfflineLicenseForm.fullName} onChange={(e) => setNewOfflineLicenseForm({ ...newOfflineLicenseForm, fullName: e.target.value })} required /></Field>
+                    <Field label='Company name'><input type='text' value={newOfflineLicenseForm.companyName} onChange={(e) => setNewOfflineLicenseForm({ ...newOfflineLicenseForm, companyName: e.target.value })} required /></Field>
+                    <Field label='Primary subdomain'><input type='text' value={newOfflineLicenseForm.primarySubdomain} onChange={(e) => setNewOfflineLicenseForm({ ...newOfflineLicenseForm, primarySubdomain: e.target.value })} required /></Field>
+                  </div>
                   {renderOfflineModulePicker(newOfflineLicenseForm.modules, (mods) => setNewOfflineLicenseForm({ ...newOfflineLicenseForm, modules: mods }))}
-                  <div className='full'>
-                    <button className='ca-primary-btn' type='submit' disabled={isBusy}>Create</button>
-                    <button className='ca-secondary-btn' type='button' onClick={() => setNewOfflineLicenseForm(null)}>Cancel</button>
+                  <div className='cax-form-actions'>
+                    <Button variant='primary' type='submit' disabled={isBusy}>Create license</Button>
+                    <Button onClick={() => setNewOfflineLicenseForm(null)}>Cancel</Button>
                   </div>
                 </form>
-              </section>
+              </SlideOver>
             )}
-
-            {renderSettingsPointer('Module prices, including the offline yearly prices, are set in Settings > Pricing.', 'pricing')}
-          </>
+          </div>
         )}
 
         {activeTab === 'settings' && (
-          <>
-            <div className='ca-detail-tabs' style={{ marginBottom: 24, padding: 0 }}>
-              <button type='button' className={`ca-detail-tab ${settingsSubTab === 'security' ? 'active' : ''}`} onClick={() => setSettingsSubTab('security')}>Security</button>
-              <button type='button' className={`ca-detail-tab ${settingsSubTab === 'plans' ? 'active' : ''}`} onClick={() => setSettingsSubTab('plans')}>Plans</button>
-              <button type='button' className={`ca-detail-tab ${settingsSubTab === 'global' ? 'active' : ''}`} onClick={() => setSettingsSubTab('global')}>Global Settings</button>
-              <button type='button' className={`ca-detail-tab ${settingsSubTab === 'pricing' ? 'active' : ''}`} onClick={() => openSettings('pricing')}>Pricing</button>
-              <button type='button' className={`ca-detail-tab ${settingsSubTab === 'company' ? 'active' : ''}`} onClick={() => setSettingsSubTab('company')}>Company &amp; Bank Details</button>
-            </div>
+          <div className='cax-stack'>
+            <Tabs
+              label='Settings sections'
+              items={[
+                { key: 'security', label: 'Security' },
+                { key: 'plans', label: 'Plans' },
+                { key: 'global', label: 'Global settings' },
+                { key: 'pricing', label: 'Pricing' },
+                { key: 'company', label: 'Company and bank details' },
+              ]}
+              value={settingsSubTab}
+              onChange={(key) => (key === 'pricing' ? openSettings('pricing') : setSettingsSubTab(key))}
+            />
 
             {settingsSubTab === 'pricing' && (
               <>
@@ -2734,1133 +2730,770 @@ const CentralAdminApp = () => {
             )}
 
             {settingsSubTab === 'security' && (
-            <section className='ca-grid-two' style={{ marginBottom: 24 }}>
-              <form className='ca-panel' onSubmit={handleChangePassword}>
-                <div className='ca-panel-head'>
-                  <h3>Change central admin password</h3>
-                </div>
-                <div className='ca-form-grid'>
-                  <label>
-                    <span>Current password</span>
-                    <input type='password' name='currentPassword' value={passwordForm.currentPassword} onChange={handlePasswordInput} />
-                  </label>
-                  <label>
-                    <span>New password</span>
-                    <input type='password' name='newPassword' value={passwordForm.newPassword} onChange={handlePasswordInput} />
-                  </label>
-                  <label className='full'>
-                    <span>Confirm new password</span>
-                    <input type='password' name='confirmPassword' value={passwordForm.confirmPassword} onChange={handlePasswordInput} />
-                  </label>
-                </div>
-                <button className='ca-primary-btn' type='submit' disabled={isBusy}>
-                  {isBusy ? 'Updating...' : 'Change Password'}
-                </button>
-              </form>
+              <>
+                <div className='cax-two'>
+                  <Card title='Change your password' description='For the central admin account you are signed in with.'>
+                    <form onSubmit={handleChangePassword}>
+                      <div className='cax-filters'>
+                        <Field label='Current password'>
+                          <input type='password' name='currentPassword' autoComplete='current-password' value={passwordForm.currentPassword} onChange={handlePasswordInput} />
+                        </Field>
+                        <Field label='New password'>
+                          <input type='password' name='newPassword' autoComplete='new-password' value={passwordForm.newPassword} onChange={handlePasswordInput} />
+                        </Field>
+                        <Field label='Confirm new password'>
+                          <input type='password' name='confirmPassword' autoComplete='new-password' value={passwordForm.confirmPassword} onChange={handlePasswordInput} />
+                        </Field>
+                      </div>
+                      <div className='cax-form-actions'>
+                        <Button variant='primary' type='submit' disabled={isBusy}>{isBusy ? 'Updating...' : 'Change password'}</Button>
+                      </div>
+                    </form>
+                  </Card>
 
-              <form className='ca-panel' onSubmit={handleResetWorkspaceTwoStep}>
-                <div className='ca-panel-head'>
-                  <h3>Reset a workspace two-step sign-in</h3>
+                  <Card title='Reset a workspace two-step sign-in' description='For an owner or admin who lost their phone, once you have confirmed who they are. They set up a new authenticator at their next sign-in, and their open sessions end.'>
+                    <form onSubmit={handleResetWorkspaceTwoStep}>
+                      <div className='cax-filters'>
+                        <Field label='Workspace'>
+                          <select value={twoStepReset.database} onChange={(e) => setTwoStepReset((c) => ({ ...c, database: e.target.value }))}>
+                            <option value=''>Choose a workspace</option>
+                            {(snapshot.tenants || []).map((t) => <option key={t.database} value={t.database}>{t.companyName || t.database}</option>)}
+                          </select>
+                        </Field>
+                        <Field label='Their sign-in email'>
+                          <input type='email' value={twoStepReset.emailid} onChange={(e) => setTwoStepReset((c) => ({ ...c, emailid: e.target.value }))} />
+                        </Field>
+                      </div>
+                      <div className='cax-form-actions'>
+                        <Button variant='danger' type='submit' disabled={isBusy}>{isBusy ? 'Resetting...' : 'Reset two-step sign-in'}</Button>
+                      </div>
+                    </form>
+                  </Card>
                 </div>
-                <p>For an owner or admin who lost their phone, once you have confirmed who they are. They set up a new authenticator at their next sign-in, and their open sessions end.</p>
-                <div className='ca-form-grid'>
-                  <label>
-                    <span>Workspace</span>
-                    <select value={twoStepReset.database} onChange={(e) => setTwoStepReset((c) => ({ ...c, database: e.target.value }))}>
-                      <option value=''>Choose a workspace</option>
-                      {(snapshot.tenants || []).map((t) => <option key={t.database} value={t.database}>{t.companyName || t.database}</option>)}
-                    </select>
-                  </label>
-                  <label>
-                    <span>Their sign-in email</span>
-                    <input type='email' value={twoStepReset.emailid} onChange={(e) => setTwoStepReset((c) => ({ ...c, emailid: e.target.value }))} />
-                  </label>
-                </div>
-                <button className='ca-primary-btn' type='submit' disabled={isBusy}>
-                  {isBusy ? 'Resetting...' : 'Reset two-step sign-in'}
-                </button>
-              </form>
 
-              <div className='ca-panel'>
-                <div className='ca-panel-head'>
-                  <h3>Admin accounts</h3>
-                </div>
-                <div className='ca-table-wrap'>
-                  <table className='ca-table'>
-                    <thead>
-                      <tr>
-                        <th>Username</th>
-                        <th>Must change password</th>
-                        <th>Last login</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {snapshot.adminUsers.length ? snapshot.adminUsers.map((user) => (
-                        <tr key={user.username}>
-                          <td>{user.username}</td>
-                          <td>{user.mustChangePassword ? 'Yes' : 'No'}</td>
-                          <td>{formatDateTime(user.lastLoginAt)}</td>
-                        </tr>
-                      )) : (
-                        <tr><td colSpan='3' className='ca-empty'>No central admin accounts found.</td></tr>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            </section>
+                <Card title='Admin accounts' description='Everyone who can sign in to Central Admin.' flush>
+                  {snapshot.adminUsers.length ? (
+                    <Paged rows={snapshot.adminUsers} label='admins' size={10} sizes={[20]}>{(page) => (
+                      <table className='ux-table'>
+                        <thead><tr><th>Username</th><th>Must change password</th><th>Last sign-in</th></tr></thead>
+                        <tbody>
+                          {page.map((user) => (
+                            <tr key={user.username}>
+                              <td data-label='Username'>{user.username}</td>
+                              <td data-label='Must change password'>{user.mustChangePassword ? <Tag tone='warn'>Yes</Tag> : 'No'}</td>
+                              <td data-label='Last sign-in'>{formatDateTime(user.lastLoginAt)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    )}</Paged>
+                  ) : <Empty title='No central admin accounts found' />}
+                </Card>
+              </>
             )}
 
             {settingsSubTab === 'plans' && (
-            <section className='ca-panel'>
-              <div className='ca-panel-head'>
-                <h3>Platform Pricing & Plans</h3>
-                <span style={{ fontSize: 13, color: 'var(--ca-text-muted)' }}>Changes here sync immediately to the Pricing Page and all new tenant checkouts</span>
-              </div>
-              <div className='ca-panel-content'>
-                <div className='ca-plan-editor'>
-                  {(snapshot.plans || []).length === 0 && (
-                    <p className='ca-empty'>No pricing plans found. Plans are auto-seeded on server start.</p>
-                  )}
-                  {(snapshot.plans || []).map((plan) => (
-                    <div key={plan.key} className={`ca-plan-card ${planForm.key === plan.key ? 'editing' : ''}`}>
-                      <div className='ca-plan-card-head'>
-                        <div>
-                          <strong style={{ fontSize: 17 }}>{plan.name}</strong>
-                          <p style={{ margin: '4px 0 0', color: 'var(--ca-text-muted)', fontSize: 13 }}>{plan.description}</p>
-                          {plan.features && plan.features.length > 0 && (
-                            <ul style={{ margin: '10px 0 0', paddingLeft: 18, fontSize: 13, color: 'var(--ca-text-muted)' }}>
-                              {plan.features.map((f) => <li key={f}>{f}</li>)}
-                            </ul>
-                          )}
-                        </div>
-                        <div className='ca-plan-price-info'>
-                          <strong>{formatMoney(plan.amountNaira)}</strong>
-                          <span style={{ fontSize: 13, color: 'var(--ca-text-muted)', display: 'block' }}>per {plan.interval}</span>
-                          <button
-                            className='ca-inline-btn'
-                            style={{ marginTop: 12 }}
-                            onClick={() => editPlan(plan)}
-                            type='button'
-                          >
-                            {planForm.key === plan.key ? 'Editing...' : 'Edit Plan'}
-                          </button>
-                          {plan.key !== 'standard-monthly' && (
-                            <button
-                              className='ca-inline-btn danger'
-                              style={{ marginTop: 8, display: 'block', width: '100%' }}
-                              onClick={() => handleDeletePlan(plan.key)}
-                              type='button'
-                            >
-                              Delete
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-
-                {!planForm.key && (
-                  <button
-                    className='ca-primary-btn'
-                    style={{ marginTop: 24 }}
-                    onClick={() => setPlanForm({ key: 'new-plan-' + Date.now(), name: 'New Plan', description: '', amountNaira: 0, interval: 'monthly' })}
-                  >
-                    Add New Pricing Plan
-                  </button>
+              <Card
+                title='Pricing plans'
+                description='Changes reach the pricing page and every new tenant checkout as soon as they are saved. Open a plan to edit it.'
+                flush
+                actions={!planForm.key ? (
+                  <Button variant='primary' small onClick={() => setPlanForm({ key: 'new-plan-' + Date.now(), name: 'New Plan', description: '', amountNaira: 0, interval: 'monthly' })}>
+                    Add pricing plan
+                  </Button>
+                ) : null}
+              >
+                {(snapshot.plans || []).length === 0 ? <Empty title='No pricing plans found'>Plans are seeded when the server starts.</Empty> : (
+                  <Paged rows={snapshot.plans} label='plans' size={10} sizes={[20]}>{(page) => (
+                    <table className='ux-table'>
+                      <thead><tr><th>Plan</th><th>Description</th><th className='is-number'>Price</th><th>Interval</th><th className='is-number'>Features</th></tr></thead>
+                      <tbody>
+                        {page.map((plan) => (
+                          <tr key={plan.key} className={planForm.key === plan.key ? 'is-selected' : ''}>
+                            <td data-label='Plan'><button type='button' className='ux-row-button' onClick={() => editPlan(plan)}>{plan.name}</button></td>
+                            <td data-label='Description'>{plan.description || '--'}</td>
+                            <td data-label='Price' className='is-number'>{formatMoney(plan.amountNaira)}</td>
+                            <td data-label='Interval'>per {plan.interval}</td>
+                            <td data-label='Features' className='is-number'>{(plan.features || []).length}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}</Paged>
                 )}
+              </Card>
+            )}
 
-                {planForm.key && (
-                  <form
-                    className='ca-form-grid'
-                    onSubmit={(snapshot.plans || []).some(p => p.key === planForm.key) ? handleUpdatePlan : handleCreatePlan}
-                    style={{ marginTop: 32, paddingTop: 28, borderTop: '2px solid var(--ca-border)' }}
-                  >
-                    <div className='full' style={{ marginBottom: 4 }}>
-                      <h4 style={{ margin: 0 }}>Editing: {planForm.name}</h4>
-                      <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--ca-text-muted)' }}>Changes affect new tenant checkouts and the public Pricing Page immediately after saving.</p>
+            {settingsSubTab === 'plans' && planForm.key ? (() => {
+              const existing = (snapshot.plans || []).find((p) => p.key === planForm.key)
+              const closePlan = () => setPlanForm({ key: '', name: '', description: '', amountNaira: 0, interval: 'monthly' })
+              return (
+                <SlideOver className='cax-overlay' title={existing ? `Edit ${existing.name}` : 'New pricing plan'} subtitle='Saved changes reach new checkouts and the pricing page at once.' onClose={closePlan}>
+                  <form onSubmit={existing ? handleUpdatePlan : handleCreatePlan} className='cax-stack'>
+                    <div className='cax-filters'>
+                      <Field label='Plan name' wide>
+                        <input type='text' value={planForm.name} onChange={(e) => setPlanForm({ ...planForm, name: e.target.value })} required />
+                      </Field>
+                      <Field label='Price (NGN)'>
+                        <input type='number' min='0' value={twoDp(planForm.amountNaira)} onChange={(e) => setPlanForm({ ...planForm, amountNaira: Number(e.target.value) })} required />
+                      </Field>
+                      <Field label='Billing interval'>
+                        <select value={planForm.interval} onChange={(e) => setPlanForm({ ...planForm, interval: e.target.value })}>
+                          <option value='monthly'>Monthly</option>
+                          <option value='yearly'>Yearly</option>
+                        </select>
+                      </Field>
+                      <Field label='Short description' wide>
+                        <input type='text' value={planForm.description} onChange={(e) => setPlanForm({ ...planForm, description: e.target.value })} />
+                      </Field>
                     </div>
-                    <label className='full'>
-                      <span>Plan display name</span>
-                      <input
-                        type='text'
-                        value={planForm.name}
-                        onChange={(e) => setPlanForm({ ...planForm, name: e.target.value })}
-                        required
-                      />
-                    </label>
-                    <label>
-                      <span>Price (NGN)</span>
-                      <input
-                        type='number'
-                        min='0'
-                        value={twoDp(planForm.amountNaira)}
-                        onChange={(e) => setPlanForm({ ...planForm, amountNaira: Number(e.target.value) })}
-                        required
-                      />
-                    </label>
-                    <label>
-                      <span>Billing interval</span>
-                      <select
-                        value={planForm.interval}
-                        onChange={(e) => setPlanForm({ ...planForm, interval: e.target.value })}
-                      >
-                        <option value='monthly'>Monthly</option>
-                        <option value='yearly'>Yearly</option>
-                      </select>
-                    </label>
-                    <label className='full'>
-                      <span>Short description</span>
-                      <input
-                        type='text'
-                        value={planForm.description}
-                        onChange={(e) => setPlanForm({ ...planForm, description: e.target.value })}
-                      />
-                    </label>
-                    <div className='full' style={{ display: 'flex', gap: 12 }}>
-                      <button className='ca-primary-btn' type='submit' disabled={isBusy}>
-                        {isBusy ? 'Saving...' : 'Save Plan Changes'}
-                      </button>
-                      <button
-                        className='ca-inline-btn'
-                        type='button'
-                        onClick={() => setPlanForm({ key: '', name: '', description: '', amountNaira: 0, interval: 'monthly' })}
-                      >
-                        Cancel
-                      </button>
+                    {existing && (existing.features || []).length ? (
+                      <fieldset className='cax-group'>
+                        <legend>Features listed on the pricing page</legend>
+                        <ul className='cax-features'>
+                          {existing.features.map((f) => <li key={f}>{f}</li>)}
+                        </ul>
+                      </fieldset>
+                    ) : null}
+                    <div className='cax-form-actions'>
+                      <Button variant='primary' type='submit' disabled={isBusy}>{isBusy ? 'Saving...' : 'Save plan'}</Button>
+                      <Button onClick={closePlan}>Cancel</Button>
+                      {existing && existing.key !== 'standard-monthly' ? (
+                        <Button variant='danger' onClick={() => handleDeletePlan(existing.key)}>Delete plan</Button>
+                      ) : null}
                     </div>
                   </form>
-                )}
-              </div>
-            </section>
-            )}
+                </SlideOver>
+              )
+            })() : null}
 
             {settingsSubTab === 'global' && (
-            <section className='ca-panel'>
-              <div className='ca-panel-head'>
-                <h3>Global Platform Settings</h3>
-              </div>
-              <div className='ca-panel-content'>
-                <form className='ca-form-grid' onSubmit={handleUpdateGlobalSettings}>
-                  <label>
-                    <span>Default free trial days</span>
-                    <input
-                      type='number'
-                      min='1'
-                      value={twoDp(globalSettingsForm.defaultFreeTrialDays)}
-                      onChange={(e) => setGlobalSettingsForm({ ...globalSettingsForm, defaultFreeTrialDays: Number(e.target.value) })}
-                      required
-                    />
-                  </label>
-                  <label>
-                    <span>Offline desktop: must connect within (days)</span>
-                    <input
-                      type='number'
-                      min='1'
-                      value={twoDp(globalSettingsForm.desktopOfflineIntervalDays)}
-                      onChange={(e) => setGlobalSettingsForm({ ...globalSettingsForm, desktopOfflineIntervalDays: Number(e.target.value) })}
-                      required
-                    />
-                  </label>
-                  <label>
-                    <span>Epsilon (AI assistant)</span>
-                    <select
-                      value={globalSettingsForm.epsilonEnabled ? 'enabled' : 'disabled'}
-                      onChange={(e) => setGlobalSettingsForm({ ...globalSettingsForm, epsilonEnabled: e.target.value === 'enabled' })}
-                    >
-                      <option value='enabled'>Enabled</option>
-                      <option value='disabled'>Disabled</option>
-                    </select>
-                  </label>
-                  <label>
-                    <span>Epsilon model</span>
-                    <input
-                      type='text'
-                      value={globalSettingsForm.epsilonModel}
-                      onChange={(e) => setGlobalSettingsForm({ ...globalSettingsForm, epsilonModel: e.target.value })}
-                      placeholder='claude-sonnet-5'
-                      title="Must be a model that supports thinking:{type:'adaptive'}, which epsilon.js's getCompletion always requests. An older model that only supports thinking via budget_tokens (or none at all) will reject every request outright."
-                    />
-                  </label>
-                  {/* The Epsilon token price is under Settings > Pricing,
-                      next to the per-seat price. Editing it here too would
-                      give one value two places to change it. */}
-                  <label>
-                    <span>Epsilon rate limit (tokens per window)</span>
-                    <input
-                      type='number'
-                      min='0'
-                      value={twoDp(globalSettingsForm.epsilonRateLimitTokens)}
-                      onChange={(e) => setGlobalSettingsForm({ ...globalSettingsForm, epsilonRateLimitTokens: Number(e.target.value) })}
-                    />
-                  </label>
-                  <label>
-                    <span>Epsilon rate limit window (hours)</span>
-                    <input
-                      type='number'
-                      min='1'
-                      value={twoDp(globalSettingsForm.epsilonRateLimitWindowHours)}
-                      onChange={(e) => setGlobalSettingsForm({ ...globalSettingsForm, epsilonRateLimitWindowHours: Number(e.target.value) })}
-                    />
-                  </label>
-                  <div className='full'>
-                    <button className='ca-primary-btn' type='submit' disabled={isBusy}>
-                      {isBusy ? 'Saving...' : 'Update Settings'}
-                    </button>
+              <Card title='Global platform settings' description='Apply to every workspace.'>
+                <form onSubmit={handleUpdateGlobalSettings}>
+                  <div className='cax-filters'>
+                    <Field label='Default free trial days'>
+                      <input type='number' min='1' value={twoDp(globalSettingsForm.defaultFreeTrialDays)} onChange={(e) => setGlobalSettingsForm({ ...globalSettingsForm, defaultFreeTrialDays: Number(e.target.value) })} required />
+                    </Field>
+                    <Field label='Offline desktop must connect within (days)'>
+                      <input type='number' min='1' value={twoDp(globalSettingsForm.desktopOfflineIntervalDays)} onChange={(e) => setGlobalSettingsForm({ ...globalSettingsForm, desktopOfflineIntervalDays: Number(e.target.value) })} required />
+                    </Field>
+                    <Field label='Epsilon (AI assistant)'>
+                      <select value={globalSettingsForm.epsilonEnabled ? 'enabled' : 'disabled'} onChange={(e) => setGlobalSettingsForm({ ...globalSettingsForm, epsilonEnabled: e.target.value === 'enabled' })}>
+                        <option value='enabled'>Enabled</option>
+                        <option value='disabled'>Disabled</option>
+                      </select>
+                    </Field>
+                    <Field label='Epsilon model' hint="Must support thinking type 'adaptive', which epsilon.js always requests. An older model fails every request.">
+                      <input
+                        type='text'
+                        value={globalSettingsForm.epsilonModel}
+                        onChange={(e) => setGlobalSettingsForm({ ...globalSettingsForm, epsilonModel: e.target.value })}
+                        placeholder='claude-sonnet-5'
+                      />
+                    </Field>
+                    {/* The Epsilon token price is under Settings > Pricing,
+                        next to the per-seat price. Editing it here too would
+                        give one value two places to change it. */}
+                    <Field label='Epsilon rate limit (tokens per window)'>
+                      <input type='number' min='0' value={twoDp(globalSettingsForm.epsilonRateLimitTokens)} onChange={(e) => setGlobalSettingsForm({ ...globalSettingsForm, epsilonRateLimitTokens: Number(e.target.value) })} />
+                    </Field>
+                    <Field label='Epsilon rate limit window (hours)'>
+                      <input type='number' min='1' value={twoDp(globalSettingsForm.epsilonRateLimitWindowHours)} onChange={(e) => setGlobalSettingsForm({ ...globalSettingsForm, epsilonRateLimitWindowHours: Number(e.target.value) })} />
+                    </Field>
+                  </div>
+                  <div className='cax-form-actions'>
+                    <Button variant='primary' type='submit' disabled={isBusy}>{isBusy ? 'Saving...' : 'Save settings'}</Button>
                   </div>
                 </form>
-              </div>
-            </section>
+              </Card>
             )}
-          </>
+          </div>
         )}
 
         {activeTab === 'sessions' && (
-          <div className='ca-sessions-container'>
-            <div className='ca-sessions-header'>
-              <div className='ca-form-grid'>
-                <label>
-                  <span>Filter by Tenant</span>
-                  <select 
-                    value={sessionFilter.database} 
+          <div className='cax-stack'>
+            <Card>
+              <div className='cax-filters'>
+                <Field label='Tenant'>
+                  <select
+                    value={sessionFilter.database}
                     onChange={(e) => {
-                      const db = e.target.value;
-                      setSessionFilter(prev => ({ ...prev, database: db }));
-                      loadSessions(db, sessionFilter.emailid);
+                      const db = e.target.value
+                      setSessionFilter((prev) => ({ ...prev, database: db }))
+                      loadSessions(db, sessionFilter.emailid)
                     }}
                   >
-                    <option value=''>All Tenants</option>
-                    {snapshot.tenants.map(t => <option key={t.database} value={t.database}>{t.companyName}</option>)}
+                    <option value=''>All tenants</option>
+                    {snapshot.tenants.map((t) => <option key={t.database} value={t.database}>{t.companyName}</option>)}
                   </select>
-                </label>
-                <label>
-                  <span>Filter by User ID</span>
-                  <input 
-                    type='text' 
+                </Field>
+                <Field label='User ID' hint='Applied when you leave the box.'>
+                  <input
+                    type='text'
                     placeholder='Email address'
                     value={sessionFilter.emailid}
-                    onChange={(e) => setSessionFilter(prev => ({ ...prev, emailid: e.target.value }))}
+                    onChange={(e) => setSessionFilter((prev) => ({ ...prev, emailid: e.target.value }))}
                     onBlur={() => loadSessions(sessionFilter.database, sessionFilter.emailid)}
                   />
-                </label>
+                </Field>
               </div>
-            </div>
+            </Card>
 
-            <div className='ca-grid-two'>
-              <section className='ca-panel'>
-                <div className='ca-panel-head'>
-                  <h3>Active User Sessions ({sessionsData.activeSessions.length})</h3>
-                </div>
-                <div className='ca-table-wrap'>
-                  <table className='ca-table'>
-                    <thead>
-                      <tr>
-                        <th>User</th>
-                        <th>Tenant</th>
-                        <th>Login At</th>
-                        <th>Last Activity</th>
-                        <th>IP / Device</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {isSessionsLoading ? (
-                        <tr><td colSpan='5' className='ca-empty'>Loading sessions...</td></tr>
-                      ) : sessionsData.activeSessions.length ? sessionsData.activeSessions.map((s) => (
-                        <tr key={s._id}>
-                          <td>
-                            <strong>{s.userName}</strong>
-                            <div style={{fontSize: '11px', color: 'var(--ca-text-muted)'}}>{s.userId}</div>
-                          </td>
-                          <td>{s.tenant || s.db}</td>
-                          <td>{formatDateTime(s.loginAt)}</td>
-                          <td>{formatDateTime(s.lastActivityAt)}</td>
-                          <td>
-                            <div style={{fontSize: '11px'}}>{s.ip}</div>
-                            <div style={{fontSize: '10px', color: 'var(--ca-text-muted)', maxWidth: '200px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap'}}>{s.userAgent}</div>
-                          </td>
-                        </tr>
-                      )) : (
-                        <tr><td colSpan='5' className='ca-empty'>No active sessions found.</td></tr>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </section>
-
-              <section className='ca-panel'>
-                <div className='ca-panel-head'>
-                  <h3>Recent Session History ({sessionsData.recentHistory.length})</h3>
-                </div>
-                <div className='ca-table-wrap'>
-                  <table className='ca-table'>
-                    <thead>
-                      <tr>
-                        <th>User</th>
-                        <th>Tenant</th>
-                        <th>Duration</th>
-                        <th>Logout At</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {isSessionsLoading ? (
-                        <tr><td colSpan='4' className='ca-empty'>Loading history...</td></tr>
-                      ) : sessionsData.recentHistory.length ? sessionsData.recentHistory.map((s) => (
-                        <tr key={s._id}>
-                          <td>
-                            <strong>{s.userName}</strong>
-                            <div style={{fontSize: '11px', color: 'var(--ca-text-muted)'}}>{s.userId}</div>
-                          </td>
-                          <td>{s.tenant || s.db}</td>
-                          <td>{Math.round(((s.logoutAt - s.loginAt) / 60000))} mins</td>
-                          <td>{formatDateTime(s.logoutAt)}</td>
-                        </tr>
-                      )) : (
-                        <tr><td colSpan='4' className='ca-empty'>No recent session history.</td></tr>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </section>
-            </div>
-          </div>
-        )}
-        {activeTab === 'health' && (
-          <div className='ca-health-view'>
-            <section className='ca-health-stats'>
-              <div className='ca-card ca-stat-card'>
-                <div className='ca-stat-icon status'></div>
-                <div className='ca-stat-info'>
-                  <span>System Integrity</span>
-                  <strong className={`status-${snapshot.summary.health}`}>{snapshot.summary.health?.toUpperCase() || 'HEALTHY'}</strong>
-                  <p>Overall platform performance level</p>
-                </div>
-              </div>
-              <div className='ca-card ca-stat-card'>
-                <div className='ca-stat-icon errors'></div>
-                <div className='ca-stat-info'>
-                  <span>Active Anomalies</span>
-                  <strong>{snapshot.summary.totalErrors24h || 0}</strong>
-                  <p>Critical events in the last 24 hours</p>
-                </div>
-              </div>
-              <div className='ca-card ca-stat-card'>
-                <div className='ca-stat-icon sources'></div>
-                <div className='ca-stat-info'>
-                  <span>Telemetry Sources</span>
-                  <strong>{healthSummary.sourceBreakdown?.length || 0}</strong>
-                  <p>Connected monitoring nodes</p>
-                </div>
-              </div>
-              <div className='ca-card ca-stat-card'>
-                <div className='ca-stat-icon active-users'></div>
-                <div className='ca-stat-info'>
-                  <span>Active Connections</span>
-                  <strong>{sessionsData.activeSessions?.length || 0}</strong>
-                  <p>Users currently online across all tenants</p>
-                </div>
-              </div>
-            </section>
-
-            <div className='ca-health-grid'>
-              <div className='ca-logs-section'>
-                <div className='ca-panel'>
-                  <div className='ca-panel-head'>
-                    <div className='ca-panel-title'>
-                      <h3>Operational Intelligence Logs</h3>
-                      <p>Unified diagnostic telemetry from all platform modules</p>
-                    </div>
-                    <button className='ca-inline-btn' onClick={loadPlatformHealth} disabled={isHealthLoading}>
-                      {isHealthLoading ? 'Refreshing...' : '🔄 Refresh Data'}
-                    </button>
-                  </div>
-
-                  <div className='ca-log-filter-bar'>
-                    <div className='ca-filter-group'>
-                      <select value={logFilter.level} onChange={(e) => {
-                        const newFilter = { ...logFilter, level: e.target.value, skip: 0 };
-                        setLogFilter(newFilter);
-                        fetchLogs(newFilter);
-                      }}>
-                        <option value=''>All Severities</option>
-                        <option value='info'>Info</option>
-                        <option value='warn'>Warning</option>
-                        <option value='error'>Error</option>
-                        <option value='critical'>Critical</option>
-                      </select>
-
-                      <select value={logFilter.source} onChange={(e) => {
-                        const newFilter = { ...logFilter, source: e.target.value, skip: 0 };
-                        setLogFilter(newFilter);
-                        fetchLogs(newFilter);
-                      }}>
-                        <option value=''>All Sources</option>
-                        <option value='mongo'>Database (Mongo)</option>
-                        <option value='auth'>Authentication</option>
-                        <option value='sse'>Real-time (SSE)</option>
-                        <option value='api'>API Engine</option>
-                        <option value='accounting'>Accounting</option>
-                        <option value='poller'>Poller Service</option>
-                      </select>
-                      <select value={logFilter.tenant} onChange={(e) => {
-                        const newFilter = { ...logFilter, tenant: e.target.value, skip: 0 };
-                        setLogFilter(newFilter);
-                        fetchLogs(newFilter);
-                      }}>
-                        <option value=''>All Tenants</option>
-                        {snapshot.tenants.map(t => (
-                          <option key={t.database} value={t.database}>{t.companyName}</option>
-                        ))}
-                      </select>
-
-                      {logFilter.tenant && (
-                        <input 
-                          type='text' 
-                          placeholder='Filter Collection...' 
-                          value={logFilter.collection}
-                          onChange={(e) => setLogFilter({...logFilter, collection: e.target.value})}
-                          onBlur={() => fetchLogs({...logFilter, skip: 0})}
-                        />
-                      )}
-                    </div>
-
-                    <div className='ca-filter-group'>
-                      <input 
-                        type='date' 
-                        title='From Date'
-                        value={logFilter.fromDate}
-                        onChange={(e) => {
-                          const newFilter = { ...logFilter, fromDate: e.target.value, skip: 0 };
-                          setLogFilter(newFilter);
-                          fetchLogs(newFilter);
-                        }}
-                      />
-                      <input 
-                        type='date' 
-                        title='To Date'
-                        value={logFilter.toDate}
-                        onChange={(e) => {
-                          const newFilter = { ...logFilter, toDate: e.target.value, skip: 0 };
-                          setLogFilter(newFilter);
-                          fetchLogs(newFilter);
-                        }}
-                      />
-                      {logFilter.tenant && (
-                        <input 
-                          type='text' 
-                          placeholder='Filter User ID...' 
-                          value={logFilter.userId}
-                          onChange={(e) => setLogFilter({...logFilter, userId: e.target.value})}
-                          onBlur={() => fetchLogs({...logFilter, skip: 0})}
-                        />
-                      )}
-                      <input 
-                        type='text' 
-                        placeholder='Filter Device/Browser...' 
-                        value={logFilter.device}
-                        onChange={(e) => setLogFilter({...logFilter, device: e.target.value})}
-                        onBlur={() => fetchLogs({...logFilter, skip: 0})}
-                      />
-                      <input 
-                        type='text' 
-                        placeholder='Search Messages, IP, Device, User...' 
-                        value={logFilter.search}
-                        className='ca-search-large'
-                        onChange={(e) => setLogFilter({...logFilter, search: e.target.value})}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') {
-                            const newFilter = { ...logFilter, skip: 0 };
-                            fetchLogs(newFilter);
-                          }
-                        }}
-                      />
-                    </div>
-                  </div>
-
-                  <div className='ca-table-wrap logs-table-container'>
-                    <table className='ca-table logs-table'>
-                      <thead>
-                        <tr>
-                          <th>Timestamp</th>
-                          <th>Level</th>
-                          <th>Source</th>
-                          <th>Tenant</th>
-                          <th>Collection</th>
-                          <th>User</th>
-                          <th>IP & Device</th>
-                          <th>Message</th>
-                        </tr>
-                      </thead>
+            <Card title={`Signed in now (${sessionsData.activeSessions.length})`} description='Open a session for its address and full device details.' flush>
+              {isSessionsLoading ? <Loading label='Loading sessions' rows={4} />
+                : sessionsData.activeSessions.length ? (
+                  <Paged rows={sessionsData.activeSessions} label='sessions' size={20} sizes={[50]} resetKey={`${sessionFilter.database}|${sessionFilter.emailid}`}>{(page) => (
+                    <table className='ux-table'>
+                      <thead><tr><th>User</th><th>User ID</th><th>Tenant</th><th>Signed in</th><th>Last activity</th><th>Address</th></tr></thead>
                       <tbody>
-                        {isHealthLoading ? (
-                          <tr><td colSpan='8' className='ca-empty'>Acquiring platform telemetry...</td></tr>
-                        ) : platformLogs?.logs?.length ? (platformLogs?.logs || [])?.map((log) => (
-                          <tr key={log._id} className={`log-row level-${log.level}`}>
-                            <td className='log-time'>{formatDateTime(log.timestamp)}</td>
-                            <td><span className={`ca-badge log-badge ${log.level}`}>{log.level}</span></td>
-                            <td><strong className='ca-log-source-text'>{log.source || 'system'}</strong></td>
-                            <td><span className='ca-log-tenant-text'>{log.tenant || 'global'}</span></td>
-                            <td>{log.collection ? <code className='ca-mini-tag'>{log.collection}</code> : '-'}</td>
-                            <td><span className='ca-log-user-text'>{log.userId || '-'}</span></td>
-                            <td>
-                              <div className='log-env-info'>
-                                <span className='log-ip'>{log.env?.ip || '-'}</span>
-                                <small className='log-ua' title={log.env?.userAgent}>{log.env?.userAgent ? (log.env.userAgent.length > 20 ? log.env.userAgent.slice(0, 20) + '...' : log.env.userAgent) : '-'}</small>
-                              </div>
-                            </td>
-                            <td className='log-message-cell'>
-                              <div className='log-msg-wrap'>
-                                <p>{log.message}</p>
-                              </div>
-                            </td>
+                        {page.map((s) => (
+                          <tr key={s._id}>
+                            <td data-label='User'><button type='button' className='ux-row-button' onClick={() => setOpenSession({ ...s, kind: 'active' })}>{s.userName || s.userId}</button></td>
+                            <td data-label='User ID'>{s.userId}</td>
+                            <td data-label='Tenant'>{s.tenant || s.db}</td>
+                            <td data-label='Signed in'>{formatDateTime(s.loginAt)}</td>
+                            <td data-label='Last activity'>{formatDateTime(s.lastActivityAt)}</td>
+                            <td data-label='Address'>{s.ip || '--'}</td>
                           </tr>
-                        )) : (
-                          <tr><td colSpan='8' className='ca-empty'>No diagnostic logs match the current filters.</td></tr>
-                        )}
+                        ))}
                       </tbody>
                     </table>
-                  </div>
+                  )}</Paged>
+                ) : <Empty title='Nobody is signed in'>No active sessions match the filters.</Empty>}
+            </Card>
 
-                  <div className='ca-pagination-modern'>
-                    <div className='ca-pag-info'>
-                      Showing <strong>{logFilter.skip + 1}</strong> - <strong>{Math.min(logFilter.skip + 100, platformLogs.total)}</strong> of <strong>{platformLogs.total}</strong> events
-                    </div>
-                    <div className='ca-pag-actions'>
-                      <button 
-                        className='ca-inline-btn'
-                        disabled={logFilter.skip === 0}
-                        onClick={() => {
-                          const newSkip = Math.max(0, logFilter.skip - 100);
-                          const newFilter = { ...logFilter, skip: newSkip };
-                          setLogFilter(newFilter);
-                          fetchLogs(newFilter);
-                        }}
-                      >Previous</button>
-                      <button 
-                        className='ca-inline-btn'
-                        disabled={logFilter.skip + 100 >= platformLogs.total}
-                        onClick={() => {
-                          const newSkip = logFilter.skip + 100;
-                          const newFilter = { ...logFilter, skip: newSkip };
-                          setLogFilter(newFilter);
-                          fetchLogs(newFilter);
-                        }}
-                      >Next Page</button>
-                    </div>
-                  </div>
-                </div>
-              </div>
+            <Card title={`Recent sessions (${sessionsData.recentHistory.length})`} description='Sessions that have ended.' flush>
+              {isSessionsLoading ? <Loading label='Loading history' rows={4} />
+                : sessionsData.recentHistory.length ? (
+                  <Paged rows={sessionsData.recentHistory} label='past sessions' size={20} sizes={[50]} resetKey={`${sessionFilter.database}|${sessionFilter.emailid}`}>{(page) => (
+                    <table className='ux-table'>
+                      <thead><tr><th>User</th><th>User ID</th><th>Tenant</th><th className='is-number'>Length</th><th>Signed out</th></tr></thead>
+                      <tbody>
+                        {page.map((s) => (
+                          <tr key={s._id}>
+                            <td data-label='User'><button type='button' className='ux-row-button' onClick={() => setOpenSession({ ...s, kind: 'history' })}>{s.userName || s.userId}</button></td>
+                            <td data-label='User ID'>{s.userId}</td>
+                            <td data-label='Tenant'>{s.tenant || s.db}</td>
+                            <td data-label='Length' className='is-number'>{Math.round(((s.logoutAt - s.loginAt) / 60000))} min</td>
+                            <td data-label='Signed out'>{formatDateTime(s.logoutAt)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}</Paged>
+                ) : <Empty title='No history'>No recent session history.</Empty>}
+            </Card>
 
-              <aside className='ca-health-metrics'>
-                <div className='ca-panel'>
-                  <div className='ca-panel-head'><h3>Anomalies by Source</h3></div>
-                  <div className='ca-metrics-list'>
-                    {healthSummary.sourceBreakdown?.map(item => (
-                      <div className='ca-metric-row' key={item._id}>
-                        <span className='ca-metric-label'>{item._id || 'unknown'}</span>
-                        <div className='ca-metric-bar-wrap'>
-                          <div className='ca-metric-bar' style={{width: `${Math.min(100, (item.count / (snapshot.summary.totalErrors24h || 1)) * 100)}%`}}></div>
-                        </div>
-                        <span className='ca-metric-value'>{item.count}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
+            {openSession ? (
+              <SlideOver className='cax-overlay' title={openSession.userName || openSession.userId} subtitle={openSession.kind === 'active' ? 'Signed in now' : 'Ended session'} onClose={() => setOpenSession(null)}>
+                <dl className='cax-facts'>
+                  <div><dt>User ID</dt><dd>{openSession.userId || '--'}</dd></div>
+                  <div><dt>Tenant</dt><dd>{openSession.tenant || openSession.db || '--'}</dd></div>
+                  <div><dt>Database</dt><dd>{openSession.db || '--'}</dd></div>
+                  <div><dt>Signed in</dt><dd>{formatDateTime(openSession.loginAt)}</dd></div>
+                  {openSession.kind === 'active'
+                    ? <div><dt>Last activity</dt><dd>{formatDateTime(openSession.lastActivityAt)}</dd></div>
+                    : (
+                      <>
+                        <div><dt>Signed out</dt><dd>{formatDateTime(openSession.logoutAt)}</dd></div>
+                        <div><dt>Length</dt><dd>{Math.round(((openSession.logoutAt - openSession.loginAt) / 60000))} min</dd></div>
+                      </>
+                    )}
+                  <div><dt>Address</dt><dd>{openSession.ip || '--'}</dd></div>
+                  <div className='is-wide'><dt>Device</dt><dd>{openSession.userAgent || '--'}</dd></div>
+                </dl>
+              </SlideOver>
+            ) : null}
+          </div>
+        )}
 
-                <div className='ca-panel' style={{marginTop: '24px'}}>
-                  <div className='ca-panel-head'><h3>Impacted Tenants</h3></div>
-                  <div className='ca-metrics-list'>
-                    {healthSummary.topTenants?.map(item => (
-                      <div className='ca-metric-row' key={item._id}>
-                        <span className='ca-metric-label'>{item._id || 'Platform'}</span>
-                        <span className='ca-metric-value text-danger'>{item.count} alerts</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                <div className='ca-panel' style={{marginTop: '24px'}}>
-                  <div className='ca-panel-head'><h3>Live Monitors</h3></div>
-                  <div className='ca-monitors'>
-                    <div className='ca-monitor-item'>
-                      <div className='ca-monitor-dot active'></div>
-                      <span>Database Engine</span>
-                      <strong className='text-success'>Online</strong>
-                    </div>
-                    <div className='ca-monitor-item'>
-                      <div className='ca-monitor-dot active'></div>
-                      <span>SSE Broadcast</span>
-                      <strong className='text-success'>Healthy</strong>
-                    </div>
-                    <div className='ca-monitor-item'>
-                      <div className='ca-monitor-dot active'></div>
-                      <span>Mail Transport</span>
-                      <strong className='text-success'>Ready</strong>
-                    </div>
-                  </div>
-                </div>
-              </aside>
+        {activeTab === 'health' && (
+          <div className='cax-stack'>
+            <div className='cax-stats'>
+              <Stat label='System integrity' value={formatStatus(String(snapshot.summary.health || 'healthy').toLowerCase())} tone={String(snapshot.summary.health || 'healthy').toLowerCase() === 'healthy' ? 'good' : 'bad'} note='Overall platform state.' />
+              <Stat label='Anomalies' value={snapshot.summary.totalErrors24h || 0} tone={snapshot.summary.totalErrors24h ? 'bad' : ''} note='Critical events in the last 24 hours.' />
+              <Stat label='Log sources' value={healthSummary.sourceBreakdown?.length || 0} note='Parts of the platform that reported.' />
+              <Stat label='Active connections' value={sessionsData.activeSessions?.length || 0} note='People online across all tenants.' />
             </div>
+
+            <div className='cax-three'>
+              <Card title='Anomalies by source'>
+                {healthSummary.sourceBreakdown?.length ? (
+                  <ul className='cax-bars'>
+                    {healthSummary.sourceBreakdown.map((item) => (
+                      <li key={item._id}>
+                        <span>{item._id || 'unknown'}</span>
+                        <span className='cax-bar' aria-hidden='true'><i style={{ width: `${Math.min(100, (item.count / Math.max(1, ...healthSummary.sourceBreakdown.map((entry) => entry.count || 0))) * 100)}%` }} /></span>
+                        <strong>{item.count}</strong>
+                      </li>
+                    ))}
+                  </ul>
+                ) : <Empty>No anomalies reported.</Empty>}
+              </Card>
+              <Card title='Tenants affected'>
+                {healthSummary.topTenants?.length ? (
+                  <ul className='cax-list'>
+                    {healthSummary.topTenants.map((item) => <li key={item._id}><span>{item._id || 'Platform'}</span><Tag tone='bad'>{item.count} alerts</Tag></li>)}
+                  </ul>
+                ) : <Empty>No tenant has alerts.</Empty>}
+              </Card>
+              <Card title='Live monitors'>
+                <ul className='cax-list'>
+                  <li><span>Database engine</span><Tag tone='good'>Online</Tag></li>
+                  <li><span>SSE broadcast</span><Tag tone='good'>Healthy</Tag></li>
+                  <li><span>Mail transport</span><Tag tone='good'>Ready</Tag></li>
+                </ul>
+              </Card>
+            </div>
+
+            <div>
+              <Card
+                title='Platform logs'
+                description='Diagnostic events from every part of the platform. Open one to read all of it.'
+                actions={<Button small onClick={loadPlatformHealth} disabled={isHealthLoading}><MdRefresh aria-hidden='true' /> {isHealthLoading ? 'Refreshing...' : 'Refresh'}</Button>}
+                flush
+              >
+                <div className='cax-filters cax-filters-in-card'>
+                  <Field label='Severity'>
+                    <select value={logFilter.level} onChange={(e) => { const newFilter = { ...logFilter, level: e.target.value, skip: 0 }; setLogFilter(newFilter); fetchLogs(newFilter) }}>
+                      <option value=''>All severities</option>
+                      <option value='info'>Info</option>
+                      <option value='warn'>Warning</option>
+                      <option value='error'>Error</option>
+                      <option value='critical'>Critical</option>
+                    </select>
+                  </Field>
+                  <Field label='Source'>
+                    <select value={logFilter.source} onChange={(e) => { const newFilter = { ...logFilter, source: e.target.value, skip: 0 }; setLogFilter(newFilter); fetchLogs(newFilter) }}>
+                      <option value=''>All sources</option>
+                      <option value='mongo'>Database (Mongo)</option>
+                      <option value='auth'>Authentication</option>
+                      <option value='sse'>Real-time (SSE)</option>
+                      <option value='api'>API engine</option>
+                      <option value='accounting'>Accounting</option>
+                      <option value='poller'>Poller service</option>
+                    </select>
+                  </Field>
+                  <Field label='Tenant'>
+                    <select value={logFilter.tenant} onChange={(e) => { const newFilter = { ...logFilter, tenant: e.target.value, skip: 0 }; setLogFilter(newFilter); fetchLogs(newFilter) }}>
+                      <option value=''>All tenants</option>
+                      {snapshot.tenants.map((t) => <option key={t.database} value={t.database}>{t.companyName}</option>)}
+                    </select>
+                  </Field>
+                  {logFilter.tenant && (
+                    <Field label='Collection'>
+                      <input type='text' placeholder='Collection name' value={logFilter.collection} onChange={(e) => setLogFilter({ ...logFilter, collection: e.target.value })} onBlur={() => fetchLogs({ ...logFilter, skip: 0 })} />
+                    </Field>
+                  )}
+                  <Field label='From'>
+                    <input type='date' value={logFilter.fromDate} onChange={(e) => { const newFilter = { ...logFilter, fromDate: e.target.value, skip: 0 }; setLogFilter(newFilter); fetchLogs(newFilter) }} />
+                  </Field>
+                  <Field label='To'>
+                    <input type='date' value={logFilter.toDate} onChange={(e) => { const newFilter = { ...logFilter, toDate: e.target.value, skip: 0 }; setLogFilter(newFilter); fetchLogs(newFilter) }} />
+                  </Field>
+                  {logFilter.tenant && (
+                    <Field label='User ID'>
+                      <input type='text' placeholder='User ID' value={logFilter.userId} onChange={(e) => setLogFilter({ ...logFilter, userId: e.target.value })} onBlur={() => fetchLogs({ ...logFilter, skip: 0 })} />
+                    </Field>
+                  )}
+                  <Field label='Device or browser'>
+                    <input type='text' placeholder='For example Chrome' value={logFilter.device} onChange={(e) => setLogFilter({ ...logFilter, device: e.target.value })} onBlur={() => fetchLogs({ ...logFilter, skip: 0 })} />
+                  </Field>
+                  <Field label='Search' hint='Press Enter to search.' wide>
+                    <input type='text' placeholder='Messages, address, device, user' value={logFilter.search} onChange={(e) => setLogFilter({ ...logFilter, search: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter') fetchLogs({ ...logFilter, skip: 0 }) }} />
+                  </Field>
+                </div>
+
+                {isHealthLoading ? <Loading label='Loading logs' rows={6} />
+                  : platformLogs?.logs?.length ? (
+                    <>
+                      <div className='cax-logs-room'><TableRoom>
+                        <table className='ux-table cax-logs'>
+                          <thead><tr><th>When</th><th>Level</th><th>Source</th><th>Tenant</th><th>Collection</th><th>User</th><th>Address</th><th>Message</th></tr></thead>
+                          <tbody>
+                            {platformLogs.logs.map((log) => (
+                              <tr key={log._id}>
+                                <td data-label='When'><button type='button' className='ux-row-button' onClick={() => setOpenLog(log)}>{formatDateTime(log.timestamp)}</button></td>
+                                <td data-label='Level'><Tag tone={LOG_TONES[log.level] || ''}>{log.level}</Tag></td>
+                                <td data-label='Source'>{log.source || 'system'}</td>
+                                <td data-label='Tenant'>{log.tenant || 'global'}</td>
+                                <td data-label='Collection'>{log.collection ? <code className='cax-code'>{log.collection}</code> : '-'}</td>
+                                <td data-label='User'>{log.userId || '-'}</td>
+                                <td data-label='Address'>{log.env?.ip || '-'}</td>
+                                <td data-label='Message' className='cax-log-message'>{log.message}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </TableRoom></div>
+                      <Pager
+                        label='events'
+                        page={Math.floor(logFilter.skip / 100) + 1}
+                        pages={Math.max(1, Math.ceil((platformLogs.total || 0) / 100))}
+                        from={logFilter.skip + 1}
+                        to={Math.min(logFilter.skip + 100, platformLogs.total)}
+                        total={platformLogs.total}
+                        size={100}
+                        sizes={[100]}
+                        onPage={(next) => { const newFilter = { ...logFilter, skip: Math.max(0, (next - 1) * 100) }; setLogFilter(newFilter); fetchLogs(newFilter) }}
+                        onSize={() => {}}
+                      />
+                    </>
+                  ) : <Empty title='No logs'>No diagnostic logs match the filters.</Empty>}
+              </Card>
+
+            </div>
+
+            {openLog ? (
+              <SlideOver className='cax-overlay' title={`${formatStatus(openLog.level)} from ${openLog.source || 'system'}`} subtitle={formatDateTime(openLog.timestamp)} onClose={() => setOpenLog(null)}>
+                <div className='cax-stack'>
+                  <dl className='cax-facts'>
+                    <div><dt>Level</dt><dd><Tag tone={LOG_TONES[openLog.level] || ''}>{openLog.level}</Tag></dd></div>
+                    <div><dt>Source</dt><dd>{openLog.source || 'system'}</dd></div>
+                    <div><dt>Tenant</dt><dd>{openLog.tenant || 'global'}</dd></div>
+                    <div><dt>Collection</dt><dd>{openLog.collection || '-'}</dd></div>
+                    <div><dt>User</dt><dd>{openLog.userId || '-'}</dd></div>
+                    <div><dt>Address</dt><dd>{openLog.env?.ip || '-'}</dd></div>
+                    <div className='is-wide'><dt>Device</dt><dd>{openLog.env?.userAgent || '-'}</dd></div>
+                  </dl>
+                  <Card title='Message'><p className='cax-pre'>{openLog.message}</p></Card>
+                  {openLog.metadata || openLog.stack ? <Card title='More detail'><pre className='cax-json'>{openLog.stack || JSON.stringify(openLog.metadata, null, 2)}</pre></Card> : null}
+                </div>
+              </SlideOver>
+            ) : null}
           </div>
         )}
 
         {activeTab === 'epsilonUsage' && (
-          <div className='ca-health-view'>
-            <section className='ca-health-stats'>
-              <div className='ca-card ca-stat-card'>
-                <div className='ca-stat-icon status'></div>
-                <div className='ca-stat-info'>
-                  <span>Tokens Today</span>
-                  <strong>{(epsilonOverview?.today?.totalTokens || 0).toLocaleString()}</strong>
-                  <p>≈ ₦{(epsilonOverview?.today?.totalNaira || 0).toLocaleString()} across every workspace</p>
-                </div>
-              </div>
-              <div className='ca-card ca-stat-card'>
-                <div className='ca-stat-icon errors'></div>
-                <div className='ca-stat-info'>
-                  <span>Tokens This Month</span>
-                  <strong>{(epsilonOverview?.month?.totalTokens || 0).toLocaleString()}</strong>
-                  <p>≈ ₦{(epsilonOverview?.month?.totalNaira || 0).toLocaleString()} across every workspace</p>
-                </div>
-              </div>
-              <div className='ca-card ca-stat-card'>
-                <div className='ca-stat-icon status'></div>
-                <div className='ca-stat-info'>
-                  <span>Real Margin This Month</span>
-                  <strong>₦{(epsilonOverview?.month?.marginNaira || 0).toLocaleString()}</strong>
-                  <p>
-                    ₦{(epsilonOverview?.month?.totalNaira || 0).toLocaleString()} charged − real Anthropic cost
-                    (${(epsilonOverview?.month?.totalUsd || 0).toLocaleString()} ≈ ₦{(epsilonOverview?.month?.totalNgnEquivalent || 0).toLocaleString()} at ₦{epsilonOverview?.usdToNgn || '-'}/$).
-                    {(epsilonOverview?.month?.costCoveredTokens || 0) < (epsilonOverview?.month?.totalTokens || 0) && ' Some tokens predate cost tracking and are excluded, so this is a floor rather than the exact figure.'}
-                  </p>
-                </div>
-              </div>
-              <div className='ca-card ca-stat-card'>
-                <div className='ca-stat-icon sources'></div>
-                <div className='ca-stat-info'>
-                  <span>Active Tenants (30d)</span>
-                  <strong>{epsilonOverview?.topTenants?.length || 0}</strong>
-                  <p>Workspaces that have sent Epsilon at least one message</p>
-                </div>
-              </div>
-              <div className='ca-card ca-stat-card'>
-                <div className='ca-stat-icon active-users'></div>
-                <div className='ca-stat-info'>
-                  <span>Active Users (30d)</span>
-                  <strong>{epsilonOverview?.topUsers?.length || 0}</strong>
-                  <p>Employees that have sent Epsilon at least one message</p>
-                </div>
-              </div>
-            </section>
+          <div className='cax-stack'>
+            <div className='cax-stats'>
+              <Stat label='Tokens today' value={(epsilonOverview?.today?.totalTokens || 0).toLocaleString()} note={`About ₦${(epsilonOverview?.today?.totalNaira || 0).toLocaleString()} across every workspace`} />
+              <Stat label='Tokens this month' value={(epsilonOverview?.month?.totalTokens || 0).toLocaleString()} note={`About ₦${(epsilonOverview?.month?.totalNaira || 0).toLocaleString()} across every workspace`} />
+              <Stat
+                label='Real margin this month'
+                value={`₦${(epsilonOverview?.month?.marginNaira || 0).toLocaleString()}`}
+                tone={(epsilonOverview?.month?.marginNaira || 0) < 0 ? 'bad' : ''}
+                note={`₦${(epsilonOverview?.month?.totalNaira || 0).toLocaleString()} charged, less the real Anthropic cost of $${(epsilonOverview?.month?.totalUsd || 0).toLocaleString()} (about ₦${(epsilonOverview?.month?.totalNgnEquivalent || 0).toLocaleString()} at ₦${epsilonOverview?.usdToNgn || '-'}/$).${(epsilonOverview?.month?.costCoveredTokens || 0) < (epsilonOverview?.month?.totalTokens || 0) ? ' Some tokens predate cost tracking and are left out, so this is a floor and not the exact figure.' : ''}`}
+              />
+              <Stat label='Active tenants (30 days)' value={epsilonOverview?.topTenants?.length || 0} note='Workspaces that have sent Epsilon at least one message' />
+              <Stat label='Active users (30 days)' value={epsilonOverview?.topUsers?.length || 0} note='Employees that have sent Epsilon at least one message' />
+            </div>
 
-            <section className='ca-grid-two'>
-              <form className='ca-panel' onSubmit={handleCreateEpsilonSubscription}>
-                <div className='ca-panel-head'>
-                  <h3>Create Epsilon subscription for a tenant</h3>
-                </div>
-                <div className='ca-panel-content'>
-                  <p className='ca-panel-note'>
-                    Free grant, bypasses Paystack entirely, the same as the manual subscription and offline-license forms.
-                    Set seats to 0 to revoke.
-                  </p>
-                  <div className='ca-form-grid'>
-                    <label>
-                      <span>Tenant database</span>
+            {renderSettingsPointer('The Epsilon seat price and token price are set in Settings > Pricing.', 'pricing')}
+
+            <div className='cax-two'>
+              <Card title='Top tenants (last 30 days)' description='Open a tenant for the per-user breakdown and chart.' flush actions={<Button small onClick={loadEpsilonOverview}><MdRefresh aria-hidden='true' /> Refresh usage</Button>}>
+                {epsilonOverview?.topTenants?.length ? (
+                  <Paged rows={epsilonOverview.topTenants} label='tenants' size={10} sizes={[20, 50]}>{(page) => (
+                    <table className='ux-table'>
+                      <thead><tr><th>Tenant</th><th className='is-number'>Tokens</th><th className='is-number'>About (₦)</th></tr></thead>
+                      <tbody>
+                        {page.map((row) => (
+                          <tr key={row.database}>
+                            <td data-label='Tenant'><button type='button' className='ux-row-button' onClick={() => { setActiveTab('tenants'); loadTenantDetails(row.database); }}>{row.companyName}</button></td>
+                            <td data-label='Tokens' className='is-number'>{row.totalTokens.toLocaleString()}</td>
+                            <td data-label='About (₦)' className='is-number'>₦{row.totalNaira.toLocaleString()}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}</Paged>
+                ) : <Empty title='No usage yet'>No Epsilon usage recorded in the last 30 days.</Empty>}
+              </Card>
+
+              <Card title='Top users (last 30 days)' flush>
+                {epsilonOverview?.topUsers?.length ? (
+                  <Paged rows={epsilonOverview.topUsers} label='users' size={10} sizes={[20, 50]}>{(page) => (
+                    <table className='ux-table'>
+                      <thead><tr><th>User</th><th>Tenant</th><th className='is-number'>Tokens</th></tr></thead>
+                      <tbody>
+                        {page.map((row) => (
+                          <tr key={`${row.database}:${row.userEmail}`}>
+                            <td data-label='User'>{row.userEmail}</td>
+                            <td data-label='Tenant'>{row.companyName}</td>
+                            <td data-label='Tokens' className='is-number'>{row.totalTokens.toLocaleString()}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}</Paged>
+                ) : <Empty title='No user activity yet' />}
+              </Card>
+            </div>
+
+            <div className='cax-two'>
+              <Card title='Create an Epsilon subscription' description='A free grant that skips Paystack, the same as the manual subscription and offline license forms. Set seats to 0 to revoke.'>
+                <form onSubmit={handleCreateEpsilonSubscription}>
+                  <div className='cax-filters'>
+                    <Field label='Tenant' wide>
                       <select name='database' value={epsilonSubForm.database} onChange={handleEpsilonSubField}>
                         <option value=''>Select tenant</option>
                         {snapshot.tenants.map((tenant) => (
                           <option key={tenant.database} value={tenant.database}>{tenant.companyName} ({tenant.database})</option>
                         ))}
                       </select>
-                    </label>
-                    <label>
-                      <span>Seats</span>
+                    </Field>
+                    <Field label='Seats'>
                       <input type='number' min='0' name='seats' value={twoDp(epsilonSubForm.seats)} onChange={handleEpsilonSubField} />
-                    </label>
+                    </Field>
                   </div>
-                  <button className='ca-primary-btn' type='submit' disabled={isCreatingEpsilonSub}>
-                    {isCreatingEpsilonSub ? 'Processing...' : 'Create Epsilon Subscription'}
-                  </button>
-                </div>
-              </form>
-
-              {renderSettingsPointer('The Epsilon seat price and token price are set in Settings > Pricing.', 'pricing')}
-
-              <div className='ca-panel'>
-                <div className='ca-panel-head'>
-                  <h3>Epsilon real cost / margin tracking</h3>
-                </div>
-                <div className='ca-panel-content'>
-                  <p className='ca-panel-note'>
-                    What Epsilon actually costs from Anthropic, vs. the token price charged above. The gap is
-                    real margin (see the "Real Margin This Month" card). Manually maintained: Anthropic's rates
-                    and the exchange rate both drift over time and aren't fetched automatically, so keep these
-                    current yourself.
-                  </p>
-                  <div className='ca-form-grid'>
-                    <label>
-                      <span>Exchange rate (₦ per $1)</span>
-                      <input
-                        type='number'
-                        min='0'
-                        value={twoDp(globalSettingsForm.epsilonUsdToNgn)}
-                        onChange={(e) => setGlobalSettingsForm({ ...globalSettingsForm, epsilonUsdToNgn: Number(e.target.value) })}
-                      />
-                    </label>
-                    <label>
-                      <span>Fast model (tried first, escalates only if a tool call is needed)</span>
-                      <input
-                        type='text'
-                        value={globalSettingsForm.epsilonFastModel}
-                        onChange={(e) => setGlobalSettingsForm({ ...globalSettingsForm, epsilonFastModel: e.target.value })}
-                        placeholder='claude-haiku-4-5-20251001'
-                      />
-                    </label>
-                    <label>
-                      <span>Fast-model routing</span>
-                      <select
-                        value={globalSettingsForm.epsilonFastModelEnabled ? 'enabled' : 'disabled'}
-                        onChange={(e) => setGlobalSettingsForm({ ...globalSettingsForm, epsilonFastModelEnabled: e.target.value === 'enabled' })}
-                      >
-                        <option value='enabled'>Enabled</option>
-                        <option value='disabled'>Disabled (Sonnet-only)</option>
-                      </select>
-                    </label>
+                  <div className='cax-form-actions'>
+                    <Button variant='primary' type='submit' disabled={isCreatingEpsilonSub}>
+                      {isCreatingEpsilonSub ? 'Processing...' : 'Create Epsilon subscription'}
+                    </Button>
                   </div>
-                  {Object.entries(globalSettingsForm.epsilonModelRatesUsd || {}).map(([modelId, rates]) => (
-                    <div key={modelId} style={{ marginTop: 16 }}>
-                      <p className='ca-panel-note' style={{ marginBottom: 4 }}><strong>{modelId}</strong>, USD per 1,000,000 tokens</p>
-                      <div className='ca-form-grid'>
-                        {['inputPerM', 'outputPerM', 'cacheWritePerM', 'cacheReadPerM'].map((field) => (
-                          <label key={field}>
-                            <span>{field.replace('PerM', '')}</span>
-                            <input
-                              type='number'
-                              min='0'
-                              step='0.01'
-                              value={twoDp(rates[field])}
-                              onChange={(e) => setGlobalSettingsForm({
-                                ...globalSettingsForm,
-                                epsilonModelRatesUsd: {
-                                  ...globalSettingsForm.epsilonModelRatesUsd,
-                                  [modelId]: { ...rates, [field]: Number(e.target.value) },
-                                },
-                              })}
-                            />
-                          </label>
-                        ))}
-                      </div>
-                    </div>
-                  ))}
-                  <div className='ca-panel-head-actions'>
-                    <button className='ca-primary-btn' type='button' onClick={handleUpdateGlobalSettings} disabled={isBusy}>
-                      {isBusy ? 'Saving...' : 'Save Cost Tracking Config'}
-                    </button>
-                  </div>
-                </div>
-              </div>
+                </form>
+              </Card>
 
-              <form className='ca-panel' style={{ gridColumn: '1 / -1' }} onSubmit={handleGrantEmployeeEpsilonAccess}>
-                <div className='ca-panel-head'>
-                  <h3>Grant an employee Epsilon access directly</h3>
-                </div>
-                <div className='ca-panel-content'>
-                  <p className='ca-panel-note'>
-                    Bypasses Team Access entirely. Use this when a tenant's own super admin needs a seat right
-                    now (they cannot edit their own profile from Settings, so a seat granted to them above has
-                    no self-service way to actually reach them). The rate-limit reset below uses the same
-                    tenant/email fields. Deliberately platform-operator-only: a workspace admin resetting their
-                    own limit would defeat the point of having one.
-                  </p>
-                  <div className='ca-form-grid'>
-                    <label>
-                      <span>Tenant database</span>
+              <Card
+                title='Give an employee Epsilon access'
+                description="Skips Team Access. Use it when a tenant's own super admin needs a seat now: they cannot edit their own profile from Settings, so a seat granted above cannot reach them. The rate limit reset uses the same tenant and email. Only platform operators can do this, since a workspace admin resetting their own limit would defeat the point of having one."
+              >
+                <form onSubmit={handleGrantEmployeeEpsilonAccess}>
+                  <div className='cax-filters'>
+                    <Field label='Tenant'>
                       <select name='database' value={epsilonEmployeeGrantForm.database} onChange={handleEpsilonEmployeeGrantField}>
                         <option value=''>Select tenant</option>
                         {snapshot.tenants.map((tenant) => (
                           <option key={tenant.database} value={tenant.database}>{tenant.companyName} ({tenant.database})</option>
                         ))}
                       </select>
-                    </label>
-                    <label>
-                      <span>Employee email</span>
+                    </Field>
+                    <Field label='Employee email'>
                       <input type='email' name='emailid' value={epsilonEmployeeGrantForm.emailid} onChange={handleEpsilonEmployeeGrantField} placeholder='admin@company.com' />
-                    </label>
+                    </Field>
                   </div>
-                  <div className='ca-panel-head-actions'>
-                    <button className='ca-primary-btn' type='submit' disabled={isGrantingEmployeeAccess}>
-                      {isGrantingEmployeeAccess ? 'Granting...' : 'Grant Epsilon Access'}
-                    </button>
-                    <button
-                      className='ca-primary-btn'
-                      type='button'
+                  <div className='cax-form-actions'>
+                    <Button variant='primary' type='submit' disabled={isGrantingEmployeeAccess}>
+                      {isGrantingEmployeeAccess ? 'Granting...' : 'Give Epsilon access'}
+                    </Button>
+                    <Button
                       onClick={() => handleResetEmployeeRateLimit(epsilonEmployeeGrantForm.database, epsilonEmployeeGrantForm.emailid.trim())}
                       disabled={!!isResettingEmployeeRateLimit}
                     >
-                      {isResettingEmployeeRateLimit ? 'Resetting...' : 'Reset Their Rate Limit Now'}
-                    </button>
+                      {isResettingEmployeeRateLimit ? 'Resetting...' : 'Reset their rate limit now'}
+                    </Button>
                   </div>
-                </div>
-              </form>
-            </section>
-
-            <div className='ca-health-grid'>
-              <div className='ca-logs-section'>
-                <div className='ca-panel'>
-                  <div className='ca-panel-head'>
-                    <div className='ca-panel-title'>
-                      <h3>Top tenants using Epsilon (last 30 days)</h3>
-                      <p>Who's actually using the AI assistant. Click a tenant in the Tenants tab for the full per-user breakdown and chart.</p>
-                    </div>
-                    <button className='ca-inline-btn' onClick={loadEpsilonOverview}>🔄 Refresh</button>
-                  </div>
-                  <div className='ca-table-wrap'>
-                    <table className='ca-table'>
-                      <thead>
-                        <tr><th>Tenant</th><th>Tokens</th><th>≈ Naira</th></tr>
-                      </thead>
-                      <tbody>
-                        {epsilonOverview?.topTenants?.length ? epsilonOverview.topTenants.map((row) => (
-                          <tr key={row.database}>
-                            <td>
-                              <strong>{row.companyName}</strong>
-                              <button className='ca-inline-btn' style={{ marginLeft: 10 }} onClick={() => { setActiveTab('tenants'); loadTenantDetails(row.database); }}>View</button>
-                            </td>
-                            <td>{row.totalTokens.toLocaleString()}</td>
-                            <td>₦{row.totalNaira.toLocaleString()}</td>
-                          </tr>
-                        )) : (
-                          <tr><td colSpan='3' className='ca-empty'>No Epsilon usage recorded in the last 30 days.</td></tr>
-                        )}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              </div>
-
-              <aside className='ca-health-metrics'>
-                <div className='ca-panel'>
-                  <div className='ca-panel-head'><h3>Top users (last 30 days)</h3></div>
-                  <div className='ca-metrics-list'>
-                    {epsilonOverview?.topUsers?.length ? epsilonOverview.topUsers.map((row) => (
-                      <div className='ca-metric-row ca-metric-row-userlist' key={`${row.database}:${row.userEmail}`}>
-                        <span className='ca-metric-label ca-metric-label-wide' title={`${row.userEmail} (${row.companyName})`}>
-                          {row.userEmail} <small>({row.companyName})</small>
-                        </span>
-                        <span className='ca-metric-value ca-metric-value-wide'>{row.totalTokens.toLocaleString()} tok</span>
-                      </div>
-                    )) : (
-                      <div className='ca-empty'>No user activity yet.</div>
-                    )}
-                  </div>
-                </div>
-              </aside>
+                </form>
+              </Card>
             </div>
+
+            <Card
+              title='Real cost and margin tracking'
+              description="What Epsilon really costs from Anthropic, against the token price charged. The gap is the real margin shown above. Anthropic's rates and the exchange rate drift and are not fetched automatically, so keep these current yourself."
+            >
+              <div className='cax-stack'>
+                <div className='cax-filters'>
+                  <Field label='Exchange rate (₦ per $1)'>
+                    <input
+                      type='number'
+                      min='0'
+                      value={twoDp(globalSettingsForm.epsilonUsdToNgn)}
+                      onChange={(e) => setGlobalSettingsForm({ ...globalSettingsForm, epsilonUsdToNgn: Number(e.target.value) })}
+                    />
+                  </Field>
+                  <Field label='Fast model' hint='Tried first. Moves up only when a tool call is needed.'>
+                    <input
+                      type='text'
+                      value={globalSettingsForm.epsilonFastModel}
+                      onChange={(e) => setGlobalSettingsForm({ ...globalSettingsForm, epsilonFastModel: e.target.value })}
+                      placeholder='claude-haiku-4-5-20251001'
+                    />
+                  </Field>
+                  <Field label='Fast model routing'>
+                    <select
+                      value={globalSettingsForm.epsilonFastModelEnabled ? 'enabled' : 'disabled'}
+                      onChange={(e) => setGlobalSettingsForm({ ...globalSettingsForm, epsilonFastModelEnabled: e.target.value === 'enabled' })}
+                    >
+                      <option value='enabled'>Enabled</option>
+                      <option value='disabled'>Disabled (Sonnet only)</option>
+                    </select>
+                  </Field>
+                </div>
+                {Object.entries(globalSettingsForm.epsilonModelRatesUsd || {}).map(([modelId, rates]) => (
+                  <fieldset className='cax-group' key={modelId}>
+                    <legend>{modelId} <span className='ux-note'>USD per 1,000,000 tokens</span></legend>
+                    <div className='cax-filters'>
+                      {['inputPerM', 'outputPerM', 'cacheWritePerM', 'cacheReadPerM'].map((field) => (
+                        <Field key={field} label={field.replace('PerM', '')}>
+                          <input
+                            type='number'
+                            min='0'
+                            step='0.01'
+                            value={twoDp(rates[field])}
+                            onChange={(e) => setGlobalSettingsForm({
+                              ...globalSettingsForm,
+                              epsilonModelRatesUsd: {
+                                ...globalSettingsForm.epsilonModelRatesUsd,
+                                [modelId]: { ...rates, [field]: Number(e.target.value) },
+                              },
+                            })}
+                          />
+                        </Field>
+                      ))}
+                    </div>
+                  </fieldset>
+                ))}
+              </div>
+              <div className='cax-form-actions'>
+                <Button variant='primary' onClick={handleUpdateGlobalSettings} disabled={isBusy}>
+                  {isBusy ? 'Saving...' : 'Save cost tracking'}
+                </Button>
+              </div>
+            </Card>
           </div>
         )}
 
         {activeTab === 'connectivity' && (
-          <div className='ca-connectivity-view'>
-            <section className='ca-panel'>
-              <div className='ca-panel-head'>
-                <div className='ca-panel-title'>
-                  <h3>Connected Tenants & Active Users</h3>
-                  <p>Real-time view of current platform utilization across all workspaces</p>
-                </div>
-                <button className='ca-inline-btn' onClick={loadSessions} disabled={isSessionsLoading}>
-                   {isSessionsLoading ? 'Scanning...' : '🔄 Refresh Connectivity'}
-                </button>
-              </div>
-              
-              <div className='ca-connectivity-grid'>
-                {tenantConnectionGroups.map(([db, users]) => {
-                    const tenantInfo = snapshot.tenants.find(t => t.database === db);
-                    return (
-                      <div className='ca-tenant-con-card' key={db}>
-                        <div className='ca-tenant-con-head'>
-                          <div>
-                            <strong>{tenantInfo?.companyName || db}</strong>
-                            <span>{db}</span>
-                          </div>
-                          <div className='ca-con-badge'>{users.length} Active</div>
-                        </div>
-                        <div className='ca-tenant-con-users'>
-                          {users.map(u => (
-                            <div className='ca-con-user-row' key={u._id}>
-                              <div className='ca-con-user-info'>
-                                <strong>{u.userName}</strong>
-                                <span>{u.userId}</span>
-                              </div>
-                              <div className='ca-con-user-meta'>
-                                <span>{u.ip}</span>
-                                <span>{formatDateTime(u.lastActivityAt)}</span>
-                              </div>
-                            </div>
+          <div className='cax-stack'>
+            <Card
+              title='Connected tenants'
+              description='Workspaces with people signed in right now. Open one to see who.'
+              actions={<Button small onClick={loadSessions} disabled={isSessionsLoading}><MdRefresh aria-hidden='true' /> {isSessionsLoading ? 'Checking...' : 'Refresh'}</Button>}
+              flush
+            >
+              {isSessionsLoading && !sessionsData.activeSessions.length ? <Loading label='Checking connections' rows={4} />
+                : sessionsData.activeSessions.length === 0 ? <Empty title='Nobody is connected'>No active connections right now.</Empty>
+                  : (
+                    <Paged rows={tenantConnectionGroups} label='tenants' size={20}>{(page) => (
+                      <table className='ux-table'>
+                        <thead><tr><th>Tenant</th><th>Database</th><th className='is-number'>Signed in</th><th>Latest activity</th></tr></thead>
+                        <tbody>
+                          {page.map(([db, users]) => {
+                            const tenantInfo = snapshot.tenants.find((t) => t.database === db)
+                            const latest = users.reduce((most, u) => Math.max(most, Number(new Date(u.lastActivityAt || 0)) || 0), 0)
+                            return (
+                              <tr key={db}>
+                                <td data-label='Tenant'><button type='button' className='ux-row-button' onClick={() => setOpenConnection(db)}>{tenantInfo?.companyName || db}</button></td>
+                                <td data-label='Database'>{db}</td>
+                                <td data-label='Signed in' className='is-number'><Tag tone='good'>{users.length} active</Tag></td>
+                                <td data-label='Latest activity'>{formatDateTime(latest)}</td>
+                              </tr>
+                            )
+                          })}
+                        </tbody>
+                      </table>
+                    )}</Paged>
+                  )}
+            </Card>
+
+            {openConnection ? (() => {
+              const group = tenantConnectionGroups.find(([db]) => db === openConnection)
+              const users = group ? group[1] : []
+              const tenantInfo = snapshot.tenants.find((t) => t.database === openConnection)
+              return (
+                <SlideOver className='cax-overlay' wide title={tenantInfo?.companyName || openConnection} subtitle={`${openConnection}, ${users.length} signed in`} onClose={() => setOpenConnection('')}>
+                  {users.length ? (
+                    <Paged rows={users} label='people' size={20}>{(page) => (
+                      <table className='ux-table'>
+                        <thead><tr><th>Person</th><th>User ID</th><th>Address</th><th>Last activity</th></tr></thead>
+                        <tbody>
+                          {page.map((u) => (
+                            <tr key={u._id}>
+                              <td data-label='Person'>{u.userName || '--'}</td>
+                              <td data-label='User ID'>{u.userId}</td>
+                              <td data-label='Address'>{u.ip || '--'}</td>
+                              <td data-label='Last activity'>{formatDateTime(u.lastActivityAt)}</td>
+                            </tr>
                           ))}
-                        </div>
-                      </div>
-                    );
-                  })}
-                
-                {sessionsData.activeSessions.length === 0 && (
-                  <div className='ca-empty' style={{gridColumn: '1/-1'}}>
-                    No active connections detected at the moment.
-                  </div>
-                )}
-              </div>
-            </section>
+                        </tbody>
+                      </table>
+                    )}</Paged>
+                  ) : <Empty>Nobody from this tenant is signed in now.</Empty>}
+                </SlideOver>
+              )
+            })() : null}
           </div>
         )}
 
         {activeTab === 'support' && (
-          <div className={`ca-support-layout ${!!selectedEnquiry ? 'has-selection' : ''}`}>
-            <div className='ca-support-sidebar'>
-              <div className='ca-panel-head'>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
-                  <h3>Visitor Enquiries</h3>
-                  <button 
-                    className='ca-inline-btn' 
-                    onClick={loadEnquiries} 
-                    disabled={isBusy} 
-                    style={{ padding: '4px 8px' }}
-                    title="Refresh list"
+          <div className='cax-stack'>
+            <Card
+              title='Visitor enquiries'
+              description="Open an enquiry to read the conversation and reply. Replies are logged and sent to the visitor's email address at once."
+              flush
+              actions={<Button small onClick={loadEnquiries} disabled={isBusy}><MdRefresh aria-hidden='true' /> {isBusy ? 'Refreshing...' : 'Refresh enquiries'}</Button>}
+            >
+              {enquiries.length ? (
+                <Paged rows={enquiries} label='enquiries' size={20} sizes={[50]} keepAs='ca-enquiries'>{(page) => (
+                  <table className='ux-table'>
+                    <thead><tr><th>From</th><th>Email</th><th>Subject</th><th>Status</th><th className='is-number'>Unread</th><th>Received</th></tr></thead>
+                    <tbody>
+                      {page.map((enq) => {
+                        const unread = getUnreadCount(enq)
+                        return (
+                          <tr key={enq._id} className={`${selectedEnquiry?._id === enq._id ? 'is-selected' : ''} ${unread ? 'cax-unread' : ''}`}>
+                            <td data-label='From'><button type='button' className='ux-row-button' onClick={() => openEnquiry(enq)}>{enq.name}</button></td>
+                            <td data-label='Email'>{enq.email}</td>
+                            <td data-label='Subject'>{enq.subject}</td>
+                            <td data-label='Status'><StatusTag value={enq.status} /></td>
+                            <td data-label='Unread' className='is-number'>{unread ? <Tag tone='warn'>{unread}</Tag> : '0'}</td>
+                            <td data-label='Received'>{formatDateTime(enq.createdAt)}</td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                )}</Paged>
+              ) : <Empty title='No enquiries found'>Messages sent from the website contact form show here.</Empty>}
+            </Card>
+
+            {selectedEnquiry ? (
+              <SlideOver
+                wide
+                className='cax-overlay cax-chat-panel'
+                title={selectedEnquiry.subject}
+                subtitle={`From ${selectedEnquiry.name} (${selectedEnquiry.email})`}
+                onClose={() => setSelectedEnquiry(null)}
+                footer={(
+                  <form
+                    className='cax-reply'
+                    onSubmit={(e) => { e.preventDefault(); handleSendReply() }}
                   >
-                    {isBusy ? '...' : '🔄'}
-                  </button>
-                </div>
-              </div>
-              <div className='ca-support-list'>
-                {enquiries.length ? enquiries.map((enq) => (
-                  <div 
-                    key={enq._id} 
-                    className={`ca-support-item ${selectedEnquiry?._id === enq._id ? 'active' : ''} ${enq.status}`}
-                    onClick={async (e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      setSelectedEnquiry(enq);
-                      setNotice('info', `Viewing enquiry from ${enq.name}`);
-                      
-                      // Mark as read in backend
-                      if (getUnreadCount(enq) > 0) {
-                        try {
-                          await requestAdmin('POST', 'central/support/mark-as-read', { enquiryId: enq._id });
-                          // Update local state to reflect read status
-                          setEnquiries(prev => prev.map(item => 
-                            item._id === enq._id 
-                              ? { ...item, read: true, replies: (item.replies || []).map(r => r.repliedBy === 'visitor' ? { ...r, read: true } : r) } 
-                              : item
-                          ));
-                        } catch (err) {
-                          console.error('Failed to mark as read', err);
-                        }
-                      }
-                    }}
-                  >
-                    <div className='ca-support-item-head'>
-                      <strong>{enq.name}</strong>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        {getUnreadCount(enq) > 0 && (
-                          <span className='ca-unread-pill'>{getUnreadCount(enq)}</span>
-                        )}
-                        <span className={`ca-badge ${enq.status}`}>{enq.status}</span>
-                      </div>
+                    <Field label='Reply' hint='The visitor receives this by email.'>
+                      <textarea rows={3} placeholder='Type your reply here' value={replyText} onChange={(e) => setReplyText(e.target.value)} />
+                    </Field>
+                    <div className='cax-form-actions'>
+                      <Button variant='primary' type='submit' disabled={isBusy || !replyText.trim()}>{isBusy ? 'Sending...' : 'Send reply'}</Button>
+                      <Button onClick={refreshSelectedEnquiry} disabled={isBusy}><MdRefresh aria-hidden='true' /> Refresh conversation</Button>
                     </div>
-                    <p className='ca-support-item-sub'>{enq.subject}</p>
-                    <span className='ca-support-item-time'>{formatDateTime(enq.createdAt)}</span>
-                  </div>
-                )) : <div className='ca-empty'>No enquiries found.</div>}
-              </div>
-            </div>
+                  </form>
+                )}
+              >
+                <div className='cax-stack'>
+                  <dl className='cax-facts'>
+                    <div><dt>Received</dt><dd>{formatDateTime(selectedEnquiry.createdAt)}</dd></div>
+                    <div><dt>Status</dt><dd><StatusTag value={selectedEnquiry.status} /></dd></div>
+                    {selectedEnquiry.tenant ? <div><dt>Source tenant</dt><dd>{selectedEnquiry.tenant}</dd></div> : null}
+                    {selectedEnquiry.visitorUserEmail && selectedEnquiry.visitorUserEmail !== selectedEnquiry.email
+                      ? <div><dt>Visitor account email</dt><dd>{selectedEnquiry.visitorUserEmail}</dd></div> : null}
+                  </dl>
 
-            <div className='ca-support-main'>
-              {selectedEnquiry ? (
-                <div className='ca-support-conversation'>
-                  <div className='ca-panel-head'>
-                    <div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
-                        <button 
-                          className='ca-back-btn'
-                          onClick={() => setSelectedEnquiry(null)}
-                        >
-                          ← Back
-                        </button>
-                        <h3>{selectedEnquiry.subject}</h3>
-                        <button 
-                          className='ca-inline-btn' 
-                          onClick={refreshSelectedEnquiry} 
-                          disabled={isBusy}
-                          title="Refresh conversation"
-                        >
-                          {isBusy ? '...' : '🔄'}
-                        </button>
-                      </div>
-                      <p>From: {selectedEnquiry.name} ({selectedEnquiry.email})</p>
-                      <div className='ca-support-meta'>
-                        {selectedEnquiry.tenant && (
-                          <span title="Source Tenant">🏢 {selectedEnquiry.tenant}</span>
-                        )}
-                        {selectedEnquiry.visitorUserEmail && selectedEnquiry.visitorUserEmail !== selectedEnquiry.email && (
-                          <span title="Visitor Account Email">👤 {selectedEnquiry.visitorUserEmail}</span>
-                        )}
-                      </div>
+                  <div className='cax-chat'>
+                    <div className='cax-msg is-visitor'>
+                      <p>{selectedEnquiry.message}</p>
+                      <span>{formatDateTime(selectedEnquiry.createdAt)} · {selectedEnquiry.name}</span>
                     </div>
-                    <span className='ca-support-item-time'>{formatDateTime(selectedEnquiry.createdAt)}</span>
-                  </div>
-
-                  <div className='ca-support-chat'>
-                    <div className='ca-chat-msg visitor'>
-                      <div className='ca-chat-bubble'>
-                        <p>{selectedEnquiry.message}</p>
-                        <span className='ca-chat-time'>{formatDateTime(selectedEnquiry.createdAt)}</span>
-                      </div>
-                    </div>
-
                     {selectedEnquiry.replies?.map((reply, idx) => {
                       const isVisitorReply = reply.repliedBy === 'visitor' || reply.source === 'email-reply'
                       return (
-                        <div key={idx} className={`ca-chat-msg ${isVisitorReply ? 'visitor' : 'admin'}`}>
-                          <div className='ca-chat-bubble'>
-                            <p>{reply.message}</p>
-                            <span className='ca-chat-time'>
-                              {formatDateTime(reply.repliedAt)}
-                              {' · '}
-                              {isVisitorReply
-                                ? `${reply.fromName || reply.from || selectedEnquiry.name} (via email)`
-                                : `Admin${reply.repliedBy ? `: ${reply.repliedBy}` : ''}`}
-                            </span>
-                          </div>
+                        <div key={idx} className={`cax-msg ${isVisitorReply ? 'is-visitor' : 'is-admin'}`}>
+                          <p>{reply.message}</p>
+                          <span>
+                            {formatDateTime(reply.repliedAt)}
+                            {' · '}
+                            {isVisitorReply
+                              ? `${reply.fromName || reply.from || selectedEnquiry.name} (via email)`
+                              : `Admin${reply.repliedBy ? `: ${reply.repliedBy}` : ''}`}
+                          </span>
                         </div>
                       )
                     })}
                     <div ref={chatBottomRef} />
                   </div>
-
-                  <div className='ca-support-reply-box'>
-                    <textarea 
-                      placeholder='Type your reply here... (Visitor will receive this via email)' 
-                      value={replyText}
-                      onChange={(e) => setReplyText(e.target.value)}
-                    />
-                    <div className='ca-reply-actions'>
-                      <button 
-                        className='ca-primary-btn' 
-                        onClick={handleSendReply}
-                        disabled={isBusy || !replyText.trim()}
-                        title="Send Reply"
-                      >
-                        {isBusy ? '...' : '➤'}
-                      </button>
-                    </div>
-                  </div>
                 </div>
-              ) : (
-                <div className='ca-support-empty'>
-                  <div className='ca-empty-icon'>💬</div>
-                  <h3>Select an enquiry to view conversation</h3>
-                  <p>All replies will be logged and forwarded to the visitor's email address instantly.</p>
-                </div>
-              )}
-            </div>
+              </SlideOver>
+            ) : null}
           </div>
         )}
       </main>

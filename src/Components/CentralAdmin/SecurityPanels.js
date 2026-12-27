@@ -3,9 +3,9 @@
    authenticator, banning and lifting a ban ask for a fresh authenticator
    code; requestAdmin shows that prompt. */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import './SecurityPanels.css'
-import FilterBar, { applyFilters, optionsOf } from '../Shared/FilterBar'
+import { applyFilters, optionsOf } from '../Shared/FilterBar'
 import { confirmAction } from '../../Resources/confirmAction'
+import { Button, Card, Empty, Field, Loading, Notice, Paged, SearchBox, SlideOver, Tag } from '../Shared/ui/kit'
 
 // setNotice is a new function on every render of CentralAdminApp; held in a
 // ref so the loaders below do not rerun each time the parent renders.
@@ -22,23 +22,55 @@ const when = (value) => {
 }
 
 const Where = ({ location }) => (location
-  ? <span className='sec-where' title={location.asn || ''}>{location.countryCode ? `${location.countryCode} ` : ''}{location.network || location.country || ''}</span>
-  : <span className='sec-muted'>--</span>)
+  ? <span title={location.asn || ''}>{location.countryCode ? `${location.countryCode} ` : ''}{location.network || location.country || ''}</span>
+  : <span className='ux-note'>--</span>)
 
 // The phone holding someone's sign-in codes. Its name is what they typed at
 // set-up; the server cannot see the phone itself, only where it was set up
 // and where its last code was used.
 const EnrolledDevice = ({ row }) => {
-  if (!row.enrolled) return <span className='sec-muted'>--</span>
+  if (!row.enrolled) return <p className='ux-note'>No authenticator enrolled.</p>
   const d = row.device || {}
   return (
-    <div className='sec-device'>
-      <strong>{d.name || 'Not named'}</strong>
-      <div className='sec-muted'>Set up {when(row.enrolledAt)}{d.browser ? ` using ${d.browser}` : ''}{d.ip ? ` (${d.ip})` : ''}</div>
-      <div className='sec-muted'>Last code used {when(d.lastUsedAt)}{d.lastUsedFrom?.browser ? ` on ${d.lastUsedFrom.browser} (${d.lastUsedFrom.ip})` : ''}</div>
+    <dl className='cax-facts'>
+      <div><dt>Device name</dt><dd>{d.name || 'Not named'}</dd></div>
+      <div><dt>Set up</dt><dd>{when(row.enrolledAt)}{d.browser ? ` using ${d.browser}` : ''}{d.ip ? ` (${d.ip})` : ''}</dd></div>
+      <div className='is-wide'><dt>Last code used</dt><dd>{when(d.lastUsedAt)}{d.lastUsedFrom?.browser ? ` on ${d.lastUsedFrom.browser} (${d.lastUsedFrom.ip})` : ''}</dd></div>
+    </dl>
+  )
+}
+
+// The same fields and values as the shared FilterBar, drawn with the kit so
+// it matches the rest of Central Admin. FilterBar itself stays as it is,
+// because workspace Settings uses it too.
+const Filters = ({ fields, values, onChange, shown, total }) => {
+  const set = (key, value) => onChange({ ...values, [key]: value })
+  const active = fields.some((f) => String(values[f.key] || '').trim())
+  const search = fields.find((f) => f.type === 'search')
+  return (
+    <div className='cax-filters-in-card cax-stack'>
+      {search ? <SearchBox label={search.label} placeholder={search.placeholder || 'Type to search'} value={values[search.key] || ''} onChange={(e) => set(search.key, e.target.value)} /> : null}
+      <div className='cax-filters'>
+        {fields.filter((f) => f.type !== 'search').map((f) => (
+          <Field key={f.key} label={f.label}>
+            <select value={values[f.key] || ''} onChange={(e) => set(f.key, e.target.value)}>
+              <option value=''>Any</option>
+              {(f.options || []).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
+          </Field>
+        ))}
+      </div>
+      <div className='cax-filter-count'>
+        <span className='ux-note'><strong>{shown}</strong> of {total} shown</span>
+        {active ? <Button small variant='quiet' onClick={() => onChange({})}>Clear filters</Button> : null}
+      </div>
     </div>
   )
 }
+
+const authTag = (row) => (row.enrolled ? <Tag tone='good'>Enrolled</Tag>
+  : row.pending ? <Tag tone='info'>Setting up</Tag>
+    : row.required ? <Tag tone='warn'>Due at next sign-in</Tag> : <Tag>Not required</Tag>)
 
 const showValue = (value) => {
   if (value === null || value === undefined) return '(none)'
@@ -94,6 +126,7 @@ export const AuthenticationPanel = ({ requestAdmin, setNotice }) => {
   const [busy, setBusy] = useState('')
   const [workspaceRules, setWorkspaceRules] = useState([])
 
+  const [loaded, setLoaded] = useState(false)
   const load = useCallback(async () => {
     const [o, a, f, c, sc, w] = await Promise.all([
       requestAdmin('GET', 'admin/security/overview'),
@@ -109,6 +142,7 @@ export const AuthenticationPanel = ({ requestAdmin, setNotice }) => {
     if (c.ok) setChanges(c.rows || [])
     if (sc.ok) setSettingsChanges(sc.rows || [])
     if (w.ok) setWorkspaceRules(w.workspaces || [])
+    setLoaded(true)
     const failed = [o, a, f, c, sc, w].find((r) => !r.ok)
     if (failed) notify('error', failed.mess || 'Could not load the Authentication page.')
   }, [requestAdmin, notify])
@@ -189,215 +223,297 @@ export const AuthenticationPanel = ({ requestAdmin, setNotice }) => {
 
   const policy = overview?.policy || {}
 
+  // Side panels: a Central Admin account, a workspace person, a settings change.
+  const [openCentral, setOpenCentral] = useState('')
+  const [openPerson, setOpenPerson] = useState('')
+  const [openChange, setOpenChange] = useState(null)
+  const centralRow = auths.central.find((r) => r.account === openCentral) || null
+  const personRow = auths.workspace.find((r) => `${r.db}|${r.account}` === openPerson) || null
+
   return (
-    <div className='sec-page'>
-      <section className='ca-panel'>
-        <div className='ca-panel-head'><h3>Who must use two-step sign-in</h3></div>
-        <div className='ca-panel-content'>
-          <table className='ca-table'>
-            <thead><tr><th>Role</th><th>Requirement</th><th /></tr></thead>
+    <div className='cax-stack'>
+      <Card title='Who must use two-step sign-in' description='The platform rule. A workspace can set its own rule for its admins and staff below or from its Settings, and a setting for one person comes before both.' flush>
+        {!overview ? <Loading label='Loading the rule' rows={3} /> : (
+          <table className='ux-table'>
+            <thead><tr><th>Role</th><th>Requirement</th><th className='is-end'>Change</th></tr></thead>
             <tbody>
-              <tr><td>Central Admin</td><td><span className='ca-badge active'>Required</span></td><td className='sec-muted'>Always</td></tr>
+              <tr><td data-label='Role'>Central Admin</td><td data-label='Requirement'><Tag tone='good'>Required</Tag></td><td data-label='Change' className='is-end'><span className='ux-note'>Always</span></td></tr>
               {[['admins', 'Workspace owners and admins'], ['staff', 'Workspace staff']].map(([role, label]) => (
                 <tr key={role}>
-                  <td>{label}</td>
-                  <td><span className={`ca-badge ${policy[role] ? 'active' : 'pending'}`}>{policy[role] ? 'Required' : 'Not required'}</span></td>
-                  <td>
-                    <button type='button' className='ca-inline-btn' disabled={busy === 'policy' || !overview} onClick={() => setRolePolicy(role, !policy[role])}>
-                      {policy[role] ? 'Turn off' : 'Require'}
-                    </button>
+                  <td data-label='Role'>{label}</td>
+                  <td data-label='Requirement'>{policy[role] ? <Tag tone='good'>Required</Tag> : <Tag>Not required</Tag>}</td>
+                  <td data-label='Change' className='is-end'>
+                    <Button small variant={policy[role] ? 'danger' : 'primary'} disabled={busy === 'policy' || !overview} onClick={() => setRolePolicy(role, !policy[role])}>
+                      {policy[role] ? 'Stop requiring it' : 'Require it'}
+                    </Button>
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
-          <p className='sec-note'>This is the platform rule. A workspace can set its own rule for its admins and staff below or from its Settings, and a setting for one person comes before both. Owners always follow the platform rule unless you set theirs here. Turning it off keeps an authenticator on file; it is just not asked for. Desktop installs are not affected.</p>
+        )}
+        <div className='cax-card-pad cax-stack'>
+          <p className='ux-note'>Owners always follow the platform rule unless you set theirs below. Turning it off keeps an authenticator on file; it is just not asked for. Desktop installs are not affected.</p>
           {overview && (
-            <div className='sec-modes'>
-              <span>Kill switch: <strong>{overview.modes.lockdown}</strong></span>
-              <span>Module permissions: <strong>{overview.modes.permissions}</strong></span>
-              <span>VPN and hosting networks: <strong>{overview.modes.networkGuard}</strong></span>
-              <span>IP location: <strong>{overview.modes.ipLocation ? 'on' : 'off (set IPINFO_TOKEN)'}</strong></span>
-              <span>Your address: <strong>{overview.yourIp}</strong></span>
-            </div>
+            <dl className='cax-facts'>
+              <div><dt>Kill switch</dt><dd>{overview.modes.lockdown}</dd></div>
+              <div><dt>Module permissions</dt><dd>{overview.modes.permissions}</dd></div>
+              <div><dt>VPN and hosting networks</dt><dd>{overview.modes.networkGuard}</dd></div>
+              <div><dt>IP location</dt><dd>{overview.modes.ipLocation ? 'on' : 'off (set IPINFO_TOKEN)'}</dd></div>
+              <div><dt>Your address</dt><dd>{overview.yourIp}</dd></div>
+            </dl>
           )}
         </div>
-      </section>
+      </Card>
 
-      <section className='ca-panel'>
-        <div className='ca-panel-head'><h3>Central Admin accounts</h3></div>
-        <div className='ca-table-wrap'>
-          <table className='ca-table'>
-            <thead><tr><th>Account</th><th>Authenticator</th><th>Enrolled device</th><th>Last sign-in</th><th /></tr></thead>
-            <tbody>
-              {auths.central.map((row) => (
-                <tr key={row.account}>
-                  <td>{row.account}{row.name ? <span className='sec-muted'> ({row.name})</span> : null}{row.base ? <span className='ca-badge sec-base'>Base super admin</span> : null}</td>
-                  <td><span className={`ca-badge ${row.enrolled ? 'active' : 'pending'}`}>{row.enrolled ? 'Enrolled' : row.pending ? 'Setting up' : 'Not set up'}</span></td>
-                  <td><EnrolledDevice row={row} /></td>
-                  <td>{when(row.lastLoginAt)}</td>
-                  <td>
-                    {row.base
-                      ? <span className='sec-muted'>Protected</span>
-                      : row.enrolled && (
-                        <button type='button' className='ca-inline-btn danger' disabled={!!busy} onClick={() => removeAuthenticator(row)}>Remove device</button>
-                      )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      <section className='ca-panel'>
-        <div className='ca-panel-head'><h3>Workspace rules ({shownRules.length})</h3></div>
-        <div className='ca-panel-content'>
-          <FilterBar fields={ruleFields} values={ruleFilters} onChange={setRuleFilters} shown={shownRules.length} total={workspaceRules.length} />
-        </div>
-        <div className='ca-table-wrap'>
-          <table className='ca-table'>
-            <thead><tr><th>Workspace</th><th>Admins (not the owner)</th><th>Staff</th><th>Last changed by</th></tr></thead>
-            <tbody>
-              {shownRules.map((w) => (
-                <tr key={w.db}>
-                  <td>{w.name}</td>
-                  {['admins', 'staff'].map((role) => (
-                    <td key={role}>
-                      <select className='sec-select' value={w[role] === true ? 'on' : w[role] === false ? 'off' : 'default'} disabled={busy === `ws|${w.db}|${role}`} onChange={(e) => setWorkspaceRule(w.db, role, e.target.value)}>
-                        <option value='default'>Platform rule ({policy[role] ? 'on' : 'off'})</option>
-                        <option value='on'>On</option>
-                        <option value='off'>Off</option>
-                      </select>
-                    </td>
-                  ))}
-                  <td className='sec-muted'>{w.updatedBy ? `${w.updatedBy}${w.updatedByScope === 'central-admin' ? ' (Central Admin)' : ''}` : '--'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      <section className='ca-panel'>
-        <div className='ca-panel-head'>
-          <h3>Workspace sign-ins ({workspaceRows.length})</h3>
-        </div>
-        <div className='ca-panel-content'>
-          <p className='sec-note'>To let someone use another phone, choose Remove device. An authenticator app does not tell us which phone it is on, so the name is the one the person typed when they set it up; people who set up before names were asked for show as Not named.</p>
-          <FilterBar fields={signInFields} values={signInFilters} onChange={setSignInFilters} shown={workspaceRows.length} total={auths.workspace.length} />
-        </div>
-        <div className='ca-table-wrap'>
-          <table className='ca-table'>
-            <thead><tr><th>Workspace</th><th>Account</th><th>Role</th><th>Two-step</th><th>Authenticator</th><th>Enrolled device</th><th /></tr></thead>
-            <tbody>
-              {workspaceRows.map((row) => (
-                <tr key={`${row.db}|${row.account}`}>
-                  <td>{row.workspace}</td>
-                  <td>{row.account}</td>
-                  <td>{row.role}</td>
-                  <td>
-                    <select className='sec-select' value={row.mode || 'default'} disabled={busy === `${row.db}|${row.account}`} onChange={(e) => setPersonMode(row, e.target.value)}>
-                      <option value='default'>Follow role</option>
-                      <option value='on'>On</option>
-                      <option value='off'>Off</option>
-                    </select>
-                    <div className='sec-muted'>
-                      {row.required ? 'Asked' : 'Not asked'}
-                      {row.source === 'person' ? ` (set by ${row.modeScope === 'central-admin' ? 'Central Admin' : row.modeBy || 'workspace'})` : row.source === 'workspace' ? ' (workspace rule)' : ' (platform rule)'}
-                    </div>
-                  </td>
-                  <td>
-                    <span className={`ca-badge ${row.enrolled ? 'active' : row.required ? 'expiring' : 'pending'}`}>
-                      {row.enrolled ? 'Enrolled' : row.pending ? 'Setting up' : row.required ? 'Due at next sign-in' : 'Not required'}
-                    </span>
-                  </td>
-                  <td><EnrolledDevice row={row} /></td>
-                  <td>
-                    {row.enrolled && (
-                      <button type='button' className='ca-inline-btn danger' disabled={!!busy} onClick={() => removeAuthenticator(row)}>Remove device</button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      <section className='ca-panel'>
-        <div className='ca-panel-head'><h3>Failed sign-ins ({failures.length})</h3></div>
-        <div className='ca-table-wrap'>
-          <table className='ca-table'>
-            <thead><tr><th>When</th><th>Platform</th><th>Account tried</th><th>Workspace</th><th>Address</th><th>Network</th><th>Route</th></tr></thead>
-            <tbody>
-              {failures.length ? failures.map((row) => (
-                <tr key={row._id}>
-                  <td>{when(row.at)}</td>
-                  <td>{row.platform}</td>
-                  <td>{row.account}</td>
-                  <td>{row.workspace || '--'}</td>
-                  <td>{row.ip}</td>
-                  <td><Where location={row.location} /></td>
-                  <td className='sec-muted'>{row.route}</td>
-                </tr>
-              )) : <tr><td colSpan={7} className='sec-muted'>No failed sign-ins recorded.</td></tr>}
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      <section className='ca-panel'>
-        <div className='ca-panel-head'><h3>Credential history ({changes.length})</h3></div>
-        <div className='ca-table-wrap'>
-          <table className='ca-table'>
-            <thead><tr><th>When</th><th>Change</th><th>Account</th><th>Workspace</th><th>By</th><th>Address</th><th>Detail</th></tr></thead>
-            <tbody>
-              {changes.length ? changes.map((row) => (
-                <tr key={row._id}>
-                  <td>{when(row.at)}</td>
-                  <td>{KIND_LABELS[row.kind] || row.kind}</td>
-                  <td>{row.account}{row.scope === 'central-admin' ? <span className='sec-muted'> (Central Admin)</span> : null}</td>
-                  <td>{row.db || '--'}</td>
-                  <td>{row.by}{row.byScope === 'central-admin' && row.scope !== 'central-admin' ? <span className='sec-muted'> (support)</span> : null}</td>
-                  <td>{row.ip}</td>
-                  <td className='sec-detail'>{changeDetail(row)}</td>
-                </tr>
-              )) : <tr><td colSpan={7} className='sec-muted'>No changes recorded yet.</td></tr>}
-            </tbody>
-          </table>
-        </div>
-        <p className='sec-note'>This history is only ever added to. Nothing in the app edits or deletes it.</p>
-      </section>
-
-      <section className='ca-panel'>
-        <div className='ca-panel-head'><h3>Settings changes ({settingsChanges.length})</h3></div>
-        <div className='ca-table-wrap'>
-          <table className='ca-table'>
-            <thead><tr><th>When</th><th>Where</th><th>Setting</th><th>By</th><th>Address</th><th>Changes</th></tr></thead>
-            <tbody>
-              {settingsChanges.length ? settingsChanges.map((row) => (
-                <tr key={row._id}>
-                  <td>{when(row.at)}</td>
-                  <td>{row.area === 'platform-company' ? 'Platform' : row.db}</td>
-                  <td>{row.area === 'company-details' ? 'Company profile' : row.name}</td>
-                  <td>{row.by}</td>
-                  <td>{row.ip}</td>
-                  <td className='sec-detail'>
-                    {(row.changes || []).slice(0, 12).map((c) => (
-                      <div key={c.field}>
-                        <strong>{c.field}</strong>{c.change ? ` ${c.change}` : ''}: {c.change ? '' : `${showValue(c.from)} to ${showValue(c.to)}`}
-                      </div>
+      <Card title='Central Admin accounts' description='Open an account for its enrolled device.' flush>
+        {!loaded ? <Loading label='Loading accounts' rows={3} />
+          : !auths.central.length ? <Empty title='No Central Admin accounts found' />
+            : (
+              <Paged rows={auths.central} label='accounts' size={10} sizes={[20]}>{(page) => (
+                <table className='ux-table'>
+                  <thead><tr><th>Account</th><th>Name</th><th>Authenticator</th><th>Device</th><th>Last sign-in</th></tr></thead>
+                  <tbody>
+                    {page.map((row) => (
+                      <tr key={row.account} className={openCentral === row.account ? 'is-selected' : ''}>
+                        <td data-label='Account'>
+                          <button type='button' className='ux-row-button' onClick={() => setOpenCentral(row.account)}>{row.account}</button>
+                          {row.base ? <> <Tag tone='info'>Base super admin</Tag></> : null}
+                        </td>
+                        <td data-label='Name'>{row.name || '--'}</td>
+                        <td data-label='Authenticator'>{row.enrolled ? <Tag tone='good'>Enrolled</Tag> : row.pending ? <Tag tone='info'>Setting up</Tag> : <Tag tone='warn'>Not set up</Tag>}</td>
+                        <td data-label='Device'>{row.enrolled ? (row.device?.name || 'Not named') : '--'}</td>
+                        <td data-label='Last sign-in'>{when(row.lastLoginAt)}</td>
+                      </tr>
                     ))}
-                    {(row.changes || []).length > 12 ? <div className='sec-muted'>and {row.changes.length - 12} more</div> : null}
-                  </td>
-                </tr>
-              )) : <tr><td colSpan={6} className='sec-muted'>No settings changes recorded yet.</td></tr>}
-            </tbody>
-          </table>
-        </div>
-        <p className='sec-note'>Secret values such as keys and passwords are stored as [hidden].</p>
-      </section>
+                  </tbody>
+                </table>
+              )}</Paged>
+            )}
+      </Card>
+
+      <Card title={`Workspace rules (${shownRules.length})`} description='A rule here applies to every admin or staff member in that workspace, unless a person has their own setting.' flush>
+        <Filters fields={ruleFields} values={ruleFilters} onChange={setRuleFilters} shown={shownRules.length} total={workspaceRules.length} />
+        {!loaded ? <Loading label='Loading workspace rules' rows={4} />
+          : !shownRules.length ? <Empty title={workspaceRules.length ? 'No workspace matches the filters' : 'No workspaces yet'} />
+            : (
+              <Paged rows={shownRules} label='workspaces' size={20} sizes={[50]} resetKey={JSON.stringify(ruleFilters)}>{(page) => (
+                <table className='ux-table'>
+                  <thead><tr><th>Workspace</th><th>Admins (not the owner)</th><th>Staff</th><th>Last changed by</th></tr></thead>
+                  <tbody>
+                    {page.map((w) => (
+                      <tr key={w.db}>
+                        <td data-label='Workspace'>{w.name}</td>
+                        {['admins', 'staff'].map((role) => (
+                          <td key={role} data-label={role === 'admins' ? 'Admins (not the owner)' : 'Staff'}>
+                            <select className='ux-input cax-cell-select' aria-label={`${w.name} ${role} rule`} value={w[role] === true ? 'on' : w[role] === false ? 'off' : 'default'} disabled={busy === `ws|${w.db}|${role}`} onChange={(e) => setWorkspaceRule(w.db, role, e.target.value)}>
+                              <option value='default'>Platform rule ({policy[role] ? 'on' : 'off'})</option>
+                              <option value='on'>On</option>
+                              <option value='off'>Off</option>
+                            </select>
+                          </td>
+                        ))}
+                        <td data-label='Last changed by'>{w.updatedBy ? `${w.updatedBy}${w.updatedByScope === 'central-admin' ? ' (Central Admin)' : ''}` : '--'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}</Paged>
+            )}
+      </Card>
+
+      <Card
+        title={`Workspace sign-ins (${workspaceRows.length})`}
+        description='Open a person to change their own two-step setting or remove their device so they can use another phone. An authenticator app does not say which phone it is on, so the device name is what the person typed when they set it up. People who set up before names were asked for show as Not named.'
+        flush
+      >
+        <Filters fields={signInFields} values={signInFilters} onChange={setSignInFilters} shown={workspaceRows.length} total={auths.workspace.length} />
+        {!loaded ? <Loading label='Loading sign-ins' rows={5} />
+          : !workspaceRows.length ? <Empty title={auths.workspace.length ? 'Nobody matches the filters' : 'No workspace sign-ins yet'} />
+            : (
+              <Paged rows={workspaceRows} label='people' size={20} sizes={[50, 100]} resetKey={JSON.stringify(signInFilters)} keepAs='ca-sec-signins'>{(page) => (
+                <table className='ux-table'>
+                  <thead><tr><th>Account</th><th>Workspace</th><th>Role</th><th>Two-step setting</th><th>At sign-in</th><th>Authenticator</th><th>Device</th></tr></thead>
+                  <tbody>
+                    {page.map((row) => {
+                      const key = `${row.db}|${row.account}`
+                      return (
+                        <tr key={key} className={openPerson === key ? 'is-selected' : ''}>
+                          <td data-label='Account'><button type='button' className='ux-row-button' onClick={() => setOpenPerson(key)}>{row.account}</button></td>
+                          <td data-label='Workspace'>{row.workspace}</td>
+                          <td data-label='Role'>{row.role}</td>
+                          <td data-label='Two-step setting'>{row.mode === 'on' ? 'On' : row.mode === 'off' ? 'Off' : 'Follow role'}</td>
+                          <td data-label='At sign-in'>
+                            {row.required ? 'Asked' : 'Not asked'}
+                            <span className='ux-note'>{row.source === 'person' ? ` (set by ${row.modeScope === 'central-admin' ? 'Central Admin' : row.modeBy || 'workspace'})` : row.source === 'workspace' ? ' (workspace rule)' : ' (platform rule)'}</span>
+                          </td>
+                          <td data-label='Authenticator'>{authTag(row)}</td>
+                          <td data-label='Device'>{row.enrolled ? (row.device?.name || 'Not named') : '--'}</td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              )}</Paged>
+            )}
+      </Card>
+
+      <Card title={`Failed sign-ins (${failures.length})`} description='The latest 200.' flush>
+        {!loaded ? <Loading label='Loading failed sign-ins' rows={4} />
+          : !failures.length ? <Empty title='No failed sign-ins recorded' />
+            : (
+              <Paged rows={failures} label='failed sign-ins' size={20} sizes={[50, 100]}>{(page) => (
+                <table className='ux-table'>
+                  <thead><tr><th>When</th><th>Platform</th><th>Account tried</th><th>Workspace</th><th>Address</th><th>Network</th><th>Route</th></tr></thead>
+                  <tbody>
+                    {page.map((row) => (
+                      <tr key={row._id}>
+                        <td data-label='When'>{when(row.at)}</td>
+                        <td data-label='Platform'>{row.platform}</td>
+                        <td data-label='Account tried'>{row.account}</td>
+                        <td data-label='Workspace'>{row.workspace || '--'}</td>
+                        <td data-label='Address'>{row.ip}</td>
+                        <td data-label='Network'><Where location={row.location} /></td>
+                        <td data-label='Route'>{row.route}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}</Paged>
+            )}
+      </Card>
+
+      <Card title={`Credential history (${changes.length})`} description='This history is only ever added to. Nothing in the app edits or deletes it.' flush>
+        {!loaded ? <Loading label='Loading credential history' rows={4} />
+          : !changes.length ? <Empty title='No changes recorded yet' />
+            : (
+              <Paged rows={changes} label='changes' size={20} sizes={[50, 100]}>{(page) => (
+                <table className='ux-table'>
+                  <thead><tr><th>When</th><th>Change</th><th>Account</th><th>Workspace</th><th>By</th><th>Address</th><th>Detail</th></tr></thead>
+                  <tbody>
+                    {page.map((row) => (
+                      <tr key={row._id}>
+                        <td data-label='When'>{when(row.at)}</td>
+                        <td data-label='Change'>{KIND_LABELS[row.kind] || row.kind}</td>
+                        <td data-label='Account'>{row.account}{row.scope === 'central-admin' ? <span className='ux-note'> (Central Admin)</span> : null}</td>
+                        <td data-label='Workspace'>{row.db || '--'}</td>
+                        <td data-label='By'>{row.by}{row.byScope === 'central-admin' && row.scope !== 'central-admin' ? <span className='ux-note'> (support)</span> : null}</td>
+                        <td data-label='Address'>{row.ip}</td>
+                        <td data-label='Detail' className='cax-wrap-cell'>{changeDetail(row)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}</Paged>
+            )}
+      </Card>
+
+      <Card title={`Settings changes (${settingsChanges.length})`} description='Open a change to see every field that changed. Secret values such as keys and passwords are stored as [hidden].' flush>
+        {!loaded ? <Loading label='Loading settings changes' rows={4} />
+          : !settingsChanges.length ? <Empty title='No settings changes recorded yet' />
+            : (
+              <Paged rows={settingsChanges} label='changes' size={20} sizes={[50, 100]}>{(page) => (
+                <table className='ux-table'>
+                  <thead><tr><th>When</th><th>Where</th><th>Setting</th><th>By</th><th>Address</th><th className='is-number'>Fields changed</th></tr></thead>
+                  <tbody>
+                    {page.map((row) => (
+                      <tr key={row._id} className={openChange?._id === row._id ? 'is-selected' : ''}>
+                        <td data-label='When'><button type='button' className='ux-row-button' onClick={() => setOpenChange(row)}>{when(row.at)}</button></td>
+                        <td data-label='Where'>{row.area === 'platform-company' ? 'Platform' : row.db}</td>
+                        <td data-label='Setting'>{row.area === 'company-details' ? 'Company profile' : row.name}</td>
+                        <td data-label='By'>{row.by}</td>
+                        <td data-label='Address'>{row.ip}</td>
+                        <td data-label='Fields changed' className='is-number'>{(row.changes || []).length}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}</Paged>
+            )}
+      </Card>
+
+      {centralRow ? (
+        <SlideOver
+          className='cax-overlay'
+          title={centralRow.account}
+          subtitle={centralRow.name || 'Central Admin account'}
+          onClose={() => setOpenCentral('')}
+          footer={!centralRow.base && centralRow.enrolled ? (
+            <Button variant='danger' disabled={!!busy} onClick={() => removeAuthenticator(centralRow)}>Remove device</Button>
+          ) : null}
+        >
+          <div className='cax-stack'>
+            <dl className='cax-facts'>
+              <div><dt>Authenticator</dt><dd>{centralRow.enrolled ? 'Enrolled' : centralRow.pending ? 'Setting up' : 'Not set up'}</dd></div>
+              <div><dt>Last sign-in</dt><dd>{when(centralRow.lastLoginAt)}</dd></div>
+            </dl>
+            <EnrolledDevice row={centralRow} />
+            {centralRow.base ? <Notice tone='plain' title='Protected'>The base super admin&apos;s device cannot be removed from here.</Notice> : null}
+          </div>
+        </SlideOver>
+      ) : null}
+
+      {personRow ? (
+        <SlideOver
+          className='cax-overlay'
+          title={personRow.account}
+          subtitle={`${personRow.workspace} (${personRow.role})`}
+          onClose={() => setOpenPerson('')}
+          footer={personRow.enrolled ? (
+            <Button variant='danger' disabled={!!busy} onClick={() => removeAuthenticator(personRow)}>Remove device</Button>
+          ) : null}
+        >
+          <div className='cax-stack'>
+            <Field label='Two-step sign-in for this person' hint={`${personRow.required ? 'Asked for a code' : 'Not asked for a code'} at sign-in, ${personRow.source === 'person' ? `set by ${personRow.modeScope === 'central-admin' ? 'Central Admin' : personRow.modeBy || 'workspace'}` : personRow.source === 'workspace' ? 'because of the workspace rule' : 'because of the platform rule'}.`}>
+              <select value={personRow.mode || 'default'} disabled={busy === `${personRow.db}|${personRow.account}`} onChange={(e) => setPersonMode(personRow, e.target.value)}>
+                <option value='default'>Follow role</option>
+                <option value='on'>On</option>
+                <option value='off'>Off</option>
+              </select>
+            </Field>
+            <dl className='cax-facts'>
+              <div><dt>Authenticator</dt><dd>{authTag(personRow)}</dd></div>
+              <div><dt>Database</dt><dd>{personRow.db}</dd></div>
+            </dl>
+            <EnrolledDevice row={personRow} />
+          </div>
+        </SlideOver>
+      ) : null}
+
+      {openChange ? (
+        <SlideOver
+          wide
+          className='cax-overlay'
+          title={openChange.area === 'company-details' ? 'Company profile' : openChange.name}
+          subtitle={`${openChange.area === 'platform-company' ? 'Platform' : openChange.db}, ${when(openChange.at)}`}
+          onClose={() => setOpenChange(null)}
+        >
+          <div className='cax-stack'>
+            <dl className='cax-facts'>
+              <div><dt>By</dt><dd>{openChange.by}</dd></div>
+              <div><dt>Address</dt><dd>{openChange.ip}</dd></div>
+            </dl>
+            <table className='ux-table'>
+              <thead><tr><th>Field</th><th>Before</th><th>After</th></tr></thead>
+              <tbody>
+                {(openChange.changes || []).map((c) => (
+                  <tr key={c.field}>
+                    <td data-label='Field'>{c.field}</td>
+                    {c.change
+                      ? <td data-label='Change' colSpan={2}>{c.change}</td>
+                      : (
+                        <>
+                          <td data-label='Before' className='cax-wrap-cell'>{showValue(c.from)}</td>
+                          <td data-label='After' className='cax-wrap-cell'>{showValue(c.to)}</td>
+                        </>
+                      )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </SlideOver>
+      ) : null}
     </div>
   )
 }
@@ -423,6 +539,7 @@ export const BlockedIpsPanel = ({ requestAdmin, setNotice }) => {
   const [form, setForm] = useState({ ip: '', reason: '' })
   const [busy, setBusy] = useState(false)
 
+  const [loaded, setLoaded] = useState(false)
   const load = useCallback(async () => {
     const [b, e] = await Promise.all([
       requestAdmin('GET', `admin/security/blocked-ips?state=${state}`),
@@ -430,6 +547,7 @@ export const BlockedIpsPanel = ({ requestAdmin, setNotice }) => {
     ])
     if (b.ok) setBans(b.rows || [])
     if (e.ok) setEvents(e.rows || [])
+    setLoaded(true)
     const failed = [b, e].find((r) => !r.ok)
     if (failed) notify('error', failed.mess || 'Could not load blocked addresses.')
   }, [requestAdmin, notify, state])
@@ -454,67 +572,103 @@ export const BlockedIpsPanel = ({ requestAdmin, setNotice }) => {
     if (res.ok) load()
   }
 
-  return (
-    <div className='sec-page'>
-      <section className='ca-panel'>
-        <div className='ca-panel-head'><h3>Ban an address</h3></div>
-        <form className='sec-ban-form' onSubmit={ban}>
-          <input placeholder='IP address' value={form.ip} onChange={(e) => setForm((f) => ({ ...f, ip: e.target.value }))} />
-          <input placeholder='Reason' value={form.reason} onChange={(e) => setForm((f) => ({ ...f, reason: e.target.value }))} />
-          <button type='submit' className='ca-primary-btn' disabled={busy || !form.ip.trim() || !form.reason.trim()}>Ban</button>
-        </form>
-        <p className='sec-note'>Addresses are also banned automatically, permanently, after attack tools, probes or repeated failed sign-ins. An address your users have signed in from in the last 30 days is never banned automatically; its events are listed below for you to decide.</p>
-      </section>
+  const [openBan, setOpenBan] = useState('')
+  const banRow = bans.find((r) => r.ip === openBan) || null
 
-      <section className='ca-panel'>
-        <div className='ca-panel-head'>
-          <h3>Blocked addresses ({bans.length})</h3>
-          <select value={state} onChange={(e) => setState(e.target.value)}>
+  return (
+    <div className='cax-stack'>
+      <Card title='Ban an address' description='Addresses are also banned automatically and permanently after attack tools, probes or repeated failed sign-ins. An address your users signed in from in the last 30 days is never banned automatically. Its events are listed below for you to decide.'>
+        <form onSubmit={ban}>
+          <div className='cax-filters'>
+            <Field label='IP address'>
+              <input value={form.ip} onChange={(e) => setForm((f) => ({ ...f, ip: e.target.value }))} />
+            </Field>
+            <Field label='Reason' wide>
+              <input value={form.reason} onChange={(e) => setForm((f) => ({ ...f, reason: e.target.value }))} />
+            </Field>
+          </div>
+          <div className='cax-form-actions'>
+            <Button variant='danger' type='submit' disabled={busy || !form.ip.trim() || !form.reason.trim()}>Ban this address</Button>
+          </div>
+        </form>
+      </Card>
+
+      <Card
+        title={`Blocked addresses (${bans.length})`}
+        description='Open an address to see why it was banned or to lift the ban.'
+        flush
+        actions={(
+          <select className='ux-input cax-cell-select' aria-label='Which bans to show' value={state} onChange={(e) => setState(e.target.value)}>
             <option value='active'>Banned now</option>
             <option value='lifted'>Lifted</option>
             <option value='all'>All</option>
           </select>
-        </div>
-        <div className='ca-table-wrap'>
-          <table className='ca-table'>
-            <thead><tr><th>Address</th><th>Network</th><th>Reason</th><th>By</th><th>Banned</th><th>Status</th><th /></tr></thead>
-            <tbody>
-              {bans.length ? bans.map((row) => (
-                <tr key={row.ip}>
-                  <td>{row.ip}</td>
-                  <td><Where location={row.location} /></td>
-                  <td className='sec-detail'>{row.reason}</td>
-                  <td>{row.automatic ? 'Automatic' : row.bannedBy}</td>
-                  <td>{when(row.bannedAt)}</td>
-                  <td>{row.active ? <span className='ca-badge suspended'>Banned</span> : <span className='ca-badge active'>Lifted {when(row.liftedAt)}</span>}</td>
-                  <td>{row.active && <button type='button' className='ca-inline-btn' disabled={busy} onClick={() => lift(row.ip)}>Lift</button>}</td>
-                </tr>
-              )) : <tr><td colSpan={7} className='sec-muted'>No addresses here.</td></tr>}
-            </tbody>
-          </table>
-        </div>
-      </section>
+        )}
+      >
+        {!loaded ? <Loading label='Loading blocked addresses' rows={4} />
+          : !bans.length ? <Empty title='No addresses here' />
+            : (
+              <Paged rows={bans} label='addresses' size={20} sizes={[50, 100]} resetKey={state}>{(page) => (
+                <table className='ux-table'>
+                  <thead><tr><th>Address</th><th>Network</th><th>Reason</th><th>By</th><th>Banned</th><th>Status</th></tr></thead>
+                  <tbody>
+                    {page.map((row) => (
+                      <tr key={row.ip} className={openBan === row.ip ? 'is-selected' : ''}>
+                        <td data-label='Address'><button type='button' className='ux-row-button' onClick={() => setOpenBan(row.ip)}>{row.ip}</button></td>
+                        <td data-label='Network'><Where location={row.location} /></td>
+                        <td data-label='Reason' className='cax-wrap-cell'>{row.reason}</td>
+                        <td data-label='By'>{row.automatic ? 'Automatic' : row.bannedBy}</td>
+                        <td data-label='Banned'>{when(row.bannedAt)}</td>
+                        <td data-label='Status'>{row.active ? <Tag tone='bad'>Banned</Tag> : <Tag tone='good'>Lifted {when(row.liftedAt)}</Tag>}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}</Paged>
+            )}
+      </Card>
 
-      <section className='ca-panel'>
-        <div className='ca-panel-head'><h3>Recent security events ({events.length})</h3></div>
-        <div className='ca-table-wrap'>
-          <table className='ca-table'>
-            <thead><tr><th>When</th><th>Event</th><th>Address</th><th>Network</th><th>Request</th><th>Weight</th></tr></thead>
-            <tbody>
-              {events.length ? events.map((row) => (
-                <tr key={row._id}>
-                  <td>{when(row.at)}</td>
-                  <td>{EVENT_LABELS[row.kind] || row.kind}{row.kind === 'network' ? <span className='sec-muted'> ({row.network}{row.refused ? ', refused' : ', allowed'})</span> : null}</td>
-                  <td>{row.ip}</td>
-                  <td>{row.label ? <span className='sec-where'>{row.label}</span> : <Where location={row.location} />}</td>
-                  <td className='sec-detail'>{row.method} {row.path}</td>
-                  <td>{row.weight}</td>
-                </tr>
-              )) : <tr><td colSpan={6} className='sec-muted'>No events recorded.</td></tr>}
-            </tbody>
-          </table>
-        </div>
-      </section>
+      <Card title={`Recent security events (${events.length})`} description='The latest 300.' flush>
+        {!loaded ? <Loading label='Loading events' rows={4} />
+          : !events.length ? <Empty title='No events recorded' />
+            : (
+              <Paged rows={events} label='events' size={20} sizes={[50, 100]}>{(page) => (
+                <table className='ux-table'>
+                  <thead><tr><th>When</th><th>Event</th><th>Address</th><th>Network</th><th>Request</th><th className='is-number'>Weight</th></tr></thead>
+                  <tbody>
+                    {page.map((row) => (
+                      <tr key={row._id}>
+                        <td data-label='When'>{when(row.at)}</td>
+                        <td data-label='Event'>{EVENT_LABELS[row.kind] || row.kind}{row.kind === 'network' ? <span className='ux-note'> ({row.network}{row.refused ? ', refused' : ', allowed'})</span> : null}</td>
+                        <td data-label='Address'>{row.ip}</td>
+                        <td data-label='Network'>{row.label ? <span>{row.label}</span> : <Where location={row.location} />}</td>
+                        <td data-label='Request' className='cax-wrap-cell'>{row.method} {row.path}</td>
+                        <td data-label='Weight' className='is-number'>{row.weight}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}</Paged>
+            )}
+      </Card>
+
+      {banRow ? (
+        <SlideOver
+          className='cax-overlay'
+          title={banRow.ip}
+          subtitle={banRow.active ? 'Banned now' : `Lifted ${when(banRow.liftedAt)}`}
+          onClose={() => setOpenBan('')}
+          footer={banRow.active ? <Button variant='primary' disabled={busy} onClick={() => lift(banRow.ip)}>Lift ban</Button> : null}
+        >
+          <dl className='cax-facts'>
+            <div><dt>Network</dt><dd><Where location={banRow.location} /></dd></div>
+            <div><dt>By</dt><dd>{banRow.automatic ? 'Automatic' : banRow.bannedBy}</dd></div>
+            <div><dt>Banned</dt><dd>{when(banRow.bannedAt)}</dd></div>
+            <div><dt>Status</dt><dd>{banRow.active ? <Tag tone='bad'>Banned</Tag> : <Tag tone='good'>Lifted</Tag>}</dd></div>
+            <div className='is-wide'><dt>Reason</dt><dd>{banRow.reason}</dd></div>
+          </dl>
+        </SlideOver>
+      ) : null}
     </div>
   )
 }

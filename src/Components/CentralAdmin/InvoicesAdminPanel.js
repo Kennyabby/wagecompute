@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import InvoiceViewer from '../Shared/Billing/InvoiceViewer'
 import { twoDp } from '../../Resources/twoDp'
+import { Button, Card, Empty, Field, Loading, Notice, Paged, SlideOver, Tag } from '../Shared/ui/kit'
 
 // Bank transfer invoices in the Central Admin: the details every invoice
 // carries (business, bank account, VAT), and each tenant's invoices with the
@@ -37,6 +38,10 @@ const InvoicesAdminPanel = ({ requestAdmin, setNotice, tenants = [], database = 
   const [paying, setPaying] = useState(null)
   const [busy, setBusy] = useState('')
   const [view, setView] = useState(null)
+  // The invoice open in the side panel, by number, so the panel follows the
+  // list when it reloads after a payment or a cancellation.
+  const [picked, setPicked] = useState('')
+  const [cancelling, setCancelling] = useState(null)
 
   const loadSettings = async () => {
     const resp = await requestAdmin('GET', 'admin/platform/company-details')
@@ -102,14 +107,16 @@ const InvoicesAdminPanel = ({ requestAdmin, setNotice, tenants = [], database = 
     }
   }
 
-  const cancel = async (row) => {
-    const note = window.prompt(`Cancel ${row.invoiceNumber} for ${row.customer?.name || row.database}? Add a reason (optional).`, '')
-    if (note === null) return
+  const cancel = async (event) => {
+    event.preventDefault()
+    if (!cancelling) return
+    const { row, note } = cancelling
     setBusy(row.invoiceNumber)
     const resp = await requestAdmin('POST', 'billing/adminCancelInvoice', { invoiceNumber: row.invoiceNumber, note })
     setBusy('')
     if (resp.ok) {
       setNotice('success', `${row.invoiceNumber} cancelled.`)
+      setCancelling(null)
       loadRows()
     } else {
       setNotice('error', resp.mess || 'Could not cancel the invoice.')
@@ -117,160 +124,203 @@ const InvoicesAdminPanel = ({ requestAdmin, setNotice, tenants = [], database = 
   }
 
   const bankMissing = settings && !(settings.bankName && settings.accountName && settings.accountNumber)
+  const stateOf = (row) => (row.status === 'paid' ? 'paid' : row.status === 'cancelled' ? 'cancelled' : (Number(row.dueAt) < Date.now() ? 'expired' : 'waiting'))
+  const STATE_TAGS = {
+    paid: ['good', 'Paid'],
+    cancelled: ['', 'Cancelled'],
+    expired: ['bad', 'Expired, not paid'],
+    waiting: ['warn', 'Waiting for payment'],
+  }
+  const openRow = rows.find((row) => row.invoiceNumber === picked) || null
+  const closePanel = () => { setPicked(''); setPaying(null); setCancelling(null) }
 
   return (
     <>
       {showInvoices && (
-      <section className='ca-panel' style={{ marginTop: 24 }}>
-        <div className='ca-panel-head'>
-          <h3>Bank transfer invoices</h3>
-          <div className='ca-panel-head-actions'>
-            {onOpenCompany && <button className='ca-inline-btn' onClick={onOpenCompany}>Company &amp; bank details</button>}
-            <button className='ca-inline-btn' onClick={loadRows} disabled={loading}>{loading ? 'Loading...' : 'Refresh'}</button>
-          </div>
-        </div>
-        <div className='ca-panel-content'>
-          <p className='ca-panel-description'>
-            When a tenant&apos;s transfer shows in the bank, find the invoice and mark it paid. Their subscription starts immediately for the months on the invoice, and they get the automated payment confirmation email.
-            {' '}The bank account printed on invoices is set in Settings &gt; Company &amp; Bank Details.
-            {bankMissing ? ' No bank account is saved yet, so tenants cannot get an invoice.' : ''}
-          </p>
-          <div className='ca-form-grid' style={{ marginBottom: 12 }}>
-            <label>
-              <span>Tenant</span>
+        <Card
+          title='Bank transfer invoices'
+          description='When a transfer shows in the bank, open the invoice and mark it paid. The subscription starts at once for the months on the invoice and the tenant gets the payment confirmation email.'
+          flush
+          actions={(
+            <>
+              {onOpenCompany && <Button small onClick={onOpenCompany}>Company and bank details</Button>}
+              <Button small onClick={loadRows} disabled={loading}>{loading ? 'Loading...' : 'Refresh invoices'}</Button>
+            </>
+          )}
+        >
+          {bankMissing ? (
+            <div className='cax-card-notice'>
+              <Notice tone='warn' title='No bank account saved' action={onOpenCompany ? <Button small onClick={onOpenCompany}>Add bank details</Button> : null}>
+                Tenants cannot get an invoice until the bank account printed on invoices is set in Settings &gt; Company and bank details.
+              </Notice>
+            </div>
+          ) : null}
+          <div className='cax-filters cax-filters-in-card'>
+            <Field label='Tenant'>
               <select value={database} onChange={(e) => onDatabaseChange(e.target.value)}>
                 <option value=''>All tenants</option>
                 {tenants.map((t) => <option key={t.database} value={t.database}>{t.companyName} ({t.database})</option>)}
               </select>
-            </label>
-            <label>
-              <span>Status</span>
+            </Field>
+            <Field label='Status'>
               <select value={status} onChange={(e) => setStatus(e.target.value)}>
                 <option value='unpaid'>Waiting for payment</option>
                 <option value='paid'>Paid</option>
                 <option value='cancelled'>Cancelled</option>
                 <option value=''>All</option>
               </select>
-            </label>
+            </Field>
           </div>
-          <div className='ca-table-wrap'>
-            <table className='ca-table'>
-              <thead>
-                <tr>
-                  <th>Invoice</th>
-                  <th>Tenant</th>
-                  <th>Issued</th>
-                  <th>Period</th>
-                  <th>Total</th>
-                  <th>Status</th>
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.length ? rows.map((row) => (
-                  <tr key={row.invoiceNumber}>
-                    <td><strong>{row.invoiceNumber}</strong><div>{`Valid until ${when(row.dueAt)}`}</div></td>
-                    <td>{row.customer?.name || row.database}<div>{row.database}</div></td>
-                    <td>{when(row.issuedAt)}</td>
-                    <td>{`${row.months} month${row.months === 1 ? '' : 's'}`}</td>
-                    <td>{naira(row.totalNaira)}<div>{`incl. VAT ${naira(row.vatNaira)}`}</div></td>
-                    <td>
-                      {row.status === 'paid' ? `Paid ${when(row.paidAt)}` : row.status === 'cancelled' ? 'Cancelled' : (Number(row.dueAt) < Date.now() ? 'Expired, not paid' : 'Waiting for payment')}
-                      {row.paidNote ? <div>{row.paidNote}</div> : null}
-                    </td>
-                    <td style={{ whiteSpace: 'nowrap' }}>
-                      <button className='ca-inline-btn' onClick={() => open(row.invoiceNumber)}>View</button>
-                      {row.status === 'unpaid' && (
-                        <>
-                          <button className='ca-inline-btn' style={{ marginLeft: 6 }} disabled={busy === row.invoiceNumber}
-                            onClick={() => setPaying({ invoiceNumber: row.invoiceNumber, companyName: row.customer?.name || row.database, totalNaira: row.totalNaira, months: row.months, paidOn: today(), note: '' })}>
-                            Mark paid
-                          </button>
-                          <button className='ca-inline-btn' style={{ marginLeft: 6 }} disabled={busy === row.invoiceNumber} onClick={() => cancel(row)}>Cancel</button>
-                        </>
-                      )}
-                    </td>
-                  </tr>
-                )) : (
-                  <tr><td colSpan='7'>{loading ? 'Loading...' : 'No invoices here.'}</td></tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-
-          {paying && (
-            <form className='ca-form-grid' onSubmit={markPaid} style={{ marginTop: 16 }}>
-              <div className='full'>
-                <strong>{`Mark ${paying.invoiceNumber} paid: ${naira(paying.totalNaira)} from ${paying.companyName}`}</strong>
-                <p className='ca-panel-description'>{`Only once the transfer is in the account. This starts ${paying.months} month${paying.months === 1 ? '' : 's'} of subscription straight away.`}</p>
-              </div>
-              <label>
-                <span>Date the money arrived</span>
-                <input type='date' value={paying.paidOn} max={today()} onChange={(e) => setPaying({ ...paying, paidOn: e.target.value })} required />
-              </label>
-              <label>
-                <span>Note (bank reference, who checked it)</span>
-                <input type='text' value={paying.note} maxLength={500} onChange={(e) => setPaying({ ...paying, note: e.target.value })} />
-              </label>
-              <div className='full'>
-                <button className='ca-primary-btn' type='submit' disabled={busy === paying.invoiceNumber}>{busy === paying.invoiceNumber ? 'Starting subscription...' : 'Confirm payment and start subscription'}</button>
-                <button className='ca-secondary-btn' type='button' onClick={() => setPaying(null)}>Cancel</button>
-              </div>
-            </form>
-          )}
-        </div>
-      </section>
+          {loading && !rows.length ? <Loading label='Loading invoices' rows={4} />
+            : !rows.length ? <Empty title='No invoices here'>Change the tenant or status to see other invoices.</Empty>
+              : (
+                <Paged rows={rows} label='invoices' size={20} sizes={[50]} resetKey={`${status}|${database}`}>{(page) => (
+                  <table className='ux-table'>
+                    <thead>
+                      <tr><th>Invoice</th><th>Tenant</th><th>Database</th><th>Issued</th><th>Valid until</th><th className='is-number'>Months</th><th className='is-number'>Total</th><th className='is-number'>VAT</th><th>Status</th></tr>
+                    </thead>
+                    <tbody>
+                      {page.map((row) => {
+                        const [tone, label] = STATE_TAGS[stateOf(row)]
+                        return (
+                          <tr key={row.invoiceNumber} className={picked === row.invoiceNumber ? 'is-selected' : ''}>
+                            <td data-label='Invoice'><button type='button' className='ux-row-button' onClick={() => { setPaying(null); setCancelling(null); setPicked(row.invoiceNumber) }}>{row.invoiceNumber}</button></td>
+                            <td data-label='Tenant'>{row.customer?.name || row.database}</td>
+                            <td data-label='Database'>{row.database}</td>
+                            <td data-label='Issued'>{when(row.issuedAt)}</td>
+                            <td data-label='Valid until'>{when(row.dueAt)}</td>
+                            <td data-label='Months' className='is-number'>{row.months}</td>
+                            <td data-label='Total' className='is-number'>{naira(row.totalNaira)}</td>
+                            <td data-label='VAT' className='is-number'>{naira(row.vatNaira)}</td>
+                            <td data-label='Status'><Tag tone={tone}>{label}</Tag></td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                )}</Paged>
+              )}
+        </Card>
       )}
+
+      {openRow ? (
+        <SlideOver
+          className='cax-overlay'
+          title={openRow.invoiceNumber}
+          subtitle={openRow.customer?.name || openRow.database}
+          onClose={closePanel}
+          footer={!paying && !cancelling ? (
+            <>
+              <Button onClick={() => open(openRow.invoiceNumber)}>View invoice</Button>
+              {openRow.status === 'unpaid' && (
+                <>
+                  <Button variant='primary' disabled={busy === openRow.invoiceNumber}
+                    onClick={() => setPaying({ invoiceNumber: openRow.invoiceNumber, companyName: openRow.customer?.name || openRow.database, totalNaira: openRow.totalNaira, months: openRow.months, paidOn: today(), note: '' })}>
+                    Mark paid
+                  </Button>
+                  <Button variant='danger' disabled={busy === openRow.invoiceNumber} onClick={() => setCancelling({ row: openRow, note: '' })}>Cancel invoice</Button>
+                </>
+              )}
+            </>
+          ) : null}
+        >
+          <div className='cax-stack'>
+            <dl className='cax-facts'>
+              <div><dt>Status</dt><dd><Tag tone={STATE_TAGS[stateOf(openRow)][0]}>{STATE_TAGS[stateOf(openRow)][1]}</Tag></dd></div>
+              <div><dt>Database</dt><dd>{openRow.database}</dd></div>
+              <div><dt>Issued</dt><dd>{when(openRow.issuedAt)}</dd></div>
+              <div><dt>Valid until</dt><dd>{when(openRow.dueAt)}</dd></div>
+              <div><dt>Period</dt><dd>{`${openRow.months} month${openRow.months === 1 ? '' : 's'}`}</dd></div>
+              <div><dt>Total</dt><dd>{naira(openRow.totalNaira)}</dd></div>
+              <div><dt>VAT included</dt><dd>{naira(openRow.vatNaira)}</dd></div>
+              {openRow.status === 'paid' ? <div><dt>Paid</dt><dd>{when(openRow.paidAt)}</dd></div> : null}
+              {openRow.paidNote ? <div className='is-wide'><dt>Note</dt><dd>{openRow.paidNote}</dd></div> : null}
+            </dl>
+
+            {paying && paying.invoiceNumber === openRow.invoiceNumber && (
+              <form onSubmit={markPaid}>
+                <Card title={`Mark paid: ${naira(paying.totalNaira)} from ${paying.companyName}`} description={`Only once the transfer is in the account. This starts ${paying.months} month${paying.months === 1 ? '' : 's'} of subscription straight away.`}>
+                  <div className='cax-filters'>
+                    <Field label='Date the money arrived'>
+                      <input type='date' value={paying.paidOn} max={today()} onChange={(e) => setPaying({ ...paying, paidOn: e.target.value })} required />
+                    </Field>
+                    <Field label='Note' hint='Bank reference, who checked it.'>
+                      <input type='text' value={paying.note} maxLength={500} onChange={(e) => setPaying({ ...paying, note: e.target.value })} />
+                    </Field>
+                  </div>
+                  <div className='cax-form-actions'>
+                    <Button variant='primary' type='submit' disabled={busy === paying.invoiceNumber}>{busy === paying.invoiceNumber ? 'Starting subscription...' : 'Confirm payment and start subscription'}</Button>
+                    <Button onClick={() => setPaying(null)}>Go back</Button>
+                  </div>
+                </Card>
+              </form>
+            )}
+
+            {cancelling && cancelling.row.invoiceNumber === openRow.invoiceNumber && (
+              <form onSubmit={cancel}>
+                <Card title={`Cancel ${openRow.invoiceNumber}`} description='The tenant can no longer pay this invoice. They can ask for a new one.'>
+                  <Field label='Reason' hint='Optional.'>
+                    <input type='text' value={cancelling.note} maxLength={500} onChange={(e) => setCancelling({ ...cancelling, note: e.target.value })} />
+                  </Field>
+                  <div className='cax-form-actions'>
+                    <Button variant='danger' type='submit' disabled={busy === openRow.invoiceNumber}>{busy === openRow.invoiceNumber ? 'Cancelling...' : 'Cancel this invoice'}</Button>
+                    <Button onClick={() => setCancelling(null)}>Keep invoice</Button>
+                  </div>
+                </Card>
+              </form>
+            )}
+          </div>
+        </SlideOver>
+      ) : null}
 
       {showCompany && (
-      <section className='ca-panel' style={{ marginTop: section === 'company' ? 0 : 24 }}>
-        <div className='ca-panel-head'><h3>Company and bank details</h3></div>
-        <div className='ca-panel-content'>
-          <p className='ca-panel-description'>
-            Shown on the website footer, the contact and help pages, email footers and every new invoice, as soon as they are saved. Invoices already sent keep the details they were sent with.
-            {bankMissing ? ' Tenants cannot get a bank transfer invoice until the bank, account name and account number are filled in.' : ''}
-          </p>
-          {settingsError && <p className='ca-panel-description' role='alert'><strong>{settingsError}</strong></p>}
+        <Card
+          title='Company and bank details'
+          description='Shown on the website footer, the contact and help pages, email footers and every new invoice as soon as they are saved. Invoices already sent keep the details they were sent with.'
+        >
+          {bankMissing ? <Notice tone='warn'>Tenants cannot get a bank transfer invoice until the bank, account name and account number are filled in below.</Notice> : null}
+          {settingsError ? <Notice tone='warn' title='Company details could not be loaded' action={<Button small onClick={loadSettings}>Try again</Button>}>{settingsError}</Notice> : null}
+          {!settings && !settingsError ? <Loading label='Loading company details' rows={4} /> : null}
           {settings && (
-            <form className='ca-form-grid' onSubmit={saveSettings}>
+            <form onSubmit={saveSettings} className='cax-stack'>
               {GROUPS.map((group) => (
-                <div className='full' key={group.title} style={{ display: 'contents' }}>
-                  <div className='full'><strong>{group.title}</strong></div>
-                  {group.fields.map(([key, label, placeholder]) => (
-                    <label key={key}>
-                      <span>{label}</span>
-                      <input type='text' value={settings[key] || ''} placeholder={placeholder || ''} onChange={(e) => setSettings({ ...settings, [key]: e.target.value })} />
-                    </label>
-                  ))}
-                </div>
+                <fieldset className='cax-group' key={group.title}>
+                  <legend>{group.title}</legend>
+                  <div className='cax-filters'>
+                    {group.fields.map(([key, label, placeholder]) => (
+                      <Field key={key} label={label}>
+                        <input type='text' value={settings[key] || ''} placeholder={placeholder || ''} onChange={(e) => setSettings({ ...settings, [key]: e.target.value })} />
+                      </Field>
+                    ))}
+                  </div>
+                </fieldset>
               ))}
-              <div className='full'><strong>Address and invoice terms</strong></div>
-              <label className='full'>
-                <span>Business address</span>
-                <input type='text' value={settings.address || ''} onChange={(e) => setSettings({ ...settings, address: e.target.value })} />
-              </label>
-              <label>
-                <span>VAT rate (%)</span>
-                <input type='number' min='0' max='50' step='0.01' value={twoDp(settings.vatRatePercent)} onChange={(e) => setSettings({ ...settings, vatRatePercent: e.target.value })} />
-              </label>
-              <label>
-                <span>Days an invoice stays valid</span>
-                <input type='number' min='0' max='90' value={twoDp(settings.dueDays)} onChange={(e) => setSettings({ ...settings, dueDays: e.target.value })} />
-              </label>
-              <label className='full'>
-                <span>Note at the foot of each invoice (optional)</span>
-                <input type='text' value={settings.note || ''} onChange={(e) => setSettings({ ...settings, note: e.target.value })} />
-              </label>
-              <div className='full'>
-                <button className='ca-primary-btn' type='submit' disabled={savingSettings}>{savingSettings ? 'Saving...' : 'Save company details'}</button>
+              <fieldset className='cax-group'>
+                <legend>Address and invoice terms</legend>
+                <div className='cax-filters'>
+                  <Field label='Business address' wide>
+                    <input type='text' value={settings.address || ''} onChange={(e) => setSettings({ ...settings, address: e.target.value })} />
+                  </Field>
+                  <Field label='VAT rate (%)'>
+                    <input type='number' min='0' max='50' step='0.01' value={twoDp(settings.vatRatePercent)} onChange={(e) => setSettings({ ...settings, vatRatePercent: e.target.value })} />
+                  </Field>
+                  <Field label='Days an invoice stays valid'>
+                    <input type='number' min='0' max='90' value={twoDp(settings.dueDays)} onChange={(e) => setSettings({ ...settings, dueDays: e.target.value })} />
+                  </Field>
+                  <Field label='Note at the foot of each invoice' hint='Optional.' wide>
+                    <input type='text' value={settings.note || ''} onChange={(e) => setSettings({ ...settings, note: e.target.value })} />
+                  </Field>
+                </div>
+              </fieldset>
+              <div className='cax-form-actions'>
+                <Button variant='primary' type='submit' disabled={savingSettings}>{savingSettings ? 'Saving...' : 'Save company details'}</Button>
               </div>
             </form>
           )}
-        </div>
-      </section>
+        </Card>
       )}
 
-      {view &&<InvoiceViewer invoice={view.invoice} html={view.html} onClose={() => setView(null)} />}
+      {view && <InvoiceViewer invoice={view.invoice} html={view.html} onClose={() => setView(null)} />}
     </>
   )
 }
