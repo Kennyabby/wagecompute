@@ -1,0 +1,43 @@
+/* The renewal page (TenantRenewal.js), drawn with the kit so it matches the
+   paused-workspace screen that sends people here and Settings > Billing. */
+
+.ux.rn-page {
+    min-height: 100vh;
+    padding: 40px 20px 64px;
+    background: var(--gray-50);
+}
+
+.ux .rn-wrap { max-width: 920px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+
+.ux .rn-head { display: flex; align-items: center; gap: 14px; }
+.ux .rn-logo { width: 44px; height: 44px; object-fit: contain; flex: none; border-radius: 8px; }
+.ux .rn-head h1 { margin: 0; font-size: var(--ux-title); font-weight: 600; line-height: 1.3; color: var(--ux-ink); }
+.ux .rn-head p { margin: 2px 0 0; color: var(--ux-muted); font-size: var(--ux-body); }
+.ux .rn-head p strong { color: var(--ux-ink); font-weight: 600; text-transform: capitalize; }
+
+.ux .rn-card { border: 1px solid var(--ux-line); border-radius: var(--ux-radius-card); background: #fff; }
+.ux .rn-pills { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+
+/* Modules on the left, the payment on the right. Below 760px the payment
+   drops under the modules. */
+.ux .rn-grid { display: grid; grid-template-columns: minmax(0, 1fr) 300px; }
+.ux .rn-choose { padding: 16px 20px 20px; min-width: 0; }
+.ux .rn-choose h2 { margin: 0 0 6px; font-size: var(--ux-section); font-weight: 600; color: var(--ux-ink); }
+.ux .rn-choose > p { margin: 0 0 14px; color: var(--ux-soft-ink); line-height: 1.6; }
+
+.ux .rn-pay { display: flex; flex-direction: column; gap: 10px; padding: 20px; border-left: 1px solid var(--ux-line); background: var(--gray-50); border-radius: 0 var(--ux-radius-card) var(--ux-radius-card) 0; }
+.ux .rn-pay .billing-months { margin: 0 0 4px; }
+.ux .rn-pay .ux-btn { width: 100%; white-space: nowrap; }
+.ux .rn-pay .rn-main { min-height: 44px; font-size: var(--ux-section); }
+.ux .rn-pay .ux-note { margin: 2px 0 0; color: var(--ux-muted); font-size: var(--ux-note); line-height: 1.5; }
+.ux .rn-pay .rn-warn { color: #a93226; }
+
+@media (max-width: 760px) {
+    .ux .rn-grid { grid-template-columns: minmax(0, 1fr); }
+    .ux .rn-pay { border-left: 0; border-top: 1px solid var(--ux-line); border-radius: 0 0 var(--ux-radius-card) var(--ux-radius-card); }
+}
+@media (max-width: 480px) {
+    .ux.rn-page { padding: 20px 12px 48px; }
+    .ux .rn-choose, .ux .rn-pay { padding: 16px; }
+    .ux .rn-pay .ux-btn { white-space: normal; }
+}

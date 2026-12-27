@@ -1,5 +1,5 @@
-import './SubPages.css'
-import { useEffect, useState, useContext } from 'react'
+import './TenantRenewal.css'
+import { useEffect, useState, useContext, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import ContextProvider from '../../Resources/ContextProvider'
 import applogo from '../../Resources/assets/images/enterprisecompute.png'
@@ -7,6 +7,7 @@ import { fetchPublicCompanyLogo } from '../../Resources/ClientServerAPIConn/fetc
 import MonthsPicker from '../Shared/Billing/MonthsPicker'
 import InvoiceViewer from '../Shared/Billing/InvoiceViewer'
 import RenewalModulesPicker, { renewalMonthlyNaira } from '../Shared/Billing/RenewalModulesPicker'
+import { Button, Notice, Tag, Loading } from '../Shared/ui/kit'
 
 const naira = (n) => `₦${Number(n || 0).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 
@@ -35,15 +36,23 @@ const TenantRenewal = () => {
   const [invoiceLoading, setInvoiceLoading] = useState(false)
   const [invoiceView, setInvoiceView] = useState(null)
   const resolveDisplayLogo = () => companyLogo || applogo
+  // App hands down a new fetchServer and storePath on every render. Listed
+  // as effect dependencies they restarted the status load on each render,
+  // cancelling it before the price came back, so the page never left
+  // loading. Read through refs, the load runs once per sign-in.
+  const fetchRef = useRef(fetchServer)
+  fetchRef.current = fetchServer
+  const storePathRef = useRef(storePath)
+  storePathRef.current = storePath
 
   useEffect(() => {
-    storePath('renew')
+    storePathRef.current('renew')
     document.title = 'Renew Subscription | Enterprise Compute Central'
     ;(async () => {
       const logoUrl = await fetchPublicCompanyLogo(server);
       if (logoUrl) setCompanyLogo(logoUrl);
     })();
-  }, [storePath, server])
+  }, [server])
 
   // Signed out: to the login, which brings the user back here. A saved
   // session gets a moment to load first, so a page refresh does not bounce.
@@ -59,7 +68,7 @@ const TenantRenewal = () => {
     if (!signedIn) return undefined
     let cancelled = false
     const load = async () => {
-      const resp = await fetchServer('POST', {}, 'getActivationDetails', server)
+      const resp = await fetchRef.current('POST', {}, 'getActivationDetails', server)
       if (cancelled) return
       if (resp?.err || !resp?.currentStatus) {
         setStatus({ loading: false, type: 'error', message: resp?.mess || "Could not load this workspace's billing status." })
@@ -67,7 +76,7 @@ const TenantRenewal = () => {
       }
       if (resp.isActive && !resp.currentStatus.isSuspended) { navigate('/dashboard', { replace: true }); return }
       setCurrentStatus(resp.currentStatus)
-      const quoted = await fetchServer('POST', {}, 'billing/invoice/quote', server).catch(() => null)
+      const quoted = await fetchRef.current('POST', {}, 'billing/invoice/quote', server).catch(() => null)
       if (cancelled) return
       if (quoted?.ok) {
         setQuote(quoted)
@@ -79,7 +88,7 @@ const TenantRenewal = () => {
     }
     load()
     return () => { cancelled = true }
-  }, [signedIn, fetchServer, server, navigate])
+  }, [signedIn, server, navigate])
 
   const planModules = quote?.modules ? { planModules: selected } : {}
 
@@ -128,49 +137,41 @@ const TenantRenewal = () => {
 
   if (!signedIn) {
     return (
-      <div className="ec-landing">
-        <section className="ec-section">
-          <div className="sp-status-banner info">
-            <strong>Sign in to renew</strong>
-            <p>Taking you to the login. You will come back here once signed in.</p>
-          </div>
-        </section>
+      <div className='ux rn-page'>
+        <div className='rn-wrap'>
+          <Notice title='Sign in to renew'>Taking you to the login. You will come back here once signed in.</Notice>
+        </div>
       </div>
     )
   }
 
   return (
-    <div className="ec-landing">
-      <section className="sp-hero">
-        <div className="sp-hero-inner">
-          <img src={resolveDisplayLogo()} alt="Company logo" className="sp-hero-logo" />
-          <div className="ec-hero-kicker">Workspace Renewal</div>
-          <h1>Renew your subscription</h1>
-          <p>
-            {companyName ? `${companyName}'s` : 'Your'} workspace subscription is currently <strong>{statusLabel}</strong>. Renew below to restore access.
-          </p>
-        </div>
-      </section>
-
-      {status.message && (
-        <section className="ec-section">
-          <div className={`sp-status-banner ${status.type || 'info'}`}>
-            <strong>{status.type === 'error' ? 'Renewal Issue' : 'Status'}</strong>
-            <p>{status.message}</p>
+    <div className='ux rn-page'>
+      <main className='rn-wrap'>
+        <header className='rn-head'>
+          <img src={resolveDisplayLogo()} alt='Company logo' className='rn-logo' />
+          <div>
+            <h1>Renew your subscription</h1>
+            <p>{companyName ? `${companyName}'s` : 'Your'} workspace subscription is <strong>{statusLabel}</strong>. Renew below to restore access.</p>
           </div>
-        </section>
-      )}
+        </header>
 
-      <section className="ec-section">
-        <div className="sp-confirm-shell">
-          <div className="sp-confirm-card sp-confirm-card-info">
-            <div className="sp-confirm-pill-row">
-              <span className="sp-confirm-pill">{planName} Plan</span>
-              {amountNaira != null && <span className="sp-confirm-pill">{`${naira(amountNaira)}/month`}</span>}
-            </div>
+        {status.message && !status.loading && (
+          <div role={status.type === 'error' ? 'alert' : 'status'}>
+            <Notice tone={status.type === 'error' ? 'warn' : ''} title={status.type === 'error' ? 'Renewal problem' : undefined}>{status.message}</Notice>
+          </div>
+        )}
 
-            <div className="sp-confirm-grid">
-              <div className="sp-confirm-summary">
+        {status.loading ? (
+          <div className='rn-card'><Loading label='Loading the workspace status' rows={4} /></div>
+        ) : (
+          <section className='rn-card'>
+            <div className='rn-grid'>
+              <div className='rn-choose'>
+                <div className='rn-pills'>
+                  <Tag>{planName} plan</Tag>
+                  {amountNaira != null && <Tag>{`${naira(amountNaira)} a month`}</Tag>}
+                </div>
                 <h2>Restore access to your workspace</h2>
                 <p>
                   Choose the modules and how many months to pay for, then pay with Paystack or by bank transfer. Paystack checkout takes card, bank transfer, USSD and Pay with OPay. A Paystack payment opens the workspace as soon as it is confirmed. A bank transfer invoice is emailed to the billing address on file and opens here to download or print; the workspace opens once the transfer is confirmed.
@@ -178,21 +179,21 @@ const TenantRenewal = () => {
                 <RenewalModulesPicker quote={quote} selected={selected} onChange={setSelected} disabled={busy} />
               </div>
 
-              <div className="sp-confirm-actions">
+              <div className='rn-pay'>
                 <MonthsPicker months={months} onChange={setMonths} monthlyNaira={amountNaira} vatRatePercent={quote?.vatRatePercent ?? null} maxMonths={quote?.maxMonths || 12} label='Renew for' />
-                {nothingChosen && <div className="sp-input-help">Choose at least one module to renew.</div>}
-                <button className="sp-checkout-submit" onClick={handleRenew} disabled={busy || nothingChosen}>
-                  {submitting ? 'Redirecting to Paystack...' : 'Renew Now with Paystack'}
-                </button>
-                <button className="sp-confirm-secondary-btn" onClick={handleInvoice} disabled={busy || nothingChosen}>
+                {nothingChosen && <p className='ux-note rn-warn'>Choose at least one module to renew.</p>}
+                <Button variant='primary' className='rn-main' onClick={handleRenew} disabled={busy || nothingChosen}>
+                  {submitting ? 'Opening Paystack...' : 'Pay with Paystack'}
+                </Button>
+                <Button onClick={handleInvoice} disabled={busy || nothingChosen}>
                   {invoiceLoading ? 'Preparing invoice...' : 'Pay by bank transfer (get invoice)'}
-                </button>
-                <div className="sp-input-help">Invoices you have already received are listed in Settings &gt; Billing once the workspace is active again.</div>
+                </Button>
+                <p className='ux-note'>Invoices you have already received are listed in Settings &gt; Billing once the workspace is active again.</p>
               </div>
             </div>
-          </div>
-        </div>
-      </section>
+          </section>
+        )}
+      </main>
 
       {invoiceView && (
         <InvoiceViewer

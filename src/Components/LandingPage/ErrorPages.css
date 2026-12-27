@@ -118,9 +118,13 @@
 
 .error-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 16px;
   justify-content: center;
 }
+
+/* Labels stay on one line; a row that runs out of room wraps instead. */
+.error-actions button { white-space: nowrap; }
 
 .error-btn-back, .error-btn-primary, .error-btn-secondary {
   height: 56px;

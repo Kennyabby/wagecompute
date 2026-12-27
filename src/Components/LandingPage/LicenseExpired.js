@@ -1,9 +1,9 @@
-import { useEffect, useContext } from 'react';
-import { motion } from 'framer-motion';
+import { useEffect, useContext, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { HiOutlineClock, HiArrowLeft, HiOutlineShieldExclamation } from 'react-icons/hi';
+import { HiArrowLeft, HiOutlineShieldExclamation, HiOutlineMail, HiOutlineCog } from 'react-icons/hi';
 import ContextProvider from '../../Resources/ContextProvider';
-import './ErrorPages.css';
+import { Button, Notice } from '../Shared/ui/kit';
+import './LicenseExpired.css';
 import { usePlatformCompany } from '../../Resources/platformCompany';
 
 const LicenseExpired = () => {
@@ -13,104 +13,63 @@ const LicenseExpired = () => {
   // The same test Settings.js uses for its admin-only sections.
   const isAdmin = signedIn && (companyRecord?.access === 'admin' || companyRecord?.status === 'admin' || companyRecord?.permissions?.includes('all'))
   const company = usePlatformCompany()
+  // Read through refs: App passes new functions on every render, and as
+  // effect dependencies they re-ran the status check each time.
+  const fetchRef = useRef(fetchServer)
+  fetchRef.current = fetchServer
+  const storePathRef = useRef(storePath)
+  storePathRef.current = storePath
 
   // This screen is for a paused workspace only. Opened by address (or left
   // open in a tab) after the subscription is active again, it moves on.
   useEffect(() => {
     let cancelled = false
-    fetchServer('POST', {}, 'getActivationDetails', server).catch(() => null).then((resp) => {
+    fetchRef.current('POST', {}, 'getActivationDetails', server).catch(() => null).then((resp) => {
       if (cancelled || !resp || resp.err) return
       if (resp.isActive && !resp.currentStatus?.isSuspended) navigate(signedIn ? '/dashboard' : '/login', { replace: true })
     })
     return () => { cancelled = true }
-  }, [fetchServer, server, navigate, signedIn])
+  }, [server, navigate, signedIn])
 
   useEffect(() => {
-    storePath('license-expired')
+    storePathRef.current('license-expired')
     document.title = 'License Expired | Enterprise Compute Central'
-  }, [storePath])
+  }, [])
 
   // Renewing happens on one page, /renew, signed in. Signed out, the login
   // comes first and brings the user back to it.
   const renew = () => navigate(signedIn ? '/renew' : '/login?next=renew')
 
   return (
-    <div className="error-page">
-      <div className="error-container">
-        <motion.div
-          className="error-icon-box license-error"
-          initial={{ scale: 0 }}
-          animate={{ scale: 1 }}
-          transition={{ type: 'spring', damping: 12 }}
-        >
-          <HiOutlineShieldExclamation />
-          <motion.div
-            className="error-pulse"
-            animate={{ scale: [1, 1.2, 1], opacity: [0.5, 0.2, 0.5] }}
-            transition={{ duration: 2, repeat: Infinity }}
-          />
-        </motion.div>
+    <div className='ux lx-page'>
+      <main className='lx-card'>
+        <div className='lx-icon' aria-hidden='true'><HiOutlineShieldExclamation /></div>
+        <h1>Subscription inactive</h1>
+        <p className='lx-lead'>
+          Your workspace has been paused. This usually happens when a subscription expires or needs manual activation.
+        </p>
 
-        <motion.h1
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.2 }}
-        >
-          Subscription Inactive
-        </motion.h1>
+        <Notice tone='warn' title='Renew to restore access'>
+          <p>{signedIn
+            ? 'Renew the subscription with Paystack or a bank transfer invoice to open the workspace again.'
+            : 'Sign in to renew the subscription with Paystack or a bank transfer invoice. You will be taken to the renewal page straight after.'}</p>
+        </Notice>
 
-        <motion.p
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.3 }}
-        >
-          Your workspace has been temporarily paused. This usually happens when a subscription expires or needs manual activation.
-        </motion.p>
-
-        <motion.div
-          className="error-info-card"
-          initial={{ opacity: 0, scale: 0.95 }}
-          animate={{ opacity: 1, scale: 1 }}
-          transition={{ delay: 0.4 }}
-        >
-          <HiOutlineClock className="info-icon" />
-          <div>
-            <h4>Renew to restore access</h4>
-            <p>{signedIn
-              ? 'Renew the subscription with Paystack or a bank transfer invoice to open the workspace again.'
-              : 'Sign in to renew the subscription with Paystack or a bank transfer invoice. You will be taken to the renewal page straight after.'}</p>
+        <div className='lx-actions'>
+          <Button variant='primary' className='lx-main' onClick={renew}>
+            {signedIn ? 'Renew subscription' : 'Sign in to renew'}
+          </Button>
+          <div className='lx-more'>
+            {isAdmin && (
+              // The account part of Settings (company profile, team access,
+              // billing) stays open while the subscription is expired.
+              <Button onClick={() => navigate('/settings')}><HiOutlineCog /> Open Settings</Button>
+            )}
+            <Button onClick={() => { window.location.href = `mailto:${company.supportEmail}` }}><HiOutlineMail /> Email support</Button>
           </div>
-        </motion.div>
-
-        <motion.div
-          className="error-actions"
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.5 }}
-        >
-          <button className="error-btn-primary" onClick={renew}>
-            {signedIn ? 'Renew Subscription' : 'Sign In to Renew'}
-          </button>
-          {isAdmin && (
-            // The account part of Settings (company profile, team access,
-            // billing) stays open while the subscription is expired.
-            <button className="error-btn-back" onClick={() => navigate('/settings')}>
-              Open Settings
-            </button>
-          )}
-          <button className="error-btn-back" onClick={() => navigate('/')}>
-            <HiArrowLeft /> Back to Home
-          </button>
-          <button className="error-btn-primary" onClick={() => window.location.href = `mailto:${company.supportEmail}`}>
-            Contact Support
-          </button>
-        </motion.div>
-      </div>
-
-      <div className="error-bg-elements">
-        <div className="blob blob-1 license"></div>
-        <div className="blob blob-2 license"></div>
-      </div>
+          <Button variant='quiet' className='lx-home' onClick={() => navigate('/')}><HiArrowLeft /> Back to home</Button>
+        </div>
+      </main>
     </div>
   );
 };
