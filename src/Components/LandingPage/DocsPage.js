@@ -510,6 +510,7 @@ const DocsPage = () => {
             <h3>Access inside HRM</h3>
             <ul>
               <li><strong>Templates:</strong> HR super admin, HR admin, Finance manager, Department manager, Store manager and Employee, plus any the workspace makes.</li>
+              <li><strong>Permission matrix:</strong> under Templates, every permission against every template with a tick box in each cell. An HR super admin changes them there and saves them all at once.</li>
               <li><strong>Locations:</strong> department and store managers see and act only for staff at their own work locations.</li>
               <li><strong>Safeguards:</strong> only an HR super admin makes another, nobody changes their own access, a workplace network list and two-step sign-in can be required, and every change is in the audit log.</li>
               <li><strong>Sign-in import:</strong> a spreadsheet of staff numbers, templates and locations gives or changes many sign-ins at once, under the same rules as giving them one by one.</li>

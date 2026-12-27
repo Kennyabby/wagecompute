@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import { IoAdd, IoCloudUploadOutline, IoDownloadOutline } from 'react-icons/io5'
 import { Button, Card, Check, Dialog, Empty, Field, LoadFailed, Loading, Notice, Paged, SearchBox, Stat, Switch, Tabs, TableRoom, Tag } from '../Shared/ui/kit'
 import { useKept } from '../Shared/ui/place'
@@ -214,6 +214,113 @@ const Grants = ({ me, ask, say, keys, templates, locations }) => {
     )
 }
 
+const sameKeys = (a, b) => a.length === b.length && a.every((key) => b.includes(key))
+
+/**
+ * Every permission against every template, on one screen. Ticks are kept
+ * here until Save, which sends all changed templates together; the server
+ * checks them all before writing any. Only an HR super admin can change
+ * them. HR admins see the matrix to read.
+ */
+const PermissionMatrix = ({ me, ask, say, keys, templates, onChanged }) => {
+    const live = templates.filter((template) => !template.archived)
+    const [draft, setDraft] = useState({})
+    const [busy, setBusy] = useState(false)
+    const [problem, setProblem] = useState('')
+    const editable = !!me.superAdmin
+    const groups = useMemo(() => {
+        const out = new Map()
+        keys.forEach((key) => { if (!out.has(key.group)) out.set(key.group, []); out.get(key.group).push(key) })
+        return [...out.entries()]
+    }, [keys])
+    const heldBy = (template) => draft[template.key] ?? template.keys
+    const changed = live.filter((template) => template.key !== 'super_admin' && draft[template.key] && !sameKeys(draft[template.key], template.keys))
+    const toggle = (template, key, on) => setDraft((now) => {
+        const current = now[template.key] ?? template.keys
+        return { ...now, [template.key]: on ? [...current.filter((one) => one !== key), key] : current.filter((one) => one !== key) }
+    })
+    // A whole row on or off for every template that can change.
+    const toggleRow = (key, on) => live.filter((template) => template.key !== 'super_admin').forEach((template) => toggle(template, key, on))
+    const save = async () => {
+        if (busy || !changed.length) return
+        setBusy(true)
+        setProblem('')
+        const resp = await ask('hrm/templates/matrix', { changes: Object.fromEntries(changed.map((template) => [template.key, draft[template.key]])) })
+        setBusy(false)
+        if (resp.err) { setProblem(resp.mess || 'The changes could not be saved.'); return }
+        setDraft({})
+        say(`Permissions saved on ${countOf(resp.saved, 'template', 'templates')}.`)
+        onChanged()
+    }
+    return (
+        <Card
+            title='Permission matrix'
+            description={editable
+                ? 'Tick what each template may do, then save. Changes are kept on this page until you save them, and people holding a template get the new permissions at once.'
+                : 'What each template may do. Only an HR super admin can change it.'}
+            actions={editable && changed.length ? (
+                <>
+                    <Button small disabled={busy} onClick={() => { setDraft({}); setProblem('') }}>Undo changes</Button>
+                    <Button small variant='primary' disabled={busy} onClick={save}>{busy ? 'Saving...' : `Save changes (${countOf(changed.length, 'template', 'templates')})`}</Button>
+                </>
+            ) : null}
+            flush
+        >
+            {problem ? <div className='ux-message'><Notice tone='warn' title='Nothing was saved'><span role='alert'>{problem}</span></Notice></div> : null}
+            <TableRoom>
+                <table className='ux-table hrm-matrix'>
+                    <thead>
+                        <tr>
+                            <th>Permission</th>
+                            {live.map((template) => <th key={template.key} className='hrm-matrix-col' scope='col'>{template.name}</th>)}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {groups.map(([group, list]) => (
+                            <Fragment key={group}>
+                                <tr className='hrm-matrix-group'><td colSpan={live.length + 1}>{group}</td></tr>
+                                {list.map((key) => {
+                                    const changeable = live.filter((template) => template.key !== 'super_admin')
+                                    const everyone = changeable.length > 0 && changeable.every((template) => heldBy(template).includes(key.key))
+                                    return (
+                                        <tr key={key.key}>
+                                            <td className='hrm-matrix-key'>
+                                                {key.label}
+                                                {editable && changeable.length ? (
+                                                    <button type='button' className='hrm-matrix-row' disabled={busy} onClick={() => toggleRow(key.key, !everyone)}>
+                                                        {everyone ? 'Untick for all' : 'Tick for all'}
+                                                    </button>
+                                                ) : null}
+                                            </td>
+                                            {live.map((template) => {
+                                                const all = template.key === 'super_admin'
+                                                const on = all || heldBy(template).includes(key.key)
+                                                const moved = !all && !!draft[template.key] && on !== template.keys.includes(key.key)
+                                                return (
+                                                    <td key={template.key} className={moved ? 'hrm-matrix-cell is-changed' : 'hrm-matrix-cell'} data-label={template.name}>
+                                                        <input
+                                                            type='checkbox'
+                                                            aria-label={`${template.name}: ${key.label}`}
+                                                            title={all ? 'The HR super admin always holds every permission' : undefined}
+                                                            checked={on}
+                                                            disabled={all || !editable || busy}
+                                                            onChange={(event) => toggle(template, key.key, event.target.checked)}
+                                                        />
+                                                    </td>
+                                                )
+                                            })}
+                                        </tr>
+                                    )
+                                })}
+                            </Fragment>
+                        ))}
+                    </tbody>
+                </table>
+            </TableRoom>
+        </Card>
+    )
+}
+
 const Templates = ({ me, ask, say, keys, templates, onChanged }) => {
     const [editing, setEditing] = useState(null)
     const save = async () => {
@@ -236,6 +343,7 @@ const Templates = ({ me, ask, say, keys, templates, onChanged }) => {
         onChanged()
     }
     return (
+        <>
         <Card
             title='Templates'
             description='A template is a set of permissions given together. The HR super admin template always holds everything.'
@@ -274,6 +382,8 @@ const Templates = ({ me, ask, say, keys, templates, onChanged }) => {
                 </Dialog>
             ) : null}
         </Card>
+        <PermissionMatrix me={me} ask={ask} say={say} keys={keys} templates={templates} onChanged={onChanged} />
+        </>
     )
 }
 
