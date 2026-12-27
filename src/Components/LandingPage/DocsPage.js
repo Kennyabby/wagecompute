@@ -405,6 +405,7 @@ const DocsPage = () => {
             <h3>Central Admin</h3>
             <ul>
               <li><strong>Independent Portal:</strong> Central admin is accessed separately from tenant workspaces.</li>
+              <li><strong>Approved Networks Only:</strong> The Central Admin page itself only opens from approved network addresses. From anywhere else it does not load at all, and the sign-in is refused too.</li>
               <li><strong>Tenant Control:</strong> Admins can inspect tenant usage, users, subscriptions, payments, orders, and activity.</li>
               <li><strong>Trial Controls:</strong> Trials can be started, extended, suspended, ended, or resumed for a tenant.</li>
               <li><strong>Payment Reconciliation:</strong> Central admin can trigger verification for pending orders that Paystack has already settled.</li>
