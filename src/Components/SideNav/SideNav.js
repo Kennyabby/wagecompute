@@ -1,11 +1,11 @@
-import { useState, useEffect, useContext, useRef } from 'react'
+import { useState, useEffect, useContext, useMemo, useRef } from 'react'
 import ContextProvider from '../../Resources/ContextProvider'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { BiSolidDashboard, BiMenu } from "react-icons/bi";
 import { BsTable } from "react-icons/bs";
 import { FaUsers, FaHotel, FaBoxes, FaHandshake, FaUserTie } from "react-icons/fa";
 import { SiPayloadcms } from "react-icons/si";
-import { MdInventory, MdClose, MdSubject, MdDeliveryDining, MdLogout, MdInsights, MdChevronLeft, MdChevronRight, MdPointOfSale, MdOutlineSpaceDashboard, MdPersonOutline, MdOutlineFactCheck, MdOutlineEventAvailable, MdOutlinePayments, MdOutlineAccountBalanceWallet, MdOutlineCalculate, MdOutlineListAlt, MdOutlineAdminPanelSettings, MdOutlineBadge, MdOutlineSchedule } from "react-icons/md";
+import { MdInventory, MdClose, MdSubject, MdDeliveryDining, MdLogout, MdInsights, MdChevronLeft, MdChevronRight, MdPointOfSale, MdOutlineSpaceDashboard, MdPersonOutline, MdOutlineFactCheck, MdOutlineEventAvailable, MdOutlinePayments, MdOutlineAccountBalanceWallet, MdOutlineCalculate, MdOutlineListAlt, MdOutlineAdminPanelSettings, MdOutlineBadge, MdOutlineSchedule, MdOutlineReceiptLong, MdOutlineAccountBalance, MdOutlineDescription, MdOutlineHistory, MdOutlineSync, MdOutlineLink } from "react-icons/md";
 import { GiPayMoney, GiPlayerTime, GiBuyCard, GiExpense } from "react-icons/gi";
 import { RiSettings2Fill } from "react-icons/ri";
 import { TbReportMoney } from "react-icons/tb";
@@ -16,6 +16,8 @@ import applogo from '../../Resources/assets/images/enterprisecompute.png'
 import NotificationCentre, { NotificationBell } from '../Notifications/NotificationCentre'
 import useNotifications from '../Notifications/useNotifications'
 import { hrmTabsFor } from '../HRM/HRM'
+import { createBcApi } from '../BusinessCentral/bcApi'
+import { BC_TABS_EVENT, bcActiveTab, bcTabsFor, rememberedConnection } from '../BusinessCentral/bcTabs'
 import '../Shared/ui/kit.css'
 import './SideNav.css'
 
@@ -30,6 +32,14 @@ const HRM_ICONS = {
     salary: MdOutlineCalculate, lists: MdOutlineListAlt, access: MdOutlineAdminPanelSettings,
 }
 
+// Business Central pages get their own entries the same way, under a heading
+// of their own since several (Changes, Connection) mean little elsewhere.
+const BC_ICONS = {
+    dashboard: MdOutlineSpaceDashboard, transactions: MdOutlineReceiptLong, reports: MdInsights, bank: MdOutlineAccountBalance,
+    einvoice: MdOutlineDescription, changes: MdOutlineHistory, accountability: MdOutlineFactCheck, data: MdOutlineSync,
+    connection: MdOutlineLink, access: MdOutlineAdminPanelSettings,
+}
+
 // The order modules are listed in, by what they are for. A group with nothing
 // the user may open is left out, heading included.
 const NAV_GROUPS = [
@@ -37,7 +47,8 @@ const NAV_GROUPS = [
     ['Selling', ['pos', 'delivery', 'sales', 'accommodations']],
     ['Stock and spending', ['inventory', 'purchase', 'expenses', 'assets']],
     ['People', ['employees', 'departments', 'positions', 'attendance', 'payroll', 'hrm']],
-    ['Accounts', ['journals', 'business-partners', 'business-central']],
+    ['Accounts', ['journals', 'business-partners']],
+    ['Business Central', ['business-central']],
     ['System', ['offline-sync', 'settings']],
 ]
 
@@ -101,7 +112,15 @@ const SideNav = () => {
         const curloc = location.pathname.slice(1,)
         setCurPath(curloc)
     }, [location])
-    const curTab = new URLSearchParams(location.search).get('tab') || ''
+    // The Business Central page changes its address itself, which the router
+    // does not see, so its own address event is followed as well.
+    const [bcUrlTick, setBcUrlTick] = useState(0)
+    useEffect(() => {
+        const bump = () => setBcUrlTick((tick) => tick + 1)
+        window.addEventListener('bc:url', bump)
+        return () => window.removeEventListener('bc:url', bump)
+    }, [])
+    const curTab = useMemo(() => new URLSearchParams(window.location.search).get('tab') || '', [location, bcUrlTick]) // eslint-disable-line react-hooks/exhaustive-deps
 
     // Which HRM pages this person holds, from the server (hrm/access/me), so
     // the sidebar lists the same pages HRM opens. Until it answers, or if it
@@ -115,6 +134,26 @@ const SideNav = () => {
         return () => { live = false }
     }, [onHrm, company]) // eslint-disable-line react-hooks/exhaustive-deps
     const hrmPages = hrmTabsFor(hrmMe)
+
+    // Which Business Central pages this person may open, from the same
+    // answer the module reads. Until it answers, or with no connection yet,
+    // one Business Central entry stands in. The page sends its list again
+    // whenever it changes, such as after choosing another connection.
+    // The same rule as hasModuleAccess below, which is declared later.
+    const bcHeld = (companyRecord?.permissions || []).some((key) => key === 'all' || key === 'business-central')
+    const onBc = (enabledModules || []).includes('business-central') && bcHeld
+    const [bcPages, setBcPages] = useState([])
+    useEffect(() => {
+        if (!onBc || !company || !fetchServer) { setBcPages([]); return undefined }
+        let live = true
+        createBcApi(fetchServer, server, rememberedConnection()).getConnection()
+            .then((info) => { if (live) setBcPages(bcTabsFor(info)) })
+            .catch(() => { if (live) setBcPages([]) })
+        const follow = (event) => { if (live) setBcPages(Array.isArray(event.detail) ? event.detail : []) }
+        window.addEventListener(BC_TABS_EVENT, follow)
+        return () => { live = false; window.removeEventListener(BC_TABS_EVENT, follow) }
+    }, [onBc, company]) // eslint-disable-line react-hooks/exhaustive-deps
+    const bcCurrent = curPath === 'business-central' ? bcActiveTab(bcPages, curTab || 'dashboard') : ''
 
     useEffect(() => {
         if (!company || !fetchServer) return undefined
@@ -217,6 +256,9 @@ const SideNav = () => {
             setAlertState(null)
             setAlert('')
             Navigate('/' + name)
+            // The Business Central page follows its own address event, not the
+            // router, so it is told when an entry changes its tab.
+            if (name.startsWith('business-central')) window.dispatchEvent(new Event('bc:url'))
         }
     }
 
@@ -452,7 +494,11 @@ const SideNav = () => {
             badge: expenseApprovals.length,
             approvedBadge: expenseApproved.length
         },
-        hasModuleAccess('business-central') && { name: 'business-central', label: 'Business Central', meta: 'ERP reports', icon: MdInsights },
+        onBc && !bcPages.length && { name: 'business-central', label: 'Business Central', meta: 'ERP reports', icon: MdInsights },
+        ...(onBc ? bcPages.map((page) => ({
+            name: `bc-${page.key}`, to: `business-central?tab=${page.key}`, label: page.nav || page.label, meta: 'Business Central',
+            icon: BC_ICONS[page.key] || MdInsights, current: bcCurrent === page.key,
+        })) : []),
         hasModuleAccess('settings') && { name: 'settings', label: 'Settings', meta: 'Control room', icon: RiSettings2Fill }
     ].filter(Boolean)
 
@@ -497,7 +543,9 @@ const SideNav = () => {
 
     const groups = NAV_GROUPS
         // 'hrm' stands for the single HRM entry or every HRM page, in HRM's own order.
-        .map(([title, names]) => [title, names.flatMap((name) => (name === 'hrm' ? navItems.filter((item) => item.name === 'hrm' || item.name.startsWith('hrm-')) : [navItems.find((item) => item.name === name)])).filter(Boolean)])
+        .map(([title, names]) => [title, names.flatMap((name) => (name === 'hrm' ? navItems.filter((item) => item.name === 'hrm' || item.name.startsWith('hrm-'))
+            : name === 'business-central' ? navItems.filter((item) => item.name === 'business-central' || item.name.startsWith('bc-'))
+                : [navItems.find((item) => item.name === name)])).filter(Boolean)])
         .filter(([, items]) => items.length)
 
     const connection = connectivitySignal ? 'Online' : 'Offline'

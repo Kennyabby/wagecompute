@@ -1,6 +1,7 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import ContextProvider from '../../Resources/ContextProvider'
 import BusinessCentral from './BusinessCentral'
+import { BC_TABS_EVENT } from './bcTabs'
 
 // The PDF library needs browser features the test environment lacks, and
 // nothing here exports a file.
@@ -24,6 +25,8 @@ const makeServer = () => {
         if (endpoint === 'bc/lookups') return { ok: true, lookups: { hasBranch: false, branchesKnown: true, items: [], locations: [], categories: [] } }
         if (endpoint === 'bc/dashboard') return { ok: true, dashboard: { comparedWith: { days: 30 }, kpis: [{ key: 'sales', label: `Sales of ${body?.connectionId || 'primary'}`, value: 1, format: 'money' }], charts: [], lists: { lowStock: [], idleStock: [] }, missing: [] } }
         if (endpoint === 'bc/live/status') return { ok: true, live: state.live }
+        // The Reports page lists what it can run before anything else.
+        if (endpoint === 'bc/reports') return { ok: true, reports: [], pinned: [], domains: [] }
         return { ok: true }
     })
     return { state, fetchServer }
@@ -50,6 +53,21 @@ beforeEach(() => {
 })
 afterEach(() => { jest.useRealTimers() })
 
+// The page's own title names the open page, since the pages are listed in
+// the sidebar and the page has no tabs of its own.
+const pageTitle = (name) => screen.findByText(name, { selector: 'main.bcx > .ux-head .ux-title' })
+// What a sidebar entry does: changes the address and tells the page.
+const openFromSidebar = (key) => act(() => {
+    window.history.pushState(null, '', `/business-central?tab=${key}`)
+    window.dispatchEvent(new Event('bc:url'))
+})
+// The page lists we hand to the sidebar, newest last.
+let heard = []
+const hear = (event) => heard.push(event.detail.map((entry) => entry.label))
+beforeEach(() => { heard = []; window.addEventListener(BC_TABS_EVENT, hear) })
+afterEach(() => window.removeEventListener(BC_TABS_EVENT, hear))
+const listenForSidebar = () => ({ last: () => heard[heard.length - 1] })
+
 test('connections can be switched, and each request names the one chosen', async () => {
     const server = makeServer()
     mountModule(server)
@@ -59,7 +77,7 @@ test('connections can be switched, and each request names the one chosen', async
 
     fireEvent.change(switcher, { target: { value: 'c2' } })
     expect(await screen.findByText('Sales of c2')).toBeInTheDocument()
-    expect(screen.getByText('Drinks factory: Jazmyne Drinks')).toBeInTheDocument()
+    expect(screen.getByText('Business Central, Drinks factory: Jazmyne Drinks')).toBeInTheDocument()
     // Nothing asked after the switch still points at the first connection.
     const after = server.state.calls.slice(server.state.calls.findIndex((call) => call.connectionId === 'c2'))
     expect(after.every((call) => call.connectionId === 'c2')).toBe(true)
@@ -149,49 +167,43 @@ test('changes found in Business Central are announced and the figures reloaded',
 test('each tab has its own address, a refresh lands on it, and Back returns to the one before', async () => {
     const server = makeServer()
     mountModule(server)
-    const tabs = within(await screen.findByRole('tablist', { name: 'Business Central sections' }))
-    expect(tabs.getByRole('tab', { name: 'Dashboard' })).toHaveAttribute('aria-selected', 'true')
+    expect(await pageTitle('Dashboard')).toBeInTheDocument()
     // The default tab leaves the address clean.
     expect(window.location.search).toBe('')
 
-    fireEvent.click(tabs.getByRole('tab', { name: 'Reports' }))
-    expect(window.location.search).toBe('?tab=reports')
-    fireEvent.click(tabs.getByRole('tab', { name: 'E-Invoicing' }))
-    expect(window.location.search).toBe('?tab=einvoice')
+    openFromSidebar('reports')
+    expect(await pageTitle('Reports')).toBeInTheDocument()
+    openFromSidebar('einvoice')
+    expect(await pageTitle('E-Invoicing')).toBeInTheDocument()
 
     // Back, as the browser does it.
     act(() => {
         window.history.replaceState(null, '', '/business-central?tab=reports')
         window.dispatchEvent(new PopStateEvent('popstate'))
     })
-    expect(tabs.getByRole('tab', { name: 'Reports' })).toHaveAttribute('aria-selected', 'true')
+    expect(await pageTitle('Reports')).toBeInTheDocument()
 })
 
 test('opening the module at a tab address opens that tab', async () => {
     window.history.replaceState(null, '', '/business-central?tab=bank')
     const server = makeServer()
     mountModule(server)
-    const tabs = within(await screen.findByRole('tablist', { name: 'Business Central sections' }))
-    expect(tabs.getByRole('tab', { name: 'Bank statements' })).toHaveAttribute('aria-selected', 'true')
+    expect(await pageTitle('Bank statements')).toBeInTheDocument()
 })
 
 test('an address with a tab that does not exist falls back to the dashboard', async () => {
     window.history.replaceState(null, '', '/business-central?tab=nonsense')
     const server = makeServer()
     mountModule(server)
-    const tabs = within(await screen.findByRole('tablist', { name: 'Business Central sections' }))
-    expect(tabs.getByRole('tab', { name: 'Dashboard' })).toHaveAttribute('aria-selected', 'true')
+    expect(await pageTitle('Dashboard')).toBeInTheDocument()
 })
 
 test('a report opened with filters keeps them in the address, so a refresh opens it the same way', async () => {
     window.history.replaceState(null, '', `/business-central?tab=reports&report=accountSection&preset=${encodeURIComponent(JSON.stringify({ from: '2026-09-01', to: '2026-09-30', section: 'expenses' }))}`)
     const server = makeServer()
     mountModule(server)
-    const tabs = within(await screen.findByRole('tablist', { name: 'Business Central sections' }))
-    expect(tabs.getByRole('tab', { name: 'Reports' })).toHaveAttribute('aria-selected', 'true')
-    // Leaving the tab drops the report and its filters together.
-    fireEvent.click(tabs.getByRole('tab', { name: 'Dashboard' }))
-    expect(window.location.search).toBe('')
+    expect(await pageTitle('Reports')).toBeInTheDocument()
+    expect(window.location.search).toContain('report=accountSection')
 })
 
 test('document classes are found in the data, then named and saved', async () => {
@@ -219,43 +231,35 @@ test('document classes are found in the data, then named and saved', async () =>
     await waitFor(() => expect(alerts.some((message) => /3 document class/.test(message))).toBe(true))
 })
 
-test('a user sees only the tabs and buttons their access allows', async () => {
+test('a user sees only the pages and buttons their access allows', async () => {
     const server = makeServer()
     server.state.access = { admin: false, saved: true, tabs: ['reports'], actions: [], reports: { all: false, custom: false, domains: ['inventory'], keys: [] } }
+    const sent = listenForSidebar()
     mountModule(server)
-    const tabs = await screen.findByRole('tablist', { name: 'Business Central sections' })
-    expect(within(tabs).getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Reports'])
+    await waitFor(() => expect(sent.last()).toEqual(['Reports']))
     expect(screen.queryByRole('button', { name: 'Read everything again' })).not.toBeInTheDocument()
     // The dashboard was asked for by nobody: the user may not open it.
     expect(server.state.calls.some((call) => call.endpoint === 'bc/dashboard')).toBe(false)
 })
 
-test('an admin gets the Access tab', async () => {
+test('an admin gets the Access page, and the page has no row of tabs of its own', async () => {
     const server = makeServer()
+    const sent = listenForSidebar()
     mountModule(server)
-    const tabs = await screen.findByRole('tablist', { name: 'Business Central sections' })
-    expect(within(tabs).getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
+    await waitFor(() => expect(sent.last()).toEqual([
         'Dashboard', 'Transactions', 'Reports', 'Bank statements', 'E-Invoicing', 'Accountability', 'Data', 'Connection', 'Access',
-    ])
+    ]))
+    expect(screen.queryByRole('tablist', { name: 'Business Central sections' })).not.toBeInTheDocument()
 })
 
-test('stored connections include the Changes and Data Sync sections', async () => {
+test('stored connections include the Changes and Data Sync pages', async () => {
     const server = makeServer()
     server.state.storageMode = 'stored'
+    const sent = listenForSidebar()
     mountModule(server)
-    const tabs = await screen.findByRole('tablist', { name: 'Business Central sections' })
-    expect(within(tabs).getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
+    await waitFor(() => expect(sent.last()).toEqual([
         'Dashboard', 'Transactions', 'Reports', 'Bank statements', 'E-Invoicing', 'Changes', 'Accountability', 'Data Sync', 'Connection', 'Access',
-    ])
-})
-
-test('the mobile section picker opens the selected page and updates its address', async () => {
-    const server = makeServer()
-    mountModule(server)
-    fireEvent.change(await screen.findByRole('combobox', { name: 'Business Central sections' }), { target: { value: 'reports' } })
-    expect(window.location.search).toBe('?tab=reports')
-    const tabs = await screen.findByRole('tablist', { name: 'Business Central sections' })
-    expect(within(tabs).getByRole('tab', { name: 'Reports' })).toHaveAttribute('aria-selected', 'true')
+    ]))
 })
 
 test('a synced stored copy shows its dashboard while the sync status is still loading, never the first-sync message', async () => {

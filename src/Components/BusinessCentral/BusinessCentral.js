@@ -4,7 +4,7 @@ import '../Shared/ui/kit.css'
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import ContextProvider from '../../Resources/ContextProvider'
 import { IoAdd, IoArrowBack, IoSync } from 'react-icons/io5'
-import { Button, Card, LoadFailed, Loading, Notice, SectionHead, Tabs } from '../Shared/ui/kit'
+import { Button, Card, LoadFailed, Loading, Notice, SectionHead } from '../Shared/ui/kit'
 import { createBcApi } from './bcApi'
 import { formatAgo, companyLabel, connectionLabel } from './bcFormat'
 import BCDashboard from './BCDashboard'
@@ -20,23 +20,14 @@ import BCConnection from './BCConnection'
 import BCDocClasses from './BCDocClasses'
 import BCAccessUsers from './BCAccessUsers'
 import BCTransfer from './BCTransfer'
-import { BCAccessProvider, makeAccess } from './bcAccess'
+import { BCAccessProvider } from './bcAccess'
+import { BC_TABS_EVENT, bcAccessOf, bcActiveTab, bcTabsFor, rememberConnection, rememberedConnection } from './bcTabs'
 import { SUB_KEYS, updateUrl, useUrlState } from './bcUrl'
 import { confirmAction } from '../../Resources/confirmAction'
 
 const POLL_MS = 5000
 // How often Business Central is looked at for changes while the module is open.
 const LIVE_POLL_MS = 45000
-const CHOSEN_CONNECTION = 'bc.connectionId'
-
-// Which connection this browser last used. Storage can be unavailable (a
-// private window, blocked site data), in which case the primary is used.
-const rememberedConnection = () => {
-    try { return window.localStorage.getItem(CHOSEN_CONNECTION) || '' } catch (failure) { return '' }
-}
-const rememberConnection = (id) => {
-    try { if (id) window.localStorage.setItem(CHOSEN_CONNECTION, id); else window.localStorage.removeItem(CHOSEN_CONNECTION) } catch (failure) { /* not remembered, nothing else lost */ }
-}
 
 // "12 new, 3 changed and 1 removed" across a batch of changes.
 const summariseChanges = (changes) => {
@@ -305,10 +296,18 @@ const BusinessCentral = () => {
         if (branchesPending) loadLookups()
     }, [branchesPending, loadLookups])
 
+    // Each page has its own sidebar entry, so the page has no row of tabs.
+    // The sidebar is told whenever the list changes.
+    const navTabs = info ? bcTabsFor(info) : null
+    const navKeys = navTabs ? navTabs.map((entry) => `${entry.key}:${entry.label}`).join('|') : null
+    useEffect(() => {
+        if (navTabs) window.dispatchEvent(new CustomEvent(BC_TABS_EVENT, { detail: navTabs }))
+    }, [navKeys]) // eslint-disable-line react-hooks/exhaustive-deps
+
     if (loadError && !info) {
         return (
             <main className='ux bcx'>
-                <SectionHead title='Business Central Reports' description={'Ledgers, items and documents from your Business Central server, as dashboards and reports.'} />
+                <SectionHead title='Business Central' description={'Ledgers, items and documents from your Business Central server, as dashboards and reports.'} />
                 <Card><LoadFailed onRetry={refreshAll}>{loadError}</LoadFailed></Card>
             </main>
         )
@@ -316,7 +315,7 @@ const BusinessCentral = () => {
     if (!info) {
         return (
             <main className='ux bcx'>
-                <SectionHead title='Business Central Reports' description={'Ledgers, items and documents from your Business Central server, as dashboards and reports.'} />
+                <SectionHead title='Business Central' description={'Ledgers, items and documents from your Business Central server, as dashboards and reports.'} />
                 <Card><Loading label='Connecting to Business Central' /></Card>
             </main>
         )
@@ -324,7 +323,7 @@ const BusinessCentral = () => {
 
     const { connection, datasets, secretsConfigured } = info
     // What this user may do here. The Connection tab is what an admin had.
-    const access = makeAccess(info.access || (info.canManage ? null : { admin: false, tabs: ['dashboard', 'transactions', 'reports', 'bank', 'einvoice', 'changes', 'data'], actions: [], reports: { all: true, custom: true } }))
+    const access = bcAccessOf(info)
     const canManage = access.canTab('connection')
     const connections = info.connections || []
     // In live mode there is no sync time. The reload signal is the count of
@@ -382,7 +381,7 @@ const BusinessCentral = () => {
     if (!connection) {
         return (
             <main className='ux bcx'>
-                <SectionHead title='Business Central Reports' description={'Ledgers, items and documents from your Business Central server, as dashboards and reports.'} />
+                <SectionHead title='Business Central' description={'Ledgers, items and documents from your Business Central server, as dashboards and reports.'} />
                 {canManage ? connectionPage : (
                     <Notice title='Business Central is not connected yet'>An admin sets up the connection on this page. Ask one to add it.</Notice>
                 )}
@@ -394,29 +393,14 @@ const BusinessCentral = () => {
     if (adding) {
         return (
             <main className='ux bcx'>
-                <SectionHead title='Business Central Reports' description='Add a connection' actions={<Button onClick={() => setAdding(false)}><IoArrowBack /> Back to {connectionLabel(connection)}</Button>} />
+                <SectionHead title='Business Central' description='Add a connection' actions={<Button onClick={() => setAdding(false)}><IoArrowBack /> Back to {connectionLabel(connection)}</Button>} />
                 {addConnectionPage}
             </main>
         )
     }
 
-    const tabs = [
-        { key: 'dashboard', label: 'Dashboard' },
-        { key: 'transactions', label: 'Transactions' },
-        { key: 'reports', label: 'Reports' },
-        { key: 'bank', label: 'Bank statements' },
-        { key: 'einvoice', label: 'E-Invoicing' },
-        // The change log compares Business Central with a stored copy, so it
-        // only exists when there is one.
-        ...(stored ? [{ key: 'changes', label: 'Changes' }] : []),
-        { key: 'accountability', label: 'Accountability' },
-        { key: 'data', label: stored ? 'Data Sync' : 'Data' },
-        ...(canManage ? [{ key: 'connection', label: 'Connection' }] : []),
-        // Who may do what in the module: for admins.
-        ...(access.admin ? [{ key: 'access', label: 'Access' }] : []),
-    ].filter((entry) => entry.key === 'access' || entry.key === 'connection' || access.canTab(entry.key))
-    // A tab the user may not open falls back to the first one they may.
-    const activeTab = tabs.some((entry) => entry.key === tab) ? tab : (tabs[0]?.key || '')
+    const tabs = navTabs
+    const activeTab = bcActiveTab(tabs, tab)
     const wantsData = ['dashboard', 'reports', 'transactions', 'bank'].includes(activeTab)
     const notDiscovered = !connection.company || !connection.discoveredAt
     const needsFirstSync = stored && !hasData
@@ -429,8 +413,8 @@ const BusinessCentral = () => {
         <BCAccessProvider value={access}>
             <main className='ux bcx'>
                 <SectionHead
-                    title='Business Central Reports'
-                    description={company}
+                    title={tabs.find((entry) => entry.key === activeTab)?.label || 'Business Central'}
+                    description={`Business Central, ${company}`}
                     actions={(
                         <>
                             {switcher}
@@ -452,7 +436,6 @@ const BusinessCentral = () => {
                         It cannot be used here. {access.admin ? 'Remove this connection on the Connection tab, or ask that workspace for a transfer code.' : 'Ask an admin.'}
                     </Notice>
                 )}
-                {tabs.length > 0 && <Tabs label='Business Central sections' items={tabs} value={activeTab} onChange={setTab} />}
 
                 <div className='bc-main' id='bc-main'>
                     {wantsData && notDiscovered && (
