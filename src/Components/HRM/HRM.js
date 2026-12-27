@@ -1,7 +1,8 @@
 import { useCallback, useContext, useEffect, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import ContextProvider from '../../Resources/ContextProvider'
 import { uploadFile } from '../../Resources/ClientServerAPIConn/API/fileCrudApi'
-import { Card, Empty, LoadFailed, Loading, SectionHead, Tabs } from '../Shared/ui/kit'
+import { Card, Empty, LoadFailed, Loading, SectionHead } from '../Shared/ui/kit'
 import { useKept, withPlace } from '../Shared/ui/place'
 import HrmAccess from './HrmAccess'
 import HrmAttendance, { seesAttendanceTab } from './HrmAttendance'
@@ -23,7 +24,7 @@ const opensDashboard = (me) => me.superAdmin || hasRole(me, 'hr_admin', 'finance
  * Where someone lands on their first visit (plan U7): HR and finance on the
  * dashboard, managers on what is waiting for them, staff on My HR.
  */
-const landingOf = (me, tabs) => {
+export const landingOf = (me, tabs) => {
     const has = (key) => tabs.some((item) => item.key === key)
     if (!me) return tabs[0]?.key
     if ((me.superAdmin || hasRole(me, 'hr_admin', 'finance_manager')) && has('dashboard')) return 'dashboard'
@@ -33,6 +34,31 @@ const landingOf = (me, tabs) => {
     // link one, so land on the first tab that does work for this person.
     return (tabs.find((item) => item.key !== 'me') || tabs[0])?.key
 }
+
+/**
+ * The HRM pages this person holds, in the order the sidebar lists them. The
+ * sidebar (SideNav.js) and this page read the same list, so a page shows in
+ * one exactly when it opens in the other. `nav` is the sidebar's name where
+ * the page's own name would clash with another module's, such as Dashboard.
+ * The server checks every route again, so a page listed by mistake is still
+ * refused.
+ */
+export const hrmTabsFor = (me) => (me ? [
+    ...(opensDashboard(me) ? [{ key: 'dashboard', label: 'Dashboard', nav: 'HR dashboard' }] : []),
+    // Shown to everyone. A sign-in not linked to an employee record sees how
+    // to link it, since an owner or admin with no record would otherwise
+    // never find the self-service page at all.
+    { key: 'me', label: 'My HR' },
+    ...(readsPeople(me) || readsAllDocuments(me) || readsAllAppraisals(me) ? [{ key: 'employees', label: 'Employees' }] : []),
+    ...(LIST_TABS.some((item) => holds(me, { departments: 'department_management', designations: 'designation_management', locations: 'department_management', levels: 'level_management', housingLevels: 'housing_cost_level_management', banks: 'bank_management', docTypes: 'document_type_management', leaveTypes: 'leave_type_management', holidays: 'holiday_management' }[item.key])) || hasRole(me, 'super_admin', 'hr_admin', 'finance_manager') ? [{ key: 'lists', label: 'Lists', nav: 'HR lists' }] : []),
+    ...(seesAttendanceTab(me) ? [{ key: 'attendance', label: 'Attendance' }] : []),
+    ...(seesApprovals(me) ? [{ key: 'approvals', label: 'Approvals' }] : []),
+    ...(seesLeaveTab(me) ? [{ key: 'leave', label: 'Leave' }] : []),
+    ...(readsPayroll(me) ? [{ key: 'payroll', label: 'Payroll' }] : []),
+    ...(seesLoansTab(me) ? [{ key: 'loans', label: 'Loans' }] : []),
+    { key: 'salary', label: 'Salary and tax' },
+    ...(holds(me, 'user_management') || holds(me, 'audit_log_view') || hasRole(me, 'super_admin', 'hr_admin') ? [{ key: 'access', label: 'Access', nav: 'HR access' }] : []),
+] : [])
 
 /**
  * The HRM module (wageserver/UserModule/HRM). Which tabs show comes from
@@ -65,29 +91,26 @@ const HRM = () => {
     }
     useEffect(() => { loadMe() }, [company]) // eslint-disable-line react-hooks/exhaustive-deps
 
-    const tabs = me ? [
-        ...(opensDashboard(me) ? [{ key: 'dashboard', label: 'Dashboard' }] : []),
-        // Shown to everyone. A sign-in not linked to an employee record sees how
-        // to link it, since an owner or admin with no record would otherwise
-        // never find the self-service page at all.
-        { key: 'me', label: 'My HR' },
-        ...(readsPeople(me) || readsAllDocuments(me) || readsAllAppraisals(me) ? [{ key: 'employees', label: 'Employees' }] : []),
-        ...(LIST_TABS.some((item) => holds(me, { departments: 'department_management', designations: 'designation_management', locations: 'department_management', levels: 'level_management', housingLevels: 'housing_cost_level_management', banks: 'bank_management', docTypes: 'document_type_management', leaveTypes: 'leave_type_management', holidays: 'holiday_management' }[item.key])) || hasRole(me, 'super_admin', 'hr_admin', 'finance_manager') ? [{ key: 'lists', label: 'Lists' }] : []),
-        ...(seesAttendanceTab(me) ? [{ key: 'attendance', label: 'Attendance' }] : []),
-        ...(seesApprovals(me) ? [{ key: 'approvals', label: 'Approvals' }] : []),
-        ...(seesLeaveTab(me) ? [{ key: 'leave', label: 'Leave' }] : []),
-        ...(readsPayroll(me) ? [{ key: 'payroll', label: 'Payroll' }] : []),
-        ...(seesLoansTab(me) ? [{ key: 'loans', label: 'Loans' }] : []),
-        { key: 'salary', label: 'Salary and tax' },
-        ...(holds(me, 'user_management') || holds(me, 'audit_log_view') || hasRole(me, 'super_admin', 'hr_admin') ? [{ key: 'access', label: 'Access' }] : []),
-    ] : []
+    // Each HRM page is opened from the sidebar, which changes ?tab= without
+    // opening HRM afresh, so the page follows the address.
+    const location = useLocation()
+    const navigate = useNavigate()
+    const asked = new URLSearchParams(location.search).get('tab') || ''
+    useEffect(() => { if (asked && asked !== tab) setTab(asked) }, [asked]) // eslint-disable-line react-hooks/exhaustive-deps
+    const open = (key) => navigate(`/hrm?tab=${key}`)
+
+    const tabs = hrmTabsFor(me)
     const current = tabs.some((item) => item.key === tab) ? tab : landingOf(me, tabs)
+    // A first visit lands where the person's templates point; the address is
+    // brought in line so the sidebar marks that page.
+    useEffect(() => { if (current && asked !== current && !tabs.some((item) => item.key === asked)) navigate(`/hrm?tab=${current}`, { replace: true }) }, [current]) // eslint-disable-line react-hooks/exhaustive-deps
+    const page = tabs.find((item) => item.key === current)
 
     const props = { me, ask, say }
     return (
         <main className='ux hrm'>
             <SectionHead
-                title='HRM'
+                title={page ? (page.key === 'me' ? 'My HR' : page.nav || page.label) : 'HRM'}
                 description={me ? `${me.superAdmin ? 'You hold every HRM permission.' : me.locations ? 'You see the staff at your own locations.' : 'You see what your HRM permissions allow.'}` : 'People, pay and access.'}
             />
             {load === 'loading' ? <Card><Loading label='Opening HRM' rows={5} /></Card>
@@ -95,8 +118,7 @@ const HRM = () => {
                     : !current ? <Card><Empty title='Nothing here for you yet'>An HR super admin gives HRM permissions on the Access tab.</Empty></Card>
                         : (
                             <>
-                                <Tabs label='HRM' items={tabs} value={current} onChange={setTab} />
-                                {current === 'dashboard' ? <HrmDashboard ask={ask} onOpen={setTab} />
+                                {current === 'dashboard' ? <HrmDashboard ask={ask} onOpen={open} />
                                     : current === 'me' ? (me.employee
                                         ? <HrmMyHR {...props} fileSrc={fileSrc} company={companyRecord} logoUrl={centralCompany?.logoUrl || ''} />
                                         : (

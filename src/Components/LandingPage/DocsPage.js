@@ -505,7 +505,7 @@ const DocsPage = () => {
         return (
           <article className="docs-article">
             <h1>HRM Module</h1>
-            <p>HRM is the advanced HR module. A workspace uses either basic HR or HRM. On a workspace moved to HRM, one HRM entry in the menu takes the place of the basic HR pages.</p>
+            <p>HRM is the advanced HR module. A workspace uses either basic HR or HRM. On a workspace moved to HRM, each HRM page you hold is listed in the sidebar under People, in place of the basic HR pages.</p>
 
             <h3>Access inside HRM</h3>
             <ul>

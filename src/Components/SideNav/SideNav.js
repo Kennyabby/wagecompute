@@ -5,7 +5,7 @@ import { BiSolidDashboard, BiMenu } from "react-icons/bi";
 import { BsTable } from "react-icons/bs";
 import { FaUsers, FaHotel, FaBoxes, FaHandshake, FaUserTie } from "react-icons/fa";
 import { SiPayloadcms } from "react-icons/si";
-import { MdInventory, MdClose, MdSubject, MdDeliveryDining, MdLogout, MdInsights, MdChevronLeft, MdChevronRight, MdPointOfSale } from "react-icons/md";
+import { MdInventory, MdClose, MdSubject, MdDeliveryDining, MdLogout, MdInsights, MdChevronLeft, MdChevronRight, MdPointOfSale, MdOutlineSpaceDashboard, MdPersonOutline, MdOutlineFactCheck, MdOutlineEventAvailable, MdOutlinePayments, MdOutlineAccountBalanceWallet, MdOutlineCalculate, MdOutlineListAlt, MdOutlineAdminPanelSettings, MdOutlineBadge, MdOutlineSchedule } from "react-icons/md";
 import { GiPayMoney, GiPlayerTime, GiBuyCard, GiExpense } from "react-icons/gi";
 import { RiSettings2Fill } from "react-icons/ri";
 import { TbReportMoney } from "react-icons/tb";
@@ -15,12 +15,20 @@ import { loadPendingChanges } from '../../Resources/offlineDb';
 import applogo from '../../Resources/assets/images/enterprisecompute.png'
 import NotificationCentre, { NotificationBell } from '../Notifications/NotificationCentre'
 import useNotifications from '../Notifications/useNotifications'
+import { hrmTabsFor } from '../HRM/HRM'
 import '../Shared/ui/kit.css'
 import './SideNav.css'
 
 // Below this the menu is a drawer opened by the round button. Matches the
 // breakpoint in SideNav.css.
 const DRAWER = '(max-width: 1024px)'
+
+// Each HRM page has its own entry, so the HRM page needs no row of tabs.
+const HRM_ICONS = {
+    dashboard: MdOutlineSpaceDashboard, me: MdPersonOutline, employees: MdOutlineBadge, approvals: MdOutlineFactCheck,
+    attendance: MdOutlineSchedule, leave: MdOutlineEventAvailable, payroll: MdOutlinePayments, loans: MdOutlineAccountBalanceWallet,
+    salary: MdOutlineCalculate, lists: MdOutlineListAlt, access: MdOutlineAdminPanelSettings,
+}
 
 // The order modules are listed in, by what they are for. A group with nothing
 // the user may open is left out, heading included.
@@ -93,6 +101,20 @@ const SideNav = () => {
         const curloc = location.pathname.slice(1,)
         setCurPath(curloc)
     }, [location])
+    const curTab = new URLSearchParams(location.search).get('tab') || ''
+
+    // Which HRM pages this person holds, from the server (hrm/access/me), so
+    // the sidebar lists the same pages HRM opens. Until it answers, or if it
+    // cannot (outside the workplace network, say), one HRM entry stands in.
+    const onHrm = (enabledModules || []).includes('hrm-employees')
+    const [hrmMe, setHrmMe] = useState(null)
+    useEffect(() => {
+        if (!onHrm || !company || !fetchServer) { setHrmMe(null); return undefined }
+        let live = true
+        fetchServer('POST', {}, 'hrm/access/me', server).then((resp) => { if (live) setHrmMe(resp && !resp.err && resp.keys ? resp : null) }).catch(() => { if (live) setHrmMe(null) })
+        return () => { live = false }
+    }, [onHrm, company]) // eslint-disable-line react-hooks/exhaustive-deps
+    const hrmPages = hrmTabsFor(hrmMe)
 
     useEffect(() => {
         if (!company || !fetchServer) return undefined
@@ -352,7 +374,11 @@ const SideNav = () => {
         // Only on a workspace that switched to HRM. HRM permissions are its
         // own, held on the server, so everyone there sees the entry and the
         // page shows what they hold.
-        (enabledModules || []).includes('hrm-employees') && { name: 'hrm', label: 'HRM', meta: 'People and pay', icon: FaUserTie },
+        onHrm && !hrmPages.length && { name: 'hrm', label: 'HRM', meta: 'People and pay', icon: FaUserTie },
+        ...(onHrm ? hrmPages.map((page) => ({
+            name: `hrm-${page.key}`, to: `hrm?tab=${page.key}`, label: page.key === 'me' ? 'My HR' : page.nav || page.label, meta: 'HRM',
+            icon: HRM_ICONS[page.key] || FaUserTie, current: curPath === 'hrm' && curTab === page.key,
+        })) : []),
         hasModuleAccess('inventory') && {
             name: 'inventory',
             label: 'Inventory',
@@ -431,7 +457,7 @@ const SideNav = () => {
     // something pending AND a requester whose own request just got
     // approved), rendered as two separate small indicators, never merged
     // into one count.
-    const renderNavItem = ({ name, label, meta, icon: Icon, badge, approvedBadge, action }) => {
+    const renderNavItem = ({ name, to, current, label, meta, icon: Icon, badge, approvedBadge, action }) => {
         const displayBadge = Number(badge || 0)
         const displayApproved = Number(approvedBadge || 0)
         // Offline Sync counts changes waiting to be sent, the others count approvals.
@@ -440,9 +466,9 @@ const SideNav = () => {
             <li key={name}>
                 <button
                     type='button'
-                    data-nav={name}
+                    data-nav={to || name}
                     className='nav-item'
-                    aria-current={curPath === name ? 'page' : undefined}
+                    aria-current={(current ?? curPath === name) ? 'page' : undefined}
                     aria-label={collapsed ? label : undefined}
                     title={collapsed ? undefined : meta}
                     onClick={action}
@@ -465,7 +491,8 @@ const SideNav = () => {
     }
 
     const groups = NAV_GROUPS
-        .map(([title, names]) => [title, names.map((name) => navItems.find((item) => item.name === name)).filter(Boolean)])
+        // 'hrm' stands for the single HRM entry or every HRM page, in HRM's own order.
+        .map(([title, names]) => [title, names.flatMap((name) => (name === 'hrm' ? navItems.filter((item) => item.name === 'hrm' || item.name.startsWith('hrm-')) : [navItems.find((item) => item.name === name)])).filter(Boolean)])
         .filter(([, items]) => items.length)
 
     const connection = connectivitySignal ? 'Online' : 'Offline'
