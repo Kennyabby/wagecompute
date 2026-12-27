@@ -153,16 +153,21 @@ const DocsPage = () => {
         return (
           <article className="docs-article">
             <h1>Forgot Password</h1>
-            <p>If you lose access to your account, our automated recovery system will help you get back in.</p>
-            
+            <p>Only the workspace owner, the admin who signed the company up, resets their password this way. Everyone else asks an admin to reset theirs in Team Access.</p>
+
             <div className="docs-step">
-              <h4>Trigger Recovery</h4>
-              <p>Click "Forgot Password" on the login screen and enter your email. A secure, one-time-use reset link will be generated.</p>
+              <h4>Enter the owner email</h4>
+              <p>Click "Forgot password" on the sign-in page. On your workspace&apos;s own address the owner email is all it asks for, and an email that is not this workspace&apos;s owner is told so. On the main site, an email that owns one workspace gets a code; one that owns several gets a list of them, so you can open the right one and ask from there.</p>
             </div>
 
             <div className="docs-step">
-              <h4>Email Verification</h4>
-              <p>The link is valid for 30 minutes. Check your spam folder if you do not see the email within 2 minutes.</p>
+              <h4>Enter the code</h4>
+              <p>The 6-digit code is valid for 10 minutes and allows 5 tries. Check your spam folder if it has not arrived within 2 minutes.</p>
+            </div>
+
+            <div className="docs-step">
+              <h4>Choose a new password and sign in</h4>
+              <p>Every session that used the old password is signed out. Signing in from the main site takes you on to your workspace. Repeated wrong emails or codes are blocked for 15 minutes.</p>
             </div>
           </article>
         )

@@ -1,10 +1,9 @@
-import "./Login.css";
 import { useState, useContext, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { IoEyeOutline, IoEyeOffOutline, IoPersonOutline, IoBusinessOutline } from 'react-icons/io5';
-import { HiShieldCheck, HiMail } from 'react-icons/hi';
+import { IoEyeOutline, IoEyeOffOutline } from 'react-icons/io5';
 import ContextProvider from '../../Resources/ContextProvider';
-import { motion, AnimatePresence } from "framer-motion";
+import { Button, Check, Field, Tag } from '../Shared/ui/kit';
+import SignShell from './SignShell';
 import applogo from '../../Resources/assets/images/enterprisecompute.png'
 import AuthNotify from '../../Resources/Notify/AuthNotify';
 import MODULE_ICONS from '../../Resources/moduleIcons';
@@ -296,412 +295,266 @@ const Signup = () => {
   useEffect(() => {
     storePath('signup')
     // set page title
-    document.title = "Signup | Enterprise Compute Central"
+    document.title = "Create a workspace | Enterprise Compute Central"
   }, [storePath])
 
+  const stage = isEmailVerified ? 3 : (showOtpStep ? 2 : 1)
+  const subdomainField = (hint) => (
+    <Field label={usageType === 'offline' ? 'Primary workspace address' : 'Workspace address'} hint={hint}>
+      <input
+        name="subdomain"
+        placeholder="my-company"
+        type="text"
+        value={field.subdomain}
+        onChange={(e) => {
+          const val = e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '');
+          setField(f => ({ ...f, subdomain: val }));
+        }}
+      />
+    </Field>
+  )
+  const passwordField = (
+    <div className="ux-field">
+      <label htmlFor="signup-password">Password</label>
+      <div className="sign-pass">
+        <input
+          id="signup-password"
+          className="ux-input"
+          name="password"
+          autoComplete="new-password"
+          type={showpass ? "text" : "password"}
+          value={field.password}
+          onChange={getFieldInput}
+        />
+        <Button variant="quiet" small iconOnly className="sign-pass-toggle" aria-label={showpass ? 'Hide password' : 'Show password'} onClick={() => SetShowpass(!showpass)}>
+          {showpass ? <IoEyeOffOutline /> : <IoEyeOutline />}
+        </Button>
+      </div>
+    </div>
+  )
+  // Shown under the address while it is checked, so the person knows before
+  // they submit whether the name is free.
+  const subdomainHint = !field.subdomain || field.subdomain.length < 3
+    ? `Your team signs in at ${field.subdomain || 'yourname'}.epxcentral.com.`
+    : isCheckingSubdomain ? 'Checking...'
+      : subdomainAvailable === true ? `Available: ${field.subdomain}.epxcentral.com`
+        : subdomainAvailable === false ? 'Already taken. Try another name.'
+          : `Your team signs in at ${field.subdomain}.epxcentral.com.`
+
   return (
-    <div className="login-page">
-      <div className="login-container">
-        <div className="login-side-form">
-          <motion.div
-            className="form-header"
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.1 }}
-          >
-            <div className="mobile-logo">
-              <div className="logo-link" onClick={() => Navigate('/')}>
-                <img src={applogo} alt="Logo" />
-              </div>
-            </div>
-            <h2>Create an Account</h2>
-            <p>
-              {!isEmailVerified && !showOtpStep && "Verify your email to start your free trial."}
-              {showOtpStep && !isEmailVerified && "Enter the verification code sent to your email."}
-              {isEmailVerified && "Complete your profile to transform your business today."}
-            </p>
-          </motion.div>
+    <>
+      <SignShell
+        wide
+        logo={applogo}
+        onLogo={() => Navigate('/')}
+        statement="Start with a 14-day free trial."
+        note="No card is needed to start. Every module is open during the trial."
+      >
+        <div>
+          <p className="sign-note">Step {stage} of 3</p>
+          <h1>Create your workspace</h1>
+          <p className="sign-muted">
+            {stage === 1 && 'Start by confirming your email address.'}
+            {stage === 2 && `Enter the 6-digit code we sent to ${field.emailid}.`}
+            {stage === 3 && 'Tell us about your business.'}
+          </p>
+        </div>
 
-          <div className="login-form">
-            {/* Step 1: Email Verification */}
-            <motion.div
-              className="input-group"
-              initial={{ opacity: 0, x: -10 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ delay: 0.3 }}
-              style={{ width: '100%' }}
-            >
-              <label>Email Address</label>
-              <div className="input-with-icon">
-                <HiMail className="icon" />
-                <input
-                  name="emailid"
-                  placeholder="work@company.com"
-                  type="email"
-                  readOnly={isEmailVerified}
-                  style={isEmailVerified ? { backgroundColor: 'rgba(23,56,41,0.05)', color: '#555' } : {}}
-                  value={field.emailid}
-                  onChange={getFieldInput}
-                />
-                {isEmailVerified && <span style={{ position: 'absolute', right: '12px', top: '50%', transform: 'translateY(-50%)', color: '#2b6a4b', fontWeight: 'bold', fontSize: '0.8rem' }}>Verified ✓</span>}
-              </div>
-              {!isEmailVerified && !showOtpStep && (
-                <button className="main-login-btn" onClick={handleSendSignupOTP} style={{ marginTop: '16px' }}>
-                  {signupStatus === "Sending Code..." ? "Sending..." : "Verify Email Address"}
-                </button>
-              )}
-            </motion.div>
-
-            {/* Step 2: OTP Entry */}
-            {showOtpStep && !isEmailVerified && (
-              <motion.div
-                className="recovery-card-wrap"
-                initial={{ opacity: 0, scale: 0.95 }}
-                animate={{ opacity: 1, scale: 1 }}
-              >
-                <label style={{ display: 'block', marginBottom: '15px', fontWeight: 700, fontSize: '13px', color: 'var(--login-primary)' }}>
-                  Enter 6-Digit Verification Code
-                </label>
-                <div className="otp-input-container">
+        {stage < 3 ? (
+          <form className="sign-stack" onSubmit={(e) => { e.preventDefault(); stage === 1 ? handleSendSignupOTP() : handleVerifySignupOTP() }}>
+            <Field label="Work email">
+              <input
+                name="emailid"
+                type="email"
+                autoComplete="email"
+                readOnly={stage === 2}
+                value={field.emailid}
+                onChange={getFieldInput}
+              />
+            </Field>
+            {stage === 1 ? (
+              <Button variant="primary" type="submit" className="sign-submit" disabled={signupStatus === "Sending Code..."}>
+                {signupStatus === "Sending Code..." ? "Sending..." : "Send code"}
+              </Button>
+            ) : (
+              <>
+                <Field label="Six-digit code">
                   <input
-                    className="otp-field"
-                    placeholder="000000"
-                    type="text"
+                    className="sign-otp"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
                     maxLength={6}
                     value={signupOtp}
                     onChange={(e) => setSignupOtp(e.target.value.replace(/[^0-9]/g, ''))}
                     autoFocus
                   />
-                </div>
-                <button 
-                  className="main-login-btn" 
-                  onClick={handleVerifySignupOTP} 
-                  disabled={isVerifying || signupOtp.length < 6} 
-                  style={{ marginTop: '20px' }}
-                >
-                  {isVerifying ? "Verifying..." : "Confirm Verification Code"}
-                </button>
-                <div className="resend-box">
-                  Didn't get the code? <span className="resend-link" onClick={handleSendSignupOTP}>Resend Code</span>
-                </div>
-              </motion.div>
+                </Field>
+                <Button variant="primary" type="submit" className="sign-submit" disabled={isVerifying || signupOtp.length < 6}>
+                  {isVerifying ? "Checking..." : "Confirm email"}
+                </Button>
+                <p className="sign-note">
+                  No code yet? <button type="button" className="sign-link" onClick={handleSendSignupOTP}>Send it again</button>
+                </p>
+              </>
             )}
+          </form>
+        ) : (
+          <form className="sign-stack" onSubmit={(e) => { e.preventDefault(); usageType === 'online' ? validateSignup() : handleOfflineRegister() }}>
+            <div className="sign-verified">
+              <span>{field.emailid}</span>
+              <Tag tone="good">Email confirmed</Tag>
+            </div>
 
-            {/* Step 2.5: Online vs Offline usage choice */}
-            {isEmailVerified && (
-              <div className="input-group" style={{ marginTop: '20px' }}>
-                <label>How will you use Enterprise Compute?</label>
-                <div style={{ display: 'flex', gap: '10px' }}>
-                  <button type="button" className="main-login-btn" onClick={() => setUsageType('online')}
-                    style={{ background: usageType === 'online' ? undefined : '#888' }}>
-                    Online (Hosted)
-                  </button>
-                  <button type="button" className="main-login-btn" onClick={() => setUsageType('offline')}
-                    style={{ background: usageType === 'offline' ? undefined : '#888' }}>
-                    Offline (Desktop App)
-                  </button>
-                </div>
+            <fieldset className="sign-choice">
+              <legend>How will you use Enterprise Compute?</legend>
+              <div className="sign-options">
+                <label className="sign-option">
+                  <input type="radio" name="usageType" checked={usageType === 'online'} onChange={() => setUsageType('online')} />
+                  <span><strong>Online</strong>Hosted for you. Sign in from any browser.</span>
+                </label>
+                <label className="sign-option">
+                  <input type="radio" name="usageType" checked={usageType === 'offline'} onChange={() => setUsageType('offline')} />
+                  <span><strong>Desktop app</strong>Runs on your own computer, paid yearly per module.</span>
+                </label>
               </div>
-            )}
+            </fieldset>
 
-            {/* Step 3: Full Registration Details */}
-            <AnimatePresence>
-              {isEmailVerified && usageType === 'online' && (
-                <motion.div
-                  initial={{ opacity: 0, height: 0 }}
-                  animate={{ opacity: 1, height: 'auto' }}
-                  transition={{ duration: 0.4 }}
-                  style={{ overflow: 'hidden' }}
-                >
-                  <div className="form-grid" style={{ marginTop: '20px' }}>
-                    <div className="input-group">
-                      <label>Company Name</label>
-                      <div className="input-with-icon">
-                        <IoBusinessOutline className="icon" />
-                        <input
-                          name="companyName"
-                          placeholder="Your Business Name"
-                          type="text"
-                          value={field.companyName}
-                          onChange={getFieldInput}
-                        />
-                      </div>
-                    </div>
+            {usageType === 'online' ? (
+              <>
+                <div className="sign-grid">
+                  <Field label="Business name">
+                    <input name="companyName" type="text" autoComplete="organization" value={field.companyName} onChange={getFieldInput} />
+                  </Field>
+                  {subdomainField(subdomainHint)}
+                  <Field label="Your full name">
+                    <input name="fullName" type="text" autoComplete="name" value={field.fullName} onChange={getFieldInput} />
+                  </Field>
+                  {passwordField}
+                  <Field label="Office address" wide>
+                    <input name="address" type="text" autoComplete="street-address" placeholder="Street, suite, unit" value={field.address} onChange={getFieldInput} />
+                  </Field>
+                </div>
+                <div className="sign-grid is-three">
+                  <Field label="City">
+                    <input name="city" type="text" placeholder="Port Harcourt" value={field.city} onChange={getFieldInput} />
+                  </Field>
+                  <Field label="State">
+                    <input name="state" type="text" placeholder="Rivers" value={field.state} onChange={getFieldInput} />
+                  </Field>
+                  <Field label="Country">
+                    <input name="country" type="text" value={field.country} onChange={getFieldInput} />
+                  </Field>
+                </div>
 
-                    <div className="input-group">
-                      <label>Workspace URL (Subdomain)</label>
-                      <div className="input-with-icon">
-                        <div className="icon" style={{ fontSize: '14px', fontWeight: 'bold' }}>ec/</div>
-                        <input
-                          name="subdomain"
-                          placeholder="my-company"
-                          type="text"
-                          style={{ paddingLeft: '45px', paddingRight: '40px' }}
-                          value={field.subdomain}
-                          onChange={(e) => {
-                            const val = e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '');
-                            setField(f => ({ ...f, subdomain: val }));
-                          }}
-                        />
-                        <div className="input-status-icon" style={{ position: 'absolute', right: '12px', top: '50%', transform: 'translateY(-50%)', display: 'flex' }}>
-                          {isCheckingSubdomain && <div className="spinner-small" />}
-                          {!isCheckingSubdomain && subdomainAvailable === true && <span style={{ color: '#2b6a4b' }}>✓</span>}
-                          {!isCheckingSubdomain && subdomainAvailable === false && <span style={{ color: '#d11212' }}>✕</span>}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="form-grid">
-                    <div className="input-group">
-                      <label>Full Name</label>
-                      <div className="input-with-icon">
-                        <IoPersonOutline className="icon" />
-                        <input
-                          name="fullName"
-                          placeholder="Your Full Name"
-                          type="text"
-                          value={field.fullName}
-                          onChange={getFieldInput}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="input-group">
-                      <label>Password</label>
-                      <div className="input-with-icon">
-                        <HiShieldCheck className="icon" />
-                        <input
-                          name="password"
-                          placeholder="Create a secure password"
-                          type={showpass ? "text" : "password"}
-                          value={field.password}
-                          onChange={getFieldInput}
-                        />
-                        <button className="toggle-pass" onClick={() => SetShowpass(!showpass)}>
-                          {showpass ? <IoEyeOffOutline /> : <IoEyeOutline />}
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="input-group">
-                    <label>Office Address</label>
-                    <div className="input-with-icon">
-                      <input
-                        name="address"
-                        style={{ padding: '0 20px' }}
-                        placeholder="Street, Suite, Unit"
-                        type="text"
-                        value={field.address}
-                        onChange={getFieldInput}
-                      />
-                    </div>
-                  </div>
-
-                  <div className="form-grid triple">
-                    <div className="input-group">
-                      <label>City</label>
-                      <div className="input-with-icon">
-                        <input
-                          name="city"
-                          style={{ padding: '0 20px' }}
-                          placeholder="Port Harcourt"
-                          type="text"
-                          value={field.city}
-                          onChange={getFieldInput}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="input-group">
-                      <label>State</label>
-                      <div className="input-with-icon">
-                        <input
-                          name="state"
-                          style={{ padding: '0 20px' }}
-                          placeholder="Rivers"
-                          type="text"
-                          value={field.state}
-                          onChange={getFieldInput}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="input-group">
-                      <label>Country</label>
-                      <div className="input-with-icon">
-                        <input
-                          name="country"
-                          style={{ padding: '0 20px' }}
-                          placeholder="Nigeria"
-                          type="text"
-                          value={field.country}
-                          onChange={getFieldInput}
-                        />
-                      </div>
-                    </div>
-                  </div>
-
-                  <fieldset className="input-group signup-hr-choice" style={{ marginTop: '16px', border: 0, padding: 0 }}>
-                    <legend style={{ fontWeight: 600, marginBottom: '8px' }}>People and pay</legend>
-                    <label style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', cursor: 'pointer', marginBottom: '8px' }}>
+                <fieldset className="sign-choice">
+                  <legend>People and pay</legend>
+                  <div className="sign-options is-stacked">
+                    <label className="sign-option">
                       <input type="radio" name="hrFamily" value="basic" checked={hrFamily === 'basic'} onChange={() => setHrFamily('basic')} />
-                      <span><strong>Basic Payroll</strong>: employees, attendance from clock files, and pay for days worked.</span>
+                      <span><strong>Basic Payroll</strong>Employees, attendance from clock files, and pay for days worked.</span>
                     </label>
-                    <label style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', cursor: 'pointer' }}>
+                    <label className="sign-option">
                       <input type="radio" name="hrFamily" value="advanced" checked={hrFamily === 'advanced'} onChange={() => setHrFamily('advanced')} />
-                      <span><strong>HRM</strong>: everything in basic, plus leave, loans, payslips by email, pension, PAYE, salary history and approvals by role. A workspace stays on HRM once it has it.</span>
+                      <span><strong>HRM</strong>Everything in basic, plus leave, loans, payslips by email, pension, PAYE, salary history and approvals by role. A workspace stays on HRM once it has it.</span>
                     </label>
-                  </fieldset>
+                  </div>
+                </fieldset>
 
-                  {/* Epsilon is a paid, per-seat add-on, this signup form has
-                      no general module picker (that's an intentional, narrow
-                      scope decision, see the Epsilon plan), just this one
-                      opt-in. Checking it never grants seats for free; it only
-                      sends a seat-count intent to signupNewCompany, which the
-                      new admin then pays for from Settings > Billing right
-                      after their first login (auto-redirected there). */}
-                  <div className="input-group epsilon-signup-optin" style={{ marginTop: '16px' }}>
-                    <label style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer' }}>
-                      <input
-                        type="checkbox"
-                        checked={wantsEpsilon}
-                        onChange={(e) => setWantsEpsilon(e.target.checked)}
-                      />
-                      <span>Add Epsilon AI Assistant (paid, billed per seat, and you'll pay after signup)</span>
-                    </label>
-                    {wantsEpsilon && (
-                      <div className="input-with-icon" style={{ marginTop: '10px', maxWidth: '160px' }}>
+                {/* Epsilon is a paid, per-seat add-on, this signup form has
+                    no general module picker (that's an intentional, narrow
+                    scope decision, see the Epsilon plan), just this one
+                    opt-in. Checking it never grants seats for free; it only
+                    sends a seat-count intent to signupNewCompany, which the
+                    new admin then pays for from Settings > Billing right
+                    after their first login (auto-redirected there). */}
+                <div className="sign-stack">
+                  <Check
+                    label="Add Epsilon, the AI assistant"
+                    note="Paid per seat. You pay for it after sign-up, from Settings, Billing."
+                    checked={wantsEpsilon}
+                    onChange={(e) => setWantsEpsilon(e.target.checked)}
+                  />
+                  {wantsEpsilon && (
+                    <div className="sign-seats">
+                      <Field label="Seats">
                         <input
                           type="number"
                           min="1"
                           max="500"
-                          style={{ padding: '0 20px' }}
                           value={twoDp(epsilonSeatsRequested)}
                           onChange={(e) => setEpsilonSeatsRequested(Math.max(1, Math.floor(Number(e.target.value) || 1)))}
                         />
-                        <span style={{ marginLeft: '8px', fontSize: '13px', color: '#667' }}>seat(s)</span>
-                      </div>
-                    )}
+                      </Field>
+                    </div>
+                  )}
+                </div>
+
+                <Button variant="primary" type="submit" className="sign-submit" disabled={signupStatus !== "Create Account"}>
+                  {signupStatus === "Create Account" ? "Create workspace" : signupStatus === "Creating Account..." ? "Creating workspace..." : signupStatus}
+                </Button>
+              </>
+            ) : (
+              <>
+                <div className="sign-grid">
+                  <Field label="Business name">
+                    <input name="companyName" type="text" autoComplete="organization" value={field.companyName} onChange={getFieldInput} />
+                  </Field>
+                  {subdomainField('Must match exactly what you enter when you create your first workspace in the desktop app.')}
+                  <Field label="Your full name">
+                    <input name="fullName" type="text" autoComplete="name" value={field.fullName} onChange={getFieldInput} />
+                  </Field>
+                  {passwordField}
+                </div>
+
+                <fieldset className="sign-choice">
+                  <legend>Modules, paid yearly</legend>
+                  {/* Epsilon excluded, it's never available on the offline/
+                      desktop build at all (no Anthropic key, no per-seat
+                      billing there), so it can't be offered as a yearly
+                      desktop license module. */}
+                  <div className="sign-modules">
+                    {desktopModules(moduleCatalog).filter(m => m.tier === 'standard' && m.key !== 'epsilon').map((m) => {
+                      const Icon = MODULE_ICONS[m.key]
+                      const needed = neededByNote(moduleCatalog, selectedModules, m.key)
+                      return (
+                        <label key={m.key} className="sign-module">
+                          <input type="checkbox" checked={selectedModules.includes(m.key)} disabled={!!needed} title={needed} onChange={() => toggleModule(m.key)} />
+                          {Icon ? <Icon className="sign-module-icon" aria-hidden="true" /> : null}
+                          <span>
+                            {m.name}
+                            <small className="ux-note">₦{(Number(offlinePricing[m.key]) || 0).toLocaleString()} a year</small>
+                            {needed ? <small className="ux-note">{needed}</small> : null}
+                          </span>
+                        </label>
+                      )
+                    })}
                   </div>
+                  {!moduleCatalog.length ? <p className="sign-note">Loading modules...</p> : null}
+                </fieldset>
+                <div className="sign-total">
+                  <span>Total a year</span>
+                  <strong>₦{offlineTotalNaira.toLocaleString()}</strong>
+                </div>
 
-                  <button className="main-login-btn" onClick={validateSignup} style={{ marginTop: '24px' }}>
-                    {signupStatus}
-                  </button>
-                </motion.div>
-              )}
+                <Button variant="primary" type="submit" className="sign-submit" disabled={isSubmittingOffline}>
+                  {isSubmittingOffline ? 'Opening payment...' : 'Continue to payment'}
+                </Button>
+              </>
+            )}
+          </form>
+        )}
 
-              {isEmailVerified && usageType === 'offline' && (
-                <motion.div
-                  initial={{ opacity: 0, height: 0 }}
-                  animate={{ opacity: 1, height: 'auto' }}
-                  transition={{ duration: 0.4 }}
-                  style={{ overflow: 'hidden' }}
-                >
-                  <div className="form-grid" style={{ marginTop: '20px' }}>
-                    <div className="input-group">
-                      <label>Company Name</label>
-                      <input name="companyName" type="text" placeholder="Your Business Name" value={field.companyName} onChange={getFieldInput} />
-                    </div>
-                    <div className="input-group">
-                      <label>Primary Workspace Subdomain</label>
-                      <input name="subdomain" type="text" placeholder="my-company"
-                        value={field.subdomain}
-                        onChange={(e) => {
-                          const val = e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '');
-                          setField(f => ({ ...f, subdomain: val }));
-                        }} />
-                      <p style={{ fontSize: '12px', color: '#777', marginTop: '4px' }}>
-                        Must match exactly what you enter when creating your first workspace in the desktop app.
-                      </p>
-                    </div>
-                  </div>
-                  <div className="form-grid">
-                    <div className="input-group">
-                      <label>Full Name</label>
-                      <input name="fullName" type="text" placeholder="Your Full Name" value={field.fullName} onChange={getFieldInput} />
-                    </div>
-                    <div className="input-group">
-                      <label>Password</label>
-                      <input name="password" type={showpass ? "text" : "password"} placeholder="Create a secure password" value={field.password} onChange={getFieldInput} />
-                    </div>
-                  </div>
+        <p className="sign-note">
+          Already have a workspace? <button type="button" className="sign-link" onClick={() => Navigate('/login')}>Sign in</button>
+        </p>
+      </SignShell>
 
-                  <div className="input-group" style={{ marginTop: '10px' }}>
-                    <label>Select Modules (yearly)</label>
-                    {/* Epsilon excluded, it's never available on the offline/
-                        desktop build at all (no Anthropic key, no per-seat
-                        billing there), so it can't be offered as a yearly
-                        desktop license module. */}
-                    <div className='module-picker-grid'>
-                      {desktopModules(moduleCatalog).filter(m => m.tier === 'standard' && m.key !== 'epsilon').map((m) => {
-                        const Icon = MODULE_ICONS[m.key]
-                        return (
-                          <label key={m.key} className='module-picker-chip'>
-                            <input type="checkbox" checked={selectedModules.includes(m.key)} disabled={!!neededByNote(moduleCatalog, selectedModules, m.key)} title={neededByNote(moduleCatalog, selectedModules, m.key)} onChange={() => toggleModule(m.key)} />
-                            {Icon && <span className='module-picker-icon'><Icon /></span>}
-                            <span className='module-picker-name'>{m.name}{neededByNote(moduleCatalog, selectedModules, m.key) && <small className='module-needed-note'>{neededByNote(moduleCatalog, selectedModules, m.key)}</small>}</span>
-                            <span className='module-picker-price'>₦{(Number(offlinePricing[m.key]) || 0).toLocaleString()}/yr</span>
-                          </label>
-                        )
-                      })}
-                    </div>
-                    <div style={{ marginTop: '12px', fontWeight: 'bold', textAlign: 'right' }}>
-                      Total: ₦{offlineTotalNaira.toLocaleString()}/yr
-                    </div>
-                  </div>
-
-                  <button className="main-login-btn" onClick={handleOfflineRegister} disabled={isSubmittingOffline} style={{ marginTop: '24px' }}>
-                    {isSubmittingOffline ? 'Redirecting to payment...' : 'Continue to Payment'}
-                  </button>
-                </motion.div>
-              )}
-            </AnimatePresence>
-
-            <div className="form-footer-note" style={{ textAlign: 'center', marginTop: '20px' }}>
-              <p>Already have an account? <span onClick={() => Navigate('/login')} style={{ color: 'var(--ec-secondary)', cursor: 'pointer', fontWeight: 'bold' }}>Sign in instead</span></p>
-            </div>
-          </div>
-        </div>
-
-        <div className="login-side-visual">
-          <div className="visual-overlay"></div>
-          <motion.div
-            className="visual-content"
-            initial={{ opacity: 0, scale: 0.9 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ duration: 1 }}
-          >
-            <div className="visual-logo-box">
-              <div className="logo-link" onClick={() => Navigate('/')}>
-                <img src={applogo} alt="Enterprise Compute" />
-              </div>
-            </div>
-            <h1>Join Enterprise Compute</h1>
-            <div className="visual-divider"></div>
-            <p>Run sales, stock, people and your accounts in one place, on records that agree with each other.</p>
-
-            <div className="visual-stats">
-              <div className="stat-item">
-                <span className="stat-num">14 Days</span>
-                <span className="stat-label">Free Trial</span>
-              </div>
-              <div className="stat-item">
-                <span className="stat-num">0 CC</span>
-                <span className="stat-label">Required</span>
-              </div>
-            </div>
-          </motion.div>
-        </div>
-      </div>
-
-      <AuthNotify 
-        message={signupMessage} 
-        type={signupMessageType} 
-        onClose={() => setSignupMessage("")} 
+      <AuthNotify
+        message={signupMessage}
+        type={signupMessageType}
+        onClose={() => setSignupMessage("")}
       />
-    </div>
+    </>
   );
 };
 

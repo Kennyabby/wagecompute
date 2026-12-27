@@ -1,12 +1,12 @@
-import "./Login.css";
 import TwoStepPrompt from './TwoStepPrompt'
 import { useState, useEffect, useContext, useRef, useCallback } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { IoEyeOutline, IoEyeOffOutline, IoFingerPrintOutline } from 'react-icons/io5';
-import { HiLogin, HiLogout, HiClock, HiArrowRight, HiShieldCheck } from 'react-icons/hi';
-import { MdOutlineKeyboardAlt, MdBackspace } from 'react-icons/md';
+import { IoEyeOutline, IoEyeOffOutline } from 'react-icons/io5';
+import { HiLogin, HiLogout, HiArrowRight } from 'react-icons/hi';
+import { MdBackspace } from 'react-icons/md';
 import ContextProvider from '../../Resources/ContextProvider';
-import { motion, AnimatePresence } from "framer-motion";
+import { Button, Dialog, Field } from '../Shared/ui/kit';
+import SignShell from './SignShell';
 import applogo from '../../Resources/assets/images/enterprisecompute.png'
 import AuthNotify from '../../Resources/Notify/AuthNotify';
 import { fetchPublicCompanyLogo } from '../../Resources/ClientServerAPIConn/fetchServer';
@@ -30,7 +30,7 @@ const Login = () => {
     emailid: "",
     password: "",
   });
-  const [signinStatus, setSigninStatus] = useState("Sign In")
+  const [signinStatus, setSigninStatus] = useState("Sign in")
   // Admins confirm sign-in with an authenticator code (TwoStepPrompt).
   const [twoStep, setTwoStep] = useState(null) // { step, challenge, enrolment, endpoint }
   const [twoStepBusy, setTwoStepBusy] = useState(false)
@@ -220,13 +220,13 @@ const Login = () => {
     window.sessionStorage.setItem(redeemKey, 'redeeming')
 
     const redeemHandoff = async () => {
-      setSigninStatus('Completing Sign In...')
+      setSigninStatus('Completing sign-in...')
       const resp = await fetchServer('POST', { handoffCode }, 'redeemTenantAdminHandoff', server)
       if (resp.err || !resp.ok || !resp.sessionId || !resp.db) {
         window.sessionStorage.removeItem(redeemKey)
         handoffRedeemRef.current = ''
         setLoginMessage(resp.mess || 'Admin login handoff expired. Please sign in again.')
-        setSigninStatus('Sign In')
+        setSigninStatus('Sign in')
         return
       }
 
@@ -241,7 +241,7 @@ const Login = () => {
       window.localStorage.setItem('sessn-id', resp.sessionId)
       window.sessionStorage.removeItem(redeemKey)
       window.history.replaceState(null, '', '/login')
-      setSigninStatus('Sign In')
+      setSigninStatus('Sign in')
       loadPage(resp.sessionId, requestedNext, { fresh: requestedNext === 'dashboard' })
     }
 
@@ -249,7 +249,7 @@ const Login = () => {
   }, [location.search, fetchServer, server, loadPage, requestedNext, setLoginMessage])
 
   const validateLogin = async () => {
-    setSigninStatus("Signing In...")
+    setSigninStatus("Signing in...")
     setLoginMessage("")
     const endpoint = isRootDomainLogin ? "authenticateTenantAdmin" : "authenticateUser"
     const resp = await fetchServer("POST", {
@@ -262,7 +262,7 @@ const Login = () => {
 
     if (resp.err) {
       setLoginMessage(resp.mess)
-      setSigninStatus("Sign In")
+      setSigninStatus("Sign in")
       setTimeout(() => {
         setLoginMessage("")
       }, 5000)
@@ -273,7 +273,7 @@ const Login = () => {
         }else{
           setLoginMessage(resp.mess)
         }
-        setSigninStatus("Sign In")
+        setSigninStatus("Sign in")
         setTimeout(() => {
           setLoginMessage("")
         }, 5000)
@@ -281,7 +281,7 @@ const Login = () => {
         setTwoStep({ step: resp.step, challenge: resp.challenge, enrolment: resp.enrolment || null, endpoint: `${endpoint}TwoStep` })
         setTwoStepMessage('')
         setField((field) => ({ ...field, password: '' }))
-        setSigninStatus("Sign In")
+        setSigninStatus("Sign in")
       } else {
         finishSignIn(resp)
       }
@@ -346,7 +346,7 @@ const Login = () => {
     setField((field) => {
       return ({ ...field, emailid: "", password: "" })
     })
-    setSigninStatus("Sign In")
+    setSigninStatus("Sign in")
     loadPage(idVal, requestedNext, { fresh: requestedNext === 'dashboard' })
   }
 
@@ -391,219 +391,117 @@ const Login = () => {
       setResuming(false)
     }
   };
-  const pressable = (action) => ({ role: 'button', tabIndex: 0, onClick: action, onKeyDown: (event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); action() } } });
 
 
 
-  // Virtual keyboard component
+  // On-screen keyboard for touch terminals. Every key is type='button' so a
+  // press never submits the form it sits in.
+  const key = (label, action, className = '', aria) => (
+    <button type="button" key={`${label}-${action}`} className={`term-key ${className}`} aria-label={aria} onClick={() => handleKeyPress(action)}>{label}</button>
+  )
   const VirtualKeyboard = () => (
-    <div className="virtual-keypad">
-      {/* Number row - always visible */}
-      <div className="keypad-row">
-        {numberRow.map(num => (
-          <button key={num} className="key" onClick={() => handleKeyPress(num)}>{num}</button>
-        ))}
-      </div>
-
-      {!showSymbols ? (
-        <>
-          {/* Letter rows */}
-          {letterRows.map((row, rowIndex) => (
-            <div className="keypad-row" key={`row-${rowIndex}`}>
-              {rowIndex === 2 && (
-                <button
-                  className={`key ctrl-key ${capsLock ? 'active-ctrl' : ''}`}
-                  onClick={() => handleKeyPress('caps')}
-                >
-                  {capsLock ? '⬆ ABC' : '⬆ abc'}
-                </button>
-              )}
-              {row.map(char => (
-                <button
-                  key={char}
-                  className="key"
-                  onClick={() => handleKeyPress(getDisplayChar(char))}
-                >
-                  {getDisplayChar(char)}
-                </button>
-              ))}
-              {rowIndex === 2 && (
-                <button className="key ctrl-key delete" onClick={() => handleKeyPress('backspace')}>
-                  <MdBackspace />
-                </button>
-              )}
-            </div>
-          ))}
-        </>
-      ) : (
-        <>
-          {/* Symbol rows */}
-          {symbolRows.map((row, rowIndex) => (
-            <div className="keypad-row" key={`sym-${rowIndex}`}>
-              {row.map((sym, i) => (
-                <button key={`${sym}-${i}`} className="key" onClick={() => handleKeyPress(sym)}>{sym}</button>
-              ))}
-              {rowIndex === 2 && (
-                <button className="key ctrl-key delete" onClick={() => handleKeyPress('backspace')}>
-                  <MdBackspace />
-                </button>
-              )}
-            </div>
-          ))}
-        </>
-      )}
-
-      {/* Bottom row */}
-      <div className="keypad-row bottom-row">
-        <button
-          className={`key symbol-key ${showSymbols ? 'active-ctrl' : ''}`}
-          onClick={() => handleKeyPress('symbols')}
-        >
-          {showSymbols ? 'ABC' : '#+='}
-        </button>
-        <button className="key tab-key" onClick={() => handleKeyPress('tab')}>TAB</button>
-        <button className="key space-key" onClick={() => handleKeyPress('space')}>SPACE</button>
-        <button className="key dot-key" onClick={() => handleKeyPress('.')}>.</button>
-        <button className="key dot-key" onClick={() => handleKeyPress('@')}>@</button>
-        <button className="key clear-key" onClick={() => handleKeyPress('clear')}>CLR</button>
+    <div className="term-keys" aria-label="On-screen keyboard">
+      <div className="term-keys-row">{numberRow.map((num) => key(num, num))}</div>
+      {(showSymbols ? symbolRows : letterRows).map((row, rowIndex) => (
+        <div className="term-keys-row" key={`row-${rowIndex}`}>
+          {!showSymbols && rowIndex === 2 ? key('Caps', 'caps', `is-wide ${capsLock ? 'is-on' : ''}`, 'Caps lock') : null}
+          {row.map((char) => (showSymbols ? key(char, char) : key(getDisplayChar(char), getDisplayChar(char))))}
+          {rowIndex === 2 ? key(<MdBackspace />, 'backspace', 'is-wide', 'Delete one character') : null}
+        </div>
+      ))}
+      <div className="term-keys-row">
+        {key(showSymbols ? 'ABC' : '#+=', 'symbols', `is-wide ${showSymbols ? 'is-on' : ''}`, showSymbols ? 'Letters' : 'Symbols')}
+        {key('Next', 'tab', 'is-wide', 'Next field')}
+        {key('Space', 'space', 'is-space')}
+        {key('.', '.')}
+        {key('@', '@')}
+        {key('Clear', 'clear', 'is-wide', 'Clear this field')}
       </div>
     </div>
   );
 
-  const renderUserView = () => (
-    <div className="user-login-container">
-      <motion.div
-        className="user-login-content"
-        initial={{ opacity: 0, scale: 0.95 }}
-        animate={{ opacity: 1, scale: 1 }}
-        transition={{ duration: 0.6 }}
-      >
-        <div className="user-header">
-          <motion.div className="logo-link" onClick={() => Navigate('/')}>
-            <motion.img
-              src={resolveDisplayLogo()}
-              alt="Company Logo"
-              className="user-app-logo"
-              initial={{ y: -20, opacity: 0 }}
-              animate={{ y: 0, opacity: 1 }}
-              transition={{ delay: 0.2 }}
-            />
-          </motion.div>
-          <motion.h1
-            initial={{ y: -10, opacity: 0 }}
-            animate={{ y: 0, opacity: 1 }}
-            transition={{ delay: 0.3 }}
-          >
-            Enterprise Compute
-          </motion.h1>
-          <motion.p
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ delay: 0.4 }}
-          >
-            System Terminal • Premium Business Solutions
-          </motion.p>
-        </div>
+  const passwordToggle = (
+    <Button variant="quiet" small iconOnly className="sign-pass-toggle" aria-label={showpass ? 'Hide password' : 'Show password'} onClick={() => SetShowpass(!showpass)}>
+      {showpass ? <IoEyeOffOutline /> : <IoEyeOutline />}
+    </Button>
+  )
 
-        <div className="user-login-grid">
-          {/* Status Card */}
-          <div className="user-card info-card">
-            <div className="card-icon-box">
-              <HiClock className="card-icon" />
+  const twoStepPrompt = twoStep ? (
+    <TwoStepPrompt
+      step={twoStep.step}
+      enrolment={twoStep.enrolment}
+      busy={twoStepBusy}
+      message={twoStepMessage}
+      onSubmit={submitTwoStepCode}
+      onCancel={() => { setTwoStep(null); setTwoStepMessage('') }}
+    />
+  ) : null
+
+  const notify = (
+    <AuthNotify
+      message={loginMessage}
+      type={loginMessage.toLowerCase().includes('success') || loginMessage.toLowerCase().includes('welcome') ? 'success' : 'error'}
+      onClose={() => setLoginMessage("")}
+    />
+  )
+
+  // A shared terminal: a cashier signs in with their ID and security PIN,
+  // often on a touch screen, and leaves the session open between sales.
+  if (viewType === 'user') {
+    return (
+      <>
+        {/* A lock screen that fills the display: the terminal sits idle between
+            sales, so it should read from across the counter and offer one obvious
+            next step. The split sign-in layout is for desks, not tills. */}
+        <main className="ux term">
+          <button type="button" className="term-brand" onClick={() => Navigate('/')}>
+            <img src={resolveDisplayLogo()} alt="" />
+            <span>Enterprise Compute</span>
+          </button>
+          <div className="term-center">
+            <div className="term-clock" aria-live="off">
+              <strong>{formatTime(currentTime)}</strong>
+              <span>{formatDate(currentTime)}</span>
             </div>
-            <div className="card-text">
-              <span className="card-label">Current Time</span>
-              <span className="card-value primary">{formatTime(currentTime)}</span>
-              <span className="card-subvalue">{formatDate(currentTime)}</span>
+            <p className="term-status">{isLoggedIn ? 'Your session on this terminal is still open.' : 'Sign in with your staff ID and security PIN.'}</p>
+            <div className="term-actions">
+              {!isLoggedIn ? (
+                <button type="button" className="term-action is-primary" onClick={() => setShowKeypad(true)}>
+                  <HiLogin aria-hidden="true" />
+                  <span><strong>Sign in to this terminal</strong><small>Staff ID and security PIN</small></span>
+                </button>
+              ) : (
+                <>
+                  <button type="button" className="term-action is-primary" aria-busy={resuming} disabled={resuming} onClick={resumeWork}>
+                    <HiArrowRight aria-hidden="true" />
+                    <span><strong>{resuming ? 'Opening...' : 'Resume work'}</strong><small>Back to where you left off</small></span>
+                  </button>
+                  <button type="button" className="term-action is-danger" onClick={handleLogout}>
+                    <HiLogout aria-hidden="true" />
+                    <span><strong>Sign out</strong><small>Ends your session on this terminal</small></span>
+                  </button>
+                </>
+              )}
             </div>
           </div>
+          <p className="term-foot">This terminal keeps your session until you sign out.</p>
+        </main>
 
-          {/* Action Card */}
-          {!isLoggedIn ? (
-            <motion.div
-              className="user-card action-card login-card"
-              {...pressable(() => setShowKeypad(true))}
-              whileHover={{ scale: 1.02 }}
-              whileTap={{ scale: 0.98 }}
-            >
-              <div className="card-icon-box primary">
-                <HiLogin className="card-icon" />
-              </div>
-              <div className="card-text">
-                <span className="card-label">Security Access</span>
-                <span className="card-value">Login to Terminal</span>
-                <span className="card-subvalue">Requires Security Pin</span>
-              </div>
-            </motion.div>
-          ) : (
-            <>
-            <motion.div
-              className={'user-card action-card resume-card' + (resuming ? ' is-busy' : '')}
-              aria-busy={resuming}
-              {...pressable(resumeWork)}
-              whileHover={{ scale: 1.02 }}
-              whileTap={{ scale: 0.98 }}
-            >
-              <div className="card-icon-box primary">
-                <HiArrowRight className="card-icon" />
-              </div>
-              <div className="card-text">
-                <span className="card-label">Your session is open</span>
-                <span className="card-value">{resuming ? 'Opening...' : 'Resume work'}</span>
-                <span className="card-subvalue">Back to where you left off</span>
-              </div>
-            </motion.div>
-            <motion.div
-              className="user-card action-card logout-card"
-              {...pressable(handleLogout)}
-              whileHover={{ scale: 1.02 }}
-              whileTap={{ scale: 0.98 }}
-            >
-              <div className="card-icon-box danger">
-                <HiLogout className="card-icon" />
-              </div>
-              <div className="card-text">
-                <span className="card-label">Finished for now</span>
-                <span className="card-value">Sign out</span>
-                <span className="card-subvalue">Ends your session on this terminal</span>
-              </div>
-            </motion.div>
-            </>
-          )}
-
-        </div>
-      </motion.div>
-
-      <AnimatePresence>
-        {showKeypad && (
-          <motion.div
-            className="keypad-modal"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
+        {showKeypad ? (
+          <Dialog
+            title="Sign in to this terminal"
+            onClose={() => setShowKeypad(false)}
+            onSubmit={() => { if (field.emailid && field.password) validateLogin() }}
+            footer={(
+              <>
+                <Button onClick={() => setShowKeypad(false)}>Cancel</Button>
+                <Button variant="primary" type="submit" disabled={!field.emailid || !field.password}>{signinStatus}</Button>
+              </>
+            )}
           >
-            <motion.div
-              className="keypad-content"
-              initial={{ scale: 0.9, y: 20 }}
-              animate={{ scale: 1, y: 0 }}
-              exit={{ scale: 0.9, y: 20 }}
-            >
-              <div className="keypad-header">
-                <div className="header-title">
-                  <MdOutlineKeyboardAlt />
-                  <h3>Security Terminal</h3>
-                </div>
-                <button
-                  className="close-btn"
-                  onClick={() => setShowKeypad(false)}
-                >
-                  ×
-                </button>
-              </div>
-
-              <div className="keypad-fields">
-                <div className={`input-field-wrapper ${activeInput === 'emailid' ? 'focused' : ''}`}>
-                  <label>User Identity</label>
+            <div className="sign-stack">
+              <div className={`term-field ${activeInput === 'emailid' ? 'is-active' : ''}`}>
+                <Field label="Staff ID">
                   <input
                     ref={emailRef}
                     type="text"
@@ -611,219 +509,93 @@ const Login = () => {
                     value={field.emailid || ''}
                     onFocus={() => handleInputFocus('emailid')}
                     onChange={handleExternalInput}
-                    placeholder="Enter ID Number"
+                    placeholder="Your ID number"
                     autoComplete="off"
                     onKeyDown={(e) => {
+                      // Enter moves on to the PIN here, it does not submit.
                       if (e.key === 'Enter') {
+                        e.preventDefault();
                         setActiveInput('password');
                         passwordRef.current?.focus();
                       }
                     }}
                   />
-                </div>
-
-                <div className={`input-field-wrapper ${activeInput === 'password' ? 'focused' : ''}`}>
-                  <label>Security Pin</label>
-                  <div className="pin-input-box">
-                    <input
-                      ref={passwordRef}
-                      type={showpass ? "text" : "password"}
-                      name="password"
-                      value={field.password || ''}
-                      onFocus={() => handleInputFocus('password')}
-                      onChange={handleExternalInput}
-                      placeholder="••••••••"
-                      autoComplete="off"
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') validateLogin();
-                      }}
-                    />
-                    <button className="pin-toggle" onClick={() => SetShowpass(!showpass)}>
-                      {showpass ? <IoEyeOffOutline /> : <IoEyeOutline />}
-                    </button>
-                  </div>
+                </Field>
+              </div>
+              <div className={`ux-field term-field ${activeInput === 'password' ? 'is-active' : ''}`}>
+                <label htmlFor="term-pin">Security PIN</label>
+                <div className="sign-pass">
+                  <input
+                    id="term-pin"
+                    className="ux-input"
+                    ref={passwordRef}
+                    type={showpass ? "text" : "password"}
+                    name="password"
+                    value={field.password || ''}
+                    onFocus={() => handleInputFocus('password')}
+                    onChange={handleExternalInput}
+                    autoComplete="off"
+                  />
+                  {passwordToggle}
                 </div>
               </div>
-
               <VirtualKeyboard />
-
-              <div className="keypad-actions">
-                <button className="cancel-action" onClick={() => setShowKeypad(false)}>Cancel</button>
-                <button
-                  className="submit-action"
-                  onClick={validateLogin}
-                  disabled={!field.emailid || !field.password}
-                >
-                  {signinStatus}
-                </button>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </div>
-  );
-
-  if (viewType === 'user') {
-    return (
-      <div className="login-wrapper">
-        {renderUserView()}
-        {twoStep ? (
-          <TwoStepPrompt
-            step={twoStep.step}
-            enrolment={twoStep.enrolment}
-            busy={twoStepBusy}
-            message={twoStepMessage}
-            onSubmit={submitTwoStepCode}
-            onCancel={() => { setTwoStep(null); setTwoStepMessage('') }}
-          />
+            </div>
+          </Dialog>
         ) : null}
-        <AuthNotify 
-          message={loginMessage} 
-          type={loginMessage.toLowerCase().includes('success') || loginMessage.toLowerCase().includes('welcome') ? 'success' : 'error'}
-          onClose={() => setLoginMessage("")} 
-        />
-      </div>
+        {twoStepPrompt}
+        {notify}
+      </>
     )
   }
 
   return (
-    <div className="login-page">
-      {twoStep ? (
-          <TwoStepPrompt
-            step={twoStep.step}
-            enrolment={twoStep.enrolment}
-            busy={twoStepBusy}
-            message={twoStepMessage}
-            onSubmit={submitTwoStepCode}
-            onCancel={() => { setTwoStep(null); setTwoStepMessage('') }}
-          />
-        ) : null}
-      <div className="login-container">
-        <div className="login-side-form">
-          <motion.div
-            className="form-header"
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.1 }}
-          >
-            <div className="mobile-logo">
-              <div className="logo-link" onClick={() => Navigate('/')}>
-                <img src={resolveDisplayLogo()} alt="Logo" />
-              </div>
-            </div>
-            <h2>Welcome Back</h2>
-            <p>Access your enterprise dashboard with secure credentials.</p>
-          </motion.div>
-
-          <div className="login-form">
-            <motion.div
-              className="input-group"
-              initial={{ opacity: 0, x: -10 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ delay: 0.2 }}
-            >
-              <label>User Identity</label>
-              <div className="input-with-icon">
-                <HiShieldCheck className="icon" />
-                <input
-                  name="emailid"
-                  placeholder="ID Number / Email"
-                  type="text"
-                  value={field.emailid}
-                  onChange={getFieldInput}
-                />
-              </div>
-            </motion.div>
-
-            <motion.div
-              className="input-group"
-              initial={{ opacity: 0, x: -10 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ delay: 0.3 }}
-            >
-              <label>Password</label>
-              <div className="input-with-icon">
-                <IoFingerPrintOutline className="icon" />
-                <input
-                  name="password"
-                  placeholder="Your password"
-                  type={showpass ? "text" : "password"}
-                  value={field.password}
-                  onChange={getFieldInput}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") validateLogin()
-                  }}
-                />
-                <button className="toggle-pass" onClick={() => SetShowpass(!showpass)}>
-                  {showpass ? <IoEyeOffOutline /> : <IoEyeOutline />}
-                </button>
-              </div>
-            </motion.div>
-
-            <div className="form-options">
-              <div className="forgot-pass" onClick={() => Navigate('/forgot-password')} style={{ cursor: 'pointer' }}>Forgot Password?</div>
-            </div>
-
-            <motion.button
-              className="main-login-btn"
-              onClick={validateLogin}
-              whileHover={{ scale: 1.01 }}
-              whileTap={{ scale: 0.99 }}
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.4 }}
-            >
-              {signinStatus}
-            </motion.button>
-
-            <div className="form-footer-note">
-              <p><b>Security Note:</b> Never share your security pin or password with anyone. We'll never ask for your private data via email or call.</p>
-            </div>
-            
-            <div className="form-footer-note" style={{ textAlign: 'center', marginTop: '16px' }}>
-              <p>Don't have an account? <span onClick={() => Navigate('/signup')} style={{ color: 'var(--ec-secondary)', cursor: 'pointer', fontWeight: 'bold' }}>Sign up</span></p>
+    <>
+      <SignShell logo={resolveDisplayLogo()} onLogo={() => Navigate('/')}>
+        <div>
+          <h1>Sign in</h1>
+          <p className="sign-muted">
+            {isRootDomainLogin
+              ? 'For workspace owners and admins. You will be taken to your workspace.'
+              : 'Use your staff ID or email address.'}
+          </p>
+        </div>
+        <form className="sign-stack" onSubmit={(e) => { e.preventDefault(); validateLogin() }}>
+          <Field label="Staff ID or email">
+            <input
+              name="emailid"
+              type="text"
+              autoComplete="username"
+              value={field.emailid}
+              onChange={getFieldInput}
+            />
+          </Field>
+          <div className="ux-field">
+            <label htmlFor="login-password">Password</label>
+            <div className="sign-pass">
+              <input
+                id="login-password"
+                className="ux-input"
+                name="password"
+                type={showpass ? "text" : "password"}
+                autoComplete="current-password"
+                value={field.password}
+                onChange={getFieldInput}
+              />
+              {passwordToggle}
             </div>
           </div>
+          <Button variant="primary" type="submit" className="sign-submit" disabled={signinStatus !== 'Sign in'}>{signinStatus}</Button>
+        </form>
+        <div className="sign-row">
+          <button type="button" className="sign-link" onClick={() => Navigate('/forgot-password')}>Forgot password</button>
+          <button type="button" className="sign-link" onClick={() => Navigate('/signup')}>Create an account</button>
         </div>
-
-        <div className="login-side-visual">
-          <div className="visual-overlay"></div>
-          <motion.div
-            className="visual-content"
-            initial={{ opacity: 0, scale: 0.9 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ duration: 1 }}
-          >
-            <div className="visual-logo-box">
-              <div className="logo-link" onClick={() => Navigate('/')}>
-                <img src={resolveDisplayLogo()} alt="Enterprise Compute" />
-              </div>
-            </div>
-            <h1>Enterprise Compute</h1>
-            <div className="visual-divider"></div>
-            <p>Advanced Wage Computation & Resource Management System. Powered by The Light Rays Technologies.</p>
-
-            <div className="visual-stats">
-              <div className="stat-item">
-                <span className="stat-num">99.9%</span>
-                <span className="stat-label">Uptime</span>
-              </div>
-              <div className="stat-item">
-                <span className="stat-num">AES-256</span>
-                <span className="stat-label">Security</span>
-              </div>
-            </div>
-          </motion.div>
-        </div>
-      </div>
-
-      <AuthNotify 
-        message={loginMessage} 
-        type={loginMessage.toLowerCase().includes('success') || loginMessage.toLowerCase().includes('welcome') ? 'success' : 'error'}
-        onClose={() => setLoginMessage("")} 
-      />
-    </div>
+        <p className="sign-note">Never share your password or security PIN. Enterprise Compute will never ask for them by email or phone.</p>
+      </SignShell>
+      {twoStepPrompt}
+      {notify}
+    </>
   );
 };
 

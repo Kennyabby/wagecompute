@@ -29,13 +29,19 @@
 .ux .cax-sign-aside {
     display: flex;
     flex-direction: column;
-    justify-content: flex-end;
-    gap: 10px;
+    justify-content: center;
+    gap: 48px;
     padding: 48px;
     background: var(--brand-bg);
 }
 .ux .cax-sign-aside b { max-width: 18ch; font-size: 26px; font-weight: 600; line-height: 1.25; letter-spacing: -0.015em; color: var(--brand-primary); }
 .ux .cax-sign-aside p { margin: 0; color: var(--ux-muted); }
+.ux .cax-sign-statement { display: grid; gap: 10px; }
+.ux .cax-sign-points { display: grid; gap: 22px; max-width: 440px; margin: 0; padding: 0; list-style: none; }
+.ux .cax-sign-points li { display: flex; gap: 14px; align-items: flex-start; }
+.ux .cax-sign-points svg { flex: none; width: 36px; height: 36px; padding: 8px; border-radius: 10px; background: #fff; color: var(--brand-secondary); box-shadow: 0 1px 2px rgba(19, 26, 21, 0.06); }
+.ux .cax-sign-points span { display: grid; gap: 2px; color: var(--ux-muted); line-height: 1.45; }
+.ux .cax-sign-points strong { font-weight: 600; color: var(--brand-primary); }
 
 .ux .cax-enrol { display: grid; justify-items: center; gap: 10px; }
 .ux .cax-enrol-qr { width: 184px; height: 184px; padding: 8px; border: 1px solid var(--ux-line); border-radius: var(--ux-radius-card); background: #fff; }

@@ -1558,8 +1558,18 @@ const CentralAdminApp = () => {
   // Sign in): the form on white beside a cream panel, which a phone hides.
   const signAside = (
     <aside className='cax-sign-aside' aria-hidden='true'>
-      <b>Every workspace, subscription and release in one place.</b>
-      <p>Changes made here apply across the platform, and each one is logged.</p>
+      {/* What the console covers, so a wide screen does not show a tall
+          empty panel above the statement. */}
+      <ul className='cax-sign-points'>
+        <li><MdOutlineApartment /><span><strong>Workspaces</strong>Tenants, modules, users, sessions and system health.</span></li>
+        <li><MdOutlineCreditCard /><span><strong>Billing</strong>Subscriptions, bank transfer invoices, Epsilon seats and offline licenses.</span></li>
+        <li><MdOutlineDesktopWindows /><span><strong>Product</strong>Desktop releases, visitor support, the blog and site analytics.</span></li>
+        <li><MdOutlineLock /><span><strong>Security</strong>Two-step sign-in for every admin, from approved networks only.</span></li>
+      </ul>
+      <div className='cax-sign-statement'>
+        <b>Every workspace, subscription and release in one place.</b>
+        <p>Changes made here apply across the platform, and each one is logged.</p>
+      </div>
     </aside>
   )
   const signLogo = <span className='cax-logo'><img src={applogo} alt='' />Enterprise Compute</span>

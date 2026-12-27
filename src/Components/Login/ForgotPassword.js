@@ -1,9 +1,8 @@
-import "./Login.css";
 import { useState, useContext, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { HiShieldCheck } from 'react-icons/hi';
 import ContextProvider from '../../Resources/ContextProvider';
-import { motion } from "framer-motion";
+import { Button, Field } from '../Shared/ui/kit';
+import SignShell from './SignShell';
 import applogo from '../../Resources/assets/images/enterprisecompute.png'
 import AuthNotify from '../../Resources/Notify/AuthNotify';
 import { fetchPublicCompanyLogo } from '../../Resources/ClientServerAPIConn/fetchServer';
@@ -16,7 +15,14 @@ const ForgotPassword = () => {
   const [companyLogo, setCompanyLogo] = useState(null);
   const resolveDisplayLogo = () => companyLogo || applogo;
   const [emailid, setEmailid] = useState("");
-  const [subdomain, setSubdomain] = useState("");
+  // On a workspace's own address the workspace is already known, so only the
+  // owner's email is asked for. On the root site (and in the desktop app)
+  // there is no subdomain and the server finds the workspace from the email.
+  const subdomain = (() => {
+    if (window.electronAPI?.isElectron) return ''
+    const match = window.location.hostname.toLowerCase().match(/^([a-z0-9-]+)\.(epxcentral\.com|localhost)$/)
+    return match && !['www', 'admin'].includes(match[1]) ? match[1] : ''
+  })()
   const [otp, setOtp] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -35,11 +41,7 @@ const ForgotPassword = () => {
   const handleRequestOTP = async () => {
     if (loading) return
     if (!emailid) {
-      showMsg("Please enter your registered email.", 'error')
-      return
-    }
-    if (!subdomain) {
-      showMsg("Please enter your company subdomain.", 'error')
+      showMsg("Please enter the owner's email.", 'error')
       return
     }
 
@@ -55,9 +57,7 @@ const ForgotPassword = () => {
       
       if (response.ok) {
         setStep(2)
-        // The server answers the same whether or not a code was sent, so it
-        // never tells a stranger which accounts exist; show its wording.
-        showMsg(data.mess || "If this email belongs to an administrator, a code has been sent.", 'info')
+        showMsg(data.mess || "A code has been sent if this is the owner's email.", 'info')
       } else {
         showMsg(data.error || "Failed to send code.", 'error')
       }
@@ -65,10 +65,8 @@ const ForgotPassword = () => {
       showMsg("Network error. Please try again.", 'error')
     } finally {
       setLoading(false)
-      setTimeout(() => {
-        showMsg("")
-        setResending(false)
-      }, 3000)
+      // Holds "Send it again" for a few seconds; the message stays until closed.
+      setTimeout(() => setResending(false), 3000)
     }
   }
 
@@ -124,7 +122,7 @@ const ForgotPassword = () => {
       const data = await response.json()
       
       if (data.ok) {
-        showMsg("Password updated successfully! Redirecting...", 'success')
+        showMsg("Password saved. Taking you to sign in...", 'success')
         setTimeout(() => Navigate('/login'), 2000)
       } else {
         showMsg(data.error || "Failed to reset password.", 'error')
@@ -138,180 +136,88 @@ const ForgotPassword = () => {
 
   useEffect(() => {
     storePath('forgot-password')
-    document.title = 'Forgot Password | Enterprise Compute Central'
+    document.title = 'Reset password | Enterprise Compute Central'
     ;(async () => {
       const logoUrl = await fetchPublicCompanyLogo(server);
       if (logoUrl) setCompanyLogo(logoUrl);
     })();
   }, [storePath, server])
   
+  const STEPS = {
+    1: ['Reset your password', subdomain
+      ? `For the owner of ${subdomain}. Enter the email the workspace was registered with.`
+      : 'For workspace owners. Enter the email your workspace was registered with.'],
+    2: ['Enter your code', subdomain
+      ? `We sent a 6-digit code to ${emailid}.`
+      : `If ${emailid} owns a workspace, we sent a 6-digit code to it. If it owns more than one, the email lists them so you can choose.`],
+    3: ['Choose a new password', 'Use something you do not use anywhere else.'],
+  }
+
   return (
-    <div className="login-page">
-      <div className="login-container">
-        <div className="login-side-form">
-          <motion.div
-            className="form-header"
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.1 }}
-          >
-            <div className="mobile-logo">
-              <div className="logo-link" onClick={() => Navigate('/')}>
-                <img src={resolveDisplayLogo()} alt="Logo" />
-              </div>
-            </div>
-            <h2>Account Recovery</h2>
-            <p>
-              {step === 1 && "Enter your email to receive a verification code."}
-              {step === 2 && "Enter the 6-digit code sent to your email."}
-              {step === 3 && "Create a new strong password for your account."}
+    <>
+      <SignShell logo={resolveDisplayLogo()} onLogo={() => Navigate('/')} statement="Only the workspace owner resets a password here." note="Everyone else asks an admin to reset theirs in Team Access.">
+        <div>
+          <p className="sign-note">Step {step} of 3</p>
+          <h1>{STEPS[step][0]}</h1>
+          <p className="sign-muted">{STEPS[step][1]}</p>
+        </div>
+
+        {step === 1 && (
+          <form className="sign-stack" onSubmit={(e) => { e.preventDefault(); handleRequestOTP() }}>
+            <Field label="Owner email">
+              <input type="email" autoComplete="email" value={emailid} onChange={(e) => setEmailid(e.target.value)} autoFocus />
+            </Field>
+            <Button variant="primary" type="submit" className="sign-submit" disabled={loading}>{loading ? "Sending..." : "Send code"}</Button>
+          </form>
+        )}
+
+        {step === 2 && (
+          <form className="sign-stack" onSubmit={(e) => { e.preventDefault(); handleVerifyOTP() }}>
+            <Field label="Six-digit code">
+              <input
+                className="sign-otp"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                maxLength={6}
+                value={otp}
+                onChange={(e) => setOtp(e.target.value.replace(/[^0-9]/g, ''))}
+                autoFocus
+              />
+            </Field>
+            <Button variant="primary" type="submit" className="sign-submit" disabled={loading || otp.length < 6}>
+              {(loading && !resending) ? "Checking..." : "Check code"}
+            </Button>
+            <p className="sign-note">
+              No code yet? <button type="button" className="sign-link" onClick={handleRequestOTP} disabled={resending}>{resending ? "Sending again..." : "Send it again"}</button>
             </p>
-          </motion.div>
+          </form>
+        )}
 
-          <div className="login-form">
-            {step === 1 && (
-              <motion.div
-                className="input-group"
-                initial={{ opacity: 0, x: -10 }}
-                animate={{ opacity: 1, x: 0 }}
-                style={{ width: '100%' }}
-              >
-                <label>Registered Email</label>
-                <div className="input-with-icon">
-                  <HiShieldCheck className="icon" />
-                  <input
-                    placeholder="email@example.com"
-                    type="email"
-                    value={emailid}
-                    onChange={(e) => setEmailid(e.target.value)}
-                  />
-                </div>
-                <label style={{ marginTop: '16px' }}>Company Subdomain</label>
-                <div className="input-with-icon">
-                  <HiShieldCheck className="icon" />
-                  <input
-                    placeholder="e.g. mycompany"
-                    type="text"
-                    value={subdomain}
-                    onChange={(e) => setSubdomain(e.target.value)}
-                  />
-                </div>
-                <p style={{ fontSize: '12px', color: 'var(--login-muted, #6b7b71)', marginTop: '6px' }}>
-                  The subdomain your team logs in with (e.g. "mycompany" from mycompany.epxcentral.com). The same email can be registered on more than one company, so this tells us which one to reset.
-                </p>
-                <button className="main-login-btn" onClick={handleRequestOTP} disabled={loading} style={{ marginTop: '24px' }}>
-                  {loading ? "Sending..." : "Send Verification Code"}
-                </button>
-              </motion.div>
-            )}
+        {step === 3 && (
+          <form className="sign-stack" onSubmit={(e) => { e.preventDefault(); handleFinalReset() }}>
+            <Field label="New password">
+              <input type="password" autoComplete="new-password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} />
+            </Field>
+            <Field label="Confirm new password">
+              <input type="password" autoComplete="new-password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} />
+            </Field>
+            <Button variant="primary" type="submit" className="sign-submit" disabled={loading}>
+              {loading ? "Saving..." : "Save new password"}
+            </Button>
+          </form>
+        )}
 
-            {step === 2 && (
-              <motion.div
-                className="recovery-card-wrap"
-                initial={{ opacity: 0, scale: 0.95 }}
-                animate={{ opacity: 1, scale: 1 }}
-              >
-                <label style={{ display: 'block', marginBottom: '15px', fontWeight: 700, fontSize: '13px', color: 'var(--login-primary)' }}>
-                  Enter Recovery Code
-                </label>
-                <div className="otp-input-container">
-                  <input
-                    className="otp-field"
-                    placeholder="000000"
-                    type="text"
-                    maxLength={6}
-                    value={otp}
-                    onChange={(e) => setOtp(e.target.value.replace(/[^0-9]/g, ''))}
-                    autoFocus
-                  />
-                </div>
-                <button 
-                  className="main-login-btn" 
-                  onClick={handleVerifyOTP} 
-                  disabled={loading || otp.length < 6}
-                  style={{ width: '100%', marginTop: '20px' }}
-                >
-                  {(loading && !resending) ? "Verifying..." : "Verify Identity"}
-                </button>
-                <div className="resend-box">
-                  Didn't get the code? <span className="resend-link" onClick={handleRequestOTP}>{resending ? "Resending...": "Resend Code"}</span>
-                </div>
-              </motion.div>
-            )}
+        <p className="sign-note">
+          Remember it? <button type="button" className="sign-link" onClick={() => Navigate('/login')}>Back to sign in</button>
+        </p>
+      </SignShell>
 
-            {step === 3 && (
-              <motion.div
-                className="login-form"
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-              >
-                <div className="input-group">
-                  <label>New Password</label>
-                  <div className="input-with-icon">
-                    <HiShieldCheck className="icon" />
-                    <input
-                      placeholder="Enter new secure password"
-                      type="password"
-                      value={newPassword}
-                      onChange={(e) => setNewPassword(e.target.value)}
-                    />
-                  </div>
-                </div>
-                <div className="input-group">
-                  <label>Confirm Password</label>
-                  <div className="input-with-icon">
-                    <HiShieldCheck className="icon" />
-                    <input
-                      placeholder="Confirm your new password"
-                      type="password"
-                      value={confirmPassword}
-                      onChange={(e) => setConfirmPassword(e.target.value)}
-                    />
-                  </div>
-                </div>
-                <button 
-                  className="main-login-btn" 
-                  onClick={handleFinalReset} 
-                  disabled={loading}
-                  style={{ marginTop: '24px' }}
-                >
-                  {loading ? "Saving Password..." : "Reset Password & Access Terminal"}
-                </button>
-              </motion.div>
-            )}
-
-            <div className="form-footer-note" style={{ textAlign: 'center', marginTop: '20px' }}>
-              <p>Remember your password? <span onClick={() => Navigate('/login')} style={{ color: 'var(--ec-secondary)', cursor: 'pointer', fontWeight: 'bold' }}>Sign in</span></p>
-            </div>
-          </div>
-        </div>
-
-        <div className="login-side-visual">
-          <div className="visual-overlay"></div>
-          <motion.div
-            className="visual-content"
-            initial={{ opacity: 0, scale: 0.9 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ duration: 1 }}
-          >
-            <div className="visual-logo-box">
-              <div className="logo-link" onClick={() => Navigate('/')}>
-                <img src={resolveDisplayLogo()} alt="Enterprise Compute" />
-              </div>
-            </div>
-            <h1>Super Admin Recovery</h1>
-            <div className="visual-divider"></div>
-            <p>This secure recovery process is strictly reserved for Tenant Super Administrators to ensure the highest level of organization security.</p>
-          </motion.div>
-        </div>
-      </div>
-
-      <AuthNotify 
-        message={message} 
-        type={messageType} 
-        onClose={() => setMessage("")} 
+      <AuthNotify
+        message={message}
+        type={messageType}
+        onClose={() => setMessage("")}
       />
-    </div>
+    </>
   );
 };
 

@@ -1369,7 +1369,6 @@ function App() {
           if (!can('sales') && can('manage_session_manager')) {
             getSales(company)
           }
-          if (companyRecord?.emailid) window.localStorage.removeItem('lgt-vw')
           // Only someone standing on a page they may no longer open is moved:
           // the permission was taken away while they were on it.
           const here = window.location.pathname
@@ -2478,7 +2477,15 @@ function App() {
     if ([null, undefined].includes(resp.record)) {
       removeSessions()
     } else {
-      window.localStorage.setItem('lgt-vw', 'user')
+      // The lock-screen sign-in is for shared tills: a non-admin whose first
+      // page after signing in is POS, Delivery or Accommodation, whether they
+      // chose it in Settings or it is the first module they hold. homePathOf
+      // is the same choice the redirect below makes, so the two always agree.
+      // Everyone else gets the normal sign-in page after signing out. Both
+      // pages call the same sign-in endpoint, so this flag only picks the screen.
+      const tillHome = ['/pos', '/delivery', '/accommodations'].includes(homePathOf(resp.record, enabledModules))
+      if (resp.record?.status !== 'admin' && tillHome) window.localStorage.setItem('lgt-vw', 'user')
+      else window.localStorage.removeItem('lgt-vw')
       setCompanyRecord(resp.record)
       setAllowBacklogs(backlogActive(resp.record))     
       if (resp.record?.status !== 'admin') {
