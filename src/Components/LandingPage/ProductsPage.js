@@ -16,7 +16,8 @@ import {
   Section, TextLink, Tile, Tiles, Checklist,
 } from './ds/DS'
 import { img, heroImg } from './ds/landingImages'
-import { PRODUCT_CATEGORIES, PRODUCTS, productsInCategory } from './content/products'
+import { PRODUCT_CATEGORIES, productsInCategory } from './content/products'
+import { MODULE_COUNT, FREE_COUNT, inWords, capital } from './content/counts'
 
 const SECTIONS = [
   { id: 'catalogue', label: 'Full catalogue' },
@@ -31,13 +32,14 @@ const ProductsPage = () => {
 
   useEffect(() => { storePath('products') }, [storePath])
 
-  const freeCount = PRODUCTS.filter((p) => p.tier === 'free' && p.billable).length
-  const pricedCount = PRODUCTS.filter((p) => p.tier === 'standard' && p.billable).length
+  // Same counts as every other page: offline sync is a free module even though
+  // it is never billed, and Epsilon is a per-seat add-on outside the module count.
+  const pricedCount = MODULE_COUNT - FREE_COUNT
 
   return (
     <PageShell
       title="Products | Enterprise Compute"
-      description="Nineteen modules across operations, people, accounting and platform. Core modules free on every plan, everything else priced individually, unlimited users throughout."
+      description={`${capital(inWords(MODULE_COUNT))} modules across operations, people, accounting and platform. Core modules free on every plan, everything else priced individually, unlimited users throughout.`}
       breadcrumbs={[{ name: 'Home', to: '/' }, { name: 'Products' }]}
       subnavTitle="Products"
       sections={SECTIONS}
@@ -59,8 +61,8 @@ const ProductsPage = () => {
         <FastFacts
           cols={4}
           items={[
-            { value: String(PRODUCTS.length), label: 'Modules in the catalogue' },
-            { value: String(freeCount), label: 'Core modules free permanently, on every plan' },
+            { value: String(MODULE_COUNT), label: 'Modules in the catalogue' },
+            { value: String(FREE_COUNT), label: 'Core modules free permanently, on every plan' },
             { value: String(pricedCount), label: 'Priced modules, enabled individually' },
             { value: 'Unlimited', label: 'Users on every workspace, on every plan' },
           ]}
@@ -71,7 +73,7 @@ const ProductsPage = () => {
       <Section
         id="catalogue"
         eyebrow="Full catalogue"
-        title="Four groups, nineteen modules"
+        title={`Four groups, ${inWords(MODULE_COUNT)} modules`}
         subtitle="Grouped by what they do rather than by how they are billed. Every module page explains what it covers, what it depends on, and what it posts to the ledger."
         rail
         split
@@ -214,7 +216,7 @@ const ProductsPage = () => {
         id="platform"
         variant="alt"
         eyebrow="Platform"
-        title="What runs underneath all nineteen"
+        title={`What runs underneath all ${inWords(MODULE_COUNT)}`}
         subtitle="These are not modules you buy. They are properties of the platform that every module inherits."
         split
       >

@@ -53,16 +53,18 @@
 .cp-to { margin: 0; font-size: 13.5px; color: var(--hp-muted); }
 .cp-to b { color: var(--hp-action); }
 .cp-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-.cp-field { display: grid; gap: 6px; min-width: 0; }
+/* align-content start: a field showing an error line is taller than its
+   neighbour, and stretching would push the neighbour box down out of line. */
+.cp-field { display: grid; gap: 6px; min-width: 0; align-content: start; }
 .cp-field > span:first-child { font-size: 13px; font-weight: 600; color: var(--hp-ink); }
 .cp-field small { font-weight: 500; color: var(--hp-muted); }
-.cp-field input, .cp-field textarea {
+.cp-field input, .cp-field textarea, .cp-field select {
   width: 100%; padding: 10px 12px; border: 1px solid var(--hp-line); border-radius: 8px; background: #fff;
   font-size: 15px; color: var(--hp-ink); line-height: 1.5;
 }
-.cp-field input { height: 44px; }
+.cp-field input, .cp-field select { height: 44px; }
 .cp-field textarea { resize: vertical; min-height: 160px; }
-.cp-field input:focus, .cp-field textarea:focus { outline: 0; border-color: var(--hp-action); box-shadow: 0 0 0 3px rgba(43, 106, 75, 0.15); }
+.cp-field input:focus, .cp-field textarea:focus, .cp-field select:focus { outline: 0; border-color: var(--hp-action); box-shadow: 0 0 0 3px rgba(43, 106, 75, 0.15); }
 .cp-field [aria-invalid='true'] { border-color: #c0392b; }
 .cp-bad { font-style: normal; font-size: 12.5px; color: #9b2c1d; }
 .cp-hint { display: flex; justify-content: space-between; gap: 12px; font-size: 12.5px; color: var(--hp-muted); }

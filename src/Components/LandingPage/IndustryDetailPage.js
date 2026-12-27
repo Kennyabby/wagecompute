@@ -21,6 +21,7 @@ import { img, heroImg } from './ds/landingImages'
 import { INDUSTRY_BY_SLUG, INDUSTRIES } from './content/industries'
 import { PRODUCT_BY_SLUG } from './content/products'
 import { STORIES, ILLUSTRATIVE, PLACEHOLDER_NOTICE } from './content/customers'
+import { MODULE_COUNT, inWords } from './content/counts'
 
 const NotFound = ({ navigate }) => (
   <PageShell
@@ -148,7 +149,7 @@ const IndustryDetailPage = () => {
         footer={(
           <ButtonRow>
             <Button variant="secondary" to="/pricing" navigate={navigate}>Build your plan</Button>
-            <Button variant="tertiary" to="/products" navigate={navigate}>Browse all nineteen modules</Button>
+            <Button variant="tertiary" to="/products" navigate={navigate}>Browse all {inWords(MODULE_COUNT)} modules</Button>
           </ButtonRow>
         )}
       >

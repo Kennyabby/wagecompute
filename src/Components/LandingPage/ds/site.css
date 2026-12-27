@@ -1,0 +1,156 @@
+/* ============================================================================
+   Site look, loaded after ds.css and chrome.css on every public page.
+   ----------------------------------------------------------------------------
+   The home, pricing and contact pages were rebuilt with their own layouts
+   (Home.css). Every other public page is assembled from the ds components,
+   so instead of rewriting thirty pages this file brings those components to
+   the same look: the same type, weights, corners, colours and spacing.
+   Page markup is unchanged, so nothing a page does is lost.
+
+   Three fixes matter most:
+   1. PointOfSales.css sets a font on every element in the app with *. On
+      these pages it won over the site font wherever a component did not set
+      its own, which is why body text rendered thin and in the wrong face.
+      Everything here inherits instead, and the faces each component meant
+      to use are stated again below.
+   2. Old app styles centre every h1 and border every table cell. Headings
+      now follow their container, and site tables set their own lines.
+   3. The "rail" layout put a section's heading in a narrow left column and
+      squeezed the content into the rest, so card grids became one or two
+      words wide. Rail sections now stack: heading above, content full width.
+   ========================================================================= */
+
+.ds-page {
+  --ds-radius: 8px;
+  --ds-radius-lg: 12px;
+  --ds-section-y: clamp(64px, 7vw, 104px);
+  --ds-section-y-tight: clamp(44px, 4.5vw, 72px);
+  --ds-head-gap: 44px;
+  font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
+}
+.ds-page *, .ds-page *::before, .ds-page *::after { font-family: inherit; }
+
+/* The faces components chose for themselves, restated over the rule above. */
+.ds-page .ds-h1, .ds-page .ds-h2, .ds-page .ds-h3, .ds-page .ds-h4,
+.ds-page .ds-fact-value, .ds-page .ds-card-title, .ds-page .ds-tile-title,
+.ds-page .ds-showcase-tab strong, .ds-page .ds-accordion-btn,
+.ds-page .ds-prose h2, .ds-page .ds-prose h3,
+.ds-page .ds-brand span, .ds-page .ds-mega-link strong,
+.ds-page .roi-field-head > strong, .ds-page .roi-headline, .ds-page .roi-metrics strong {
+  font-family: var(--ds-font-display);
+}
+.ds-page .ds-quote blockquote { font-family: var(--ds-font-serif); }
+.ds-page code, .ds-page pre, .ds-page kbd { font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; }
+
+.ds-page :where(h1, h2, h3, h4, h5, p) { text-align: inherit; }
+
+/* --------------------------------------------------------------- type -- */
+.ds-page .ds-h1 { font-size: clamp(2.125rem, 1.3rem + 2.9vw, 3.375rem); font-weight: 650; line-height: 1.07; letter-spacing: -0.025em; }
+.ds-page .ds-h2 { font-size: clamp(1.625rem, 1.15rem + 1.6vw, 2.375rem); font-weight: 650; line-height: 1.13; letter-spacing: -0.02em; }
+.ds-page .ds-h3 { font-weight: 650; letter-spacing: -0.012em; }
+.ds-page .ds-h4 { font-weight: 650; }
+.ds-page .ds-lede { font-size: clamp(1rem, 0.96rem + 0.3vw, 1.1875rem); line-height: 1.58; }
+.ds-page .ds-eyebrow { font-size: 0.75rem; font-weight: 650; letter-spacing: 0.08em; margin-bottom: 14px; }
+.ds-page .ds-rule { display: none; }
+
+/* ------------------------------------------------------------ buttons -- */
+.ds-page .ds-btn { border-radius: 8px; font-weight: 600; }
+.ds-page .ds-btn.lg { padding: 15px 30px; }
+
+/* --------------------------------------------------------------- hero -- */
+.ds-page .ds-hero:not(.immersive):not(.deep) {
+  background:
+    radial-gradient(1000px 460px at 90% 0%, rgba(106, 242, 173, 0.14), transparent 60%),
+    linear-gradient(180deg, #f7f4eb, #fbfaf5 85%);
+  border-bottom: 1px solid #ebe6d6;
+}
+.ds-page .ds-hero-copy { text-align: left; }
+.ds-page .ds-hero.text-only .ds-hero-copy { text-align: left; }
+.ds-page .ds-hero-visual, .ds-page .ds-hero-visual img { border-radius: 14px; }
+.ds-page .ds-hero-visual { box-shadow: 0 30px 60px -34px rgba(15, 42, 30, 0.5); }
+
+/* ----------------------------------------------------------- sections -- */
+.ds-page .ds-section.rail > .ds-container { display: block; }
+.ds-page .ds-section.rail > .ds-container > .ds-section-head {
+  position: static; max-width: 760px; margin-bottom: var(--ds-head-gap);
+}
+.ds-page .ds-section.rail .ds-section-head .ds-h2 { font-size: clamp(1.625rem, 1.15rem + 1.6vw, 2.375rem); }
+.ds-page .ds-section.rail .ds-section-head .ds-lede { font-size: clamp(1rem, 0.96rem + 0.3vw, 1.125rem); }
+.ds-page .ds-section.rail > .ds-container > .ds-section-foot { margin-top: var(--ds-head-gap); }
+/* A narrow container inside a rail body used to be released to the column
+   width. Now that the body is full width, keep FAQ and form measures. */
+.ds-page .ds-section.rail .ds-section-body > .ds-container.narrow { max-width: var(--ds-container-narrow); margin-left: 0; }
+.ds-page .ds-section-head.split { align-items: end; }
+
+/* -------------------------------------------------------------- cards -- */
+.ds-page .ds-card:not(.flat) { border-radius: 12px; border-color: #dde5df; }
+.ds-page .ds-card.flat .ds-card-media { border-radius: 10px; }
+.ds-page a.ds-card:hover, .ds-page button.ds-card:hover, .ds-page .ds-card.interactive:hover {
+  border-color: #c7d4cc; box-shadow: 0 18px 36px -22px rgba(15, 42, 30, 0.45);
+}
+.ds-page a.ds-card:hover .ds-card-media img, .ds-page button.ds-card:hover .ds-card-media img { transform: none; }
+.ds-page .ds-card-title { font-weight: 650; letter-spacing: -0.01em; }
+.ds-page .ds-card-badge { border-radius: 999px; letter-spacing: 0.04em; }
+.ds-page .ds-tile { border-radius: 12px; border-color: #dde5df; }
+.ds-page a.ds-tile:hover, .ds-page button.ds-tile:hover { border-color: #c7d4cc; box-shadow: 0 18px 36px -22px rgba(15, 42, 30, 0.45); }
+.ds-page .ds-tile-title { font-weight: 650; }
+
+/* -------------------------------------------------------------- facts -- */
+.ds-page .ds-fact { border-top: 0; border-left: 2px solid #dde5df; padding: 2px 0 2px 18px; }
+.ds-page .ds-fact::before { display: none; }
+.ds-page .ds-fact-value { font-size: clamp(1.75rem, 1.3rem + 1.4vw, 2.375rem); font-weight: 650; letter-spacing: -0.025em; }
+.ds-page .ds-on-deep .ds-fact { border-left-color: rgba(255, 255, 255, 0.2); }
+
+/* ------------------------------------------------- fifty, quote, misc -- */
+.ds-page .ds-fifty-visual, .ds-page .ds-fifty-visual img { border-radius: 12px; }
+.ds-page .ds-showcase-media, .ds-page .ds-showcase-media img { border-radius: 12px; }
+.ds-page .ds-accordion-btn { font-size: 1rem; font-weight: 600; color: var(--ds-text-strong); padding: 20px 0; }
+.ds-page .ds-checklist li { line-height: 1.5; }
+
+/* Site tables draw their own lines; the old global cell borders are off. */
+.ds-page table :where(th, td) { border-left: 0; border-right: 0; }
+
+/* ------------------------------------------------------------- footer -- */
+/* On a phone the four link columns ran to several screens one under
+   another. Two columns keep every link while halving the length. */
+@media (max-width: 640px) {
+  .ds-page .ds-footer-col a, .ds-page .ds-footer-col button { padding-top: 5px; padding-bottom: 5px; }
+}
+@media (max-width: 420px) {
+  .ds-page .ds-footer-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 18px; }
+  .ds-page .ds-footer-brand { grid-column: 1 / -1; }
+}
+
+/* ------------------------------------------------- the full story (About) -- */
+/* PlatformStory.css names Montserrat on .ps-page itself, and which file loads
+   later depends on route order, so the body face is stated here at a higher
+   specificity. These page files load with their route, after this one, so
+   every rule from here down carries :root to win at equal selectors.
+   Headings move to the same weights as the rest of the site. */
+:root .ds-page .ps-page { font-family: var(--ds-font); }
+:root .ds-page .ps-title { font-weight: 650; letter-spacing: -0.025em; }
+:root .ds-page .ps-h2 { font-weight: 650; letter-spacing: -0.02em; }
+:root .ds-page .ps-h3 { font-weight: 650; }
+:root .ds-page .ps-pillar { border: 1px solid #dde5df; border-radius: 12px; padding: 20px; background: #fff; }
+:root .ds-page .ps-pillar-num { font-weight: 650; color: var(--ds-action); }
+:root .ds-page .ps-pillar-title { font-weight: 650; }
+:root .ds-page .ps-quote-box { border-radius: 12px; }
+
+/* ---------------------------------------------------------------- docs -- */
+:root .ds-page .docs-article h1 { font-weight: 650; letter-spacing: -0.025em; }
+:root .ds-page .docs-article h2, :root .ds-page .docs-article h3 { font-weight: 650; letter-spacing: -0.015em; }
+/* The welcome view lists the topic groups. A fixed four-column grid inside
+   the 76ch article made each card narrower than its own title. */
+:root .ds-page .docs-article:has(.docs-topics) { max-width: 960px; }
+:root .ds-page .sp-help-grid.docs-topics { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; }
+:root .ds-page .docs-topics .sp-help-card {
+  display: grid; gap: 10px; align-content: start; width: 100%; padding: 22px; text-align: left;
+  border: 1px solid #dde5df; border-radius: 12px; background: #fff; box-shadow: none; color: inherit; font: inherit;
+}
+:root .ds-page .docs-topics .sp-help-card:hover { transform: none; border-color: #c7d4cc; box-shadow: 0 18px 36px -22px rgba(15, 42, 30, 0.45); }
+:root .ds-page .docs-topics .sp-help-card:focus-visible { outline: 2px solid var(--ds-action); outline-offset: 2px; }
+:root .ds-page .docs-topic-head { display: flex; align-items: center; gap: 10px; font-family: var(--ds-font-display); font-size: 1.0625rem; font-weight: 650; color: var(--ds-text-strong); }
+:root .ds-page .docs-topic-icon { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 8px; background: #e2f4ea; color: var(--ds-action); flex: none; }
+:root .ds-page .docs-topic-list { font-size: 0.875rem; line-height: 1.55; color: var(--ds-text-muted); }
+:root .ds-page .docs-topic-open { font-size: 0.875rem; font-weight: 600; color: var(--ds-action); }
+:root .ds-page .roi-headline { font-weight: 650; letter-spacing: -0.025em; }

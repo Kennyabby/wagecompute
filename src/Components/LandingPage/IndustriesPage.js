@@ -17,7 +17,8 @@ import {
   Section, Checklist,
 } from './ds/DS'
 import { img, heroImg } from './ds/landingImages'
-import { INDUSTRIES, INDUSTRY_GROUPS, industriesInGroup } from './content/industries'
+import { INDUSTRY_GROUPS, industriesInGroup } from './content/industries'
+import { MODULE_COUNT, INDUSTRY_COUNT } from './content/counts'
 
 const SECTIONS = [
   { id: 'sectors', label: 'All sectors' },
@@ -57,8 +58,8 @@ const IndustriesPage = () => {
         <FastFacts
           cols={4}
           items={[
-            { value: '14', label: 'Sectors with a configured starting point' },
-            { value: '19', label: 'Modules to assemble from' },
+            { value: String(INDUSTRY_COUNT), label: 'Sectors with a configured starting point' },
+            { value: String(MODULE_COUNT), label: 'Modules to assemble from' },
             { value: 'Unlimited', label: 'Users, so frontline staff are never left off' },
             { value: 'Offline', label: 'Operation wherever connectivity is unreliable' },
           ]}
@@ -199,7 +200,7 @@ const IndustriesPage = () => {
       <CTABanner
         eyebrow="Get started"
         title="See it running against your own data"
-        text={`Start a free trial with all ${INDUSTRIES.length > 0 ? '19' : ''} modules unlocked, or book a walkthrough with someone who knows your sector.`}
+        text={`Start a free trial with all ${MODULE_COUNT} modules unlocked, or book a walkthrough with someone who knows your sector.`}
       >
         <Button variant="primary" size="lg" to="/signup" navigate={navigate}>Start a free trial</Button>
         <Button variant="secondary" size="lg" to="/contact" navigate={navigate}>Request a demo</Button>

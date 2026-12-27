@@ -23,6 +23,8 @@ import { smoothScrollToId } from './motion'
 import useStickyChrome from './useStickyChrome'
 import './ds.css'
 import './chrome.css'
+// Loaded last so the shared site look applies over the component defaults.
+import './site.css'
 
 /**
  * Sets the document title and, where given, the meta description. Both are

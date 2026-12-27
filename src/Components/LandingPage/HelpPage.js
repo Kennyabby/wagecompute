@@ -1,14 +1,15 @@
 /* ============================================================================
    /help, help centre.
    ----------------------------------------------------------------------------
-   Redesigned onto the public design system. The enquiry logic is unchanged:
-   it still posts to /public/support/enquiry with the same payload shape
-   (including tenant and visitorUserEmail) that the server already expects.
+   Built on the public design system. The message form shares the contact
+   page's look and checks (Contact.css), and posts to the same
+   /public/support/enquiry endpoint with the same payload, including tenant
+   and visitorUserEmail. The server caps and cleans every field again, so the
+   limits here only save the visitor a failed send.
    ========================================================================= */
 
 import { useContext, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { motion, AnimatePresence } from 'framer-motion'
 import ContextProvider from '../../Resources/ContextProvider'
 import PageShell from './ds/PageShell'
 import {
@@ -18,8 +19,10 @@ import {
 import { img, heroImg } from './ds/landingImages'
 import { PRODUCTS } from './content/products'
 import { RESOURCES } from './content/resources'
-import '../Login/Login.css'
+import './Home.css'
+import './Contact.css'
 import ContactDetails from './ContactDetails'
+import { MODULE_COUNT } from './content/counts'
 
 const CATEGORIES = [
   { title: 'Getting started', desc: 'First steps, setup and data loading', image: 'businessTraining', to: '/docs' },
@@ -32,6 +35,11 @@ const CATEGORIES = [
   { title: 'Settings & access', desc: 'Permissions, approvals and configuration', image: 'cyberSecurity', to: '/products/settings' },
   { title: 'Epsilon AI', desc: 'Asking questions and reading the answers', image: 'dataAnalytics', to: '/products/epsilon' },
 ]
+
+// Same limits and address check as the contact page and the server.
+const LIMITS = { name: 120, email: 254, subject: 200, message: 5000 }
+const ONE_EMAIL = /^[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>"]+$/
+const EMPTY = { name: '', email: '', subject: '', category: 'General Support', message: '' }
 
 const FAQS = [
   { q: 'How do I add a new employee?', a: 'Open the Employees module, choose Add Employee, complete the required fields including employment terms and bank details, then save. Place them in a department and position, and assign the access profile that matches their role. That profile is what governs everything they can do in the platform.' },
@@ -50,11 +58,13 @@ const HelpPage = () => {
   const navigate = useNavigate()
 
   const [query, setQuery] = useState('')
-  const [form, setForm] = useState({
-    name: '', email: '', subject: '', category: 'General Support', message: '',
-  })
+  const [form, setForm] = useState(EMPTY)
   const [submitting, setSubmitting] = useState(false)
-  const [toast, setToast] = useState(null)
+  // A notice sits beside the button it is about. The old toast floated in a
+  // corner and vanished after six seconds, which is easy to miss on a form.
+  const [notice, setNotice] = useState(null)
+  const [sentTo, setSentTo] = useState('')
+  const [touched, setTouched] = useState(false)
 
   useEffect(() => { storePath('help') }, [storePath])
 
@@ -67,10 +77,8 @@ const HelpPage = () => {
     }))
   }, [viewAccess])
 
-  const show = (text, type = 'error') => {
-    setToast({ text, type })
-    setTimeout(() => setToast(null), 6000)
-  }
+  const set = (key) => (event) => setForm((previous) => ({ ...previous, [key]: event.target.value }))
+  const emailBad = touched && form.email.trim() && !ONE_EMAIL.test(form.email.trim())
 
   // Searches the guides and module pages that already exist, rather than a
   // knowledge base that does not.
@@ -88,8 +96,14 @@ const HelpPage = () => {
 
   const submit = async (event) => {
     event.preventDefault()
-    if (!form.name || !form.email || !form.message) {
-      show('Please fill in your name, email and message.', 'warning')
+    setTouched(true)
+    setNotice(null)
+    if (!form.name.trim() || !form.email.trim() || !form.message.trim()) {
+      setNotice({ tone: 'warn', text: 'Please fill in your name, email address and message.' })
+      return
+    }
+    if (!ONE_EMAIL.test(form.email.trim())) {
+      setNotice({ tone: 'warn', text: 'Please enter one valid email address, so the reply reaches you.' })
       return
     }
     setSubmitting(true)
@@ -103,16 +117,20 @@ const HelpPage = () => {
           visitorUserEmail: viewAccess?.emailid || viewAccess?.username || '',
         }),
       })
-      const data = await response.json()
+      let data = {}
+      try { data = await response.json() } catch (e) { /* a non-JSON answer, such as a rate limit page */ }
       if (data.ok) {
-        show('Your enquiry has been sent. We will come back to you shortly.', 'success')
-        setForm({ name: '', email: '', subject: '', category: 'General Support', message: '' })
+        setSentTo(form.email.trim())
+        setForm({ ...EMPTY, name: form.name, email: form.email })
+        setTouched(false)
+      } else if (response.status === 429) {
+        setNotice({ tone: 'bad', text: 'Too many messages have been sent from this connection. Please wait a few minutes, or email us directly.' })
       } else {
-        show(`Failed to send enquiry: ${data.error || 'unknown error'}`, 'error')
+        setNotice({ tone: 'bad', text: data.error || 'We could not send that. Please try again, or email us directly.' })
       }
     } catch (error) {
       console.error(error)
-      show('Network error. Please try again later.', 'error')
+      setNotice({ tone: 'bad', text: 'The message did not send because the connection failed. Please try again, or email us directly.' })
     } finally {
       setSubmitting(false)
     }
@@ -184,7 +202,7 @@ const HelpPage = () => {
         <FastFacts
           cols={4}
           items={[
-            { value: '19', label: 'Modules documented end to end' },
+            { value: String(MODULE_COUNT), label: 'Modules documented end to end' },
             { value: 'Free', label: 'Support on every plan, including the trial' },
             { value: 'Fortnightly', label: 'Open office hours with the product team' },
             { value: 'Templates', label: 'For catalogue, stock, rooms and opening balances' },
@@ -236,75 +254,74 @@ const HelpPage = () => {
       {/* -------------------------------------------------------- contact -- */}
       <Section
         rail id="contact" eyebrow="Ask us" title="Send the support team a message">
-        <Container width="narrow">
-          <div style={{ marginBottom: 24 }}>
-            <ContactDetails title="Or reach support directly" compact />
-          </div>
-          <form onSubmit={submit}>
-            <div className="ds-form-grid">
-              <label className="ds-field">
-                <span>Your name *</span>
-                <input type="text" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Full name" required />
-              </label>
-              <label className="ds-field">
-                <span>Email address *</span>
-                <input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="you@company.com" required />
-              </label>
-              <label className="ds-field span-2">
-                <span>Area</span>
-                <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>
-                  <option value="General Support">General support</option>
-                  {CATEGORIES.map((category) => (
-                    <option key={category.title} value={category.title}>{category.title}</option>
-                  ))}
-                  <option value="Other">Something else</option>
-                </select>
-              </label>
-              <label className="ds-field span-2">
-                <span>Subject</span>
-                <input type="text" value={form.subject} onChange={(e) => setForm({ ...form, subject: e.target.value })} placeholder="A one-line summary" />
-              </label>
-              <label className="ds-field span-2">
-                <span>Message *</span>
-                <textarea
-                  value={form.message}
-                  onChange={(e) => setForm({ ...form, message: e.target.value })}
-                  placeholder="What you were doing, what you expected, and what happened instead."
-                  required
-                />
-                <span className="ds-field-hint">
-                  If it relates to a specific transaction, include the document reference. It makes the first reply far more useful.
-                </span>
-              </label>
-              <div className="span-2">
-                <Button variant="primary" size="lg" type="submit" disabled={submitting}>
-                  {submitting ? 'Sending…' : 'Send message'}
-                </Button>
+        <div className="hp">
+          {sentTo ? (
+            <div className="cp-sent" role="status">
+              <span className="cp-sent-mark" aria-hidden="true" />
+              <h3 className="hp-h3">Your message is with the support team</h3>
+              <p className="hp-body">
+                We sent a confirmation to <b>{sentTo}</b>, and the reply will come to that address. If it does not
+                arrive, check the spam folder.
+              </p>
+              <div className="hp-actions">
+                <button type="button" className="ds-btn secondary" onClick={() => { setSentTo(''); setNotice(null) }}>Send another message</button>
+                <Button variant="tertiary" to="/docs" navigate={navigate}>Read the documentation</Button>
               </div>
             </div>
-          </form>
-        </Container>
+          ) : (
+            <form className="cp-form" onSubmit={submit} noValidate>
+              <ContactDetails title="Or reach support directly" compact />
+              <div className="cp-fields">
+                <div className="cp-row">
+                  <label className="cp-field">
+                    <span>Your name</span>
+                    <input type="text" value={form.name} onChange={set('name')} placeholder="Full name" autoComplete="name" maxLength={LIMITS.name} required aria-invalid={touched && !form.name.trim() ? 'true' : undefined} />
+                  </label>
+                  <label className="cp-field">
+                    <span>Email address</span>
+                    <input type="email" value={form.email} onChange={set('email')} onBlur={() => form.email && setTouched(true)} placeholder="you@company.com" autoComplete="email" maxLength={LIMITS.email} required aria-invalid={emailBad ? 'true' : undefined} aria-describedby={emailBad ? 'help-email-bad' : undefined} />
+                    {emailBad && <em className="cp-bad" id="help-email-bad">Enter one address, such as you@company.com.</em>}
+                  </label>
+                </div>
+                <label className="cp-field">
+                  <span>Area</span>
+                  <select value={form.category} onChange={set('category')}>
+                    <option value="General Support">General support</option>
+                    {CATEGORIES.map((category) => (
+                      <option key={category.title} value={category.title}>{category.title}</option>
+                    ))}
+                    <option value="Other">Something else</option>
+                  </select>
+                </label>
+                <label className="cp-field">
+                  <span>Subject <small>(optional)</small></span>
+                  <input type="text" value={form.subject} onChange={set('subject')} placeholder="A one-line summary" maxLength={LIMITS.subject} />
+                </label>
+                <label className="cp-field">
+                  <span>Message</span>
+                  <textarea
+                    value={form.message}
+                    onChange={set('message')}
+                    placeholder="What you were doing, what you expected, and what happened instead."
+                    maxLength={LIMITS.message}
+                    rows={7}
+                    required
+                    aria-invalid={touched && !form.message.trim() ? 'true' : undefined}
+                  />
+                  <span className="cp-hint">
+                    <span>If it relates to a specific transaction, include the document reference.</span>
+                    <span className={form.message.length > LIMITS.message - 200 ? 'is-near' : ''}>{form.message.length.toLocaleString()} / {LIMITS.message.toLocaleString()}</span>
+                  </span>
+                </label>
+                {notice && <p className={`cp-notice is-${notice.tone}`} role={notice.tone === 'bad' ? 'alert' : 'status'}>{notice.text}</p>}
+                <div className="cp-send">
+                  <button type="submit" className="ds-btn primary lg" disabled={submitting}>{submitting ? 'Sending...' : 'Send message'}</button>
+                </div>
+              </div>
+            </form>
+          )}
+        </div>
       </Section>
-
-      <AnimatePresence>
-        {toast && (
-          <motion.div
-            key="help-toast"
-            initial={{ opacity: 0, y: 30, scale: 0.95 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 30, scale: 0.95 }}
-            transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-            className={`login-toast ${toast.type}`}
-          >
-            <div className="login-toast-accent" />
-            <div className="login-toast-icon">
-              {toast.type === 'success' ? '✓' : toast.type === 'info' ? 'ℹ' : '!'}
-            </div>
-            <span className="login-toast-text">{toast.text}</span>
-            <button className="login-toast-close" onClick={() => setToast(null)}>×</button>
-          </motion.div>
-        )}
-      </AnimatePresence>
     </PageShell>
   )
 }

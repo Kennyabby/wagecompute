@@ -16,6 +16,7 @@ import {
 } from './ds/DS'
 import { img, heroImg } from './ds/landingImages'
 import { DIFFERENTIATORS, COMPARISONS } from './content/compare'
+import { FREE_COUNT } from './content/counts'
 
 const WhyPage = () => {
   const { storePath } = useContext(ContextProvider)
@@ -79,7 +80,7 @@ const WhyPage = () => {
           cols={4}
           items={[
             { value: 'Unlimited', label: 'Users on every plan, with no per-seat charge ever' },
-            { value: '6', label: 'Core modules free permanently' },
+            { value: String(FREE_COUNT), label: 'Core modules free permanently' },
             { value: 'Offline', label: 'Selling continues through a network outage' },
             { value: 'Every', label: 'Figure traceable to its source document' },
           ]}

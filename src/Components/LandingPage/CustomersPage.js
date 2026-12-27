@@ -16,6 +16,7 @@ import {
 } from './ds/DS'
 import { img, heroImg } from './ds/landingImages'
 import { STORIES, STORY_FILTERS, ILLUSTRATIVE, PLACEHOLDER_NOTICE } from './content/customers'
+import { MODULE_COUNT } from './content/counts'
 
 const SECTIONS = [
   { id: 'stories', label: 'All stories' },
@@ -67,7 +68,7 @@ const CustomersPage = () => {
           cols={4}
           items={[
             { value: '6', label: 'Sectors represented across these stories' },
-            { value: '19', label: 'Modules available to assemble from' },
+            { value: String(MODULE_COUNT), label: 'Modules available to assemble from' },
             { value: 'Unlimited', label: 'Users on every one of these workspaces' },
             { value: 'One', label: 'Ledger behind every figure quoted' },
           ]}

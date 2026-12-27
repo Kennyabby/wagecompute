@@ -18,6 +18,7 @@ import {
 } from './ds/DS'
 import { img, heroImg } from './ds/landingImages'
 import { INTEGRATION_GROUPS } from './content/programs'
+import { MODULE_COUNT, inWords } from './content/counts'
 
 const IntegrationsPage = () => {
   const { storePath } = useContext(ContextProvider)
@@ -54,7 +55,7 @@ const IntegrationsPage = () => {
           cols={4}
           items={[
             { value: String(availableCount), label: 'Integrations shipped and supported today' },
-            { value: '19', label: 'Modules that need no integration, because they share the records' },
+            { value: String(MODULE_COUNT), label: 'Modules that need no integration, because they share the records' },
             { value: 'Templates', label: 'Spreadsheet import and export for bulk data' },
             { value: 'Roadmap', label: 'Public API and webhooks, prioritised on what you ask for' },
           ]}
@@ -152,7 +153,7 @@ const IntegrationsPage = () => {
         title="Capabilities that would be integrations elsewhere"
         subtitle="Each of these is a module rather than a connector, which is why there is no sync to configure and nothing to go out of step."
         split
-        footer={<TextLink to="/products" navigate={navigate}>Browse all nineteen modules</TextLink>}
+        footer={<TextLink to="/products" navigate={navigate}>Browse all {inWords(MODULE_COUNT)} modules</TextLink>}
       >
         <Grid cols={4}>
           <Card

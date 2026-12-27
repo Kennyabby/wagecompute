@@ -687,12 +687,15 @@ const DocsPage = () => {
             <h1>Welcome to the Knowledge Base</h1>
             <p>Select a topic from the sidebar to view detailed guides and best practices for managing your Enterprise Compute workspace.</p>
             
-            <div className="sp-help-grid">
-              {sections.map((s, i) => (
-                <div key={i} className="sp-help-card" onClick={() => setActiveTab(s.topics[0].id)}>
-                  <h3>{s.icon} {s.title}</h3>
-                  <p>Explore {s.topics.length} detailed articles.</p>
-                </div>
+            {/* Buttons, so the topics can be reached and opened from the keyboard.
+                Naming the articles tells the reader which group holds what they want. */}
+            <div className="sp-help-grid docs-topics">
+              {sections.map((s) => (
+                <button key={s.id} type="button" className="sp-help-card" onClick={() => { setActiveTab(s.topics[0].id); window.scrollTo(0, 0) }}>
+                  <span className="docs-topic-head"><span className="docs-topic-icon" aria-hidden="true">{s.icon}</span>{s.title}</span>
+                  <span className="docs-topic-list">{s.topics.map((t) => t.title).join(', ')}</span>
+                  <span className="docs-topic-open">Open {s.topics.length} {s.topics.length === 1 ? 'article' : 'articles'} <span aria-hidden="true">&rsaquo;</span></span>
+                </button>
               ))}
             </div>
           </article>
