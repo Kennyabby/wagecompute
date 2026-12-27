@@ -512,6 +512,9 @@ const DocsPage = () => {
               <li><strong>Templates:</strong> HR super admin, HR admin, Finance manager, Department manager, Store manager and Employee, plus any the workspace makes.</li>
               <li><strong>Locations:</strong> department and store managers see and act only for staff at their own work locations.</li>
               <li><strong>Safeguards:</strong> only an HR super admin makes another, nobody changes their own access, a workplace network list and two-step sign-in can be required, and every change is in the audit log.</li>
+              <li><strong>Sign-in import:</strong> a spreadsheet of staff numbers, templates and locations gives or changes many sign-ins at once, under the same rules as giving them one by one.</li>
+              <li><strong>Two-step devices:</strong> an HR super admin sees who has an authenticator and removes a lost phone with their own password. That person's sessions end and they set up a new one.</li>
+              <li><strong>Security:</strong> failed sign-ins for your workspace, and addresses you block. A block stops your staff signing in from that address and never affects other workspaces. The owner can always sign in.</li>
             </ul>
 
             <h3>Employees and lists</h3>
@@ -519,6 +522,8 @@ const DocsPage = () => {
               <li><strong>Lists:</strong> departments, positions, work locations, levels, housing cost levels, banks, document types, leave types and public holidays. An entry in use is archived, never deleted.</li>
               <li><strong>Records:</strong> placement, employment, bank and guarantor details, import and export in one shape, exits with a type, date and reason, appraisals and documents.</li>
               <li><strong>Sign-ins:</strong> staff are emailed a single-use link to choose their own password. Their staff number is their sign-in ID.</li>
+              <li><strong>Across everyone:</strong> Documents picks out expired and soon-to-expire papers, and Appraisals picks out overdue reviews.</li>
+              <li><strong>Exits:</strong> an exit recorded by mistake can be undone with a reason. It stays in the person's exit history.</li>
             </ul>
 
             <h3>Attendance</h3>
@@ -533,12 +538,13 @@ const DocsPage = () => {
             <p>A monthly gross is split into basic, housing, transport, utility, self maintenance, medical and other by rules HR sets. Every change is a new salary history row with pension, rent relief, taxable income, PAYE and net pay stored on it. PAYE follows the tax bands tier by tier, and anyone in HRM can see the working for any figure.</p>
 
             <h3>Leave</h3>
-            <p>Staff ask for leave from My HR. A request goes to their department manager, then the store manager, then HR, skipping a stage nobody holds. Nobody decides their own, and approved leave is counted in attendance, paid or unpaid.</p>
+            <p>Staff ask for leave from My HR. A request goes to their department manager, then the store manager, then HR, skipping a stage nobody holds. Nobody decides their own, and approved leave is counted in attendance, paid or unpaid. The Approvals tab gathers the leave and loans waiting on you in one place.</p>
 
             <h3>Payroll and payslips</h3>
             <ul>
               <li><strong>Runs:</strong> HR generates a month from salaries, approved attendance and leave, allowances, loan instalments, shortages and debts carried from the month before. Finance reviews it and an HR super admin gives final approval. An approved run is locked and goes into the accounts.</li>
-              <li><strong>Payslips:</strong> one PDF per person, opened on the run or emailed in batches with the progress shown. A payslip already sent is not sent twice.</li>
+              <li><strong>Payslips:</strong> one PDF per person, opened on the run or emailed in batches with the progress shown. A payslip already sent is not sent twice. The Payslips view finds anyone's payslip across months without opening the run.</li>
+              <li><strong>Yearly allowances:</strong> one paid outside payroll is recorded so no run pays it again. A run's payment never changes.</li>
               <li><strong>Pension and exports:</strong> a pension report by month, location, department or person, and bank, PAYE and pension schedules for each run.</li>
               <li><strong>Before HRM:</strong> basic Payroll's saved slips stay readable and print as the same payslip.</li>
             </ul>
