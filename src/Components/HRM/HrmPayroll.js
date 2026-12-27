@@ -512,7 +512,9 @@ const HrmPayroll = ({ me, ask, say }) => {
     }
 
     return (
-        <Card title='Payroll' description='Runs move from HR to finance to final approval. An approved run is locked and goes into the accounts.'>
+        // The page title above already says Payroll, so the card carries only the note.
+        <Card>
+            <p className='hrm-note'>Runs move from HR to finance to final approval. An approved run is locked and goes into the accounts.</p>
             <Tabs label='Payroll views' items={views} value={current} onChange={(key) => { setView(key); if (key !== 'runs') setRunId('') }} />
             <Problem text={making ? '' : problem} />
             {current === 'runs' ? (
