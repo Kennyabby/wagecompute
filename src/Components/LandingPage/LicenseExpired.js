@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { HiArrowLeft, HiOutlineShieldExclamation, HiOutlineMail, HiOutlineCog } from 'react-icons/hi';
 import ContextProvider from '../../Resources/ContextProvider';
 import { Button, Notice } from '../Shared/ui/kit';
-import './LicenseExpired.css';
+import StatusPage from '../Shared/ui/StatusPage';
 import { usePlatformCompany } from '../../Resources/platformCompany';
 
 const LicenseExpired = () => {
@@ -41,36 +41,33 @@ const LicenseExpired = () => {
   const renew = () => navigate(signedIn ? '/renew' : '/login?next=renew')
 
   return (
-    <div className='ux lx-page'>
-      <main className='lx-card'>
-        <div className='lx-icon' aria-hidden='true'><HiOutlineShieldExclamation /></div>
-        <h1>Subscription inactive</h1>
-        <p className='lx-lead'>
-          Your workspace has been paused. This usually happens when a subscription expires or needs manual activation.
-        </p>
+    <StatusPage
+      icon={<HiOutlineShieldExclamation />}
+      tone='bad'
+      title='Subscription inactive'
+      lead='Your workspace has been paused. This usually happens when a subscription expires or needs manual activation.'
+    >
+      <Notice tone='warn' title='Renew to restore access'>
+        <p>{signedIn
+          ? 'Renew the subscription with Paystack or a bank transfer invoice to open the workspace again.'
+          : 'Sign in to renew the subscription with Paystack or a bank transfer invoice. You will be taken to the renewal page straight after.'}</p>
+      </Notice>
 
-        <Notice tone='warn' title='Renew to restore access'>
-          <p>{signedIn
-            ? 'Renew the subscription with Paystack or a bank transfer invoice to open the workspace again.'
-            : 'Sign in to renew the subscription with Paystack or a bank transfer invoice. You will be taken to the renewal page straight after.'}</p>
-        </Notice>
-
-        <div className='lx-actions'>
-          <Button variant='primary' className='lx-main' onClick={renew}>
-            {signedIn ? 'Renew subscription' : 'Sign in to renew'}
-          </Button>
-          <div className='lx-more'>
-            {isAdmin && (
-              // The account part of Settings (company profile, team access,
-              // billing) stays open while the subscription is expired.
-              <Button onClick={() => navigate('/settings')}><HiOutlineCog /> Open Settings</Button>
-            )}
-            <Button onClick={() => { window.location.href = `mailto:${company.supportEmail}` }}><HiOutlineMail /> Email support</Button>
-          </div>
-          <Button variant='quiet' className='lx-home' onClick={() => navigate('/')}><HiArrowLeft /> Back to home</Button>
+      <div className='st-actions'>
+        <Button variant='primary' className='st-main' onClick={renew}>
+          {signedIn ? 'Renew subscription' : 'Sign in to renew'}
+        </Button>
+        <div className='st-more'>
+          {isAdmin && (
+            // The account part of Settings (company profile, team access,
+            // billing) stays open while the subscription is expired.
+            <Button onClick={() => navigate('/settings')}><HiOutlineCog /> Open Settings</Button>
+          )}
+          <Button onClick={() => { window.location.href = `mailto:${company.supportEmail}` }}><HiOutlineMail /> Email support</Button>
         </div>
-      </main>
-    </div>
+        <Button variant='quiet' className='st-home' onClick={() => navigate('/')}><HiArrowLeft /> Back to home</Button>
+      </div>
+    </StatusPage>
   );
 };
 

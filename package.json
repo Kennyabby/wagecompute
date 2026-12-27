@@ -32,6 +32,7 @@
   },
   "scripts": {
     "start": "react-scripts start",
+    "prebuild": "node scripts/build-network-blocklist.js",
     "build": "cross-env CI=false GENERATE_SOURCEMAP=false react-scripts build",
     "test": "react-scripts test",
     "eject": "react-scripts eject"

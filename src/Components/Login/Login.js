@@ -2,11 +2,12 @@ import TwoStepPrompt from './TwoStepPrompt'
 import { useState, useEffect, useContext, useRef, useCallback } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { IoEyeOutline, IoEyeOffOutline } from 'react-icons/io5';
-import { HiLogin, HiLogout, HiArrowRight } from 'react-icons/hi';
 import { MdBackspace } from 'react-icons/md';
 import ContextProvider from '../../Resources/ContextProvider';
 import { Button, Dialog, Field } from '../Shared/ui/kit';
 import SignShell from './SignShell';
+import TermScreen from './TermScreen';
+import { clearTillLock } from './TillLock';
 import applogo from '../../Resources/assets/images/enterprisecompute.png'
 import AuthNotify from '../../Resources/Notify/AuthNotify';
 import { fetchPublicCompanyLogo } from '../../Resources/ClientServerAPIConn/fetchServer';
@@ -25,7 +26,6 @@ const Login = () => {
     return ['', 'login', 'signup', 'forgot-password', 'loading'].includes(kept) ? '' : kept
   })
   const [resuming, setResuming] = useState(false)
-  const [currentTime, setCurrentTime] = useState(new Date());
   const [field, setField] = useState({
     emailid: "",
     password: "",
@@ -72,13 +72,6 @@ const Login = () => {
     return `${protocol}//${subdomain}.epxcentral.com/login?adminHandoff=${encodeURIComponent(handoffCode)}&next=${next}`
   }
 
-  // Update current time every second
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setCurrentTime(new Date());
-    }, 1000);
-    return () => clearInterval(timer);
-  }, []);
 
   // Keyboard letter rows
   const letterRows = [
@@ -155,25 +148,6 @@ const Login = () => {
     setActiveInput(fieldName);
   };
 
-  // Format date as "Day, Month DD, YYYY"
-  const formatDate = (date) => {
-    return date.toLocaleDateString('en-US', {
-      weekday: 'long',
-      year: 'numeric',
-      month: 'long',
-      day: 'numeric'
-    });
-  };
-
-  // Format time as "HH:MM:SS AM/PM"
-  const formatTime = (date) => {
-    return date.toLocaleTimeString('en-US', {
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-      hour12: true
-    });
-  };
 
   useEffect(() => {
     // Signup.js appends ?epsilonSeats=1 to this tenant's own /login URL when
@@ -385,6 +359,7 @@ const Login = () => {
     const sessionId = window.localStorage.getItem('sessn-id')
     if (!sessionId || resuming) return
     setResuming(true)
+    clearTillLock()
     try {
       await loadPage(sessionId, resumePath || 'dashboard', { fresh: !resumePath })
     } finally {
@@ -450,42 +425,15 @@ const Login = () => {
   if (viewType === 'user') {
     return (
       <>
-        {/* A lock screen that fills the display: the terminal sits idle between
-            sales, so it should read from across the counter and offer one obvious
-            next step. The split sign-in layout is for desks, not tills. */}
-        <main className="ux term">
-          <button type="button" className="term-brand" onClick={() => Navigate('/')}>
-            <img src={resolveDisplayLogo()} alt="" />
-            <span>Enterprise Compute</span>
-          </button>
-          <div className="term-center">
-            <div className="term-clock" aria-live="off">
-              <strong>{formatTime(currentTime)}</strong>
-              <span>{formatDate(currentTime)}</span>
-            </div>
-            <p className="term-status">{isLoggedIn ? 'Your session on this terminal is still open.' : 'Sign in with your staff ID and security PIN.'}</p>
-            <div className="term-actions">
-              {!isLoggedIn ? (
-                <button type="button" className="term-action is-primary" onClick={() => setShowKeypad(true)}>
-                  <HiLogin aria-hidden="true" />
-                  <span><strong>Sign in to this terminal</strong><small>Staff ID and security PIN</small></span>
-                </button>
-              ) : (
-                <>
-                  <button type="button" className="term-action is-primary" aria-busy={resuming} disabled={resuming} onClick={resumeWork}>
-                    <HiArrowRight aria-hidden="true" />
-                    <span><strong>{resuming ? 'Opening...' : 'Resume work'}</strong><small>Back to where you left off</small></span>
-                  </button>
-                  <button type="button" className="term-action is-danger" onClick={handleLogout}>
-                    <HiLogout aria-hidden="true" />
-                    <span><strong>Sign out</strong><small>Ends your session on this terminal</small></span>
-                  </button>
-                </>
-              )}
-            </div>
-          </div>
-          <p className="term-foot">This terminal keeps your session until you sign out.</p>
-        </main>
+        <TermScreen
+          logo={resolveDisplayLogo()}
+          onLogo={() => Navigate('/')}
+          isLoggedIn={isLoggedIn}
+          resuming={resuming}
+          onSignIn={() => setShowKeypad(true)}
+          onResume={resumeWork}
+          onSignOut={handleLogout}
+        />
 
         {showKeypad ? (
           <Dialog

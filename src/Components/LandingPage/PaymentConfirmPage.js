@@ -1,7 +1,18 @@
-import './SubPages.css'
 import { useState, useEffect, useContext } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
+import { HiOutlineRefresh, HiOutlineCheckCircle, HiOutlineExclamationCircle, HiOutlineClock } from 'react-icons/hi'
 import ContextProvider from '../../Resources/ContextProvider'
+import { Button, Tag } from '../Shared/ui/kit'
+import StatusPage from '../Shared/ui/StatusPage'
+
+// Where Paystack sends people back after paying. The checkout parameter says
+// which payment this was, and so which route confirms it.
+const KIND = {
+  'tenant-settings': { label: 'Workspace subscription', next: 'Return to Settings > Billing to see the subscription, payments and invoices.', button: 'Back to Billing settings', to: '/settings' },
+  'tenant-renewal': { label: 'Workspace renewal', next: 'The workspace should now be open again. Sign in to continue.', button: 'Go to sign in', to: '/login' },
+  'epsilon-seats': { label: 'Epsilon seats', next: 'Settings > Billing shows the new seat count. Grant seats to people in Team Access.', button: 'Back to Settings', to: '/settings' },
+  public: { label: 'Subscription checkout', next: 'Go back to pricing to continue, or start a free trial workspace instead.', button: 'Back to pricing', to: '/pricing' },
+}
 
 const PaymentConfirmPage = () => {
   const { fetchServer, server, storePath } = useContext(ContextProvider)
@@ -9,9 +20,7 @@ const PaymentConfirmPage = () => {
   const navigate = useNavigate()
   const [state, setState] = useState({ verifying: false, type: '', message: '', reference: '' })
   const checkout = new URLSearchParams(location.search).get('checkout') || ''
-  const isTenantCheckout = checkout === 'tenant-settings'
-  const isTenantRenewal = checkout === 'tenant-renewal'
-  const isEpsilonSeatsCheckout = checkout === 'epsilon-seats'
+  const kind = KIND[checkout] || KIND.public
 
   useEffect(() => {
     storePath('payment-confirm')
@@ -57,69 +66,43 @@ const PaymentConfirmPage = () => {
     return () => { cancelled = true }
   }, [location.search, fetchServer, server, storePath])
 
+  const view = state.type === 'success'
+    ? { icon: <HiOutlineCheckCircle />, tone: 'good', title: 'Payment confirmed' }
+    : state.type === 'error'
+      ? { icon: <HiOutlineExclamationCircle />, tone: 'bad', title: 'Payment not confirmed yet' }
+      : state.type === 'info'
+        ? { icon: <HiOutlineClock />, tone: 'warn', title: 'Payment received' }
+        : { icon: <HiOutlineRefresh />, tone: '', busy: true, title: 'Checking your payment' }
+  const statusTag = state.verifying ? ['', 'Checking'] : state.type === 'success' ? ['good', 'Confirmed'] : state.type === 'error' ? ['bad', 'Not confirmed'] : state.type === 'info' ? ['warn', 'Pending'] : ['', 'Waiting']
+
   return (
-    <div className="ec-landing">
-      <section className="sp-hero">
-        <div className="sp-hero-inner">
-          <div className="ec-hero-kicker">Payment Confirmation</div>
-          <h1>{state.type === 'success' ? 'Payment confirmed' : state.type === 'error' ? 'Verification still needed' : 'Checking your Paystack payment'}</h1>
-          <p>
-            {state.message || 'We are checking with Paystack and matching the result to the correct subscription order.'}
-          </p>
+    <StatusPage
+      icon={view.icon}
+      tone={view.tone}
+      busy={view.busy}
+      title={view.title}
+      lead={state.message || 'Checking with Paystack and matching the payment to the right order.'}
+    >
+      <p className='st-tags'><Tag>{kind.label}</Tag> <Tag tone={statusTag[0]}>{statusTag[1]}</Tag></p>
+
+      {state.reference ? (
+        <div className='st-detail'>
+          <span>Transaction reference</span>
+          <strong>{state.reference}</strong>
         </div>
-      </section>
+      ) : null}
 
-      <section className="ec-section">
-        <div className="sp-confirm-shell">
-          <div className={`sp-confirm-card ${state.type || 'info'}`}>
-            <div className="sp-confirm-pill-row">
-              <span className="sp-confirm-pill">{isTenantRenewal ? 'Workspace renewal' : isEpsilonSeatsCheckout ? 'Epsilon AI seat purchase' : isTenantCheckout ? 'Tenant billing checkout' : 'Public pricing checkout'}</span>
-              <span className="sp-confirm-pill">{state.verifying ? 'Verification in progress' : (state.type || 'pending')}</span>
-            </div>
+      <p className='st-lead'>
+        {state.type === 'error'
+          ? 'If the payment went through, it is matched to your order automatically once Paystack confirms it, even if this page could not finish.'
+          : kind.next}
+      </p>
 
-            <div className="sp-confirm-grid">
-              <div className="sp-confirm-summary">
-                <h2>{state.type === 'success' ? 'Subscription update completed' : 'Verification summary'}</h2>
-                <p>
-                  {state.type === 'success'
-                    ? 'Your payment has been matched and the subscription records can now be updated cleanly.'
-                    : 'If a payment succeeded but this page could not complete the update yet, the platform can still reconcile the order from the backend later.'}
-                </p>
-                {state.reference ? (
-                  <div className="sp-confirm-reference">
-                    <span>Transaction reference</span>
-                    <strong>{state.reference}</strong>
-                  </div>
-                ) : null}
-              </div>
-
-              <div className="sp-confirm-actions">
-                <div className="sp-input-help">
-                  {isTenantRenewal
-                    ? 'Your workspace should now be reactivated. Please log in to continue.'
-                    : isEpsilonSeatsCheckout
-                      ? 'Return to Settings > Billing to see your updated Epsilon seat count, or Team Access to grant seats to employees.'
-                      : isTenantCheckout
-                        ? 'Return to tenant settings to review the subscription snapshot, payments, invoices, and current workspace status.'
-                        : 'Return to pricing to continue your onboarding path or start a new free trial tenant.'}
-                </div>
-                <button
-                  className="sp-checkout-submit"
-                  onClick={() => navigate(isTenantRenewal ? '/login' : (isTenantCheckout || isEpsilonSeatsCheckout) ? '/settings' : '/pricing')}
-                >
-                  {isTenantRenewal ? 'Return to Login' : isEpsilonSeatsCheckout ? 'Return to Settings' : isTenantCheckout ? 'Return to Billing Settings' : 'Back to Pricing'}
-                </button>
-                {!isTenantCheckout && !isTenantRenewal && !isEpsilonSeatsCheckout ? (
-                  <button className="sp-confirm-secondary-btn" onClick={() => navigate('/signup')}>
-                    Start Free Trial Instead
-                  </button>
-                ) : null}
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-    </div>
+      <div className='st-actions'>
+        <Button variant='primary' className='st-main' onClick={() => navigate(kind.to)}>{kind.button}</Button>
+        {kind === KIND.public ? <Button onClick={() => navigate('/signup')}>Start a free trial instead</Button> : null}
+      </div>
+    </StatusPage>
   )
 }
 

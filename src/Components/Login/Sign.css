@@ -127,6 +127,23 @@
     .ux .sign-options, .ux .sign-grid, .ux .sign-grid.is-three { grid-template-columns: 1fr; }
 }
 
+/* Licence portal and desktop workspace manager. */
+.ux .sign-key { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; letter-spacing: 0.04em; }
+.ux .sign-warn { margin: 0; font-weight: 600; color: #a93226; }
+.ux .sign-row.is-buttons { justify-content: flex-start; gap: 8px; }
+.ux .sign-list { display: grid; gap: 6px; }
+.ux .sign-list strong { font-size: var(--ux-label); font-weight: 600; }
+.ux .sign-list ul { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.ux .sign-list li { display: flex; align-items: center; gap: 8px; }
+.ux .sign-divided { display: grid; gap: 10px; justify-items: start; padding-top: 16px; border-top: 1px solid var(--ux-line); }
+.ux .sign-divided p { margin: 0; }
+.ux .sign-choices { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.ux .sign-choice-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 52px; padding: 12px 16px; border: 1px solid var(--ux-line-strong); border-radius: var(--ux-radius-card); background: #fff; font: inherit; text-align: left; color: var(--ux-ink); cursor: pointer; }
+.ux .sign-choice-row:hover { border-color: var(--brand-secondary); background: #f6faf7; }
+.ux .sign-choice-row:disabled { cursor: progress; opacity: 0.7; }
+.ux .sign-choice-row strong { font-weight: 600; overflow-wrap: anywhere; }
+.ux .sign-choice-row span { flex: none; font-weight: 600; color: var(--brand-secondary); }
+
 @media (max-width: 760px) {
     .ux.sign { grid-template-columns: 1fr; }
     .ux .sign-aside { display: none; }
@@ -137,3 +154,7 @@
     .ux .term-keys-row { gap: 4px; }
     .ux .term-key.is-wide, .ux .term-key.is-space { font-size: 12px; }
 }
+
+/* TillLock.js: the lock screen laid over the page a till left idle, above
+   every dialog and side panel. */
+.till-lock { position: fixed; inset: 0; z-index: 100300; overflow: auto; }

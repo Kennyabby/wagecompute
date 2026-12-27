@@ -97,6 +97,18 @@ const DocsPage = () => {
               <h4>Note on Session Security</h4>
               <p>Sessions are valid for 24 hours. After this period, or upon explicit logout, you will need to re-authenticate.</p>
             </div>
+
+            <div className="docs-note">
+              <h4>VPNs and hosted networks</h4>
+              <p>The website, every workspace, Central Admin and the API answer a visitor on a VPN, a hosting or cloud server, or Tor with a bare &quot;not found&quot;, as if nothing were there. The addresses come from free public lists of VPN providers, datacenters and Tor exits, refreshed daily on the server and weekly on the website. A VPN that uses ordinary home internet addresses is not on those lists and is not caught.</p>
+              <p>Search engines and link previews (Google, Bing, Apple, Meta and WhatsApp, LinkedIn, X) still get in once their address passes a reverse DNS check, so the site stays in search results; naming yourself Googlebot is not enough. Payment notifications from Paystack are let through, and so is iCloud Private Relay on iPhones, iPads and Macs: Apple publishes its exit addresses, and the relay only carries Safari and Apple-device traffic, so it cannot be pointed at scripts or tools the way a VPN can. Using the site from a cloud desktop or a company VPN needs that address added to the network exceptions.</p>
+            </div>
+
+            <div className="docs-note">
+              <h4>Tills</h4>
+              <p>A non-admin whose first page after signing in is POS, Delivery or Accommodation (chosen in Settings, or the first of those they hold) gets the till sign-in on that browser: a full-screen clock with a Staff ID and PIN keypad. Everyone else gets the normal sign-in page.</p>
+              <p>On a till, 5 minutes without a touch, click or key locks the screen over the page in use. Resume work lifts the lock and everything is as it was, including an open order. Sign out ends the session. Refreshing the page or opening another tab does not get past the lock, and a barcode scanner cannot add items behind it.</p>
+            </div>
           </article>
         )
 

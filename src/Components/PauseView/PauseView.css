@@ -1,21 +1,6 @@
-.pause-view{
-    background: rgb(248, 246, 246);
+/* The blank page shown while the workspace check runs. */
+.ux.pause-view {
     width: 100vw;
     height: 100vh;
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    align-items: center;
-    font-size: .9em;
-    font-weight: 600;
-    letter-spacing: .8px;
-    z-index: 5;
-}
-
-.pause-base-code{
-    position: fixed;
-    bottom: 20px;
-    left: 50%;
-    transform: translateX(-50%);
-    font-size: .6em;
+    background: var(--gray-50);
 }

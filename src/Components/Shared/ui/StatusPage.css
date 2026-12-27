@@ -1,0 +1,85 @@
+/* StatusPage.js: one centred card on a grey page. Grown out of the
+   paused-workspace screen, which was the first page drawn this way. */
+
+.ux.st-page {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 40px 20px;
+    background: var(--gray-50);
+}
+
+.ux .st-card {
+    width: 100%;
+    max-width: 520px;
+    padding: 32px;
+    border: 1px solid var(--ux-line);
+    border-radius: var(--ux-radius-card);
+    background: #fff;
+    box-shadow: 0 1px 2px rgba(16, 24, 20, 0.04), 0 8px 24px rgba(16, 24, 20, 0.06);
+}
+
+.ux .st-icon {
+    width: 48px;
+    height: 48px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 20px;
+    border: 1px solid var(--ux-line);
+    border-radius: 10px;
+    background: var(--gray-50);
+    color: var(--brand-secondary);
+    font-size: 26px;
+}
+.ux .st-icon.is-good { border-color: #cfe6d8; background: #eaf3ee; color: var(--brand-secondary); }
+.ux .st-icon.is-warn { border-color: #f0dfb4; background: #fdf6e3; color: #8a6100; }
+.ux .st-icon.is-bad { border-color: var(--color-error-border); background: var(--color-error-bg); color: #a93226; }
+.ux .st-icon.is-busy svg { animation: st-spin 1.6s linear infinite; }
+@keyframes st-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .ux .st-icon.is-busy svg { animation: none; } }
+
+.ux .st-card h1 {
+    margin: 0 0 8px;
+    font-size: 22px;
+    font-weight: 600;
+    line-height: 1.3;
+    color: var(--ux-ink);
+}
+
+.ux .st-lead {
+    margin: 0 0 20px;
+    font-size: var(--ux-body);
+    line-height: 1.6;
+    color: var(--ux-soft-ink);
+}
+
+.ux .st-card .ux-notice { margin-bottom: 20px; }
+.ux .st-card .ux-notice p { margin: 4px 0 0; line-height: 1.5; }
+
+/* A value the reader may need to copy: a licence key, a payment reference. */
+.ux .st-detail { display: grid; gap: 4px; margin: 0 0 20px; padding: 12px 14px; border: 1px solid var(--ux-line); border-radius: var(--ux-radius); background: var(--gray-50); }
+.ux .st-detail span { font-size: var(--ux-label); color: var(--ux-muted); }
+.ux .st-detail strong { font-weight: 600; color: var(--ux-ink); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.ux .st-detail.is-key strong { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 17px; letter-spacing: 0.04em; user-select: all; }
+
+/* The main action gets its own full row; the rest share a row that wraps,
+   so no label is squeezed onto two lines. */
+.ux .st-actions { display: flex; flex-direction: column; gap: 10px; }
+.ux .st-actions .ux-btn { white-space: nowrap; }
+.ux .st-actions .st-main { width: 100%; min-height: 44px; font-size: var(--ux-section); }
+.ux .st-more { display: flex; flex-wrap: wrap; gap: 10px; }
+.ux .st-more .ux-btn { flex: 1 1 150px; }
+.ux .st-home { align-self: center; margin-top: 6px; }
+.ux .st-code { margin: 16px 0 0; font-size: var(--ux-note); color: var(--ux-muted); text-align: center; }
+
+@media (max-width: 480px) {
+    .ux.st-page { padding: 24px 14px; align-items: flex-start; }
+    .ux .st-card { padding: 24px 20px; }
+    .ux .st-card h1 { font-size: 20px; }
+    .ux .st-actions .ux-btn { white-space: normal; }
+}
+
+/* Short labels above the details: what was paid for and where it stands. */
+.ux .st-tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 16px; }

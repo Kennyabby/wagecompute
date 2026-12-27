@@ -14,12 +14,13 @@
 // locked out again later if it goes too long without reconnecting or its
 // license lapses, both checked here since this is the one place already
 // positioned to react to the result.
-import '../Login/Login.css'
 import { useState, useEffect, useContext } from 'react'
 import { useNavigate } from 'react-router-dom'
 import ContextProvider from '../../Resources/ContextProvider'
 import { setDesktopTenant, callDesktop } from '../../Resources/ClientServerAPIConn/fetchServer'
 import applogo from '../../Resources/assets/images/enterprisecompute.png'
+import { Button, Check, Field, Loading, Notice } from '../Shared/ui/kit'
+import SignShell from '../Login/SignShell'
 
 const emptyCreateFields = {
     companyName: '', subdomain: '', fullName: '', emailid: '', password: '',
@@ -282,180 +283,159 @@ const TenantSetup = ({ mode = 'initial' }) => {
         Navigate('/login')
     }
 
+    const HEAD = {
+        termsChecking: ['Loading', ''],
+        termsGate: ['Before you start', 'Review the Terms of Service and Privacy Policy. They open in your web browser.'],
+        licenseChecking: ['Checking your licence', ''],
+        licenseActivate: ['Activate this app', 'Enter your offline licence key. You can find or buy one in the licence portal on our website.'],
+        licenseBlocked: ['Licence check needed', ''],
+        checking: ['Checking this computer', ''],
+        setMaster: ['Choose a master password', "First-time setup. This password is separate from everyone's own sign-in and is asked for every time the workspace manager opens."],
+        enterMaster: ['Unlock the workspace manager', 'Enter the master password for this computer.'],
+        picker: ['Choose a workspace', 'Pick the workspace to open on this computer.'],
+        create: ['Create a workspace', 'Going online for this one step confirms the workspace against your licence.'],
+    }
+    const [title, lead] = HEAD[stage] || ['', '']
+
     return (
-        <div className="login-page">
-            <div className="login-container">
-                <div className="login-side-form">
-                    <div className="form-header">
-                        <div className="mobile-logo">
-                            <img src={applogo} alt="Enterprise Compute" style={{ height: '40px' }} />
-                        </div>
-                        <h2>Enterprise Compute Desktop</h2>
-                        <p>Local workspace manager</p>
-                    </div>
-
-                    <div className="login-form">
-                        {message && <div className="recovery-card-wrap" style={{ color: '#c0392b', marginBottom: '12px' }}>{message}</div>}
-
-                        {stage === 'termsChecking' && <p>Loading...</p>}
-
-                        {stage === 'termsGate' && (
-                            <>
-                                <p>Before you continue, please review our Terms of Service and Privacy Policy. These open in your default web browser.</p>
-                                <div style={{ display: 'flex', gap: '10px', marginBottom: '16px' }}>
-                                    <button type="button" className="main-login-btn" style={{ width: 'auto', padding: '8px 16px', background: '#888' }}
-                                        onClick={() => window.electronAPI?.openExternalLink?.('https://epxcentral.com/terms')}>
-                                        View Terms of Service
-                                    </button>
-                                    <button type="button" className="main-login-btn" style={{ width: 'auto', padding: '8px 16px', background: '#888' }}
-                                        onClick={() => window.electronAPI?.openExternalLink?.('https://epxcentral.com/privacy')}>
-                                        View Privacy Policy
-                                    </button>
-                                </div>
-                                <label style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', cursor: 'pointer' }}>
-                                    <input type="checkbox" checked={termsAgreed} onChange={(e) => setTermsAgreed(e.target.checked)} style={{ marginTop: '3px' }} />
-                                    <span>I have read and agree to the Terms of Service and Privacy Policy.</span>
-                                </label>
-                                <button className="main-login-btn" style={{ marginTop: '16px' }} disabled={busy || !termsAgreed} onClick={handleAcceptTerms}>
-                                    {busy ? 'Continuing...' : 'Continue'}
-                                </button>
-                            </>
-                        )}
-
-                        {stage === 'licenseChecking' && <p>Checking your license...</p>}
-
-                        {stage === 'licenseActivate' && (
-                            <>
-                                <p>Enter your Enterprise Compute offline license key to continue. You can find or purchase one from the license portal on our website.</p>
-                                <div className="input-group">
-                                    <label>License Key</label>
-                                    <input
-                                        type="text"
-                                        placeholder="EC-XXXX-XXXX-XXXX-XXXX"
-                                        value={licenseKeyInput}
-                                        onChange={(e) => setLicenseKeyInput(e.target.value.toUpperCase())}
-                                    />
-                                </div>
-                                <button className="main-login-btn" disabled={busy} onClick={handleActivateLicense}>
-                                    {busy ? 'Activating...' : 'Activate License'}
-                                </button>
-                            </>
-                        )}
-
-                        {stage === 'licenseBlocked' && licenseBlockInfo && (
-                            <>
-                                <p>{licenseBlockInfo.mess}</p>
-                                <button className="main-login-btn" disabled={busy} onClick={handleRetryLicenseBlock}>
-                                    {busy ? 'Checking...' : 'Retry'}
-                                </button>
-                                {licenseBlockInfo.reachedCentral && (
-                                    <button className="main-login-btn" style={{ marginTop: '10px', background: '#888' }} onClick={() => { setLicenseKeyInput(''); setStage('licenseActivate') }}>
-                                        Enter a Different License Key
-                                    </button>
-                                )}
-                            </>
-                        )}
-
-                        {stage === 'checking' && <p>Checking local setup...</p>}
-
-                        {stage === 'setMaster' && (
-                            <>
-                                <p>First time setup. Choose a master password for this installation. It's separate from any user login and is required every time this app opens the workspace manager.</p>
-                                <div className="input-group">
-                                    <label>Master Password</label>
-                                    <input type="password" value={masterPassword} onChange={(e) => setMasterPassword(e.target.value)} />
-                                </div>
-                                <div className="input-group">
-                                    <label>Confirm Master Password</label>
-                                    <input type="password" value={masterPasswordConfirm} onChange={(e) => setMasterPasswordConfirm(e.target.value)} />
-                                </div>
-                                <button className="main-login-btn" disabled={busy} onClick={handleSetMasterPassword}>
-                                    {busy ? 'Setting up...' : 'Set Master Password'}
-                                </button>
-                            </>
-                        )}
-
-                        {stage === 'enterMaster' && (
-                            <>
-                                <div className="input-group">
-                                    <label>Master Password</label>
-                                    <input type="password" value={masterPassword} onChange={(e) => setMasterPassword(e.target.value)} />
-                                </div>
-                                <button className="main-login-btn" disabled={busy} onClick={handleVerifyMasterPassword}>
-                                    {busy ? 'Verifying...' : 'Unlock'}
-                                </button>
-                            </>
-                        )}
-
-                        {stage === 'picker' && (
-                            <>
-                                <p>Select a workspace to continue:</p>
-                                {tenants.length === 0 && <p>No local workspaces yet. Create one below.</p>}
-                                {tenants.map((tenant) => (
-                                    <div
-                                        key={tenant.db}
-                                        className="input-group"
-                                        style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer' }}
-                                        onClick={() => handleSelectTenant(tenant)}
-                                    >
-                                        <span>{tenant.name}</span>
-                                        <button className="main-login-btn" style={{ width: 'auto', padding: '6px 14px' }}>Continue</button>
-                                    </div>
-                                ))}
-                                <button className="main-login-btn" style={{ marginTop: '16px' }} onClick={() => setStage('create')}>
-                                    + Create New Workspace
-                                </button>
-                            </>
-                        )}
-
-                        {stage === 'create' && (
-                            <div className="form-grid">
-                                <div className="input-group">
-                                    <label>Company Name</label>
-                                    <input name="companyName" value={createFields.companyName} onChange={handleCreateFieldChange} />
-                                </div>
-                                <div className="input-group">
-                                    <label>Workspace Id</label>
-                                    <input name="subdomain" value={createFields.subdomain} onChange={handleCreateFieldChange} />
-                                </div>
-                                <div className="input-group">
-                                    <label>Your Full Name</label>
-                                    <input name="fullName" value={createFields.fullName} onChange={handleCreateFieldChange} />
-                                </div>
-                                <div className="input-group">
-                                    <label>Your Email</label>
-                                    <input name="emailid" type="email" value={createFields.emailid} onChange={handleCreateFieldChange} />
-                                </div>
-                                <div className="input-group">
-                                    <label>Password</label>
-                                    <input name="password" type="password" value={createFields.password} onChange={handleCreateFieldChange} />
-                                </div>
-                                <div className="input-group">
-                                    <label>Address</label>
-                                    <input name="address" value={createFields.address} onChange={handleCreateFieldChange} />
-                                </div>
-                                <div className="input-group">
-                                    <label>City</label>
-                                    <input name="city" value={createFields.city} onChange={handleCreateFieldChange} />
-                                </div>
-                                <div className="input-group">
-                                    <label>State</label>
-                                    <input name="state" value={createFields.state} onChange={handleCreateFieldChange} />
-                                </div>
-                                <div style={{ display: 'flex', gap: '10px', marginTop: '10px' }}>
-                                    <button className="main-login-btn" disabled={busy} onClick={handleCreateTenant}>
-                                        {busy ? 'Creating...' : 'Create Workspace'}
-                                    </button>
-                                    <button className="main-login-btn" style={{ background: '#888' }} onClick={() => setStage('picker')}>
-                                        Cancel
-                                    </button>
-                                </div>
-                            </div>
-                        )}
-                    </div>
-                </div>
+        <SignShell
+            logo={applogo}
+            wide={stage === 'create'}
+            statement='Your workspaces, on this computer.'
+            note='Everything runs from the local database. The app goes online to check the licence and to sync.'
+        >
+            <div>
+                <p className='sign-note'>Enterprise Compute Desktop</p>
+                <h1>{title}</h1>
+                {lead ? <p className='sign-muted'>{lead}</p> : null}
             </div>
-        </div>
+
+            {message && <div role='alert'><Notice tone='warn'>{message}</Notice></div>}
+
+            {['termsChecking', 'licenseChecking', 'checking'].includes(stage) && <Loading label={title} rows={2} />}
+
+            {stage === 'termsGate' && (
+                <div className='sign-stack'>
+                    <div className='sign-row is-buttons'>
+                        <Button onClick={() => window.electronAPI?.openExternalLink?.('https://epxcentral.com/terms')}>View Terms of Service</Button>
+                        <Button onClick={() => window.electronAPI?.openExternalLink?.('https://epxcentral.com/privacy')}>View Privacy Policy</Button>
+                    </div>
+                    <Check label='I have read and agree to the Terms of Service and Privacy Policy.' checked={termsAgreed} onChange={(e) => setTermsAgreed(e.target.checked)} />
+                    <Button variant='primary' className='sign-submit' disabled={busy || !termsAgreed} onClick={handleAcceptTerms}>
+                        {busy ? 'Continuing...' : 'Continue'}
+                    </Button>
+                </div>
+            )}
+
+            {stage === 'licenseActivate' && (
+                <form className='sign-stack' onSubmit={(e) => { e.preventDefault(); handleActivateLicense() }}>
+                    <Field label='Licence key'>
+                        <input
+                            type='text'
+                            className='sign-key'
+                            placeholder='EC-XXXX-XXXX-XXXX-XXXX'
+                            value={licenseKeyInput}
+                            onChange={(e) => setLicenseKeyInput(e.target.value.toUpperCase())}
+                            autoFocus
+                        />
+                    </Field>
+                    <Button variant='primary' type='submit' className='sign-submit' disabled={busy}>
+                        {busy ? 'Activating...' : 'Activate licence'}
+                    </Button>
+                </form>
+            )}
+
+            {stage === 'licenseBlocked' && licenseBlockInfo && (
+                <div className='sign-stack'>
+                    <Notice tone='warn'>{licenseBlockInfo.mess}</Notice>
+                    <Button variant='primary' className='sign-submit' disabled={busy} onClick={handleRetryLicenseBlock}>
+                        {busy ? 'Checking...' : 'Check again'}
+                    </Button>
+                    {licenseBlockInfo.reachedCentral && (
+                        <Button onClick={() => { setLicenseKeyInput(''); setStage('licenseActivate') }}>Enter a different licence key</Button>
+                    )}
+                </div>
+            )}
+
+            {stage === 'setMaster' && (
+                <form className='sign-stack' onSubmit={(e) => { e.preventDefault(); handleSetMasterPassword() }}>
+                    <Field label='Master password' hint='At least 8 characters.'>
+                        <input type='password' autoComplete='new-password' value={masterPassword} onChange={(e) => setMasterPassword(e.target.value)} autoFocus />
+                    </Field>
+                    <Field label='Confirm master password'>
+                        <input type='password' autoComplete='new-password' value={masterPasswordConfirm} onChange={(e) => setMasterPasswordConfirm(e.target.value)} />
+                    </Field>
+                    <Button variant='primary' type='submit' className='sign-submit' disabled={busy}>
+                        {busy ? 'Setting up...' : 'Save master password'}
+                    </Button>
+                </form>
+            )}
+
+            {stage === 'enterMaster' && (
+                <form className='sign-stack' onSubmit={(e) => { e.preventDefault(); handleVerifyMasterPassword() }}>
+                    <Field label='Master password'>
+                        <input type='password' autoComplete='current-password' value={masterPassword} onChange={(e) => setMasterPassword(e.target.value)} autoFocus />
+                    </Field>
+                    <Button variant='primary' type='submit' className='sign-submit' disabled={busy}>
+                        {busy ? 'Checking...' : 'Unlock'}
+                    </Button>
+                </form>
+            )}
+
+            {stage === 'picker' && (
+                <div className='sign-stack'>
+                    {tenants.length === 0 && <Notice>No workspaces on this computer yet. Create one below.</Notice>}
+                    {tenants.length > 0 && (
+                        <ul className='sign-choices'>
+                            {tenants.map((tenant) => (
+                                <li key={tenant.db}>
+                                    <button type='button' className='sign-choice-row' disabled={busy} onClick={() => handleSelectTenant(tenant)}>
+                                        <strong>{tenant.name}</strong>
+                                        <span>Open</span>
+                                    </button>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                    <Button onClick={() => setStage('create')}>Create a new workspace</Button>
+                </div>
+            )}
+
+            {stage === 'create' && (
+                <form className='sign-stack' onSubmit={(e) => { e.preventDefault(); handleCreateTenant() }}>
+                    <div className='sign-grid'>
+                        <Field label='Company name'>
+                            <input name='companyName' value={createFields.companyName} onChange={handleCreateFieldChange} autoFocus />
+                        </Field>
+                        <Field label='Workspace ID' hint='Must match the one on your licence for the first workspace.'>
+                            <input name='subdomain' value={createFields.subdomain} onChange={handleCreateFieldChange} />
+                        </Field>
+                        <Field label='Your full name'>
+                            <input name='fullName' autoComplete='name' value={createFields.fullName} onChange={handleCreateFieldChange} />
+                        </Field>
+                        <Field label='Your email'>
+                            <input name='emailid' type='email' autoComplete='email' value={createFields.emailid} onChange={handleCreateFieldChange} />
+                        </Field>
+                        <Field label='Password' hint='At least 8 characters.'>
+                            <input name='password' type='password' autoComplete='new-password' value={createFields.password} onChange={handleCreateFieldChange} />
+                        </Field>
+                        <Field label='Address'>
+                            <input name='address' autoComplete='street-address' value={createFields.address} onChange={handleCreateFieldChange} />
+                        </Field>
+                        <Field label='City'>
+                            <input name='city' value={createFields.city} onChange={handleCreateFieldChange} />
+                        </Field>
+                        <Field label='State'>
+                            <input name='state' value={createFields.state} onChange={handleCreateFieldChange} />
+                        </Field>
+                    </div>
+                    <div className='sign-row is-buttons'>
+                        <Button variant='primary' type='submit' disabled={busy}>{busy ? 'Creating...' : 'Create workspace'}</Button>
+                        <Button onClick={() => setStage('picker')}>Cancel</Button>
+                    </div>
+                </form>
+            )}
+        </SignShell>
     )
 }
 

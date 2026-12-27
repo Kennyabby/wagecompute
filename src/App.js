@@ -3,6 +3,7 @@ import './App.css';
 import { Routes, Route, useLocation, useNavigate } from 'react-router-dom';
 import ContextProvider from './Resources/ContextProvider';
 import PauseView from './Components/PauseView/PauseView';
+import TillLock from './Components/Login/TillLock';
 import LoadingPage from './Components/LoadingPage/LoadingPage';
 import LandingPage from './Components/LandingPage/LandingPage';
 import TenantSetup from './Components/TenantSetup/TenantSetup';
@@ -4545,6 +4546,14 @@ function App() {
           )
         )}
         <ConfirmHost />
+        {/* Locks a till left idle, over the page in use. Only for the sessions
+            that get the terminal sign-in (lgt-vw, set in loadPage), and never
+            on the sign-in pages themselves. */}
+        <TillLock
+          active={!!companyRecord?.emailid && companyRecord?.status !== 'admin' && window.localStorage.getItem('lgt-vw') === 'user' && !!window.localStorage.getItem('sessn-id') && !isAuthPage}
+          server={SERVER}
+          onSignOut={logout}
+        />
         {updateDownloadProgress && (
           <div style={{
             position: 'fixed', bottom: 16, right: 16, zIndex: 99999, maxWidth: 300,

@@ -1,8 +1,9 @@
 import { useState, useEffect, useContext } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { HiOutlineKey, HiOutlineRefresh, HiOutlineExclamationCircle } from 'react-icons/hi'
 import ContextProvider from '../../Resources/ContextProvider'
-import './ErrorPages.css'
-import './olp.css'
+import { Button } from '../Shared/ui/kit'
+import StatusPage from '../Shared/ui/StatusPage'
 
 // Landing page Paystack redirects back to after an offline-license purchase
 // (see buildOfflineCallbackUrl in wageserver/UserModule/OfflineLicense).
@@ -41,32 +42,26 @@ const OfflineLicensePaymentComplete = () => {
       })
   }, [server])
 
+  const view = {
+    checking: { icon: <HiOutlineRefresh />, tone: '', busy: true, title: 'Confirming your payment', lead: 'Checking with Paystack. This takes a few seconds.' },
+    failed: { icon: <HiOutlineExclamationCircle />, tone: 'bad', title: 'Payment not confirmed', lead: message },
+    success: { icon: <HiOutlineKey />, tone: 'good', title: 'Your offline licence is ready', lead: 'Enter this key in the Enterprise Compute desktop app to activate it. You can also find it again later in the licence portal.' },
+  }[status]
+
   return (
-    <div className="error-page">
-      <div className="error-container">
-        {status === 'checking' && <h1>Confirming your payment...</h1>}
-        {status === 'failed' && (
-          <>
-            <h1>Payment Not Confirmed</h1>
-            <p>{message}</p>
-          </>
-        )}
-        {status === 'success' && (
-          <>
-            <h1>Your Offline License Is Ready</h1>
-            <p>Enter this license key in the Enterprise Compute desktop app to activate it. You can also always retrieve it later from the license portal.</p>
-            <div className="recovery-card-wrap olp-key">
-              {licenseKey}
-            </div>
-          </>
-        )}
-        <div className="error-actions">
-          <button className="error-btn-back" onClick={() => navigate('/offline-license-portal/login')}>
-            Go to License Portal
-          </button>
+    <StatusPage icon={view.icon} tone={view.tone} busy={view.busy} title={view.title} lead={view.lead}>
+      {status === 'success' && (
+        <div className='st-detail is-key'>
+          <span>Licence key</span>
+          <strong>{licenseKey}</strong>
         </div>
+      )}
+      <div className='st-actions'>
+        <Button variant={status === 'checking' ? 'secondary' : 'primary'} className='st-main' onClick={() => navigate('/offline-license-portal/login')}>
+          Go to the licence portal
+        </Button>
       </div>
-    </div>
+    </StatusPage>
   )
 }
 

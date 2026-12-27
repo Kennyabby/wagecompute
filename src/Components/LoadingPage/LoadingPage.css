@@ -1,184 +1,19 @@
-.loadingpage {
-    display: flex;
-    width: 100vw;
-    height: 100vh;
-    justify-content: center;
-    align-items: center;
-    background: #f8faf9;
-    flex-direction: column;
-    font-family: 'MontserratRegular', sans-serif;
-    position: relative;
-    overflow: hidden;
-}
-
-.loadingpage::before {
-    content: '';
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    width: 150%;
-    height: 150%;
-    transform: translate(-50%, -50%);
-    background: radial-gradient(circle at 50% 50%, rgba(106, 242, 173, 0.08) 0%, transparent 60%);
-    pointer-events: none;
-    z-index: 0;
-}
-
-.loading-container {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 48px;
-    z-index: 10;
-}
-
-.loadinglogocover {
-    position: relative;
-    width: 320px;
-    height: 320px;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-}
-
-/* box-sizing is set here because this project has no global border-box rule.
-   Without it the declared width is the artwork only, the padding and border
-   are added outside it, and the circle ends up a different diameter from the
-   one written down. The generous padding is what keeps the ring clear of the
-   logo instead of sitting tight against it. */
-.loadinglogo {
-    box-sizing: border-box;
-    width: 240px;
-    height: 240px;
-    object-fit: contain;
-    z-index: 5;
-    filter: drop-shadow(0 0 15px rgba(255, 255, 255, 0.3));
-    padding: 34px;
-    border-radius: 50%;
-    border: 2px solid var(--login-primary);
-    /* The PNG carries its own opaque #eeefed rectangle. Matching it here means
-       the circle reads as one badge rather than showing the rectangle's edges
-       inside the ring. */
-    background: #eeefed;
-}
-
-/* The rings are sized in pixels and centred with margin auto rather than as a
-   percentage of the 320px wrapper. At 100% this arc orbited at radius 160
-   while the logo's own circle sat at 120, so what you saw was a stray curve
-   below the mark that read as a broken circle. Centring with a transform is
-   not an option either: framer-motion drives the rotation through `transform`
-   and would overwrite it. */
-.logo-ring {
-    position: absolute;
-    inset: 0;
-    margin: auto;
-    width: 240px;
-    height: 240px;
-    border-radius: 50%;
-    border: 2px solid transparent;
-    border-top-color: #173829;
-    z-index: 4;
-}
-
-.logo-ring-outer {
-    position: absolute;
-    inset: 0;
-    margin: auto;
-    width: 300px;
-    height: 300px;
-    border-radius: 50%;
-    border: 1px dashed rgba(23, 56, 41, 0.1);
-    z-index: 3;
-}
-
-.logo-glow {
-    position: absolute;
-    inset: 0;
-    margin: auto;
-    width: 268px;
-    height: 268px;
-    background: radial-gradient(circle, rgba(106, 242, 173, 0.15) 0%, transparent 70%);
-    border-radius: 50%;
-    z-index: 2;
-}
-
-.loading-text-content {
-    text-align: center;
-}
-
-.loadingpage h3 {
-    margin: 0;
-    font-size: 16px;
-    font-weight: 800;
-    color: #173829;
-    letter-spacing: 4px;
-    text-transform: uppercase;
-    font-family: 'MontserratBold', sans-serif;
-}
-
-.loading-status {
-    margin-top: 16px;
-    font-size: 13px;
-    color: rgba(23, 56, 41, 0.6);
-    font-weight: 500;
+/* LoadingPage.js: the logo, the name and one bar, centred on cream. */
+.ux.ld-page {
+    min-height: 100vh;
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 10px;
+    padding: 24px;
+    background: var(--brand-bg);
 }
 
-.status-dot {
-    width: 6px;
-    height: 6px;
-    background: #6af2ad;
-    border-radius: 50%;
-    box-shadow: 0 0 10px rgba(106, 242, 173, 0.8);
-    display: inline-block;
-    animation: blink 1.5s infinite;
-}
+.ux .ld-center { display: grid; justify-items: center; gap: 14px; text-align: center; }
+.ux .ld-logo { display: block; width: auto; height: auto; max-width: 96px; max-height: 96px; object-fit: contain; }
+.ux .ld-center strong { font-size: 20px; font-weight: 600; letter-spacing: -0.01em; color: var(--brand-primary); }
+.ux .ld-label { font-size: var(--ux-label); color: var(--ux-muted); }
 
-.loading-footer {
-    position: absolute;
-    bottom: 40px;
-    font-size: 11px;
-    color: rgba(23, 56, 41, 0.4);
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 2px;
-}
-
-@keyframes blink {
-    0%, 100% { opacity: 1; transform: scale(1); }
-    50% { opacity: 0.3; transform: scale(0.8); }
-}
-
-@media (max-width: 480px) {
-    .loadinglogocover {
-        width: 220px;
-        height: 220px;
-    }
-    .loadinglogo {
-        width: 140px;
-        height: 140px;
-        padding: 20px;
-    }
-    /* The rings are fixed pixel sizes, so they have to come down with the
-       logo. Left at their desktop values they would sit well outside it and
-       reintroduce the detached arc this was fixed to remove. */
-    .logo-ring {
-        width: 140px;
-        height: 140px;
-    }
-    .logo-ring-outer {
-        width: 180px;
-        height: 180px;
-    }
-    .logo-glow {
-        width: 158px;
-        height: 158px;
-    }
-    .loading-container {
-        gap: 32px;
-        padding: 0 20px;
-    }
-}
+.ux .ld-bar { position: relative; display: block; width: 160px; height: 4px; overflow: hidden; border-radius: 999px; background: rgba(23, 56, 41, 0.12); }
+.ux .ld-bar span { position: absolute; inset: 0 auto 0 0; width: 40%; border-radius: inherit; background: var(--brand-secondary); animation: ld-slide 1.2s ease-in-out infinite; }
+@keyframes ld-slide { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+@media (prefers-reduced-motion: reduce) { .ux .ld-bar span { animation: none; width: 100%; opacity: 0.5; } }

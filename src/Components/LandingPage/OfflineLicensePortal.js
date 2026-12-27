@@ -3,9 +3,10 @@ import { useNavigate } from 'react-router-dom'
 import ContextProvider from '../../Resources/ContextProvider'
 import MODULE_ICONS from '../../Resources/moduleIcons'
 import { toggleModuleSelection, neededByNote, desktopModules } from '../../Resources/moduleSelection'
-import '../Login/Login.css'
-import './olp.css'
 import { confirmAction } from '../../Resources/confirmAction'
+import applogo from '../../Resources/assets/images/enterprisecompute.png'
+import { Button, Field, Notice, Tag } from '../Shared/ui/kit'
+import SignShell from '../Login/SignShell'
 
 const TOKEN_KEY = 'offline-portal-token'
 const ONE_MONTH_MS = 31 * 24 * 60 * 60 * 1000
@@ -13,9 +14,8 @@ const ONE_MONTH_MS = 31 * 24 * 60 * 60 * 1000
 // The offline customer's own account, separate from any tenant/dashboard
 // login. Only ever shows subscription status, the license key, and
 // renew/terminate/reset-activation/register-new-license actions (see plan:
-// "must not have access online to those modules"). Mirrors the desktop
-// TenantSetup screen's visual style (reuses Login.css) rather than
-// inventing a new design.
+// "must not have access online to those modules"). Drawn with the same
+// sign-in layout as the workspace pages, since it is a sign-in of its own.
 const OfflineLicensePortal = () => {
   const { server } = useContext(ContextProvider)
   const navigate = useNavigate()
@@ -145,121 +145,124 @@ const OfflineLicensePortal = () => {
 
   const daysRemaining = license?.expiresAt ? Math.ceil((license.expiresAt - Date.now()) / (24 * 60 * 60 * 1000)) : null
   const showCountdown = license?.expiresAt ? (license.expiresAt - Date.now()) <= ONE_MONTH_MS : false
+  const statusTone = license?.status === 'active' ? (showCountdown ? 'warn' : 'good') : 'bad'
 
   return (
-    <div className="login-page">
-      <div className="login-container">
-        <div className="login-side-form">
-          <div className="form-header">
-            <h2>Offline License Portal</h2>
-            <p>Manage your Enterprise Compute desktop license.</p>
-          </div>
-          <div className="login-form">
-            {message && <div className="recovery-card-wrap olp-message">{message}</div>}
+    <SignShell
+      logo={applogo}
+      onLogo={() => navigate('/')}
+      wide={showNewLicensePicker}
+      statement='Your desktop licence, in one place.'
+      note='Renew, reset the device or get a new key. The modules themselves run in the desktop app.'
+    >
+      <div>
+        <h1>{stage === 'login' ? 'Licence portal' : showNewLicensePicker ? 'Register a new licence' : (account?.companyName || 'Your licence')}</h1>
+        <p className='sign-muted'>
+          {stage === 'login'
+            ? 'Sign in to manage your Enterprise Compute desktop licence.'
+            : showNewLicensePicker
+              ? "This issues a brand new licence key under your account. Enter it in the desktop app's licence screen once payment completes."
+              : 'Manage your Enterprise Compute desktop licence.'}
+        </p>
+      </div>
 
-            {stage === 'login' && (
-              <>
-                <div className="input-group">
-                  <label>Email</label>
-                  <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
-                </div>
-                <div className="input-group">
-                  <label>Password</label>
-                  <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
-                </div>
-                <button className="main-login-btn" disabled={busy} onClick={handleLogin}>
-                  {busy ? 'Signing in...' : 'Sign In'}
-                </button>
-                <p className="olp-note">
-                  No offline license yet? <span style={{ color: 'var(--ec-secondary)', cursor: 'pointer', fontWeight: 'bold' }} onClick={() => navigate('/signup')}>Purchase one</span>
-                </p>
-              </>
-            )}
+      {message && <div role='status'><Notice tone='warn'>{message}</Notice></div>}
 
-            {stage === 'dashboard' && account && !showNewLicensePicker && (
-              <>
-                <h3>{account.companyName}</h3>
-                {!license && <p>No license on this account yet.</p>}
-                {license && (
-                  <>
-                    <p>Status: <strong>{license.status}</strong></p>
-                    {showCountdown ? (
-                      <p style={{ color: '#c0392b', fontWeight: 'bold' }}>
-                        {daysRemaining > 0 ? `${daysRemaining} day(s) remaining, renewal due soon` : 'Your license has expired'}
-                      </p>
-                    ) : (
-                      <p>Renews on {new Date(license.expiresAt).toLocaleDateString()}</p>
-                    )}
-                    <div className="input-group">
-                      <label>License Key</label>
-                      <input readOnly value={license.licenseKey} onClick={(e) => e.target.select()} />
-                    </div>
-                    <div className="olp-actions">
-                      {license.status !== 'terminated' && (
-                        <button className="main-login-btn" disabled={busy} onClick={handleRenew}>Renew</button>
-                      )}
-                      <button className="main-login-btn olp-btn-neutral" disabled={busy} onClick={handleResetActivation}>Reset Device Activation</button>
-                      {license.status !== 'terminated' && (
-                        <button className="main-login-btn olp-btn-danger" disabled={busy} onClick={handleTerminate}>Terminate</button>
-                      )}
-                    </div>
-                    {branches.length > 0 && (
-                      <div className="olp-block">
-                        <label>Workspaces (branches)</label>
-                        {branches.map((b) => <div key={b.subdomain}>{b.subdomain} {b.isPrimary ? '(primary)' : ''}</div>)}
-                      </div>
-                    )}
-                  </>
+      {stage === 'login' && (
+        <form className='sign-stack' onSubmit={(e) => { e.preventDefault(); handleLogin() }}>
+          <Field label='Email'>
+            <input type='email' autoComplete='email' value={email} onChange={(e) => setEmail(e.target.value)} />
+          </Field>
+          <Field label='Password'>
+            <input type='password' autoComplete='current-password' value={password} onChange={(e) => setPassword(e.target.value)} />
+          </Field>
+          <Button variant='primary' type='submit' className='sign-submit' disabled={busy}>{busy ? 'Signing in...' : 'Sign in'}</Button>
+          <p className='sign-note'>
+            No offline licence yet? <button type='button' className='sign-link' onClick={() => navigate('/signup')}>Buy one</button>
+          </p>
+        </form>
+      )}
+
+      {stage === 'dashboard' && account && !showNewLicensePicker && (
+        <div className='sign-stack'>
+          {!license && <Notice>No licence on this account yet.</Notice>}
+          {license && (
+            <>
+              <div className='sign-verified'>
+                <span>Status</span>
+                <Tag tone={statusTone}>{license.status}</Tag>
+              </div>
+              <p className={showCountdown ? 'sign-warn' : 'sign-muted'}>
+                {showCountdown
+                  ? (daysRemaining > 0 ? `${daysRemaining} day(s) remaining. Renewal is due soon.` : 'Your licence has expired.')
+                  : `Renews on ${new Date(license.expiresAt).toLocaleDateString()}`}
+              </p>
+              <Field label='Licence key' hint='Click the key to select it for copying.'>
+                <input readOnly className='sign-key' value={license.licenseKey} onClick={(e) => e.target.select()} />
+              </Field>
+              <div className='sign-row is-buttons'>
+                {license.status !== 'terminated' && (
+                  <Button variant='primary' disabled={busy} onClick={handleRenew}>Renew</Button>
                 )}
-                <div className="olp-block-divided">
-                  <p>{license?.status === 'terminated' ? 'Your license was terminated. Register for a new one to keep using the desktop app.' : 'Want a fresh license key (e.g. a different module set, or a new key to re-enter in the app)?'}</p>
-                  <button className="main-login-btn" onClick={() => setShowNewLicensePicker(true)}>
-                    Register for a New License
-                  </button>
+                <Button disabled={busy} onClick={handleResetActivation}>Reset device activation</Button>
+                {license.status !== 'terminated' && (
+                  <Button variant='danger' disabled={busy} onClick={handleTerminate}>Terminate</Button>
+                )}
+              </div>
+              {branches.length > 0 && (
+                <div className='sign-list'>
+                  <strong>Workspaces (branches)</strong>
+                  <ul>
+                    {branches.map((b) => <li key={b.subdomain}>{b.subdomain}{b.isPrimary ? <Tag>Primary</Tag> : null}</li>)}
+                  </ul>
                 </div>
-              </>
-            )}
-
-            {stage === 'dashboard' && showNewLicensePicker && (
-              <>
-                <h3>Register a New License</h3>
-                <p>This issues a brand new license key (a new purchase) under your existing account. Enter the new key in the desktop app's license screen once payment completes.</p>
-                {/* Epsilon excluded: never available on the offline/desktop
-                    build (no Anthropic key, no per-seat billing there); the
-                    server already strips it from computeOfflinePrice too.
-                    Business Central Reports is excluded for a similar reason:
-                    it syncs from a tenant's ERP server on a schedule and is
-                    only registered on the online platform. */}
-                <div className='module-picker-grid'>
-                  {desktopModules(moduleCatalog).filter(m => m.tier === 'standard' && m.key !== 'epsilon').map((m) => {
-                    const Icon = MODULE_ICONS[m.key]
-                    return (
-                      <label key={m.key} className='module-picker-chip'>
-                        <input type="checkbox" checked={selectedModules.includes(m.key)} disabled={!!neededByNote(moduleCatalog, selectedModules, m.key)} title={neededByNote(moduleCatalog, selectedModules, m.key)} onChange={() => toggleModule(m.key)} />
-                        {Icon && <span className='module-picker-icon'><Icon /></span>}
-                        <span className='module-picker-name'>{m.name}{neededByNote(moduleCatalog, selectedModules, m.key) && <small className='module-needed-note'>{neededByNote(moduleCatalog, selectedModules, m.key)}</small>}</span>
-                        <span className='module-picker-price'>₦{(Number(offlinePricing[m.key]) || 0).toLocaleString()}/yr</span>
-                      </label>
-                    )
-                  })}
-                </div>
-                <div className="olp-total">
-                  Total: ₦{newLicenseTotalNaira.toLocaleString()}/yr
-                </div>
-                <div className="olp-actions olp-block">
-                  <button className="main-login-btn" disabled={busy} onClick={handleRegisterNewLicense}>
-                    {busy ? 'Redirecting to payment...' : 'Continue to Payment'}
-                  </button>
-                  <button className="main-login-btn" style={{ background: '#888' }} onClick={() => setShowNewLicensePicker(false)}>
-                    Cancel
-                  </button>
-                </div>
-              </>
-            )}
+              )}
+            </>
+          )}
+          <div className='sign-divided'>
+            <p className='sign-muted'>{license?.status === 'terminated' ? 'Your licence was terminated. Register for a new one to keep using the desktop app.' : 'Want a fresh licence key, for example for a different set of modules?'}</p>
+            <Button onClick={() => setShowNewLicensePicker(true)}>Register for a new licence</Button>
           </div>
         </div>
-      </div>
-    </div>
+      )}
+
+      {stage === 'dashboard' && showNewLicensePicker && (
+        <div className='sign-stack'>
+          {/* Epsilon excluded: never available on the offline/desktop
+              build (no Anthropic key, no per-seat billing there); the
+              server already strips it from computeOfflinePrice too.
+              Business Central Reports is excluded for a similar reason:
+              it syncs from a tenant's ERP server on a schedule and is
+              only registered on the online platform. */}
+          <div className='sign-modules'>
+            {desktopModules(moduleCatalog).filter(m => m.tier === 'standard' && m.key !== 'epsilon').map((m) => {
+              const Icon = MODULE_ICONS[m.key]
+              const needed = neededByNote(moduleCatalog, selectedModules, m.key)
+              return (
+                <label key={m.key} className='sign-module' title={needed}>
+                  <input type='checkbox' checked={selectedModules.includes(m.key)} disabled={!!needed} onChange={() => toggleModule(m.key)} />
+                  {Icon && <Icon className='sign-module-icon' aria-hidden='true' />}
+                  <span>
+                    {m.name}
+                    <small className='sign-muted'>₦{(Number(offlinePricing[m.key]) || 0).toLocaleString()} a year{needed ? `. ${needed}` : ''}</small>
+                  </span>
+                </label>
+              )
+            })}
+          </div>
+          <div className='sign-total'>
+            <span>Total a year</span>
+            <strong>₦{newLicenseTotalNaira.toLocaleString()}</strong>
+          </div>
+          <div className='sign-row is-buttons'>
+            <Button variant='primary' disabled={busy} onClick={handleRegisterNewLicense}>
+              {busy ? 'Opening payment...' : 'Continue to payment'}
+            </Button>
+            <Button onClick={() => setShowNewLicensePicker(false)}>Cancel</Button>
+          </div>
+        </div>
+      )}
+    </SignShell>
   )
 }
 
