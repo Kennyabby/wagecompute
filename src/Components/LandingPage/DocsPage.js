@@ -520,6 +520,7 @@ const DocsPage = () => {
             <h3>Employees and lists</h3>
             <ul>
               <li><strong>Lists:</strong> departments, positions, work locations, levels, housing cost levels, banks, document types, leave types and public holidays. An entry in use is archived, never deleted.</li>
+              <li><strong>Starting entries:</strong> banks with their transfer codes, the usual leave types and about forty document types come filled in. Public holidays show a year at a time and fill in from the calendar, Eids and Easter included; the Islamic dates can move by a day once the Federal Government announces them.</li>
               <li><strong>Records:</strong> placement, employment, bank and guarantor details, import and export in one shape, exits with a type, date and reason, appraisals and documents.</li>
               <li><strong>Sign-ins:</strong> staff are emailed a single-use link to choose their own password. Their staff number is their sign-in ID.</li>
               <li><strong>Across everyone:</strong> Documents picks out expired and soon-to-expire papers, and Appraisals picks out overdue reviews.</li>

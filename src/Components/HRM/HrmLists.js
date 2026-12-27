@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { IoAdd, IoArchiveOutline } from 'react-icons/io5'
 import { Button, Card, Check, Dialog, Empty, Field, LoadFailed, Loading, Notice, Paged, SearchBox, SlideOver, Tabs, TableRoom, Tag } from '../Shared/ui/kit'
 import { useKept } from '../Shared/ui/place'
-import { askedView, countOf, holds, naira, showDay } from './hrmShared'
+import { askedView, countOf, holds, naira, showDay, todayInLagos } from './hrmShared'
 
 // The organisation lists (plan appendix O). The server sends each list's
 // fields, so this page draws whatever form a list has.
@@ -56,6 +56,9 @@ const HrmLists = ({ me, ask, say }) => {
     const [list, setList] = useKept('list', askedView('lists', readable, readable[0]?.key || ''))
     const [query, setQuery] = useKept('listQuery', '')
     const [showArchived, setShowArchived] = useKept('listArchived', false)
+    // Public holidays are read a year at a time, this year to begin with.
+    const [year, setYear] = useKept('listYear', Number(todayInLagos().slice(0, 4)))
+    const [filling, setFilling] = useState(false)
     const [data, setData] = useState(null)
     const [load, setLoad] = useState('loading')
     const [options, setOptions] = useState({})
@@ -69,13 +72,13 @@ const HrmLists = ({ me, ask, say }) => {
     const refresh = async () => {
         if (!list) return
         setLoad('loading')
-        const [resp, opts] = await Promise.all([ask('hrm/lists/list', { list }), ask('hrm/lists/options', { lists: ['departments', 'locations'] })])
+        const [resp, opts] = await Promise.all([ask('hrm/lists/list', list === 'holidays' ? { list, year } : { list }), ask('hrm/lists/options', { lists: ['departments', 'locations'] })])
         if (resp.err || !resp.entries) { setLoad('failed'); setProblem(resp.mess || ''); return }
         setData(resp)
         setOptions(opts.lists || {})
         setLoad('ready')
     }
-    useEffect(() => { setData(null); setPicked([]); refresh() }, [list]) // eslint-disable-line react-hooks/exhaustive-deps
+    useEffect(() => { setData(null); setPicked([]); refresh() }, [list, year]) // eslint-disable-line react-hooks/exhaustive-deps
 
     const names = useMemo(() => Object.fromEntries(Object.entries(options).map(([key, entries]) => [key, new Map(entries.map((entry) => [entry.id, entry.name]))])), [options])
     const fields = data?.fields || []
@@ -129,17 +132,44 @@ const HrmLists = ({ me, ask, say }) => {
         refresh()
     }
     const title = LIST_TABS.find((tab) => tab.key === list)?.label || ''
+    const holidays = list === 'holidays'
+    const years = data?.years || [year]
+    // An earlier year is filled only when HR asks, with the same calendar.
+    const fillYear = async () => {
+        if (filling) return
+        setFilling(true)
+        const resp = await ask('hrm/attendance/holidays/fillYear', { year, location: '' })
+        setFilling(false)
+        if (resp.err) { say(resp.mess || 'The holidays could not be added.', 'error'); return }
+        say(`${countOf(resp.added, 'holiday', 'holidays')} added for ${year}.`)
+        refresh()
+    }
 
     return (
         <>
             <Tabs label='Which list' items={readable} value={list} onChange={(key) => { setList(key); setQuery('') }} />
-            <div className='ux-toolbar'>
+            <div className={holidays ? 'ux-toolbar hrm-filter-bar' : 'ux-toolbar'}>
+                {holidays ? (
+                    <Field label='Year'>
+                        <select value={year} onChange={(event) => { setYear(Number(event.target.value)); setPicked([]) }}>
+                            {years.map((item) => <option key={item} value={item}>{item}</option>)}
+                        </select>
+                    </Field>
+                ) : null}
                 <SearchBox label={`Search ${title.toLowerCase()}`} value={query} onChange={(event) => setQuery(event.target.value)} />
                 <Check label='Show archived' checked={showArchived} onChange={(event) => setShowArchived(event.target.checked)} />
                 {canChange && picked.length ? <Button onClick={() => archive(picked, true)}><IoArchiveOutline /> Archive {picked.length}</Button> : null}
                 {canChange ? <Button variant='primary' onClick={() => begin(null)}><IoAdd /> Add</Button> : null}
                 <span className='ux-count' role='status'>{countOf(rows.length, 'entry', 'entries')}</span>
             </div>
+            {holidays ? (
+                <div className='hrm-gap-below'>
+                    <Notice tone='plain' title={`Nigeria's public holidays for ${year}`}
+                        action={data?.fillable && canChange ? <Button disabled={filling} onClick={fillYear}>{filling ? 'Adding...' : `Add ${year}'s holidays (${data.fillable})`}</Button> : null}>
+                        <p className='hrm-note'>This year and the next two fill in by themselves the first time you open them: fixed dates, Easter, and the Islamic holidays, with a weekday added when a holiday falls on a weekend. Eid-el-Fitr, Eid-el-Kabir and Eid-el-Maulud follow the published Islamic calendar and can move by a day once the Federal Government announces them, so change the date on the entry when that happens. Archive any your workplace does not keep.</p>
+                    </Notice>
+                </div>
+            ) : null}
             <Card flush>
                 {load === 'loading' && !data ? <Loading label={`Loading ${title.toLowerCase()}`} rows={5} />
                     : load === 'failed' ? <LoadFailed onRetry={refresh}>{problem || 'The list could not be loaded. Check the connection and try again.'}</LoadFailed>

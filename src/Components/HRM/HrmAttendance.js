@@ -890,14 +890,14 @@ const HolidayFill = ({ ask, say, me, locations }) => {
         const resp = await ask('hrm/attendance/holidays/fillYear', form)
         setBusy(false)
         if (resp.err) { setProblem(resp.mess || 'The holidays could not be added.'); return }
-        say(`${countOf(resp.added, 'holiday', 'holidays')} added${resp.already ? `, ${resp.already} already there` : ''}.${resp.source === 'fixed' ? ' The holiday service did not answer, so only the fixed-date holidays were added. Add moveable ones, such as Eid and Easter, on Lists.' : ''}`)
+        say(`${countOf(resp.added, 'holiday', 'holidays')} added${resp.already ? `, ${resp.already} already there` : ''}.`)
     }
     return (
-        <Card title='Public holidays for a whole year' description='From a public holiday service, or Nigeria&apos;s fixed-date holidays when it does not answer. Each one can be changed or archived on Lists, Public holidays.'
+        <Card title='Public holidays for a whole year' description='Nigeria&apos;s public holidays for the year: fixed dates, Easter, and the Eids and Maulud from the Islamic calendar. Each one can be changed or archived on Lists, Public holidays.'
             footer={<Button variant='primary' disabled={busy} onClick={run}>{busy ? 'Adding...' : 'Add the year\'s holidays'}</Button>}>
             <Problem text={problem} />
             <div className='ux-grid'>
-                <Field label='Year'><select value={form.year} onChange={(event) => setForm({ ...form, year: Number(event.target.value) })}>{[year - 1, year, year + 1, year + 2].map((item) => <option key={item} value={item}>{item}</option>)}</select></Field>
+                <Field label='Year'><select value={form.year} onChange={(event) => setForm({ ...form, year: Number(event.target.value) })}>{[year - 5, year - 4, year - 3, year - 2, year - 1, year, year + 1, year + 2].map((item) => <option key={item} value={item}>{item}</option>)}</select></Field>
                 <LocationSelect locations={me.locations ? locations.filter((entry) => me.locations.includes(entry.id)) : locations} value={form.location} onChange={(value) => setForm({ ...form, location: value })} blank={me.locations ? undefined : 'Every location'} label='For' />
             </div>
         </Card>

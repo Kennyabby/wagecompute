@@ -227,3 +227,6 @@
 @media (max-width: 600px) {
     .ux .hrm-me-pay { margin-left: 0; justify-items: start; }
 }
+
+/* Space under a note that sits between a toolbar and its table. */
+.ux .hrm-gap-below { margin-bottom: 12px; }
