@@ -1,0 +1,19 @@
+import { getLedgerSetupStatus, EMPTY_LIST_STEPS } from './moduleSetup'
+
+const chart = [{ name: 'Income', accounts: [{ 'g/l code': 40010, name: 'Room sales' }] }]
+const linked = (modules) => [{ name: 'accountingMappings', modules }]
+
+describe('accommodation setup', () => {
+    it('says where rooms come from when there are none, for the screen and the setup helper alike', () => {
+        const status = getLedgerSetupStatus('accommodations', linked({ accommodations: { revenueAccount: 40010, receivableAccount: 40010, roomMappings: [] }, paymentMethods: [{ key: 'cash', accountCode: 40010 }] }), chart)
+        expect(status.ready).toBe(false)
+        expect(status.ledgerMissing).toContain(EMPTY_LIST_STEPS.Room)
+        expect(status.helperMissing).toContain(EMPTY_LIST_STEPS.Room)
+        expect(EMPTY_LIST_STEPS.Room).toMatch(/Inventory .*category "room".*Accounting Links.*Save Links/)
+        expect(status.ledgerMissing.join(' ')).not.toMatch(/not available yet/)
+    })
+
+    it('every list with no rows names a place to add them and the links step', () => {
+        Object.values(EMPTY_LIST_STEPS).forEach((step) => expect(step).toMatch(/Settings, Accounting Links, press Refresh Links and Save Links/))
+    })
+})

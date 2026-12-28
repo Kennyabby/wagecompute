@@ -524,6 +524,10 @@ const DocsPage = () => {
               <li><strong>Housekeeping:</strong> Integrated alerts for housekeeping staff when a guest checks out.</li>
               <li><strong>Folio Management:</strong> Consolidate room charges, restaurant bills, and laundry into a single guest invoice.</li>
             </ul>
+
+            <h3>Setting up rooms</h3>
+            <p>Rooms are products in Inventory with the category &quot;room&quot;. Add that category in Settings, Product Categories first if it is missing. The number at the end of the product name is the room number, so name them like Room 101. Its sales price is the nightly rate.</p>
+            <p>Each room needs its own revenue account link, and links are made only when Accounting Links is saved. After adding or renaming rooms, open Settings, Accounting Links, press Refresh Links, check the accounts under Accommodation Rooms and press Save Links. Until then, Accommodation shows that it needs setting up first, with &quot;No rooms yet&quot; under Account links to complete.</p>
           </article>
         )
 

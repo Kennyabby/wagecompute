@@ -257,6 +257,20 @@ const getSettingsSetupIssues = (page, settings = []) => {
     }, [])
 }
 
+// An empty list of links means the things being linked do not exist yet, or
+// were added after the links were last saved: links are made only when
+// Accounting Links is saved. "Not available yet" left people with nowhere to
+// go, so each list says where its rows come from and how to bring them in.
+const LINKS_STEP = 'then open Settings, Accounting Links, press Refresh Links and Save Links'
+export const EMPTY_LIST_STEPS = {
+    'Payment method': `No payment methods yet. Add them in Settings, Payment Methods, ${LINKS_STEP}.`,
+    'Sales point': `No sales points yet. Add a selling location in Settings, Warehouses, ${LINKS_STEP}.`,
+    Room: `No rooms yet. Add each room in Inventory as a product in the category "room" (create that category first in Settings, Product Categories if it is missing), ${LINKS_STEP}. Each room then gets its own revenue account.`,
+    'Purchase category': `No purchase categories yet. Add them in Settings, Product Categories, ${LINKS_STEP}.`,
+    'Expense category': `No expense accounts yet. Add accounts under Expenses in Journals & COA, Chart of accounts, ${LINKS_STEP}.`,
+}
+const emptyListStep = (label) => EMPTY_LIST_STEPS[label] || `No ${label.toLowerCase()} links yet. Open Settings, Accounting Links, press Refresh Links and Save Links.`
+
 export const getLedgerSetupStatus = (page, settings = [], chartOfAccounts = [], options = {}) => {
     if (CORE_LEDGER_PAGES.has(page)) return { ready: true, checking: false, missing: [], settingMissing: [], ledgerMissing: [], title: '' }
 
@@ -309,8 +323,9 @@ export const getLedgerSetupStatus = (page, settings = [], chartOfAccounts = [], 
     ;(requirement.lists || []).forEach(([moduleName, listName, field, label]) => {
         const rows = listName ? modules?.[moduleName]?.[listName] : modules?.[moduleName]
         if (!Array.isArray(rows) || !rows.length) {
-            ledgerMissing.push(`${label} links are not available yet.`)
-            helperGaps.push(`No ${label.toLowerCase()} account links yet.`)
+            // The step names no record, so the free setup helper may have it too.
+            ledgerMissing.push(emptyListStep(label))
+            helperGaps.push(emptyListStep(label))
             return
         }
 
