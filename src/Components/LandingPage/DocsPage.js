@@ -306,6 +306,13 @@ const DocsPage = () => {
             </div>
 
             <div className="docs-step">
+              <h4>The Epsilon chat</h4>
+              <p>Press the green button at the bottom right to open Epsilon. An empty chat offers a few questions to start with. Type a question and press Enter, or press the microphone to talk. Something sent while Epsilon is still answering waits and goes as soon as the answer ends.</p>
+              <p>The buttons at the top read replies aloud, reload the chat, open it full screen with your past chats beside it, and close it. Chat options starts a new chat, shows past chats, sets how long answers are and switches between light and dark.</p>
+              <p>Under every reply you see the tokens it used and their cost, what is left in your current window and when it resets. Epsilon does not say which AI model wrote an answer. Purchase orders and corrections it suggests wait for you to press the button on the card, and reports show page by page with Export as PDF and Export as Excel.</p>
+            </div>
+
+            <div className="docs-step">
               <h4>Drafts</h4>
               <p>For admins, it can draft warehouses, payment methods, units of measure, categories and chart of accounts lines. A draft is a suggestion: Open in form fills the normal form, and nothing is saved until you check it and press Save. If an item with the same name already exists, you are told so, and in Settings that item opens instead.</p>
             </div>
@@ -669,6 +676,7 @@ const DocsPage = () => {
 
             <h3>Counting stock</h3>
             <p>Staff who only count stock see the products and type what they counted, with at least one photo. They are not shown what the records expect, the difference or any shortage charge, and they cannot export the count, so a count cannot be bent to match the records. Admins and people who hold Inventory see the figures and can export them.</p>
+            <p>The same figures stay hidden everywhere else. Someone without Inventory or the reviewer permission who reaches count records from POS, Sales or Delivery gets the counted quantities and any shortage charged to them, and a sales session's reconciliation summary is left out. Totals across records, and searches on the figures, are refused for them.</p>
 
             <h3>Stock trail</h3>
             <p>Every transfer order, stock adjustment, damage and loss note, and production, assembly or disassembly order keeps a stock trail, and so does each place on a count report from Reconciliation. It records what each product held at each place when the request was sent for approval (or when the count was saved), at each approval and at the moment it posted, each with its date and time to the second. For production it covers the product made and every component; for a transfer, both places.</p>

@@ -4,7 +4,7 @@
 /* ---------------------------------------------------------------- tour -- */
 /* Above the Epsilon button (99998), which would otherwise cover the card
    in the corner, and below the kit's dialogs and alerts (100000 and up). */
-.ux.guide-tour { position: fixed; inset: 0; z-index: 99999; }
+.ux.guide-tour { position: fixed; inset: 0; z-index: 100000; }
 /* The dim is the spotlight's own shadow, so the highlighted part stays
    fully visible and clickable areas around it are covered. */
 .guide-tour .guide-spot {

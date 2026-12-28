@@ -37,6 +37,7 @@ export const AREA_NAMES = {
     'hrm-salary': 'Salary and tax', 'hrm-access': 'HR access',
     'bc-transactions': 'BC Transactions', 'bc-reports': 'BC Reports', 'bc-bank': 'BC Bank statements', 'bc-einvoice': 'BC E-Invoicing',
     'bc-changes': 'BC Changes', 'bc-accountability': 'BC Accountability', 'bc-data': 'BC Data sync', 'bc-connection': 'BC Connection', 'bc-access': 'BC Access',
+    epsilon: 'Epsilon AI chat',
 }
 
 const visible = (el) => !!el && el.getClientRects().length > 0 && !el.closest('[aria-hidden="true"], [hidden], .guide-panel, .guide-tour')
@@ -964,6 +965,35 @@ export const TOURS = {
                     { target: heading("Epsilon's tone"), title: 'Tone and voice', body: 'Choose how Epsilon writes and the voice it reads answers in.' },
                 ]),
             ]),
+            guideButton,
+        ],
+    },
+    // The Epsilon chat panel. It opens over any screen, so GuideContext.js
+    // makes this the screen's tour while the panel is open. The past chats
+    // steps only show in the full-screen view, and are offered as new the
+    // first time someone opens it.
+    epsilon: {
+        version: 1,
+        steps: [
+            {
+                onlyIf: '.epsilon-root [data-tour="composer"]',
+                title: 'Meet Epsilon',
+                body: 'Epsilon answers questions about this app and your records. It only uses what your own permissions let you see, so two people can get different answers to the same question.',
+            },
+            { target: '.epsilon-root [data-tour="composer"]', title: 'Ask a question', body: 'Type a question and press Enter to send it. Shift and Enter starts a new line. If Epsilon is still answering, what you send waits and goes as soon as the answer ends. Press the pencil on it to edit it first, or the cross to remove it.' },
+            { target: '.epsilon-root .epsilon-starter', title: 'Not sure what to ask?', body: 'An empty chat offers a few questions to start with. Pressing one puts it in the box so you can change it before sending.' },
+            { target: '.epsilon-root [data-tour="voice"]', title: 'Talk instead of typing', body: 'Press the microphone to talk to Epsilon. It listens, answers out loud, then listens again. Tap the circle to interrupt it, and press Leave voice mode when you are done.' },
+            { target: '.epsilon-root [data-tour="read-aloud"]', title: 'Read replies aloud', body: 'Turn this on to hear every reply while you keep typing. Press it again to stop.' },
+            { target: '.epsilon-root .epsilon-usage-footer', data: true, title: 'What each answer used', body: 'Under every reply: the tokens it used and what that cost, how many are left in your current window, and when the window resets. Simple questions use none.' },
+            { target: '.epsilon-root [data-tour="proposal"]', data: true, title: 'Proposals wait for you', body: 'When Epsilon suggests a purchase order or a correction, nothing happens until you press the button on the card. Check and change the lines first. Discard removes the card.' },
+            { target: '.epsilon-root [data-tour="report"]', data: true, title: 'Reports', body: 'A report Epsilon builds shows here page by page. Export as PDF or Excel for the whole of it.' },
+            { target: '.epsilon-root [data-tour="reload"]', title: 'Reload this chat', body: 'Reads this chat again from the server, for when you have used Epsilon on another device.' },
+            { target: '.epsilon-root [data-tour="options"]', title: 'Chat options', body: 'Start a new chat, see past chats, choose how long answers are, or switch between light and dark.' },
+            { target: '.epsilon-root [data-tour="full-screen"]', title: 'Full screen', body: 'Opens Epsilon full screen with your past chats beside it. Press it again to go back to the small panel.' },
+            { target: '.epsilon-root [data-tour="new-chat"]', title: 'Start a new chat', body: 'Starts a fresh chat. The one you were in stays under Past chats.' },
+            { target: '.epsilon-root [data-tour="past-chats"]', title: 'Past chats', body: 'Your earlier chats, newest first. Press one to open it, or the bin beside it to delete it. Use the arrows below the list for older chats.' },
+            { target: '.epsilon-root [data-tour="style"]', title: 'How Epsilon answers', body: 'Quick gives short answers, Balanced is the usual, and Detailed explains more.' },
+            { target: '.epsilon-root [data-tour="theme"]', title: 'Light or dark', body: 'Switches the chat between light and dark. Your choice is kept on this device.' },
             guideButton,
         ],
     },

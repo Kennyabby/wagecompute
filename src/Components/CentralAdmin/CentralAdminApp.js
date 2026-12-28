@@ -67,6 +67,10 @@ const clearAdminToken = () => window.localStorage.removeItem(ADMIN_TOKEN_KEY)
 // typed, or null when cancelled.
 let askForCode = null
 
+// How an Epsilon answer was produced, in the words the answer log uses.
+const ANSWER_ROUTE_LABELS = { instant: 'Instant reply', free: 'Free model', paid: 'Paid model' }
+const ANSWER_ROUTE_TONES = { instant: 'info', free: 'good', paid: 'warn' }
+
 const requestAdmin = async (method, endpoint, body, isRetry = false) => {
   try {
     const token = getStoredAdminToken()
@@ -284,6 +288,11 @@ const CentralAdminApp = () => {
   const [epsilonTokensGrantDraft, setEpsilonTokensGrantDraft] = useState(null)
   const [isGrantingEpsilonTokens, setIsGrantingEpsilonTokens] = useState(false)
   const [epsilonOverview, setEpsilonOverview] = useState(null)
+  // Which model answered which question. People using Epsilon are never shown
+  // the model, so this log is the only place it can be checked.
+  const [answerLog, setAnswerLog] = useState({ status: 'idle', data: null })
+  const [answerFilter, setAnswerFilter] = useState({ days: 30, route: '', model: '', search: '', page: 1, pageSize: 25 })
+  const [openAnswer, setOpenAnswer] = useState(null)
   // Standalone tenant-picker form on the Epsilon AI Usage tab, grants seats
   // directly by database, without first drilling into the Tenants tab's
   // per-tenant detail view (where the same free-grant action already
@@ -1551,6 +1560,27 @@ const CentralAdminApp = () => {
     setIsGrantingEpsilonTokens(false)
   }
 
+  const loadAnswerLog = async (filter = answerFilter) => {
+    setAnswerLog((prev) => ({ ...prev, status: 'loading' }))
+    const params = new URLSearchParams()
+    Object.entries(filter).forEach(([key, value]) => { if (value !== '' && value != null) params.set(key, String(value)) })
+    try {
+      const response = await requestAdmin('GET', `billing/epsilon/answers?${params.toString()}`)
+      if (response.err || !response.ok) { setAnswerLog((prev) => ({ ...prev, status: 'failed' })); return }
+      setAnswerLog({ status: 'ready', data: response })
+    } catch (error) {
+      setAnswerLog((prev) => ({ ...prev, status: 'failed' }))
+    }
+  }
+
+  const changeAnswerFilter = (changes) => {
+    // Any change other than the page itself starts again from page 1, so a
+    // narrower filter never lands on a page that no longer exists.
+    const next = { ...answerFilter, ...changes, page: changes.page || 1 }
+    setAnswerFilter(next)
+    loadAnswerLog(next)
+  }
+
   const loadEpsilonOverview = async () => {
     try {
       const response = await requestAdmin('GET', 'billing/epsilon/overview')
@@ -1670,7 +1700,7 @@ const CentralAdminApp = () => {
     if (key === 'support') loadEnquiries()
     if (key === 'sessions' || key === 'connectivity') loadSessions()
     if (key === 'health') loadPlatformHealth()
-    if (key === 'epsilonUsage') { loadEpsilonOverview(); loadOfflineModulePricing() }
+    if (key === 'epsilonUsage') { loadEpsilonOverview(); loadAnswerLog(); loadOfflineModulePricing() }
     if (key === 'offlineLicenses') { loadOfflineLicenses(); loadOfflineModulePricing() }
     if (key === 'subscriptions' || key === 'settings') loadOfflineModulePricing()
     if (key === 'desktopReleases') loadDesktopReleases()
@@ -3239,6 +3269,117 @@ const CentralAdminApp = () => {
                 ) : <Empty title='No user activity yet' />}
               </Card>
             </div>
+
+            <Card
+              title={`Models used (last ${answerFilter.days} days)`}
+              description='Every answer Epsilon gave, by the model behind it. Instant answers come from the built-in replies and use no model. People asking only ever see Epsilon.'
+              flush
+              actions={<Button small onClick={() => loadAnswerLog()} disabled={answerLog.status === 'loading'}><MdRefresh aria-hidden='true' /> Refresh answers</Button>}
+            >
+              {answerLog.status === 'failed' && !answerLog.data ? (
+                <LoadFailed onRetry={() => loadAnswerLog()}>The answer log could not be loaded.</LoadFailed>
+              ) : !answerLog.data ? (
+                <Loading label='Loading models used' rows={3} />
+              ) : answerLog.data.byModel?.length ? (
+                <TableRoom>
+                  <table className='ux-table'>
+                    <thead><tr><th>Model</th><th>Answered by</th><th className='is-number'>Answers</th><th className='is-number'>Tokens</th><th className='is-number'>Charged (₦)</th></tr></thead>
+                    <tbody>
+                      {answerLog.data.byModel.map((row) => (
+                        <tr key={`${row.route}:${row.model}`}>
+                          <td data-label='Model'>{row.model ? <code className='cax-code'>{row.model}</code> : 'No model'}</td>
+                          <td data-label='Answered by'><Tag tone={ANSWER_ROUTE_TONES[row.route] || ''}>{ANSWER_ROUTE_LABELS[row.route] || row.route}</Tag></td>
+                          <td data-label='Answers' className='is-number'>{row.answers.toLocaleString()}</td>
+                          <td data-label='Tokens' className='is-number'>{(row.totalTokens || 0).toLocaleString()}</td>
+                          <td data-label='Charged (₦)' className='is-number'>₦{(row.totalNaira || 0).toLocaleString()}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </TableRoom>
+              ) : <Empty title='No answers yet'>Epsilon has not answered anything in this period.</Empty>}
+            </Card>
+
+            <Card title='Questions answered' description='Open a row for the full question, the start of the reply and the tools it used.' flush>
+              <div className='cax-filters cax-filters-in-card'>
+                <SearchBox label='Search question, user or workspace' value={answerFilter.search} onChange={(event) => setAnswerFilter({ ...answerFilter, search: event.target.value })} onKeyDown={(event) => { if (event.key === 'Enter') changeAnswerFilter({ search: answerFilter.search }) }} />
+                <Field label='Period'>
+                  <select value={answerFilter.days} onChange={(event) => changeAnswerFilter({ days: Number(event.target.value) })}>
+                    {[1, 7, 30, 90, 365].map((d) => <option key={d} value={d}>{d === 1 ? 'Last 24 hours' : `Last ${d} days`}</option>)}
+                  </select>
+                </Field>
+                <Field label='Answered by'>
+                  <select value={answerFilter.route} onChange={(event) => changeAnswerFilter({ route: event.target.value })}>
+                    <option value=''>Any</option>
+                    {Object.entries(ANSWER_ROUTE_LABELS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+                  </select>
+                </Field>
+                <Field label='Model'>
+                  <select value={answerFilter.model} onChange={(event) => changeAnswerFilter({ model: event.target.value })}>
+                    <option value=''>Any</option>
+                    {[...new Set((answerLog.data?.byModel || []).map((row) => row.model).filter(Boolean))].map((m) => <option key={m} value={m}>{m}</option>)}
+                  </select>
+                </Field>
+                <Button small onClick={() => changeAnswerFilter({ search: answerFilter.search })}>Search answers</Button>
+              </div>
+              {answerLog.status === 'failed' && !answerLog.data ? (
+                <LoadFailed onRetry={() => loadAnswerLog()}>The answer log could not be loaded.</LoadFailed>
+              ) : !answerLog.data || (answerLog.status === 'loading' && !answerLog.data.rows?.length) ? (
+                <Loading label='Loading questions' rows={5} />
+              ) : answerLog.data.rows?.length ? (
+                <>
+                  <TableRoom>
+                    <table className='ux-table'>
+                      <thead><tr><th>When</th><th>Workspace</th><th>User</th><th>Question</th><th>Answered by</th><th>Model</th><th className='is-number'>Tokens</th></tr></thead>
+                      <tbody>
+                        {answerLog.data.rows.map((row) => (
+                          <tr key={row.requestId || `${row.database}:${row.createdAt}`}>
+                            <td data-label='When'><button type='button' className='ux-row-button' onClick={() => setOpenAnswer(row)}>{formatDateTime(row.createdAt)}</button></td>
+                            <td data-label='Workspace'>{row.companyName} ({row.database})</td>
+                            <td data-label='User'>{row.userEmail || '-'}</td>
+                            <td data-label='Question' className='cax-log-message'>{row.question}</td>
+                            <td data-label='Answered by'><Tag tone={ANSWER_ROUTE_TONES[row.route] || ''}>{ANSWER_ROUTE_LABELS[row.route] || row.route}</Tag></td>
+                            <td data-label='Model'>{row.models?.length ? row.models.join(', ') : 'No model'}</td>
+                            <td data-label='Tokens' className='is-number'>{(row.totalTokens || 0).toLocaleString()}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </TableRoom>
+                  <Pager
+                    label='answers'
+                    page={answerLog.data.page}
+                    pages={Math.max(1, Math.ceil(answerLog.data.total / answerLog.data.pageSize))}
+                    from={(answerLog.data.page - 1) * answerLog.data.pageSize + 1}
+                    to={Math.min(answerLog.data.page * answerLog.data.pageSize, answerLog.data.total)}
+                    total={answerLog.data.total}
+                    size={answerFilter.pageSize}
+                    sizes={[25, 50, 100]}
+                    busy={answerLog.status === 'loading'}
+                    onPage={(next) => changeAnswerFilter({ page: next })}
+                    onSize={(size) => changeAnswerFilter({ pageSize: size })}
+                  />
+                </>
+              ) : <Empty title='No matching answers'>Nothing matches these filters. Widen the period or clear the search.</Empty>}
+            </Card>
+
+            {openAnswer ? (
+              <SlideOver className='cax-overlay' title={`Answer for ${openAnswer.userEmail || 'a user'}`} subtitle={formatDateTime(openAnswer.createdAt)} onClose={() => setOpenAnswer(null)}>
+                <div className='cax-stack'>
+                  <dl className='cax-facts'>
+                    <div><dt>Workspace</dt><dd>{openAnswer.companyName} ({openAnswer.database})</dd></div>
+                    <div><dt>Answered by</dt><dd><Tag tone={ANSWER_ROUTE_TONES[openAnswer.route] || ''}>{ANSWER_ROUTE_LABELS[openAnswer.route] || openAnswer.route}</Tag></dd></div>
+                    <div><dt>Model</dt><dd>{openAnswer.models?.length ? openAnswer.models.join(', ') : 'No model'}</dd></div>
+                    <div><dt>Provider</dt><dd>{openAnswer.provider || '-'}</dd></div>
+                    <div><dt>Tokens</dt><dd>{(openAnswer.totalTokens || 0).toLocaleString()}</dd></div>
+                    <div><dt>Charged</dt><dd>₦{(openAnswer.naira || 0).toLocaleString()}</dd></div>
+                    <div className='is-wide'><dt>Tools used</dt><dd>{openAnswer.tools?.length ? openAnswer.tools.join(', ') : 'None'}</dd></div>
+                  </dl>
+                  <Card title='Question'><p className='cax-pre'>{openAnswer.question}</p></Card>
+                  <Card title='Start of the reply'><p className='cax-pre'>{openAnswer.answer || '-'}</p></Card>
+                </div>
+              </SlideOver>
+            ) : null}
 
             <div className='cax-two'>
               <Card title='Create an Epsilon subscription' description='A free grant that skips Paystack, the same as the manual subscription and offline license forms. Set seats to 0 to revoke.'>

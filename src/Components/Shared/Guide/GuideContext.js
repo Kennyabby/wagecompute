@@ -92,7 +92,7 @@ const insideOf = (found, step) => {
 export const GuideProvider = ({ path, children }) => {
     const { server, fetchServer } = useContext(ContextProvider)
     const location = useLocation()
-    const area = areaOf(path, location.search)
+    const pageArea = areaOf(path, location.search)
     // True while a module shows its "needs setting up first" screen. Its
     // tour waits, and is offered once the module itself appears.
     const [held, setHeld] = useState(false)
@@ -100,6 +100,17 @@ export const GuideProvider = ({ path, children }) => {
     // nothing starts by itself, rather than repeating a tour already taken.
     const [progress, setProgress] = useState(null)
     const [tour, setTour] = useState(null) // { area, steps, index }
+    // The Epsilon chat opens over any screen and has a tour of its own
+    // (Epsilon.js says when it opens and closes). It takes over as the screen
+    // only while no page tour is running, so opening the chat never cuts a
+    // page tour short; its tour is offered once that one ends.
+    const [epsilonOpen, setEpsilonOpen] = useState(false)
+    useEffect(() => {
+        const note = (event) => setEpsilonOpen(!!event.detail?.open)
+        window.addEventListener('wc:epsilon-panel', note)
+        return () => window.removeEventListener('wc:epsilon-panel', note)
+    }, [])
+    const area = epsilonOpen && TOURS.epsilon && (!tour || tour.area === 'epsilon') ? 'epsilon' : pageArea
     const [paused, setPaused] = useState(null) // { area, index } after "Ask about this"
     const [panel, setPanel] = useState(null) // null | 'hub' | 'chat'
     const [seed, setSeed] = useState(null) // { text, step } to send when the chat opens

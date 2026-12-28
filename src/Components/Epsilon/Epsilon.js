@@ -16,12 +16,28 @@ import streamEpsilonMessage from './streamEpsilon'
 import { generatePDF, generateExcel } from '../../utils/exportUtils'
 import { getSpeechSupport, speak, stopSpeaking } from '../../Resources/speechVoice'
 import { twoDp } from '../../Resources/twoDp'
+import {
+    MdAdd, MdBuild, MdCheck, MdChevronLeft, MdChevronRight, MdClose, MdCloseFullscreen, MdContentCopy, MdDarkMode,
+    MdDeleteOutline, MdEdit, MdErrorOutline, MdExpandMore, MdGridOn, MdHistory, MdLightMode, MdMic, MdMoreHoriz,
+    MdOpenInFull, MdPictureAsPdf, MdRefresh, MdSchedule, MdSend, MdStop, MdVolumeOff, MdVolumeUp, MdWarningAmber,
+} from 'react-icons/md'
+import { Button, Empty, LoadFailed, Loading, Paged } from '../Shared/ui/kit'
+import '../Shared/ui/kit.css'
 
 const STYLE_OPTIONS = [
-    { value: 'quick', label: 'Quick' },
-    { value: 'balanced', label: 'Balanced' },
-    { value: 'detailed', label: 'Detailed' },
+    { value: 'quick', label: 'Quick', note: 'Short answers' },
+    { value: 'balanced', label: 'Balanced', note: 'The usual' },
+    { value: 'detailed', label: 'Detailed', note: 'Full explanations' },
 ]
+// Starting points for an empty chat. Pressing one puts it in the box to
+// edit or send, so nothing is asked on the person's behalf.
+const STARTERS = [
+    'What can you do for me?',
+    'Why is this transaction blocked?',
+    'Explain the figures on my dashboard',
+]
+// The past chats list in the full-screen view shows this many at a time.
+const CHATS_PER_PAGE = 12
 const STYLE_STORAGE_KEY = 'epsilon-response-style'
 const THEME_STORAGE_KEY = 'epsilon-theme'
 const AUTO_SPEAK_STORAGE_KEY = 'epsilon-auto-speak'
@@ -100,20 +116,9 @@ const toolStatusLabel = (toolName) => (
     || `Checking ${String(toolName || '').replace(/_/g, ' ')}…`
 )
 
-// Friendly names for the raw Anthropic model ids epsilon.js's 'model_start'/
-// 'done' events carry, falls back to the raw id for any model not listed
-// here so a future/renamed model never shows up blank.
-const MODEL_LABELS = {
-    'claude-sonnet-5': 'Sonnet 5',
-    'claude-opus-5': 'Opus 5',
-    'claude-haiku-4-5-20251001': 'Haiku 4.5',
-    'claude-fable-5-1': 'Fable 5.1',
-}
-// General questions can be answered by another model (freeRoute.js on the
-// server). Which one is not shown: users are told it is Epsilon's guide,
-// never how the assistant is put together (owner decision, 28 Dec 2026).
-const freeLabel = (modelId) => (/^(grok|gemini)/i.test(modelId) ? 'Epsilon Guide' : '')
-const modelLabel = (modelId) => MODEL_LABELS[modelId] || freeLabel(modelId || '') || modelId || ''
+// Which model answered is never shown here, only that Epsilon answered
+// (owner decision, 28 Dec 2026). The server no longer sends the model name;
+// central admin sees it in the answer log.
 
 const formatTokens = (n) => {
     const num = Number(n || 0)
@@ -186,15 +191,16 @@ const Epsilon = () => {
     const [draft, setDraft] = useState('')
     const [sending, setSending] = useState(false)
     const [toolStatus, setToolStatus] = useState(null)
-    // Live "which model / how many tokens so far" indicator, mirrors what
-    // this coding assistant's own UI shows while thinking, per the user's
-    // explicit request. currentModel/liveTokens reset to null/0 at the start
-    // of every turn and stop updating once 'done' lands (the final, settled
-    // usage figures then live on the message itself, see m.usage below).
-    const [currentModel, setCurrentModel] = useState(null)
+    // Live "tokens so far" while a reply is written. Reset at the start of
+    // every turn; the settled figures then live on the message (m.usage).
     const [liveTokens, setLiveTokens] = useState(0)
     const [historyLoaded, setHistoryLoaded] = useState(false)
+    // Kept apart from "no messages yet": a chat that failed to load must say
+    // so and offer to try again, never look like an empty chat.
+    const [historyFailed, setHistoryFailed] = useState(false)
     const [error, setError] = useState('')
+    // The message whose reply failed, so the error can offer to send it again.
+    const [retryText, setRetryText] = useState('')
     const [copiedIndex, setCopiedIndex] = useState(null)
     const [expandedThinkingIndex, setExpandedThinkingIndex] = useState(null)
     const [style, setStyle] = useState(() => {
@@ -203,6 +209,8 @@ const Epsilon = () => {
     const [theme, setTheme] = useState(resolveDefaultTheme)
     const [conversations, setConversations] = useState([])
     const [conversationsLoaded, setConversationsLoaded] = useState(false)
+    const [conversationsFailed, setConversationsFailed] = useState(false)
+    const [chatsPage, setChatsPage] = useState(1)
     const [activeConversationId, setActiveConversationId] = useState(null)
     // A thought typed while Epsilon is still streaming a reply, can't be
     // injected into that in-flight request (the API has no such thing), so
@@ -333,6 +341,9 @@ const Epsilon = () => {
             if (!resp.err && resp.ok && Array.isArray(resp.messages)) {
                 setMessages(resp.messages)
                 if (resp.conversationId) setActiveConversationId(resp.conversationId)
+                setHistoryFailed(false)
+            } else {
+                setHistoryFailed(true)
             }
             setHistoryLoaded(true)
         })()
@@ -344,6 +355,9 @@ const Epsilon = () => {
         if (!mountedRef.current) return
         if (!resp.err && resp.ok && Array.isArray(resp.conversations)) {
             setConversations(resp.conversations)
+            setConversationsFailed(false)
+        } else {
+            setConversationsFailed(true)
         }
         setConversationsLoaded(true)
     }
@@ -369,6 +383,9 @@ const Epsilon = () => {
             if (!resp.err && resp.ok && Array.isArray(resp.messages)) {
                 setMessages(resp.messages)
                 if (resp.conversationId) setActiveConversationId(resp.conversationId)
+                setHistoryFailed(false)
+            } else {
+                setHistoryFailed(true)
             }
         } finally {
             if (mountedRef.current) setHistoryLoaded(true)
@@ -408,6 +425,13 @@ const Epsilon = () => {
             return () => clearTimeout(t)
         }
     }, [open, expanded])
+
+    // Tells the guide (GuideContext.js) when the panel opens and closes, so
+    // the Epsilon chat tour is offered over whatever screen is underneath.
+    useEffect(() => {
+        window.dispatchEvent(new CustomEvent('wc:epsilon-panel', { detail: { open } }))
+    }, [open])
+    useEffect(() => () => window.dispatchEvent(new CustomEvent('wc:epsilon-panel', { detail: { open: false } })), [])
 
     // Lets any other component open Epsilon pre-seeded with a question.
     // E.g. an "Ask Epsilon why" affordance next to a blocked-action error.
@@ -465,6 +489,8 @@ const Epsilon = () => {
         setMessages([])
         setActiveConversationId(null)
         setError('')
+        setRetryText('')
+        setHistoryFailed(false)
         clearQueuedFollowUp()
         setTimeout(() => inputRef.current?.focus(), 50)
     }
@@ -479,11 +505,17 @@ const Epsilon = () => {
         clearQueuedFollowUp()
         setMessages([])
         setActiveConversationId(conversationId)
+        setRetryText('')
+        setHistoryFailed(false)
+        setHistoryLoaded(false)
         const resp = await fetchServer('GET', { conversationId }, 'ai/epsilon/history', server)
         if (!mountedRef.current) return
         if (!resp.err && resp.ok && Array.isArray(resp.messages)) {
             setMessages(resp.messages)
+        } else {
+            setHistoryFailed(true)
         }
+        setHistoryLoaded(true)
     }
 
     const deleteConversation = async (conversationId, e) => {
@@ -792,12 +824,12 @@ const Epsilon = () => {
             return
         }
         setError('')
+        setRetryText('')
         setDraft('')
         const now = Date.now()
         setMessages((prev) => [...prev, { role: 'user', text, at: now }, { role: 'assistant', text: '', thinking: '', at: null, streaming: true }])
         setSending(true)
         setToolStatus(null)
-        setCurrentModel(null)
         setLiveTokens(0)
 
         abortControllerRef.current = new AbortController()
@@ -832,15 +864,12 @@ const Epsilon = () => {
                     if (voiceModeOpenRef.current) speakInterim(label)
                 } else if (type === 'tool_end') {
                     setToolStatus(null)
-                } else if (type === 'model_start') {
-                    setCurrentModel(data.model || null)
                 } else if (type === 'usage_update') {
                     setLiveTokens(Number(data.totalTokens || 0))
                 } else if (type === 'done') {
                     settled = true
                     setSending(false)
                     setToolStatus(null)
-                    setCurrentModel(null)
                     setLiveTokens(0)
                     if (data.conversationId) setActiveConversationId(data.conversationId)
                     if (!data.ok) {
@@ -850,6 +879,7 @@ const Epsilon = () => {
                             return prev
                         })
                         setError(data.mess || 'Epsilon ran into an error. Please try again.')
+                        setRetryText(text)
                         clearStillWorkingTimer()
                         speakGenerationRef.current += 1 // stale-proofs any interim speak still in flight
                         // Don't auto-relisten into an error loop, leave voice
@@ -1067,44 +1097,86 @@ const Epsilon = () => {
         } catch (e) { /* clipboard unavailable, silently no-op */ }
     }
 
+    const styleLabel = STYLE_OPTIONS.find((opt) => opt.value === style)?.label || 'Balanced'
+
+    // The small panel's menu. The full-screen view shows the same choices in
+    // its side column instead.
     const renderOptionsMenu = () => (
-        <div className="epsilon-menu" onMouseLeave={() => setMenuOpen(false)}>
-            <button className="epsilon-menu-item" onClick={startNewChat}>+ New chat</button>
+        <div className="epsilon-menu" role="menu" aria-label="Chat options" onMouseLeave={() => setMenuOpen(false)}>
+            <button type="button" role="menuitem" className="epsilon-menu-item" onClick={startNewChat}>
+                <MdAdd aria-hidden="true" /> Start a new chat
+            </button>
+            <button type="button" role="menuitem" className="epsilon-menu-item" onClick={() => { setMenuOpen(false); setExpanded(true) }}>
+                <MdHistory aria-hidden="true" /> Show past chats
+            </button>
             <div className="epsilon-menu-divider" />
-            <div className="epsilon-menu-label">Response style</div>
+            <div className="epsilon-menu-label">How Epsilon answers</div>
             {STYLE_OPTIONS.map((opt) => (
                 <button
                     key={opt.value}
-                    className={`epsilon-menu-item epsilon-style-item ${style === opt.value ? 'active' : ''}`}
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={style === opt.value}
+                    className={`epsilon-menu-item ${style === opt.value ? 'is-on' : ''}`}
                     onClick={() => changeStyle(opt.value)}
                 >
-                    {style === opt.value ? '✓ ' : ''}{opt.label}
+                    <span className="epsilon-menu-tick" aria-hidden="true">{style === opt.value ? <MdCheck /> : null}</span>
+                    <span>{opt.label}</span>
+                    <span className="epsilon-menu-note">{opt.note}</span>
                 </button>
             ))}
             <div className="epsilon-menu-divider" />
-            <button className="epsilon-menu-item" onClick={toggleTheme}>
-                {theme === 'dark' ? '☀ Light mode' : '☾ Dark mode'}
+            <button type="button" role="menuitem" className="epsilon-menu-item" onClick={() => { toggleTheme(); setMenuOpen(false) }}>
+                {theme === 'dark' ? <MdLightMode aria-hidden="true" /> : <MdDarkMode aria-hidden="true" />}
+                {theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
             </button>
         </div>
     )
 
+    const renderUsage = (usage) => {
+        const tokens = Number(usage.totalTokens || 0)
+        return (
+            <div className="epsilon-usage-footer">
+                <span>
+                    {tokens
+                        ? `${formatTokens(tokens)} tokens used${usage.naira ? ` (about ₦${usage.naira.toLocaleString()})` : ''}`
+                        : 'No tokens used'}
+                </span>
+                {usage.rateLimitTokensRemaining != null && (
+                    <span>{formatTokens(usage.rateLimitTokensRemaining)} left in this window</span>
+                )}
+                {usage.rateLimitResetAt != null && (
+                    <span>Window resets {formatResetIn(usage.rateLimitResetAt)}</span>
+                )}
+            </div>
+        )
+    }
+
+    const runLabel = (p) => (p.kind === 'purchase_order' ? 'Create purchase order' : 'Apply this correction')
+    const runningLabel = (p) => (p.kind === 'purchase_order' ? 'Creating the purchase order...' : 'Applying the correction...')
+
     const messagesListJsx = (
-        <div className="epsilon-messages">
-            {/* Distinguish "still fetching history" from "genuinely no history
-                yet", without this, opening the chat showed the empty-state
-                invite text immediately, then had it pop away and get replaced
-                by real messages a moment later once ai/epsilon/history
-                actually resolved, which read as if nothing was happening. */}
+        <div className="epsilon-messages" aria-live="polite">
+            {/* Waiting, failed and empty are three different answers, so each
+                has its own look. An empty chat is only shown once the server
+                has said there is nothing. */}
             {!historyLoaded && messages.length === 0 && (
-                <div className="epsilon-empty-state epsilon-loading-state">
-                    <div className="epsilon-empty-mark epsilon-loading-mark">ε</div>
-                    <p>Loading your conversation…</p>
-                </div>
+                <Loading label="Loading your chat" rows={3} />
             )}
-            {historyLoaded && messages.length === 0 && (
-                <div className="epsilon-empty-state">
-                    <div className="epsilon-empty-mark">ε</div>
-                    <p>Ask me how to do something, why a transaction is blocked, what your numbers mean, or to generate a report.</p>
+            {historyLoaded && historyFailed && messages.length === 0 && (
+                <LoadFailed onRetry={refreshChat}>This chat could not be loaded. Check your connection, then press Try again.</LoadFailed>
+            )}
+            {historyLoaded && !historyFailed && messages.length === 0 && (
+                <div className="epsilon-welcome">
+                    <span className="epsilon-welcome-mark" aria-hidden="true">ε</span>
+                    <Empty title="Ask Epsilon">
+                        How to do something, why a transaction is blocked, what your figures mean, or a report. Answers only cover what you have access to.
+                    </Empty>
+                    <div className="epsilon-starters">
+                        {STARTERS.map((q) => (
+                            <button key={q} type="button" className="epsilon-starter" onClick={() => { setDraft(q); inputRef.current?.focus() }}>{q}</button>
+                        ))}
+                    </div>
                 </div>
             )}
             {messages.map((m, i) => (
@@ -1113,7 +1185,7 @@ const Epsilon = () => {
                         {m.role === 'assistant' && m.thinking && (
                             m.streaming && !m.text ? (
                                 <div className="epsilon-thinking-live">
-                                    <span className="epsilon-thinking-live-label">Thinking…</span>
+                                    <span className="epsilon-thinking-live-label">Thinking...</span>
                                     <div className="epsilon-thinking-live-text">{m.thinking}</div>
                                 </div>
                             ) : (
@@ -1121,9 +1193,11 @@ const Epsilon = () => {
                                     <button
                                         type="button"
                                         className="epsilon-thinking-toggle"
+                                        aria-expanded={expandedThinkingIndex === i}
                                         onClick={() => setExpandedThinkingIndex((cur) => (cur === i ? null : i))}
                                     >
-                                        {expandedThinkingIndex === i ? '▾' : '▸'} Thinking process
+                                        {expandedThinkingIndex === i ? <MdExpandMore aria-hidden="true" /> : <MdChevronRight aria-hidden="true" />}
+                                        {expandedThinkingIndex === i ? 'Hide the thinking' : 'Show the thinking'}
                                     </button>
                                     {expandedThinkingIndex === i && (
                                         <div className="epsilon-thinking-text">{m.thinking}</div>
@@ -1132,21 +1206,17 @@ const Epsilon = () => {
                             )
                         )}
                         {m.streaming && !m.text && !m.thinking && !toolStatus && (
-                            <span className="epsilon-typing-inline">
+                            <span className="epsilon-typing-inline" role="status" aria-label="Epsilon is writing">
                                 <span className="epsilon-typing-dot" />
                                 <span className="epsilon-typing-dot" />
                                 <span className="epsilon-typing-dot" />
                             </span>
                         )}
-                        {m.streaming && toolStatus && <span className="epsilon-tool-status">🔧 {toolStatus}</span>}
-                        {/* Live "which model / how many tokens so far", only meaningful
-                            on the message currently streaming, since currentModel/liveTokens
-                            are reset for every new turn (see sendMessage above). */}
-                        {m.streaming && (currentModel || liveTokens > 0) && (
-                            <span className="epsilon-model-status">
-                                {currentModel && <span className="epsilon-model-badge">{modelLabel(currentModel)}</span>}
-                                {liveTokens > 0 && <span className="epsilon-token-count">{formatTokens(liveTokens)} tokens</span>}
-                            </span>
+                        {m.streaming && toolStatus && (
+                            <span className="epsilon-tool-status" role="status"><MdBuild aria-hidden="true" /> {toolStatus}</span>
+                        )}
+                        {m.streaming && liveTokens > 0 && (
+                            <span className="epsilon-token-count">{formatTokens(liveTokens)} tokens so far</span>
                         )}
                         {m.role === 'assistant' ? renderMarkdownLite(m.text) : m.text}
                         {m.streaming && m.text ? <span className="epsilon-cursor" /> : null}
@@ -1155,40 +1225,23 @@ const Epsilon = () => {
                                 {m.at ? <span className="epsilon-bubble-time">{formatTime(m.at)}</span> : null}
                                 {!m.streaming && (
                                     <button
+                                        type="button"
                                         className="epsilon-copy-btn"
                                         onClick={() => copyMessage(m.text, i)}
-                                        title="Copy"
-                                        aria-label="Copy message"
+                                        aria-label={copiedIndex === i ? 'Copied' : 'Copy this message'}
                                     >
+                                        {copiedIndex === i ? <MdCheck aria-hidden="true" /> : <MdContentCopy aria-hidden="true" />}
                                         {copiedIndex === i ? 'Copied' : 'Copy'}
                                     </button>
                                 )}
                             </div>
                         )}
-                        {/* Settled end-of-turn cost/rate-limit summary, "how many
-                            tokens consumed, how many remaining, how long before my
-                            rate limit ends and when next it will restart", per the
-                            user's explicit request, shown on every completed reply. */}
-                        {!m.streaming && m.role === 'assistant' && m.usage && (
-                            <div className="epsilon-usage-footer">
-                                <span>
-                                    {m.usage.modelsUsed?.length ? m.usage.modelsUsed.map(modelLabel).join(' → ') : 'Instant reply'}
-                                </span>
-                                <span>
-                                    {formatTokens(m.usage.totalTokens)} tokens used
-                                    {m.usage.naira ? ` (≈₦${m.usage.naira.toLocaleString()})` : ''}
-                                </span>
-                                {m.usage.rateLimitTokensRemaining != null && (
-                                    <span>{formatTokens(m.usage.rateLimitTokensRemaining)} left this window</span>
-                                )}
-                                {m.usage.rateLimitResetAt != null && (
-                                    <span>resets {formatResetIn(m.usage.rateLimitResetAt)}</span>
-                                )}
-                            </div>
-                        )}
+                        {/* Tokens used, tokens left and when the window resets, on
+                            every finished reply. Which model answered is not shown. */}
+                        {!m.streaming && m.role === 'assistant' && m.usage && renderUsage(m.usage)}
                     </div>
                     {Array.isArray(m.proposals) && m.proposals.filter((p) => p.status !== 'dismissed').map((p) => (
-                        <div className={`epsilon-proposal-card ${p.kind === 'purchase_order' ? 'epsilon-po-card' : ''}`} key={p.token}>
+                        <div className={`epsilon-proposal-card ${p.kind === 'purchase_order' ? 'epsilon-po-card' : ''}`} key={p.token} data-tour="proposal">
                             <div className="epsilon-proposal-title">{p.title}</div>
                             {p.description && <div className="epsilon-proposal-desc">{p.description}</div>}
                             {p.kind === 'purchase_order' && p.preview && (
@@ -1197,9 +1250,10 @@ const Epsilon = () => {
                                 </div>
                             )}
                             {p.kind === 'purchase_order' && p.preview && (
-                                <div className="epsilon-po-vendor-row">
+                                <label className="epsilon-po-vendor-row">
                                     <span>Vendor</span>
                                     <select
+                                        className="ux-input"
                                         value={p.editedVendorId ?? p.preview.vendorId ?? ''}
                                         disabled={p.status !== 'pending'}
                                         onChange={(e) => updateProposal(p.token, { editedVendorId: e.target.value })}
@@ -1214,19 +1268,19 @@ const Epsilon = () => {
                                             <option key={v._id} value={v._id}>{v.name}</option>
                                         ))}
                                     </select>
-                                </div>
+                                </label>
                             )}
                             {p.kind === 'purchase_order' && p.preview && (
-                                <div className="epsilon-po-vendor-row">
+                                <label className="epsilon-po-vendor-row">
                                     <span>Order by</span>
                                     <input
                                         type="date"
-                                        className="epsilon-po-date-input"
+                                        className="ux-input epsilon-po-date-input"
                                         value={p.editedPostingDate ?? p.preview.suggestedOrderDate ?? p.preview.postingDate ?? ''}
                                         disabled={p.status !== 'pending'}
                                         onChange={(e) => updateProposal(p.token, { editedPostingDate: e.target.value })}
                                     />
-                                </div>
+                                </label>
                             )}
                             {p.kind === 'purchase_order' && p.preview?.orderDateBasis && (
                                 <div className="epsilon-proposal-note">{p.preview.orderDateBasis}</div>
@@ -1272,8 +1326,8 @@ const Epsilon = () => {
                                 return (
                                     <>
                                         {anyFlagged && (
-                                            <div className="epsilon-po-warning-banner">
-                                                ⚠ A highlighted product's category doesn't match what's normally bought for this location (see Settings &gt; Warehouses), which is usually a stock-tagging mix-up. Remove it if it doesn't belong here.
+                                            <div className="epsilon-po-warning-banner" role="alert">
+                                                <MdWarningAmber aria-hidden="true" /> A highlighted product's category doesn't match what's normally bought for this location (see Settings &gt; Warehouses), which is usually a stock-tagging mix-up. Remove it if it doesn't belong here.
                                             </div>
                                         )}
                                         {showPlanning && (
@@ -1305,7 +1359,7 @@ const Epsilon = () => {
                                                     return (
                                                         <tr key={line.productId} className={line.categoryLooksOffForLocation ? 'epsilon-po-row-warning' : ''}>
                                                             <td title={line.categoryLooksOffForLocation ? `Category: ${line.categoryName || line.category}, not normally bought for this location` : undefined}>
-                                                                {line.categoryLooksOffForLocation ? '⚠ ' : ''}{line.productName}
+                                                                {line.categoryLooksOffForLocation ? <MdWarningAmber className="epsilon-po-flag" aria-label="Category not usual here" /> : null}{line.productName}
                                                             </td>
                                                             {showPlanning && (
                                                                 <td
@@ -1364,9 +1418,9 @@ const Epsilon = () => {
                                                                     className="epsilon-po-remove-btn"
                                                                     disabled={p.status !== 'pending'}
                                                                     title="Remove this product from the order"
-                                                                    aria-label="Remove"
+                                                                    aria-label={`Remove ${line.productName} from the order`}
                                                                     onClick={() => updateProposal(p.token, { excludedProductIds: [...excluded, line.productId] })}
-                                                                >×</button>
+                                                                ><MdClose /></button>
                                                             </td>
                                                         </tr>
                                                     )
@@ -1400,81 +1454,90 @@ const Epsilon = () => {
                                 <pre className="epsilon-proposal-preview">{p.preview.output}</pre>
                             )}
                             {p.note && <div className="epsilon-proposal-note">{p.note}</div>}
-                            {/* Purchase orders revert to 'pending' after every run (success
-                                or failure) instead of a terminal 'done'/'error', the card
-                                stays fully interactive (editable price, runnable again)
-                                until the user explicitly dismisses it, per the user's
-                                explicit ask that these never just expire on their own. */}
+                            {/* Purchase orders go back to 'pending' after every run, so
+                                the card stays editable and can be run again until it is
+                                discarded. */}
                             {p.kind === 'purchase_order' && p.status === 'pending' && p.resultMess && (
-                                <div className="epsilon-proposal-status epsilon-proposal-status-done">
+                                <div className="epsilon-proposal-status epsilon-proposal-status-done" role="status">
                                     {p.resultMess}
                                 </div>
                             )}
                             {p.status === 'pending' && (
                                 <div className="epsilon-proposal-actions">
-                                    <button
-                                        className="epsilon-proposal-run-btn"
+                                    <Button
+                                        variant="primary"
+                                        small
                                         disabled={p.kind === 'purchase_order' && Array.isArray(p.preview?.lines) && (
                                             (p.excludedProductIds || []).length >= p.preview.lines.length
                                             || p.preview.lines.filter((line) => !(p.excludedProductIds || []).includes(line.productId)).some((line) => !poLineState(p, line).valid)
                                         )}
                                         onClick={() => confirmProposal(p.token, p.kind, p)}
-                                    >Run it</button>
-                                    <button className="epsilon-proposal-dismiss-btn" onClick={() => dismissProposal(p.token, p.kind)}>Dismiss</button>
+                                    >{runLabel(p)}</Button>
+                                    <Button small variant="quiet" onClick={() => dismissProposal(p.token, p.kind)}>Discard</Button>
                                 </div>
                             )}
                             {p.status === 'running' && (
-                                <div className="epsilon-proposal-status">Running…</div>
+                                <div className="epsilon-proposal-status" role="status">{runningLabel(p)}</div>
                             )}
                             {(p.status === 'done' || p.status === 'error') && (
-                                <div className={`epsilon-proposal-status ${p.status === 'error' ? 'epsilon-proposal-status-error' : 'epsilon-proposal-status-done'}`}>
+                                <div className={`epsilon-proposal-status ${p.status === 'error' ? 'epsilon-proposal-status-error' : 'epsilon-proposal-status-done'}`} role="status">
                                     {p.resultMess}
+                                    {p.status === 'error' && <div className="epsilon-proposal-fix">Ask Epsilon to check the record again, then use the new proposal it gives you.</div>}
                                     {p.resultOutput && <pre className="epsilon-proposal-preview">{p.resultOutput}</pre>}
                                 </div>
                             )}
                         </div>
                     ))}
                     {m.report && (
-                        <div className="epsilon-report-card">
+                        <div className="epsilon-report-card" data-tour="report">
                             <div className="epsilon-report-title">{m.report.title || 'Report'}</div>
                             {(m.report.fromDate || m.report.location) && (
                                 <div className="epsilon-report-meta">
                                     {m.report.fromDate && m.report.toDate ? `${m.report.fromDate} to ${m.report.toDate}` : ''}
-                                    {m.report.location ? ` · ${m.report.location}` : ''}
+                                    {m.report.fromDate && m.report.location ? ', ' : ''}
+                                    {m.report.location || ''}
                                 </div>
                             )}
                             {m.report.tabular?.rows?.length ? (
-                                <div className="epsilon-md-table-wrap">
-                                    <table className="epsilon-md-table">
+                                <Paged rows={m.report.tabular.rows} label="report rows" size={10}>{(page) => (
+                                    <table className="ux-table">
                                         <thead>
                                             <tr>{m.report.tabular.columns.map((col) => <th key={col.key}>{col.label}</th>)}</tr>
                                         </thead>
                                         <tbody>
-                                            {m.report.tabular.rows.slice(0, 100).map((row, rowIdx) => (
+                                            {page.map((row, rowIdx) => (
                                                 <tr key={rowIdx}>
                                                     {m.report.tabular.columns.map((col) => <td key={col.key}>{String(row[col.key] ?? '')}</td>)}
                                                 </tr>
                                             ))}
                                         </tbody>
                                     </table>
-                                    {m.report.tabular.rows.length > 100 && (
-                                        <div className="epsilon-report-truncated">Showing the first 100 of {m.report.tabular.rows.length} rows. Export to get the full report.</div>
-                                    )}
-                                </div>
+                                )}</Paged>
                             ) : (
-                                <div className="epsilon-report-empty">No tabular data to display for this report.</div>
+                                <Empty>This report has no rows for that period. Ask again with other dates or another place.</Empty>
                             )}
                             {!!m.report.tabular?.rows?.length && (
                                 <div className="epsilon-report-actions">
-                                    <button className="epsilon-report-export-btn" onClick={() => exportReport(m.report, 'pdf')}>Export as PDF</button>
-                                    <button className="epsilon-report-export-btn" onClick={() => exportReport(m.report, 'excel')}>Export as Excel</button>
+                                    <Button small onClick={() => exportReport(m.report, 'pdf')}><MdPictureAsPdf aria-hidden="true" /> Export as PDF</Button>
+                                    <Button small onClick={() => exportReport(m.report, 'excel')}><MdGridOn aria-hidden="true" /> Export as Excel</Button>
                                 </div>
                             )}
                         </div>
                     )}
                 </div>
             ))}
-            {error && <div className="epsilon-error">{error}</div>}
+            {error && (
+                <div className="epsilon-error" role="alert">
+                    <MdErrorOutline aria-hidden="true" />
+                    <span className="epsilon-error-text">{error}</span>
+                    <span className="epsilon-error-actions">
+                        {retryText && !sending && (
+                            <Button small onClick={() => { const again = retryText; setRetryText(''); sendMessage(again) }}>Send again</Button>
+                        )}
+                        <Button small variant="quiet" onClick={() => { setError(''); setRetryText('') }}>Close message</Button>
+                    </span>
+                </div>
+            )}
             <div ref={bottomRef} />
         </div>
     )
@@ -1482,57 +1545,63 @@ const Epsilon = () => {
     const inputRowJsx = (
         <div className="epsilon-input-wrap">
             {queuedFollowUp && (
-                <div className="epsilon-queued-chip">
-                    <span className="epsilon-queued-chip-label">Will send after this reply:</span>
+                <div className="epsilon-queued-chip" role="status">
+                    <MdSchedule aria-hidden="true" />
+                    <span className="epsilon-queued-chip-label">Sends after this reply:</span>
                     <span className="epsilon-queued-chip-text">{queuedFollowUp}</span>
                     <button
                         type="button"
-                        className="epsilon-queued-chip-edit"
-                        title="Move back into the input to edit"
-                        aria-label="Edit queued message"
+                        className="epsilon-chip-btn"
+                        title="Edit the waiting message"
+                        aria-label="Edit the waiting message"
                         onClick={() => {
                             setDraft((prev) => (prev ? `${queuedFollowUp}\n${prev}` : queuedFollowUp))
                             clearQueuedFollowUp()
                             inputRef.current?.focus()
                         }}
-                    >✎</button>
+                    ><MdEdit /></button>
                     <button
                         type="button"
-                        className="epsilon-queued-chip-remove"
-                        title="Remove"
-                        aria-label="Remove queued message"
+                        className="epsilon-chip-btn"
+                        title="Remove the waiting message"
+                        aria-label="Remove the waiting message"
                         onClick={clearQueuedFollowUp}
-                    >×</button>
+                    ><MdClose /></button>
                 </div>
             )}
             <div className="epsilon-input-row">
                 <textarea
                     ref={inputRef}
                     className="epsilon-input"
+                    data-tour="composer"
                     value={draft}
                     onChange={(e) => setDraft(e.target.value)}
                     onKeyDown={handleKeyDown}
-                    placeholder={sending ? "Add something before Epsilon replies..." : "Ask Epsilon..."}
+                    placeholder={sending ? 'Add something to send after this reply...' : 'Ask Epsilon a question'}
+                    aria-label="Message to Epsilon"
                     rows={1}
                     maxLength={4000}
                 />
                 {sttSupported && (
                     <button
                         type="button"
-                        className="epsilon-mic-btn"
+                        className="epsilon-round-btn"
+                        data-tour="voice"
                         onClick={openVoiceMode}
                         aria-label="Talk to Epsilon"
                         title="Talk to Epsilon"
-                    >🎤</button>
+                    ><MdMic /></button>
                 )}
                 <button
-                    className="epsilon-send-btn"
+                    type="button"
+                    className="epsilon-round-btn is-send"
+                    data-tour="send"
                     onClick={() => sendMessage()}
                     disabled={!draft.trim()}
-                    aria-label={sending ? 'Queue for after this reply' : 'Send'}
-                    title={sending ? 'Queue this, it sends automatically once Epsilon finishes replying' : 'Send'}
+                    aria-label={sending ? 'Send after this reply' : 'Send'}
+                    title={sending ? 'Send after this reply. It goes as soon as Epsilon finishes.' : 'Send'}
                 >
-                    {sending ? '⏱' : '➤'}
+                    {sending ? <MdSchedule /> : <MdSend />}
                 </button>
             </div>
         </div>
@@ -1545,10 +1614,11 @@ const Epsilon = () => {
     // sidebar) stays visible/usable alongside a voice conversation.
     const voiceOverlayJsx = voiceModeOpen && (
         <div className="epsilon-voice-overlay" role="dialog" aria-label="Voice conversation with Epsilon">
-            <button className="epsilon-voice-close" onClick={closeVoiceMode} aria-label="Exit voice mode" title="Exit voice mode">×</button>
+            <button type="button" className="epsilon-voice-close" onClick={closeVoiceMode} aria-label="Leave voice mode" title="Leave voice mode"><MdClose /></button>
             <div
                 className={`epsilon-orb epsilon-orb-${voicePhase}`}
                 onClick={handleOrbClick}
+                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleOrbClick() } }}
                 role="button"
                 tabIndex={0}
                 aria-label={voicePhase === 'speaking' ? 'Tap to interrupt' : 'Tap to talk'}
@@ -1557,102 +1627,147 @@ const Epsilon = () => {
                 <span className="epsilon-orb-ring epsilon-orb-ring-2" />
                 <span className="epsilon-orb-core" ref={orbCoreRef} />
             </div>
-            <div className="epsilon-voice-caption">
-                {voicePhase === 'listening' && (draft || 'Listening…')}
-                {voicePhase === 'processing' && (toolStatus || 'Thinking…')}
-                {voicePhase === 'speaking' && 'Speaking…'}
-                {voicePhase === 'idle' && (error || 'Tap the orb to talk')}
+            <div className="epsilon-voice-caption" role="status">
+                {voicePhase === 'listening' && (draft || 'Listening...')}
+                {voicePhase === 'processing' && (toolStatus || 'Thinking...')}
+                {voicePhase === 'speaking' && 'Speaking...'}
+                {voicePhase === 'idle' && (error || 'Tap the circle to talk')}
             </div>
-            {/* Same live model/token visibility as the text-mode bubble above.
-                Spoken aloud too (see speakInterim's tool_start wiring), but shown
-                here as well so it's visible without needing sound on. */}
-            {voicePhase === 'processing' && (currentModel || liveTokens > 0) && (
-                <div className="epsilon-voice-status-sub">
-                    {currentModel && <span className="epsilon-model-badge">{modelLabel(currentModel)}</span>}
-                    {liveTokens > 0 && <span className="epsilon-token-count">{formatTokens(liveTokens)} tokens</span>}
-                </div>
+            {voicePhase === 'processing' && liveTokens > 0 && (
+                <div className="epsilon-voice-status-sub">{formatTokens(liveTokens)} tokens so far</div>
             )}
         </div>
     )
 
+    const chatPages = Math.max(1, Math.ceil(conversations.length / CHATS_PER_PAGE))
+    const chatPage = Math.min(chatsPage, chatPages)
+    const shownChats = conversations.slice((chatPage - 1) * CHATS_PER_PAGE, chatPage * CHATS_PER_PAGE)
+
     const sidebarJsx = (
         <div className="epsilon-sidebar">
-            <button className="epsilon-sidebar-new-btn" onClick={startNewChat}>+ New chat</button>
+            <Button variant="primary" className="epsilon-sidebar-new" data-tour="new-chat" onClick={startNewChat}><MdAdd aria-hidden="true" /> Start a new chat</Button>
+            <div className="epsilon-sidebar-head" data-tour="past-chats">Past chats</div>
             <div className="epsilon-sidebar-list">
                 {!conversationsLoaded && conversations.length === 0 && (
-                    <div className="epsilon-sidebar-empty epsilon-sidebar-loading">Loading conversations…</div>
+                    <Loading label="Loading past chats" rows={4} />
                 )}
-                {conversationsLoaded && conversations.length === 0 && (
-                    <div className="epsilon-sidebar-empty">No conversations yet.</div>
+                {conversationsLoaded && conversationsFailed && conversations.length === 0 && (
+                    <LoadFailed onRetry={() => { setConversationsLoaded(false); loadConversations() }}>Past chats could not be loaded.</LoadFailed>
                 )}
-                {conversations.map((c) => (
-                    <div
-                        key={c.conversationId}
-                        className={`epsilon-sidebar-item ${c.conversationId === activeConversationId ? 'active' : ''}`}
-                        onClick={() => selectConversation(c.conversationId)}
-                    >
-                        <div className="epsilon-sidebar-item-text">
-                            <div className="epsilon-sidebar-item-title">{c.title || 'New chat'}</div>
-                            <div className="epsilon-sidebar-item-time">{formatRelativeTime(c.updatedAt)}</div>
-                        </div>
+                {conversationsLoaded && !conversationsFailed && conversations.length === 0 && (
+                    <Empty>No past chats yet. Your chats show here once you send a message.</Empty>
+                )}
+                {shownChats.map((c) => (
+                    <div key={c.conversationId} className={`epsilon-sidebar-item ${c.conversationId === activeConversationId ? 'is-on' : ''}`}>
                         <button
+                            type="button"
+                            className="epsilon-sidebar-open"
+                            aria-current={c.conversationId === activeConversationId ? 'true' : undefined}
+                            onClick={() => selectConversation(c.conversationId)}
+                        >
+                            <span className="epsilon-sidebar-item-title">{c.title || 'New chat'}</span>
+                            <span className="epsilon-sidebar-item-time">{formatRelativeTime(c.updatedAt)}</span>
+                        </button>
+                        <button
+                            type="button"
                             className="epsilon-sidebar-item-delete"
                             onClick={(e) => deleteConversation(c.conversationId, e)}
-                            title="Delete chat"
-                            aria-label="Delete chat"
-                        >🗑</button>
+                            title="Delete this chat"
+                            aria-label={`Delete the chat ${c.title || 'New chat'}`}
+                        ><MdDeleteOutline /></button>
                     </div>
                 ))}
             </div>
+            {conversations.length > CHATS_PER_PAGE && (
+                <nav className="epsilon-sidebar-pager" aria-label="Pages of past chats">
+                    <Button small iconOnly variant="quiet" aria-label="Newer chats" title="Newer chats" disabled={chatPage === 1} onClick={() => setChatsPage(chatPage - 1)}><MdChevronLeft /></Button>
+                    <span role="status">{(chatPage - 1) * CHATS_PER_PAGE + 1} to {Math.min(chatPage * CHATS_PER_PAGE, conversations.length)} of {conversations.length}</span>
+                    <Button small iconOnly variant="quiet" aria-label="Older chats" title="Older chats" disabled={chatPage === chatPages} onClick={() => setChatsPage(chatPage + 1)}><MdChevronRight /></Button>
+                </nav>
+            )}
             <div className="epsilon-sidebar-footer">
-                <div className="epsilon-sidebar-footer-label">Response style</div>
-                <div className="epsilon-sidebar-style-row">
+                <div className="epsilon-sidebar-head">How Epsilon answers</div>
+                <div className="epsilon-sidebar-style-row" role="radiogroup" aria-label="How Epsilon answers" data-tour="style">
                     {STYLE_OPTIONS.map((opt) => (
                         <button
                             key={opt.value}
-                            className={`epsilon-sidebar-style-btn ${style === opt.value ? 'active' : ''}`}
+                            type="button"
+                            role="radio"
+                            aria-checked={style === opt.value}
+                            title={opt.note}
+                            className={`epsilon-sidebar-style-btn ${style === opt.value ? 'is-on' : ''}`}
                             onClick={() => changeStyle(opt.value)}
                         >
                             {opt.label}
                         </button>
                     ))}
                 </div>
-                <button className="epsilon-sidebar-theme-btn" onClick={toggleTheme}>
-                    {theme === 'dark' ? '☀ Light mode' : '☾ Dark mode'}
-                </button>
+                <Button small className="epsilon-sidebar-theme" data-tour="theme" onClick={toggleTheme}>
+                    {theme === 'dark' ? <MdLightMode aria-hidden="true" /> : <MdDarkMode aria-hidden="true" />}
+                    {theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+                </Button>
             </div>
         </div>
     )
 
+    // The same header in both sizes; only the size button and the menu differ.
+    const headerJsx = (
+        <div className="epsilon-panel-header">
+            <span className="epsilon-head-mark" aria-hidden="true">ε</span>
+            <div className="epsilon-panel-title-wrap">
+                <span className="epsilon-panel-title">Epsilon</span>
+                <span className="epsilon-panel-subtitle">{`AI assistant, ${styleLabel.toLowerCase()} answers`}</span>
+            </div>
+            <div className="epsilon-header-actions">
+                {ttsSupported && isSpeaking && !voiceModeOpen && (
+                    <button type="button" className="epsilon-icon-btn" onClick={stopEpsilonSpeaking} aria-label="Stop reading aloud" title="Stop reading aloud"><MdStop /></button>
+                )}
+                {ttsSupported && (
+                    <button
+                        type="button"
+                        className={`epsilon-icon-btn ${autoSpeakEnabled ? 'is-on' : ''}`}
+                        data-tour="read-aloud"
+                        onClick={toggleAutoSpeak}
+                        aria-pressed={autoSpeakEnabled}
+                        aria-label="Read replies aloud"
+                        title={autoSpeakEnabled ? 'Replies are read aloud. Press to stop.' : 'Read replies aloud'}
+                    >
+                        {autoSpeakEnabled ? <MdVolumeUp /> : <MdVolumeOff />}
+                    </button>
+                )}
+                <button type="button" className="epsilon-icon-btn" data-tour="reload" onClick={refreshChat} disabled={isRefreshingChat} aria-label="Reload this chat" title="Reload this chat">
+                    <MdRefresh className={isRefreshingChat ? 'epsilon-refresh-spinning' : ''} />
+                </button>
+                {expanded ? (
+                    <button type="button" className="epsilon-icon-btn" data-tour="full-screen" onClick={() => setExpanded(false)} aria-label="Back to the small panel" title="Back to the small panel"><MdCloseFullscreen /></button>
+                ) : (
+                    <button type="button" className="epsilon-icon-btn" data-tour="full-screen" onClick={() => setExpanded(true)} aria-label="Open full screen" title="Open full screen, with past chats"><MdOpenInFull /></button>
+                )}
+                {!expanded && (
+                    <button
+                        type="button"
+                        className="epsilon-icon-btn"
+                        data-tour="options"
+                        onClick={() => setMenuOpen((v) => !v)}
+                        aria-label="Chat options"
+                        aria-expanded={menuOpen}
+                        title="Chat options"
+                    ><MdMoreHoriz /></button>
+                )}
+                <button type="button" className="epsilon-icon-btn" onClick={() => { setOpen(false); setExpanded(false) }} aria-label="Close Epsilon" title="Close Epsilon"><MdClose /></button>
+            </div>
+            {!expanded && menuOpen && renderOptionsMenu()}
+        </div>
+    )
+
     return (
-        <div className="epsilon-root" data-theme={theme}>
+        <div className="epsilon-root ux" data-theme={theme}>
             {open && expanded && (
                 <div className="epsilon-overlay" onClick={() => setExpanded(false)}>
                     <div className="epsilon-expanded-shell" role="dialog" aria-label="Epsilon assistant" onClick={(e) => e.stopPropagation()}>
                         {sidebarJsx}
                         <div className="epsilon-expanded-main">
-                            <div className="epsilon-panel-header">
-                                <span className="epsilon-mark epsilon-mark-small">ε</span>
-                                <div className="epsilon-panel-title-wrap">
-                                    <span className="epsilon-panel-title">Epsilon</span>
-                                    <span className="epsilon-panel-subtitle">AI assistant</span>
-                                </div>
-                                <div className="epsilon-header-actions">
-                                    {ttsSupported && isSpeaking && !voiceModeOpen && (
-                                        <button className="epsilon-icon-btn" onClick={stopEpsilonSpeaking} aria-label="Stop speaking" title="Stop speaking">⏹</button>
-                                    )}
-                                    {ttsSupported && (
-                                        <button className={`epsilon-icon-btn ${autoSpeakEnabled ? 'epsilon-speaker-active' : ''}`} onClick={toggleAutoSpeak} aria-label={autoSpeakEnabled ? 'Voice replies on' : 'Voice replies off'} title={autoSpeakEnabled ? 'Voice replies on, click to mute' : 'Read replies aloud'}>
-                                            {autoSpeakEnabled ? '🔊' : '🔇'}
-                                        </button>
-                                    )}
-                                    <button className="epsilon-icon-btn" onClick={refreshChat} disabled={isRefreshingChat} aria-label="Refresh" title="Refresh conversation">
-                                        <span className={isRefreshingChat ? 'epsilon-refresh-spinning' : ''}>↻</span>
-                                    </button>
-                                    <button className="epsilon-icon-btn" onClick={() => setExpanded(false)} aria-label="Collapse" title="Collapse">⤡</button>
-                                    <button className="epsilon-icon-btn" onClick={() => { setOpen(false); setExpanded(false) }} aria-label="Close" title="Close">×</button>
-                                </div>
-                            </div>
+                            {headerJsx}
                             {messagesListJsx}
                             {inputRowJsx}
                             {voiceOverlayJsx}
@@ -1662,47 +1777,20 @@ const Epsilon = () => {
             )}
             {open && !expanded && (
                 <div className="epsilon-panel" role="dialog" aria-label="Epsilon assistant">
-                    <div className="epsilon-panel-header">
-                        <span className="epsilon-mark epsilon-mark-small">ε</span>
-                        <div className="epsilon-panel-title-wrap">
-                            <span className="epsilon-panel-title">Epsilon</span>
-                            <span className="epsilon-panel-subtitle">AI assistant</span>
-                        </div>
-                        <div className="epsilon-header-actions">
-                            {ttsSupported && isSpeaking && !voiceModeOpen && (
-                                <button className="epsilon-icon-btn" onClick={stopEpsilonSpeaking} aria-label="Stop speaking" title="Stop speaking">⏹</button>
-                            )}
-                            {ttsSupported && (
-                                <button className={`epsilon-icon-btn ${autoSpeakEnabled ? 'epsilon-speaker-active' : ''}`} onClick={toggleAutoSpeak} aria-label={autoSpeakEnabled ? 'Voice replies on' : 'Voice replies off'} title={autoSpeakEnabled ? 'Voice replies on, click to mute' : 'Read replies aloud'}>
-                                    {autoSpeakEnabled ? '🔊' : '🔇'}
-                                </button>
-                            )}
-                            <button className="epsilon-icon-btn" onClick={refreshChat} disabled={isRefreshingChat} aria-label="Refresh" title="Refresh conversation">
-                                <span className={isRefreshingChat ? 'epsilon-refresh-spinning' : ''}>↻</span>
-                            </button>
-                            <button className="epsilon-icon-btn" onClick={() => setExpanded(true)} aria-label="Expand" title="Expand">⤢</button>
-                            <button
-                                className="epsilon-icon-btn"
-                                onClick={() => setMenuOpen((v) => !v)}
-                                aria-label="Options"
-                                title="Options"
-                            >⋯</button>
-                            <button className="epsilon-icon-btn" onClick={() => setOpen(false)} aria-label="Close" title="Close">×</button>
-                        </div>
-                        {menuOpen && renderOptionsMenu()}
-                    </div>
+                    {headerJsx}
                     {messagesListJsx}
                     {inputRowJsx}
                     {voiceOverlayJsx}
                 </div>
             )}
             <button
+                type="button"
                 className="epsilon-launcher"
                 onClick={() => setOpen((prev) => !prev)}
                 aria-label={open ? 'Close Epsilon' : 'Open Epsilon'}
                 title="Epsilon, the AI assistant"
             >
-                <span className="epsilon-mark">ε</span>
+                <span className="epsilon-mark" aria-hidden="true">ε</span>
             </button>
         </div>
     )
