@@ -17,6 +17,7 @@ import { Button, Card, Dialog, Empty, Field, LoadFailed, Loading, Notice, Paged,
 import { useKept, useModuleLink, withPlace } from '../Shared/ui/place'
 import { SortHeading } from '../Shared/lists/sorting'
 import { twoDp } from '../../Resources/twoDp'
+import { usePrefill } from '../Shared/Guide/prefill'
 import './JournalsPage.css'
 
 const round2 = (value) => Math.round((Number(value || 0) + Number.EPSILON) * 100) / 100
@@ -1560,6 +1561,37 @@ const Journals = () => {
         }
         setShowCOAModal(true)
     }
+
+    // A setup helper draft (Shared/Guide/prefill.js) opens the add-account
+    // form filled in: the section named in the draft and the next free code
+    // in it, worked out as choosing that section by hand does. The person
+    // saves it with the form's button. An account already in the chart by
+    // that name is pointed out instead, so it is not added twice.
+    usePrefill(['accounts'], ({ item }) => {
+        if (!item?.name) return
+        setActiveTab('COA')
+        const same = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase()
+        const already = coaData.some((section) => (section.accounts || []).some((acc) => same(acc.name, item.name)))
+        if (already) {
+            setAlertState('info')
+            setAlert(`"${item.name}" is already in the chart of accounts.`)
+            setAlertTimeout(5000)
+            return
+        }
+        const section = coaData.find((sec) => same(sec.name, item.section)) || coaData[0]
+        if (!section) return
+        const codes = (section.accounts || []).map((acc) => Number(acc['g/l code'])).filter(Number.isFinite)
+        const top = codes.length ? Math.max(...codes) : Number(section['begin-code'] || section['g/l code'])
+        setEditAcc(null)
+        setCoaForm({
+            name: item.name,
+            'g/l code': top + 10,
+            parentSectionId: section._id,
+            category: section.category || 'Asset',
+            type: section.type || 'Balance Sheet',
+        })
+        setShowCOAModal(true)
+    }, coaData.length > 0)
 
     const handleParentSectionChange = (e) => {
         const parentId = e.target.value;

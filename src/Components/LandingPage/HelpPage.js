@@ -11,6 +11,7 @@
 import { useContext, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import ContextProvider from '../../Resources/ContextProvider'
+import { HumanCheck, useHumanCheck } from '../Shared/HumanCheck/HumanCheck'
 import PageShell from './ds/PageShell'
 import {
   Accordion, Button, Card, Container, FastFacts, Grid, Hero,
@@ -60,6 +61,7 @@ const HelpPage = () => {
   const [query, setQuery] = useState('')
   const [form, setForm] = useState(EMPTY)
   const [submitting, setSubmitting] = useState(false)
+  const human = useHumanCheck('enquiry')
   // A notice sits beside the button it is about. The old toast floated in a
   // corner and vanished after six seconds, which is easy to miss on a form.
   const [notice, setNotice] = useState(null)
@@ -106,17 +108,22 @@ const HelpPage = () => {
       setNotice({ tone: 'warn', text: 'Please enter one valid email address, so the reply reaches you.' })
       return
     }
+    if (!human.ready) {
+      setNotice({ tone: 'warn', text: 'Please complete the human check above the Send button.' })
+      return
+    }
     setSubmitting(true)
     try {
       const response = await fetch(`${server}/public/support/enquiry`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+        body: JSON.stringify(human.withToken({
           ...form,
           tenant: company || '',
           visitorUserEmail: viewAccess?.emailid || viewAccess?.username || '',
-        }),
+        })),
       })
+      human.reset()
       let data = {}
       try { data = await response.json() } catch (e) { /* a non-JSON answer, such as a rate limit page */ }
       if (data.ok) {
@@ -126,7 +133,7 @@ const HelpPage = () => {
       } else if (response.status === 429) {
         setNotice({ tone: 'bad', text: 'Too many messages have been sent from this connection. Please wait a few minutes, or email us directly.' })
       } else {
-        setNotice({ tone: 'bad', text: data.error || 'We could not send that. Please try again, or email us directly.' })
+        setNotice({ tone: 'bad', text: data.error || data.mess || 'We could not send that. Please try again, or email us directly.' })
       }
     } catch (error) {
       console.error(error)
@@ -314,6 +321,7 @@ const HelpPage = () => {
                   </span>
                 </label>
                 {notice && <p className={`cp-notice is-${notice.tone}`} role={notice.tone === 'bad' ? 'alert' : 'status'}>{notice.text}</p>}
+                <HumanCheck check={human} />
                 <div className="cp-send">
                   <button type="submit" className="ds-btn primary lg" disabled={submitting}>{submitting ? 'Sending...' : 'Send message'}</button>
                 </div>

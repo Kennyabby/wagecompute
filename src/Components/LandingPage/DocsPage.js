@@ -34,6 +34,7 @@ const DocsPage = () => {
         { id: 'tenant-setup', title: 'Company Onboarding' },
         { id: 'pricing-apps', title: 'App Selection' },
         { id: 'payments', title: 'Payment Processing' },
+        { id: 'guide', title: 'Tours & Setup Helper' },
       ]
     },
     {
@@ -91,6 +92,11 @@ const DocsPage = () => {
             <div className="docs-step">
               <h4><span className="docs-step-number">2</span> Tenant Validation</h4>
               <p>Normal users should sign in through their tenant workspace URL, such as <code>company.epxcentral.com</code> or <code>company.localhost:3000</code> during local development.</p>
+            </div>
+
+            <div className="docs-note">
+              <h4>Human check</h4>
+              <p>Every sign-in page, including the till sign-in, and every public form (sign-up, forgot password, contact and help, the desktop licence portal) shows a Cloudflare check above its button. It usually ticks itself within a second or two; the button works once it does. Each attempt needs a fresh check, so after a failed sign-in it runs again. If it cannot load, check the connection or turn off anything that blocks scripts, then refresh the page. The desktop app has no such check.</p>
             </div>
 
             <div className="docs-note">
@@ -261,6 +267,45 @@ const DocsPage = () => {
             <div className="docs-note">
               <h4>Trial and Expiry</h4>
               <p>New tenants receive a 14-day Standard trial. Warning banners appear before expiry, and expired or unconfigured tenants are guided to billing or setup before continuing.</p>
+            </div>
+          </article>
+        )
+
+      case 'guide':
+        return (
+          <article className="docs-article">
+            <h1>Tours and the Setup Helper</h1>
+            <p>Press <strong>Guide</strong> at the bottom of the side menu to take a module's tour, see what is left to set up, or ask the setup helper a question.</p>
+
+            <div className="docs-step">
+              <h4>Tours</h4>
+              <p>The first time you open a module, a short tour walks you through its screen one part at a time. Press Next and Back to move, or use the arrow keys. Skip tour, or Escape, closes it.</p>
+              <p>Each person's tours are remembered separately for each module. A tour you finished or skipped is not offered again unless it changes. You can take it again at any time from Guide, Show me around. Steps for parts of the screen your access hides are left out.</p>
+              <p>Ask about this, on any step, pauses the tour and opens the setup helper with a question about that step. Guide then offers to continue from the same step.</p>
+              <p>A module that still needs setting up shows its setup screen first, and its tour waits until the setup is done. The setup screen has a Help me set this up button that opens the helper.</p>
+            </div>
+
+            <div className="docs-step">
+              <h4>Getting set up</h4>
+              <p>The Guide panel lists the setup most workspaces need, with a tick for each part that is done: payment methods, warehouses and locations, units of measure, categories, the chart of accounts, account links, departments, positions, employees and products. Only the lines for the modules you use are shown.</p>
+              <p>Help asks the setup helper about that line. Open goes to the screen where it is set up. Settings lines show Admin only to people who cannot change Settings.</p>
+            </div>
+
+            <div className="docs-step">
+              <h4>The setup helper</h4>
+              <p>The setup helper answers questions about setting up and using the app. It runs on free AI services, Grok first and Gemini when Grok is busy, so it costs nothing and needs no Epsilon add-on.</p>
+              <p>It sees the help pages, how far your setup has got as counts and yes or no answers, and what you type. It never reads your records. Questions about your own sales, stock or staff belong to Epsilon.</p>
+              <p>The free services may keep what is typed to improve their products, so do not type personal details, bank details or passwords into the helper.</p>
+            </div>
+
+            <div className="docs-step">
+              <h4>Drafts</h4>
+              <p>The helper can draft warehouses, payment methods, units of measure, categories and chart of accounts lines. A draft is a suggestion: Open in form fills the normal form, and nothing is saved until you check it and press Save. If an item with the same name already exists, you are told so, and in Settings that item opens instead. Settings drafts are saved by an admin. The same access rules apply as when the form is filled by hand.</p>
+            </div>
+
+            <div className="docs-note">
+              <h4>When the helper is busy</h4>
+              <p>If both free services are busy, the helper asks you to try again shortly. It does not fall back to a paid service. Each person can ask 8 questions a minute and 120 a day, and a workspace 400 a day. Tours and the checklist keep working either way.</p>
             </div>
           </article>
         )

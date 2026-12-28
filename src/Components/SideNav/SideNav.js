@@ -18,6 +18,8 @@ import useNotifications from '../Notifications/useNotifications'
 import { hrmTabsFor } from '../HRM/HRM'
 import { createBcApi } from '../BusinessCentral/bcApi'
 import { BC_TABS_EVENT, bcActiveTab, bcTabsFor, rememberedConnection } from '../BusinessCentral/bcTabs'
+import { MdOutlineExplore } from 'react-icons/md'
+import { useGuide } from '../Shared/Guide/GuideContext'
 import '../Shared/ui/kit.css'
 import './SideNav.css'
 
@@ -107,6 +109,7 @@ const SideNav = () => {
     const [notesOpen, setNotesOpen] = useState(false)
     const location = useLocation()
     const Navigate = useNavigate()
+    const guide = useGuide()
 
     useEffect(() => {
         const curloc = location.pathname.slice(1,)
@@ -608,6 +611,22 @@ const SideNav = () => {
                     ))}
                 </nav>
                 <div className='nav-foot'>
+                    {guide && (
+                        <button
+                            type='button'
+                            className='nav-item'
+                            onClick={() => { hideHint(); setIsMenuOpen(false); guide.openHub() }}
+                            aria-label={collapsed ? 'Guide' : undefined}
+                            title={collapsed ? undefined : 'Tours of each screen, the setup helper and the setup checklist'}
+                            onMouseEnter={(e) => showHint(e, 'Guide')}
+                            onMouseLeave={hideHint}
+                            onFocus={(e) => showHint(e, 'Guide')}
+                            onBlur={hideHint}
+                        >
+                            <MdOutlineExplore className='nav-icon' aria-hidden='true' />
+                            {!collapsed && <span className='nav-label'>Guide</span>}
+                        </button>
+                    )}
                     <button
                         type='button'
                         className='nav-item'

@@ -28,6 +28,7 @@ import BusinessCentral from '../BusinessCentral/BusinessCentral'
 import { Button, Card, Loading, Paged } from '../Shared/ui/kit'
 import { getLedgerSetupStatus } from './moduleSetup'
 import SubscriptionBanner from './SubscriptionBanner'
+import { GuideProvider, useGuide } from '../Shared/Guide/GuideContext'
 
 const SetupCheckingBlock = ({ title }) => (
     <main className='ux shell-block' role='status' aria-live='polite'>
@@ -42,19 +43,29 @@ const MissingList = ({ title, items }) => (items?.length ? (
     </section>
 ) : null)
 
-const LedgerConfigurationBlock = ({ status, onOpenAccounting, onOpenCOA }) => (
-    <main className='ux shell-block'>
-        <Card
-            title={`${status.title} needs setting up first`}
-            description='Postings, approvals, balances and reports depend on these settings and account links.'
-            footer={<><Button onClick={onOpenCOA}>Open Journals & COA</Button><Button variant='primary' onClick={onOpenAccounting}>Open Settings</Button></>}
-            flush
-        >
-            <MissingList title='Settings to complete' items={status.settingMissing} />
-            <MissingList title='Account links to complete' items={status.ledgerMissing} />
-        </Card>
-    </main>
-)
+// The setup helper is asked about the module by name only. The missing
+// list can quote payment method and room names, which are workspace records
+// and stay out of the free AI service (owner decision, 28 Dec 2026).
+const LedgerConfigurationBlock = ({ status, onOpenAccounting, onOpenCOA }) => {
+    const guide = useGuide()
+    return (
+        <main className='ux shell-block'>
+            <Card
+                title={`${status.title} needs setting up first`}
+                description='Postings, approvals, balances and reports depend on these settings and account links.'
+                footer={<>
+                    {guide && <Button onClick={() => guide.openHelper(`Help me finish setting up ${status.title}. What do I need to do, in order?`)}>Help me set this up</Button>}
+                    <Button onClick={onOpenCOA}>Open Journals & COA</Button>
+                    <Button variant='primary' onClick={onOpenAccounting}>Open Settings</Button>
+                </>}
+                flush
+            >
+                <MissingList title='Settings to complete' items={status.settingMissing} />
+                <MissingList title='Account links to complete' items={status.ledgerMissing} />
+            </Card>
+        </main>
+    )
+}
 
 const Dashboard = ()=>{
     const {
@@ -171,7 +182,7 @@ const Dashboard = ()=>{
         }
     },[params,companyRecord,subscriptionState,settings,chartOfAccounts,settingsLoadState,chartOfAccountsLoadState,Navigate,dashList,enabledModules])
     return(
-        <>
+        <GuideProvider path={params.id}>
             <div className='dashboard'>
                 <SideNav/>  
                 <div className='mainview'>
@@ -186,7 +197,7 @@ const Dashboard = ()=>{
                     {view}
                 </div>
             </div>
-        </>
+        </GuideProvider>
     )
 }
 

@@ -11,6 +11,7 @@ import { passwordProblem } from '../../Resources/passwordRule'
 import { ConfirmHost, confirmAction } from '../../Resources/confirmAction'
 import HrmSwitchCard from '../Settings/HrmSwitchCard'
 import { twoDp } from '../../Resources/twoDp'
+import { HumanCheck, useHumanCheck } from '../Shared/HumanCheck/HumanCheck'
 import { MdChevronLeft, MdChevronRight, MdClose, MdLogout, MdMenu, MdRefresh, MdVisibility, MdVisibilityOff, MdOutlineSpaceDashboard, MdOutlineApartment, MdOutlinePeopleAlt, MdOutlineWifiTethering, MdOutlineMonitorHeart, MdOutlineCreditCard, MdOutlineSmartToy, MdOutlineVpnKey, MdOutlineDesktopWindows, MdOutlineSupportAgent, MdOutlineArticle, MdOutlineInsights, MdOutlineLock, MdOutlineBlock, MdOutlineBuild, MdOutlineSettings } from 'react-icons/md'
 import { Button, Card, Check, Dialog, Empty, Field, LoadFailed, Loading, Notice, Paged, Pager, SearchBox, SectionHead, SlideOver, Stat, TableRoom, Tabs, Tag } from '../Shared/ui/kit'
 import '../Shared/ui/kit.css'
@@ -180,6 +181,7 @@ const CentralAdminApp = () => {
     username: '',
     password: '',
   })
+  const human = useHumanCheck('admin-sign-in')
   const [showLoginPassword, setShowLoginPassword] = useState(false)
   // Two-step sign-in: after the password, a code from the authenticator app.
   // An admin without one sets it up here first (enrolment).
@@ -640,9 +642,15 @@ const CentralAdminApp = () => {
 
   const handleLogin = async (event) => {
     event.preventDefault()
+    if (!human.ready) {
+      setNotice('error', 'Please complete the human check first.')
+      return
+    }
     setIsBusy(true)
     setNotice('', '')
-    const response = await requestAdmin('POST', 'admin/auth/login', loginForm)
+    const response = await requestAdmin('POST', 'admin/auth/login', human.withToken(loginForm))
+    // A token works once, so every attempt gets a fresh check.
+    human.reset()
     if (response.err || !response.ok) {
       setNotice('error', response.mess || 'Unable to log in to central admin.')
       setIsBusy(false)
@@ -1645,7 +1653,8 @@ const CentralAdminApp = () => {
                 </Button>
               </div>
             </div>
-            <Button type='submit' variant='primary' className='cax-sign-submit' disabled={isBusy}>{isBusy ? 'Signing in...' : 'Sign in to Central Admin'}</Button>
+            <HumanCheck check={human} />
+            <Button type='submit' variant='primary' className='cax-sign-submit' disabled={isBusy || !human.ready}>{isBusy ? 'Signing in...' : 'Sign in to Central Admin'}</Button>
           </form>
         )}
         {signAside}

@@ -10,6 +10,7 @@ import MODULE_ICONS from '../../Resources/moduleIcons';
 import { toggleModuleSelection, neededByNote, desktopModules } from '../../Resources/moduleSelection';
 import { passwordProblem } from '../../Resources/passwordRule'
 import { twoDp } from '../../Resources/twoDp';
+import { HumanCheck, useHumanCheck } from '../Shared/HumanCheck/HumanCheck';
 
 const Signup = () => {
   const { server, fetchServer, storePath } = useContext(ContextProvider)
@@ -41,6 +42,10 @@ const Signup = () => {
   const [subdomainAvailable, setSubdomainAvailable] = useState(null)
   const [, setSubdomainError] = useState("")
   const [signupStatus, setSignupStatus] = useState("Create Account")
+  // Sending a code emails someone, and the desktop purchase opens a payment,
+  // so each needs the human check. The later steps depend on these.
+  const human = useHumanCheck('sign-up')
+  const humanDesktop = useHumanCheck('desktop-sign-up')
   const [showpass, SetShowpass] = useState(false);
   const [signupMessage, setSignupMessage] = useState("")
   const [signupMessageType, setSignupMessageType] = useState("error") // 'success' | 'info' | 'error' | 'warning'
@@ -139,21 +144,26 @@ const Signup = () => {
       showMsg("Select at least one module.", 'error')
       return
     }
+    if (!humanDesktop.ready) {
+      showMsg('Please complete the human check first.', 'error')
+      return
+    }
 
     setIsSubmittingOffline(true)
     try {
       const response = await fetch(`${server}/offline-license/register`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+        body: JSON.stringify(humanDesktop.withToken({
           email: field.emailid,
           password: field.password,
           fullName: field.fullName,
           companyName: field.companyName,
           primarySubdomain: field.subdomain,
           modules: selectedModules,
-        }),
+        })),
       })
+      humanDesktop.reset()
       const data = await response.json()
       if (!data.ok) {
         showMsg(data.mess || "Could not start your offline license purchase.", 'error')
@@ -173,21 +183,26 @@ const Signup = () => {
       showMsg("Please enter a valid email address.", 'error')
       return
     }
+    if (!human.ready) {
+      showMsg('Please complete the human check first.', 'error')
+      return
+    }
 
     setSignupStatus("Sending Code...")
     try {
       const response = await fetch(`${server}/requestSignupOTP`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ emailid: field.emailid })
+        body: JSON.stringify(human.withToken({ emailid: field.emailid }))
       })
+      human.reset()
       const data = await response.json()
       
       if (data.ok) {
         setShowOtpStep(true)
         showMsg("Verification code sent to your email.", 'info')
       } else {
-        showMsg(data.error || "Failed to send code.", 'error')
+        showMsg(data.error || data.mess || "Failed to send code.", 'error')
       }
     } catch (err) {
       showMsg("Network error. Please try again.", 'error')
@@ -373,9 +388,12 @@ const Signup = () => {
               />
             </Field>
             {stage === 1 ? (
-              <Button variant="primary" type="submit" className="sign-submit" disabled={signupStatus === "Sending Code..."}>
+              <>
+              <HumanCheck check={human} />
+              <Button variant="primary" type="submit" className="sign-submit" disabled={signupStatus === "Sending Code..." || !human.ready}>
                 {signupStatus === "Sending Code..." ? "Sending..." : "Send code"}
               </Button>
+              </>
             ) : (
               <>
                 <Field label="Six-digit code">
@@ -393,8 +411,9 @@ const Signup = () => {
                   {isVerifying ? "Checking..." : "Confirm email"}
                 </Button>
                 <p className="sign-note">
-                  No code yet? <button type="button" className="sign-link" onClick={handleSendSignupOTP}>Send it again</button>
+                  No code yet? <button type="button" className="sign-link" onClick={handleSendSignupOTP} disabled={!human.ready}>Send it again</button>
                 </p>
+                <HumanCheck check={human} />
               </>
             )}
           </form>
@@ -536,7 +555,8 @@ const Signup = () => {
                   <strong>₦{offlineTotalNaira.toLocaleString()}</strong>
                 </div>
 
-                <Button variant="primary" type="submit" className="sign-submit" disabled={isSubmittingOffline}>
+                <HumanCheck check={humanDesktop} />
+                <Button variant="primary" type="submit" className="sign-submit" disabled={isSubmittingOffline || !humanDesktop.ready}>
                   {isSubmittingOffline ? 'Opening payment...' : 'Continue to payment'}
                 </Button>
               </>

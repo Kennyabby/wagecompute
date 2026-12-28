@@ -17,6 +17,7 @@ import { useNavigate } from 'react-router-dom'
 import { FaWhatsapp } from 'react-icons/fa6'
 import { HiOutlineEnvelope, HiOutlinePhone, HiOutlineMapPin } from 'react-icons/hi2'
 import ContextProvider from '../../Resources/ContextProvider'
+import { HumanCheck, useHumanCheck } from '../Shared/HumanCheck/HumanCheck'
 import { usePlatformCompany, registrationLine } from '../../Resources/platformCompany'
 import PageShell from './ds/PageShell'
 import { Button, TextLink } from './ds/DS'
@@ -54,6 +55,7 @@ const ContactPage = () => {
 
   const [form, setForm] = useState(EMPTY)
   const [submitting, setSubmitting] = useState(false)
+  const human = useHumanCheck('enquiry')
   // { tone: 'good' | 'bad' | 'warn', text } shown beside the Send button.
   const [notice, setNotice] = useState(null)
   // The confirmation replaces the form once a message is accepted, so there
@@ -90,18 +92,23 @@ const ContactPage = () => {
       setNotice({ tone: 'warn', text: 'Please enter one valid email address, so the reply reaches you.' })
       return
     }
+    if (!human.ready) {
+      setNotice({ tone: 'warn', text: 'Please complete the human check above the Send button.' })
+      return
+    }
 
     setSubmitting(true)
     try {
       const response = await fetch(`${server}/public/support/enquiry`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+        body: JSON.stringify(human.withToken({
           ...form,
           tenant: tenant || '',
           visitorUserEmail: viewAccess?.emailid || viewAccess?.username || '',
-        }),
+        })),
       })
+      human.reset()
       let data = {}
       try { data = await response.json() } catch (e) { /* a non-JSON answer, such as a rate limit page */ }
       if (data.ok) {
@@ -111,7 +118,7 @@ const ContactPage = () => {
       } else if (response.status === 429) {
         setNotice({ tone: 'bad', text: 'Too many messages have been sent from this connection. Please wait a few minutes, or email us directly.' })
       } else {
-        setNotice({ tone: 'bad', text: data.error || 'We could not send that. Please try again, or email us directly.' })
+        setNotice({ tone: 'bad', text: data.error || data.mess || 'We could not send that. Please try again, or email us directly.' })
       }
     } catch (error) {
       console.error(error)
@@ -272,6 +279,7 @@ const ContactPage = () => {
                     </span>
                   </label>
                   {notice && <p className={`cp-notice is-${notice.tone}`} role={notice.tone === 'bad' ? 'alert' : 'status'}>{notice.text}</p>}
+                  <HumanCheck check={human} />
                   <div className='cp-send'>
                     <button type='submit' className='ds-btn primary lg' disabled={submitting}>{submitting ? 'Sending...' : 'Send message'}</button>
                     {platform.supportEmail && <span>Or email <a href={`mailto:${platform.supportEmail}`}>{platform.supportEmail}</a></span>}

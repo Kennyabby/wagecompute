@@ -7,6 +7,7 @@ import applogo from '../../Resources/assets/images/enterprisecompute.png'
 import AuthNotify from '../../Resources/Notify/AuthNotify';
 import { fetchPublicCompanyLogo } from '../../Resources/ClientServerAPIConn/fetchServer';
 import { passwordProblem } from '../../Resources/passwordRule'
+import { HumanCheck, useHumanCheck } from '../Shared/HumanCheck/HumanCheck'
 
 const ForgotPassword = () => {
   const { server, storePath } = useContext(ContextProvider)
@@ -32,6 +33,8 @@ const ForgotPassword = () => {
   const [messageType, setMessageType] = useState("error") // 'success' | 'info' | 'error'
   const [loading, setLoading] = useState(false)
   const [resending, setResending] = useState(false)
+  // Sending a code emails someone, so it needs the human check each time.
+  const human = useHumanCheck('forgot-password')
 
   const showMsg = (msg, type = 'error') => {
     setMessage(msg)
@@ -44,6 +47,10 @@ const ForgotPassword = () => {
       showMsg("Please enter the owner's email.", 'error')
       return
     }
+    if (!human.ready) {
+      showMsg('Please complete the human check first.', 'error')
+      return
+    }
 
     setLoading(true)
     setResending(true)
@@ -51,15 +58,16 @@ const ForgotPassword = () => {
       const response = await fetch(`${server}/requestPasswordReset`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ emailid, subdomain })
+        body: JSON.stringify(human.withToken({ emailid, subdomain }))
       })
+      human.reset()
       const data = await response.json()
       
       if (response.ok) {
         setStep(2)
         showMsg(data.mess || "A code has been sent if this is the owner's email.", 'info')
       } else {
-        showMsg(data.error || "Failed to send code.", 'error')
+        showMsg(data.error || data.mess || "Failed to send code.", 'error')
       }
     } catch (err) {
       showMsg("Network error. Please try again.", 'error')
@@ -167,7 +175,8 @@ const ForgotPassword = () => {
             <Field label="Owner email">
               <input type="email" autoComplete="email" value={emailid} onChange={(e) => setEmailid(e.target.value)} autoFocus />
             </Field>
-            <Button variant="primary" type="submit" className="sign-submit" disabled={loading}>{loading ? "Sending..." : "Send code"}</Button>
+            <HumanCheck check={human} />
+            <Button variant="primary" type="submit" className="sign-submit" disabled={loading || !human.ready}>{loading ? "Sending..." : "Send code"}</Button>
           </form>
         )}
 
@@ -188,8 +197,9 @@ const ForgotPassword = () => {
               {(loading && !resending) ? "Checking..." : "Check code"}
             </Button>
             <p className="sign-note">
-              No code yet? <button type="button" className="sign-link" onClick={handleRequestOTP} disabled={resending}>{resending ? "Sending again..." : "Send it again"}</button>
+              No code yet? <button type="button" className="sign-link" onClick={handleRequestOTP} disabled={resending || !human.ready}>{resending ? "Sending again..." : "Send it again"}</button>
             </p>
+            <HumanCheck check={human} />
           </form>
         )}
 

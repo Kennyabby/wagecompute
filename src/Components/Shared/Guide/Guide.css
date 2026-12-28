@@ -1,0 +1,107 @@
+/* The guide: tour overlay and side panel. Uses the kit's colours and
+   buttons (kit.css) so it reads as part of the app. */
+
+/* ---------------------------------------------------------------- tour -- */
+.ux.guide-tour { position: fixed; inset: 0; z-index: 99995; }
+/* The dim is the spotlight's own shadow, so the highlighted part stays
+   fully visible and clickable areas around it are covered. */
+.guide-tour .guide-spot {
+    position: fixed; border-radius: 10px; pointer-events: none;
+    box-shadow: 0 0 0 3px var(--brand-accent, #6af2ad), 0 0 0 9999px rgba(15, 30, 22, 0.58);
+    transition: top 0.2s ease, left 0.2s ease, width 0.2s ease, height 0.2s ease;
+}
+.guide-tour .guide-dim { position: fixed; inset: 0; background: rgba(15, 30, 22, 0.58); }
+
+.guide-tour .guide-card {
+    position: fixed; width: min(360px, calc(100vw - 24px)); padding: 16px 18px 14px;
+    border-radius: 12px; background: #fff; color: var(--ux-ink, #16251d);
+    box-shadow: 0 24px 48px -16px rgba(10, 25, 18, 0.55);
+    animation: guide-in 0.18s ease;
+}
+.guide-tour .guide-card.is-center { top: 50%; left: 50%; transform: translate(-50%, -50%); }
+.guide-tour .guide-card.is-corner { right: 24px; bottom: 24px; }
+.guide-tour .guide-card.is-dock { left: 12px; right: 12px; bottom: 12px; width: auto; }
+@keyframes guide-in { from { opacity: 0; translate: 0 6px; } to { opacity: 1; translate: 0 0; } }
+
+.guide-card-top { display: flex; justify-content: space-between; gap: 12px; font-size: 12px; font-weight: 600; color: var(--ux-muted, #56675d); }
+.guide-card-area { text-transform: uppercase; letter-spacing: 0.06em; color: var(--brand-secondary, #2b6a4b); }
+.guide-bar { height: 4px; margin: 10px 0 12px; border-radius: 4px; background: #e6ece8; overflow: hidden; }
+.guide-bar span { display: block; height: 100%; background: var(--brand-secondary, #2b6a4b); transition: width 0.2s ease; }
+.guide-tour .guide-card h2 { margin: 0 0 6px; font-size: 17px; font-weight: 650; line-height: 1.3; text-align: left; }
+.guide-card-body p { margin: 0 0 8px; font-size: 14px; line-height: 1.55; color: var(--ux-soft-ink, #2f4037); }
+.guide-card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 10px; }
+.guide-push { flex: 1; }
+
+.guide-link { padding: 0; border: 0; background: none; color: var(--brand-secondary, #2b6a4b); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.guide-link:hover { text-decoration: underline; }
+.guide-link:focus-visible { outline: 2px solid var(--brand-secondary, #2b6a4b); outline-offset: 2px; border-radius: 3px; }
+
+/* --------------------------------------------------------------- panel -- */
+/* Beside the page, not over it with a scrim, so the steps can be followed
+   while reading them. Below the kit's dialogs, so a form opened from a
+   draft comes up on top. */
+.ux.guide-panel {
+    position: fixed; top: 12px; right: 12px; bottom: 12px; z-index: 99990;
+    display: flex; flex-direction: column; width: min(400px, calc(100vw - 24px));
+    border: 1px solid var(--ux-line, #dde5df); border-radius: 14px; background: #fff;
+    box-shadow: 0 24px 60px -20px rgba(10, 25, 18, 0.45);
+    animation: guide-in 0.18s ease;
+}
+.guide-head { display: flex; align-items: center; gap: 8px; padding: 10px 10px 10px 16px; border-bottom: 1px solid var(--ux-line, #dde5df); }
+.guide-head h2 { flex: 1; margin: 0; font-size: 16px; font-weight: 650; text-align: left; }
+.guide-view { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.guide-view[hidden] { display: none; }
+
+.guide-body { flex: 1; overflow-y: auto; padding: 6px 16px 16px; }
+.guide-block { padding: 14px 0; border-bottom: 1px solid #eef2ef; }
+.guide-block:last-child { border-bottom: 0; }
+.guide-block h3 { margin: 0 0 4px; font-size: 14px; font-weight: 650; text-align: left; }
+.guide-muted { margin: 0 0 10px; font-size: 13px; line-height: 1.5; color: var(--ux-muted, #56675d); }
+.guide-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.guide-row.is-split { justify-content: space-between; }
+.guide-row.is-split .guide-muted { margin: 0; }
+
+.guide-checklist { list-style: none; margin: 6px 0 0; padding: 0; }
+.guide-checklist li { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid #f0f3f1; font-size: 14px; }
+.guide-tick { font-size: 18px; color: #a3b3aa; }
+.guide-checklist li.is-done .guide-tick { color: var(--brand-secondary, #2b6a4b); }
+.guide-checklist li.is-done .guide-check-label { color: var(--ux-muted, #56675d); }
+.guide-check-actions { display: flex; align-items: center; gap: 12px; }
+.guide-check-actions .guide-muted { margin: 0; font-size: 12px; }
+
+.guide-note { margin: 8px 0; padding: 9px 11px; border-radius: 8px; font-size: 13px; line-height: 1.5; }
+.guide-note.is-bad { background: #fdf0ee; color: #7a2416; }
+
+/* ---------------------------------------------------------------- chat -- */
+.guide-chat { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.guide-privacy { margin: 0; padding: 9px 16px; font-size: 12px; line-height: 1.45; color: #6b4a00; background: #fff8e6; border-bottom: 1px solid #f3e4bb; }
+.guide-messages { flex: 1; overflow-y: auto; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+.guide-empty p { margin: 0 0 8px; font-size: 13px; color: var(--ux-muted, #56675d); }
+.guide-suggest { display: block; width: 100%; margin: 0 0 6px; padding: 9px 11px; border: 1px solid var(--ux-line, #dde5df); border-radius: 8px; background: #fff; color: var(--ux-ink, #16251d); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.guide-suggest:hover { border-color: var(--brand-secondary, #2b6a4b); }
+.guide-msg { max-width: 92%; padding: 9px 12px; border-radius: 12px; font-size: 14px; line-height: 1.55; overflow-wrap: anywhere; }
+.guide-msg p { margin: 0; }
+.guide-msg.is-user { align-self: flex-end; background: var(--brand-secondary, #2b6a4b); color: #fff; border-bottom-right-radius: 4px; }
+.guide-msg.is-assistant { align-self: flex-start; background: #f2f5f3; border-bottom-left-radius: 4px; }
+.guide-msg.is-waiting { color: var(--ux-muted, #56675d); font-style: italic; }
+.guide-msg .epsilon-md > :first-child { margin-top: 0; }
+.guide-msg .epsilon-md > :last-child { margin-bottom: 0; }
+
+.guide-draft { margin-top: 10px; padding: 10px; border: 1px solid #e3d8b8; border-radius: 10px; background: #fffdf6; }
+.guide-draft-head { display: grid; gap: 2px; margin-bottom: 6px; }
+.guide-draft-head strong { font-size: 13px; }
+.guide-draft-head .guide-muted { margin: 0; font-size: 12px; }
+.guide-draft ul { list-style: none; margin: 0; padding: 0; }
+.guide-draft li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 0; border-top: 1px solid #f1ead4; }
+.guide-draft li > span { display: grid; min-width: 0; }
+.guide-draft li small { font-size: 12px; color: var(--ux-muted, #56675d); }
+.guide-draft li .guide-muted { margin: 0; font-size: 12px; white-space: nowrap; }
+
+.guide-input { display: flex; align-items: flex-end; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--ux-line, #dde5df); }
+.guide-input textarea { flex: 1; min-height: 42px; max-height: 140px; padding: 9px 11px; border: 1px solid var(--ux-line, #dde5df); border-radius: 8px; font: inherit; font-size: 14px; resize: vertical; }
+.guide-input textarea:focus { outline: 0; border-color: var(--brand-secondary, #2b6a4b); box-shadow: 0 0 0 3px rgba(43, 106, 75, 0.15); }
+.guide-count { margin: 0; padding: 0 14px 8px; font-size: 12px; text-align: right; color: #9a5b00; }
+
+@media (max-width: 640px) {
+    .ux.guide-panel { inset: 0; width: auto; border-radius: 0; border: 0; }
+}

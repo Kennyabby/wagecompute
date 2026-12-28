@@ -1,5 +1,5 @@
 import { useEffect, useState, useContext, useRef } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import ContextProvider from '../../Resources/ContextProvider'
 import { IoBusiness, IoCard, IoCheckmarkDone, IoCube, IoInformationCircle, IoLink, IoOptions, IoPeople, IoPricetags, IoReceipt, IoRefresh, IoServer, IoShieldCheckmark, IoTime, IoTrash } from 'react-icons/io5'
 import { Button, Card, ConfirmPassword, Dialog, Empty, Field, Notice, Paged, SectionHead, Tabs, Toast } from '../Shared/ui/kit'
@@ -22,6 +22,7 @@ import { MODULE_PAGES, openablePages } from '../Shared/modulePages'
 import LicenseExpired from '../LandingPage/LicenseExpired'
 import { passwordProblem } from '../../Resources/passwordRule'
 import { soldFrom, withSwitches } from '../../Resources/locations'
+import { usePrefill } from '../Shared/Guide/prefill'
 // After the kit, whose styles it adjusts.
 import './Settings.css'
 
@@ -721,6 +722,25 @@ const Settings = () => {
             setCurrentView('employees')
         }
     }, [])
+
+    // The guide's setup checklist links straight to a section or one list
+    // (?view=general&list=warehouses), also while Settings is already open,
+    // so this follows the address rather than running once on opening.
+    const location = useLocation()
+    const handledSearch = useRef('')
+    useEffect(() => {
+        const params = new URLSearchParams(location.search)
+        const view = params.get('view')
+        const wanted = params.get('list')
+        if (!['general', 'accounting'].includes(view) || handledSearch.current === location.search) return
+        if (wanted && !settingGroups.length) return
+        handledSearch.current = location.search
+        setCurrentView(view)
+        const setting = wanted ? settingGroups.find((group) => group.name === wanted) : null
+        if (setting) handleSettingSelect(setting)
+        // handleSettingSelect is remade on every render; the address and the lists arriving are the triggers.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [location.search, settingGroups])
 
     useEffect(() => {
         setCurrentProfiles(profiles.map((profile) => {
@@ -1820,6 +1840,55 @@ const Settings = () => {
         setOpened(itemFingerprint(resetToDefault(currentSetting), [], []))
         setPanel('item')
     }
+
+    // A setup helper draft (Shared/Guide/prefill.js) opens here as a new,
+    // unsaved item, and the person saves it with the form's own button. Only
+    // values the form offers are kept: a type the list does not have is left
+    // blank for the person to choose. A draft whose name or code is already in
+    // the list opens the existing item instead, because saving finds records
+    // by that field and a "new" one would overwrite it.
+    usePrefill(['warehouses', 'paymentMethods', 'uom', 'product_categories'], ({ kind, item }) => {
+        const setting = settingGroups.find((group) => group.name === kind)
+        if (!setting || workspacePaused || !item) return
+        if (panel) {
+            const now = panel === 'login' ? loginFingerprint(loginDetails) : itemFingerprint(curPropSet, selectedCategories, selectedPaymentMethods)
+            if (now !== opened) {
+                setAlertState('info')
+                setAlert('Save or close the form you have open, then press Open in form again.')
+                setAlertTimeout(5000)
+                return
+            }
+        }
+        setCurrentView('general')
+        setCurrentSetting(setting)
+        const same = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase()
+        const identity = { warehouses: ['name', item.name], paymentMethods: ['i_d', item.code], uom: ['code', item.code], product_categories: ['code', item.code] }[kind]
+        const existing = (setting[setting.prop] || []).find((row) => same(row?.[identity[0]], identity[1]))
+        if (existing) {
+            const isWarehouse = kind === 'warehouses'
+            setSelectedCategories(isWarehouse ? (existing.productCategories || []) : [])
+            setSelectedPaymentMethods(isWarehouse ? (existing.paymentMethods || []) : [])
+            setPropState('view')
+            setCurPropSet(existing)
+            setOpened(itemFingerprint(existing, isWarehouse ? (existing.productCategories || []) : [], isWarehouse ? (existing.paymentMethods || []) : []))
+            setPanel('item')
+            setAlertState('info')
+            setAlert(`"${identity[1]}" is already in the list, so it is shown as saved.`)
+            setAlertTimeout(5000)
+            return
+        }
+        const blank = resetToDefault(setting)
+        const pick = (value, options) => (options || []).find((option) => same(option, value)) || ''
+        let filled = blank
+        if (kind === 'warehouses') filled = { ...blank, name: item.name, salesLocation: !!item.sales, purchaseLocation: !!item.purchases }
+        if (kind === 'paymentMethods') filled = { ...blank, i_d: item.code, name: item.name, type: pick(item.type, setting.types) }
+        if (kind === 'uom') filled = { ...blank, code: item.code, name: item.name, type: pick(item.type, setting.types), base: pick(item.base, setting.bases), multiple: item.multiple ?? '' }
+        if (kind === 'product_categories') filled = { ...blank, code: item.code, name: item.name, type: pick(item.type, setting.types) }
+        setCurPropSet(filled)
+        // Compared with the blank form, so closing without saving asks first.
+        setOpened(itemFingerprint(blank, [], []))
+        setPanel('item')
+    }, settingGroups.length > 0)
 
     const desktop = !!window.electronAPI?.isElectron
     const navigation = [

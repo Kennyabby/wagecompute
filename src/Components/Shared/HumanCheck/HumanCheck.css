@@ -1,0 +1,28 @@
+/* The Turnstile widget draws its own box; this only spaces it in the form. */
+.human-check {
+    margin: 12px 0 4px;
+    min-height: 65px;
+}
+
+.human-check-box {
+    width: 100%;
+}
+
+.human-check-problem {
+    margin: 8px 0 0;
+    font-size: 13px;
+    line-height: 1.4;
+    color: #b42318;
+}
+
+.human-check-problem button {
+    margin-left: 4px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-weight: 600;
+    text-decoration: underline;
+    cursor: pointer;
+}

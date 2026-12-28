@@ -13,6 +13,7 @@ import AuthNotify from '../../Resources/Notify/AuthNotify';
 import { fetchPublicCompanyLogo } from '../../Resources/ClientServerAPIConn/fetchServer';
 import { getTerminalId } from '../../Resources/clientTxnId';
 import { deviceHints } from '../../Resources/deviceInfo';
+import { HumanCheck, useHumanCheck } from '../Shared/HumanCheck/HumanCheck';
 
 const Login = () => {
   const { server, fetchServer, storePath,
@@ -31,6 +32,7 @@ const Login = () => {
     password: "",
   });
   const [signinStatus, setSigninStatus] = useState("Sign in")
+  const human = useHumanCheck('sign-in')
   // Admins confirm sign-in with an authenticator code (TwoStepPrompt).
   const [twoStep, setTwoStep] = useState(null) // { step, challenge, enrolment, endpoint }
   const [twoStepBusy, setTwoStepBusy] = useState(false)
@@ -223,16 +225,22 @@ const Login = () => {
   }, [location.search, fetchServer, server, loadPage, requestedNext, setLoginMessage])
 
   const validateLogin = async () => {
+    if (!human.ready) {
+      setLoginMessage('Please complete the human check first.')
+      return
+    }
     setSigninStatus("Signing in...")
     setLoginMessage("")
     const endpoint = isRootDomainLogin ? "authenticateTenantAdmin" : "authenticateUser"
-    const resp = await fetchServer("POST", {
+    const resp = await fetchServer("POST", human.withToken({
       pass: field.password,
       prop: { 'emailid': field.emailid },
       // Which device this is, for the sign-in device list in Team Access.
       deviceId: getTerminalId(),
       device: deviceHints(),
-    }, endpoint, server)
+    }), endpoint, server)
+    // A token works once, so every attempt gets a fresh check.
+    human.reset()
 
     if (resp.err) {
       setLoginMessage(resp.mess)
@@ -443,7 +451,7 @@ const Login = () => {
             footer={(
               <>
                 <Button onClick={() => setShowKeypad(false)}>Cancel</Button>
-                <Button variant="primary" type="submit" disabled={!field.emailid || !field.password}>{signinStatus}</Button>
+                <Button variant="primary" type="submit" disabled={!field.emailid || !field.password || !human.ready}>{signinStatus}</Button>
               </>
             )}
           >
@@ -488,6 +496,7 @@ const Login = () => {
                 </div>
               </div>
               <VirtualKeyboard />
+              <HumanCheck check={human} />
             </div>
           </Dialog>
         ) : null}
@@ -533,7 +542,8 @@ const Login = () => {
               {passwordToggle}
             </div>
           </div>
-          <Button variant="primary" type="submit" className="sign-submit" disabled={signinStatus !== 'Sign in'}>{signinStatus}</Button>
+          <HumanCheck check={human} />
+          <Button variant="primary" type="submit" className="sign-submit" disabled={signinStatus !== 'Sign in' || !human.ready}>{signinStatus}</Button>
         </form>
         <div className="sign-row">
           <button type="button" className="sign-link" onClick={() => Navigate('/forgot-password')}>Forgot password</button>

@@ -7,6 +7,7 @@ import { confirmAction } from '../../Resources/confirmAction'
 import applogo from '../../Resources/assets/images/enterprisecompute.png'
 import { Button, Field, Notice, Tag } from '../Shared/ui/kit'
 import SignShell from '../Login/SignShell'
+import { HumanCheck, useHumanCheck } from '../Shared/HumanCheck/HumanCheck'
 
 const TOKEN_KEY = 'offline-portal-token'
 const ONE_MONTH_MS = 31 * 24 * 60 * 60 * 1000
@@ -27,6 +28,7 @@ const OfflineLicensePortal = () => {
   const [branches, setBranches] = useState([])
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
+  const human = useHumanCheck('licence-portal-sign-in')
 
   // "Register for a new license", distinct from Renew (same key, extended
   // expiry): issues a brand new key under this same account, e.g. after a
@@ -76,9 +78,15 @@ const OfflineLicensePortal = () => {
   }, [server])
 
   const handleLogin = async () => {
+    if (!human.ready) {
+      setMessage('Please complete the human check first.')
+      return
+    }
     setMessage('')
     setBusy(true)
-    const resp = await authedFetch('offline-license-portal/login', { method: 'POST', body: JSON.stringify({ email, password }) })
+    const resp = await authedFetch('offline-license-portal/login', { method: 'POST', body: JSON.stringify(human.withToken({ email, password })) }).catch(() => ({ ok: false, mess: 'The connection failed. Please try again.' }))
+    // A token works once, so every attempt gets a fresh check.
+    human.reset()
     setBusy(false)
     if (!resp.ok) {
       setMessage(resp.mess || 'Incorrect email or password.')
@@ -176,7 +184,8 @@ const OfflineLicensePortal = () => {
           <Field label='Password'>
             <input type='password' autoComplete='current-password' value={password} onChange={(e) => setPassword(e.target.value)} />
           </Field>
-          <Button variant='primary' type='submit' className='sign-submit' disabled={busy}>{busy ? 'Signing in...' : 'Sign in'}</Button>
+          <HumanCheck check={human} />
+          <Button variant='primary' type='submit' className='sign-submit' disabled={busy || !human.ready}>{busy ? 'Signing in...' : 'Sign in'}</Button>
           <p className='sign-note'>
             No offline licence yet? <button type='button' className='sign-link' onClick={() => navigate('/signup')}>Buy one</button>
           </p>
