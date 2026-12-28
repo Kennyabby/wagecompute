@@ -62,3 +62,14 @@
 .ux table.bpx-grid .bpx-num { min-width: 84px; max-width: 110px; text-align: right; }
 .ux table.bpx-grid .bpx-account { min-width: 150px; }
 .ux table.bpx-grid tr.bpx-row-problem td { padding-top: 0; border-top: 0; }
+
+/* Credit limits tab (CreditLimits.js). */
+.ux .bpx-credit { display: grid; gap: 16px; }
+.ux .bpx-credit .ux-stats { margin: 0; }
+.ux .bpx-actions { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.ux .bpx-credit-line { display: grid; grid-template-columns: minmax(200px, 2fr) minmax(140px, 1fr) minmax(140px, 1fr) auto; align-items: end; gap: 8px 12px; padding: 12px 0; border-bottom: 1px solid var(--ux-line); }
+.ux .bpx-credit-now { grid-column: 1 / -1; margin: 0; }
+.ux .bpx-credit-list { margin: 0 0 12px; padding-left: 18px; line-height: 1.6; }
+@media (max-width: 700px) {
+    .ux .bpx-credit-line { grid-template-columns: minmax(0, 1fr); }
+}

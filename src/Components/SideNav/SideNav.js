@@ -104,7 +104,7 @@ const SideNav = () => {
     // their own records, outside the Approvals list above. The server counts
     // the ones this person can decide now, with the same rank rule as the
     // Approve button. Read again on every page change and every two minutes.
-    const [newAwaiting, setNewAwaiting] = useState({ inventory: 0, assets: 0 })
+    const [newAwaiting, setNewAwaiting] = useState({ inventory: 0, assets: 0, credit: 0 })
     const awaitingTurn = useRef(0)
     const [notesOpen, setNotesOpen] = useState(false)
     const location = useLocation()
@@ -164,9 +164,9 @@ const SideNav = () => {
             const turn = awaitingTurn.current + 1
             awaitingTurn.current = turn
             const ask = (module, path) => (hasModuleAccess(module) ? fetchServer('POST', {}, path, server).catch(() => null) : Promise.resolve(null))
-            const [inv, ast] = await Promise.all([ask('inventory', 'inventory/awaiting'), ask('assets', 'assets/awaiting')])
+            const [inv, ast, credit] = await Promise.all([ask('inventory', 'inventory/awaiting'), ask('assets', 'assets/awaiting'), ask('business-partners', 'customer-credit/awaiting')])
             if (awaitingTurn.current !== turn) return
-            setNewAwaiting({ inventory: Number(inv?.awaiting?.total) || 0, assets: Number(ast?.awaiting?.total) || 0 })
+            setNewAwaiting({ inventory: Number(inv?.awaiting?.total) || 0, assets: Number(ast?.awaiting?.total) || 0, credit: Number(credit?.awaiting?.total) || 0 })
         }
         count()
         const timer = setInterval(count, 120000)
@@ -457,7 +457,9 @@ const SideNav = () => {
             name: 'business-partners',
             label: 'Customers & Vendors',
             meta: 'AR/AP ledgers',
-            icon: FaHandshake
+            icon: FaHandshake,
+            // Credit limit requests this person could decide now.
+            badge: newAwaiting.credit || 0,
         },
         hasModuleAccess('pos') && { name: 'pos', label: 'POS', meta: 'Counter', icon: MdPointOfSale },
         hasModuleAccess('delivery') && { name: 'delivery', label: 'Order Delivery', meta: 'Dispatch', icon: MdDeliveryDining },

@@ -11,6 +11,7 @@ export const APPROVAL_SECTIONS = {
     attendance: ['postattendance'],
     inventory: ['posttransfer', 'postproduction', 'postdamage', 'postadjustment'],
     assets: ['postasset', 'postdisposal', 'postdepreciation'],
+    customers: ['postcredit'],
 }
 
 export const MODULE_NAMES = {
@@ -21,6 +22,7 @@ export const MODULE_NAMES = {
     attendance: 'Attendance',
     inventory: 'Inventory',
     assets: 'Assets',
+    customers: 'Customers & Vendors',
 }
 
 export const SECTION_NAMES = {
@@ -39,6 +41,7 @@ export const SECTION_NAMES = {
     postasset: 'Booking assets',
     postdisposal: 'Asset disposals',
     postdepreciation: 'Depreciation',
+    postcredit: 'Customer credit limits',
 }
 
 const lower = (value) => String(value || '').trim().toLowerCase()

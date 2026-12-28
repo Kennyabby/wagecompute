@@ -23,6 +23,7 @@ const WORDS = {
     postasset: 'asset booking',
     postdisposal: 'asset disposal',
     postdepreciation: 'depreciation posting',
+    postcredit: 'customer credit limits',
     accomodation: 'accommodation',
 }
 

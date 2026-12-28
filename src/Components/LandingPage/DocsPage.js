@@ -746,6 +746,10 @@ const DocsPage = () => {
 
             <h3>Purchase Orders</h3>
             <p>Create orders for suppliers. Once received, the system automatically updates inventory levels and creates a "Payable" entry in Accounting.</p>
+
+            <h3>Customer credit limits</h3>
+            <p>Under Customers and Vendors, Credit limits, a workspace admin can turn on the customer funds check. It is off until turned on. While it is on, a sales order, a shipment or an invoice is refused when the customer has not paid in enough to cover it. What they have paid, less what they were invoiced, less what is promised to their other open sales orders, must cover the document, and the message says how much is missing. Quotes are not checked.</p>
+            <p>A customer with a credit limit may go short by up to that amount, and what they already owe uses it up. Anyone with Customers and Vendors can ask for a limit, for one customer or several at once, or ask for credit to be turned off. Requests go up the ranks set on Settings, Approval Rules, Customers &amp; Vendors, and a limit changes only at the final approval. Approvers need the Approve customer credit limits permission on Team Access.</p>
           </article>
         )
 

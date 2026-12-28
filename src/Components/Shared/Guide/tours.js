@@ -628,6 +628,12 @@ export const TOURS = {
                 { target: tab('Payments'), title: 'Payments', body: 'Money paid to vendors and received from customers.' },
                 { target: button('Pay a vendor'), title: 'Pay a vendor', body: '1. Press Pay a vendor.\n2. Pick the vendor and the bills it is Against.\n3. Enter the amount, the account it is Paid from, the date and reference.\n4. Add proof of payment and press Record.' },
             ]),
+            ...inTab('Credit limits', [
+                { target: tab('Credit limits'), title: 'Credit limits', body: 'Whether customers may buy more than they have paid in, and by how much. Each customer shows what they have paid less what was invoiced, what is promised to their open orders, what is left, and their credit limit.' },
+                { target: heading('Customer funds check'), title: 'The funds check', body: 'While it is on, a sales order, a shipment or an invoice is refused when the customer has not paid in enough to cover it, unless the shortfall fits within their credit limit. The message says how much is missing. Only a workspace admin can turn it on or off.' },
+                { target: button('Ask for credit limits'), title: 'Ask for a limit', body: '1. Press Ask for credit limits, or Ask for a limit beside one customer.\n2. Pick the customer, then Give a limit with the amount, or Turn credit off.\n3. Press Add another customer to ask for several at once.\n4. Say why it is needed and press Send for approval.' },
+                { target: heading('Requests'), title: 'Approving requests', body: 'Requests go up the ranks set on Settings, Approval Rules, Customers & Vendors. Press Approve or Turn down on one waiting for you. Limits change only at the final approval. The person who asked can withdraw it while it waits.' },
+            ]),
             ...inTab('Reports', [{ target: tab('Reports'), title: 'Reports', body: 'Pick the Report, the customer or vendor and the dates, then press Show report for a statement or aged balances.' }]),
             { target: button('Change details', 'body'), section: 'A partner', title: 'Change a partner', body: 'Open a customer or vendor and press Change details to update their name, contacts, terms or account.' },
             { target: button('Download statement', 'body'), section: 'A partner', title: 'Statement', body: 'Press Download statement for every document and payment with this partner and the running balance.' },

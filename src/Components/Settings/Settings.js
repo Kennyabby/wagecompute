@@ -312,7 +312,7 @@ const Settings = () => {
         'approve_postexpense', 'approve_postpayment',
         'approve_postattendance', 'approve_postpayroll', 'approve_posttransfer',
         'approve_postproduction', 'approve_postdamage', 'approve_postadjustment',
-        'approve_postasset', 'approve_postdisposal', 'approve_postdepreciation', 'configure_approvals'
+        'approve_postasset', 'approve_postdisposal', 'approve_postdepreciation', 'approve_postcredit', 'configure_approvals'
     ]
     const importExportPermissions = [
         'imports', 'export_inventory_report', 'export_sales_report',

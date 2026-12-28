@@ -18,6 +18,7 @@ import BillForm from './BillForm'
 import PaymentForm from './PaymentForm'
 import DocPanel from './DocPanel'
 import PartnerReports from './PartnerReports'
+import CreditLimits from './CreditLimits'
 import {
     BILL_COLUMNS, DOCS, FIRST_SORT, NO_DOC_FILTERS, NO_PARTNER_FILTERS, PARTNERS, PAYMENT_COLUMNS, SALES_COLUMNS, STATE_CHOICES, STATUS,
     REPORTS, accountsIn, billRow, choicesOf, countOf, inOrder, keyOf, matches, money, nameOf, paidByDocument, partnerColumns, partnerRow, paymentRow, salesRow, reportColumns, reportRows, today,
@@ -26,7 +27,7 @@ import './BusinessPartnersPage.css'
 import { ApplyFilters, useDraft } from '../Shared/ui/draft'
 
 const HERE = 'Customers and Vendors'
-const TABS = ['customers', 'vendors', 'sales', 'bills', 'payments', 'reports']
+const TABS = ['customers', 'vendors', 'sales', 'bills', 'payments', 'credit', 'reports']
 const TAB_OF = { customer: 'customers', vendor: 'vendors', quote: 'sales', order: 'sales', invoice: 'sales', shipment: 'sales', bill: 'bills', received: 'payments', paid: 'payments' }
 // Where a General Ledger line came from, as Journals links here.
 const GL_SOURCES = { SalesInvoices: 'invoice', CustomerPayments: 'received', VendorBills: 'bill', VendorPayments: 'paid' }
@@ -444,7 +445,7 @@ const BusinessPartners = () => {
                     <>
                         {linked && from && !openRow && !editing ? <Button onClick={back}><IoArrowBack /> Back to {from}</Button> : null}
                         {admin && tab === 'vendors' ? <Button disabled={saving || !snap} onClick={() => setAsking('migrate')}><IoLinkOutline /> Link old purchases to vendors</Button> : null}
-                        {tab !== 'reports' ? <Button disabled={!rows.length} onClick={() => setMoving(true)}><IoDownloadOutline /> Export</Button> : null}
+                        {tab !== 'reports' && tab !== 'credit' ? <Button disabled={!rows.length} onClick={() => setMoving(true)}><IoDownloadOutline /> Export</Button> : null}
                         {newButton}
                     </>
                 )}
@@ -462,13 +463,15 @@ const BusinessPartners = () => {
 
             <Tabs
                 label='What to show'
-                items={TABS.map((key) => ({ key, label: key === 'reports' ? 'Reports' : `${{ customers: 'Customers', vendors: 'Vendors', sales: 'Sales documents', bills: 'Bills', payments: 'Payments' }[key]} (${(all[key] || []).length})` }))}
+                items={TABS.map((key) => ({ key, label: key === 'reports' ? 'Reports' : key === 'credit' ? 'Credit limits' : `${{ customers: 'Customers', vendors: 'Vendors', sales: 'Sales documents', bills: 'Bills', payments: 'Payments' }[key]} (${(all[key] || []).length})` }))}
                 value={tab}
                 onChange={changeTab}
             />
 
             {tab === 'reports' ? (
                 <PartnerReports ask={ask} customers={data.customers} vendors={data.vendors} companyInfo={companyInfo} onOpenRef={openRef} />
+            ) : tab === 'credit' ? (
+                <CreditLimits ask={ask} say={say} />
             ) : (
                 <>
                     <div className='ux-toolbar'>
