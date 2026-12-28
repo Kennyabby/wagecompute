@@ -919,7 +919,7 @@ const BCDashboard = ({ api, lookups, lastSyncedAt, syncedAt, live, canManage, on
 
     return (
         <div className='bc-page' ref={pageRef}>
-            <BCFilterBar filters={filters} values={values} onChange={setValues} lookups={lookups} onSubmit={apply} submitLabel='Apply' busy={loading} />
+            <BCFilterBar filters={filters} values={values} onChange={setValues} lookups={lookups} onSubmit={apply} submitLabel='Apply' busy={loading} years={dashboard?.years} />
             <p className='bc-muted bc-data-age'>
                 {live ? 'Read live from Business Central.' : `Data as of the last sync: ${formatAgo(syncedAt)}.`}
                 {' '}Click any tile, figure, bar or line to open the report behind it.

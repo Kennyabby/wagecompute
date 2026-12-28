@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { DATE_PRESETS, defaultRange, todayString } from './bcFormat'
+import { DATE_PRESETS, defaultRange, todayString, yearPresets } from './bcFormat'
 import { keepToLimits, startAtLimits, useBCAccess } from './bcAccess'
 
 const VISIBLE_OPTIONS = 200
@@ -98,13 +98,18 @@ export const describeLimits = (limits, lookups) => {
  * server sends with each report; `lookups` supplies the choices for filters
  * that point at one (items, locations, branches and so on).
  */
-const BCFilterBar = ({ filters, values, onChange, lookups, onSubmit, submitLabel = 'Run report', busy, children }) => {
+const BCFilterBar = ({ filters, values, onChange, lookups, onSubmit, submitLabel = 'Run report', busy, children, years }) => {
     const { limits } = useBCAccess()
     // Every change is kept to the user's limits, so the filters on screen are
     // the ones the report is run with.
     const set = (patch) => onChange(keepToLimits({ ...values, ...patch }, filters, limits))
     const window = limits?.locked ? limits.window : null
     const note = describeLimits(limits, lookups)
+    // `years` comes from the dashboard: each earlier year with data.
+    const quick = useMemo(() => [...DATE_PRESETS, ...yearPresets(years)], [years])
+    // Dates typed by hand that match a quick period show its name, since the
+    // server keeps answers by the dates and not by how they were picked.
+    const matched = quick.find((preset) => { const range = preset.resolve(); return range.from === values.from && range.to === values.to })?.key || ''
 
     return (
         <form className='bc-filter-bar' onSubmit={(event) => { event.preventDefault(); onSubmit() }}>
@@ -117,9 +122,9 @@ const BCFilterBar = ({ filters, values, onChange, lookups, onSubmit, submitLabel
                                 <input type='date' className='ux-input' value={values.from || ''} min={window?.start} max={values.to || window?.end || undefined} onChange={(event) => set({ from: event.target.value })} aria-label='From date' />
                                 <span className='bc-muted'>to</span>
                                 <input type='date' className='ux-input' value={values.to || ''} min={values.from || window?.start || undefined} max={window?.end} onChange={(event) => set({ to: event.target.value })} aria-label='To date' />
-                                <select className='ux-input bc-preset' value='' onChange={(event) => { const preset = DATE_PRESETS.find((entry) => entry.key === event.target.value); if (preset) set(preset.resolve()) }} aria-label='Quick period'>
+                                <select className='ux-input bc-preset' value={matched} onChange={(event) => { const preset = quick.find((entry) => entry.key === event.target.value); if (preset) set(preset.resolve()) }} aria-label='Quick period'>
                                     <option value=''>Quick period</option>
-                                    {DATE_PRESETS.map((preset) => <option key={preset.key} value={preset.key}>{preset.label}</option>)}
+                                    {quick.map((preset) => <option key={preset.key} value={preset.key}>{preset.label}</option>)}
                                 </select>
                             </div>
                         </div>

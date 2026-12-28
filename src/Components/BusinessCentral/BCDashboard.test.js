@@ -90,6 +90,31 @@ test('a filter with nothing to choose from is left off, once the lists have load
     expect(screen.getByText('Salesperson')).toBeInTheDocument()
 })
 
+test('quick periods offer days, weeks, quarters, last year and each earlier year with data', () => {
+    const onChange = jest.fn()
+    const filters = [{ key: 'dateRange', type: 'dateRange', label: 'Period' }]
+    const thisYear = new Date().getFullYear()
+    const years = [thisYear, thisYear - 1, thisYear - 2, thisYear - 3].map(String)
+    render(<BCFilterBar filters={filters} values={{ from: '', to: '' }} onChange={onChange} lookups={null} onSubmit={() => {}} years={years} />)
+    const select = screen.getByLabelText('Quick period')
+    const labels = Array.from(select.options).map((option) => option.textContent)
+    expect(labels).toEqual(['Quick period', 'Today', 'Yesterday', 'This week', 'Last week', 'Last 7 days', 'This month', 'Last month', 'Last 30 days', 'This quarter', 'Previous quarter', 'First quarter (Jan to Mar)', 'Second quarter (Apr to Jun)', 'Third quarter (Jul to Sep)', 'Last quarter (Oct to Dec)', 'Year to date', 'Last year', `Year ${thisYear - 2}`, `Year ${thisYear - 3}`])
+    expect(select.value).toBe('')
+    fireEvent.change(select, { target: { value: 'q3' } })
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ from: `${thisYear}-07-01`, to: `${thisYear}-09-30` }))
+    fireEvent.change(select, { target: { value: 'lastYear' } })
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ from: `${thisYear - 1}-01-01`, to: `${thisYear - 1}-12-31` }))
+    fireEvent.change(select, { target: { value: `year:${thisYear - 3}` } })
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ from: `${thisYear - 3}-01-01`, to: `${thisYear - 3}-12-31` }))
+})
+
+test('dates that match a quick period show its name', () => {
+    const year = new Date().getFullYear() - 1
+    const filters = [{ key: 'dateRange', type: 'dateRange', label: 'Period' }]
+    render(<BCFilterBar filters={filters} values={{ from: `${year}-01-01`, to: `${year}-12-31` }} onChange={() => {}} lookups={null} onSubmit={() => {}} />)
+    expect(screen.getByLabelText('Quick period').value).toBe('lastYear')
+})
+
 test('profit is shown step by step, with the working behind net profit', async () => {
     const onOpenReport = jest.fn()
     const financial = {

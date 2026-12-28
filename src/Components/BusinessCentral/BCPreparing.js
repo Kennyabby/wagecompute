@@ -2,9 +2,14 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 const RETRY_MS = 3000
 // How often, and how many times, a page asks again after being given a kept
-// answer that the server is busy bringing up to date.
+// answer that the server is busy bringing up to date. Quickly at first, then
+// every 15 seconds for up to half an hour: after a sync a large company's
+// data takes minutes to read back in, and stopping at six minutes left the
+// page on the older figures until someone reloaded it.
 const FRESH_MS = 4000
-const FRESH_TRIES = 90
+const FRESH_QUICK_TRIES = 45
+const FRESH_SLOW_MS = 15000
+const FRESH_TRIES = FRESH_QUICK_TRIES + 108
 
 /**
  * For requests that can answer "still reading from Business Central".
@@ -51,7 +56,7 @@ export const usePreparingRetry = () => {
                         ;(async () => {
                             for (let attempt = 0; attempt < FRESH_TRIES; attempt += 1) {
                                 // eslint-disable-next-line no-await-in-loop
-                                await new Promise((resolve) => setTimeout(resolve, FRESH_MS))
+                                await new Promise((resolve) => setTimeout(resolve, attempt < FRESH_QUICK_TRIES ? FRESH_MS : FRESH_SLOW_MS))
                                 if (overtaken()) return
                                 let next
                                 // A failed look is made up for by the next one.

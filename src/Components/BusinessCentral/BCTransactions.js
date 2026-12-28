@@ -163,7 +163,7 @@ const BCTransactions = ({ api, lookups, lastSyncedAt, onLoaded, onGoTo }) => {
     return (
         <div className='bc-page'>
             {definition && values && (
-                <BCFilterBar filters={definition.filters} values={values} onChange={setValues} lookups={lookups} onSubmit={() => run(values)} submitLabel='Apply filters' busy={loading}>
+                <BCFilterBar filters={definition.filters} values={values} onChange={setValues} lookups={lookups} onSubmit={() => run(values)} submitLabel='Apply filters' busy={loading} years={lookups?.years}>
                     <button type='button' className='ux-btn' disabled={loading} onClick={reset}>Reset</button>
                     <button type='button' className='ux-btn' disabled={loading} onClick={() => run(values)} title='Read again with the same filters'>Refresh</button>
                 </BCFilterBar>

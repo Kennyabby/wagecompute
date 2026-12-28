@@ -157,7 +157,7 @@ const ReportViewer = ({ api, definition, lookups, lastSyncedAt, onBack, onLoaded
 
             {customising && report && <BCCustomise api={api} definition={definition} report={report} values={values} notify={notify || (() => {})} onClose={() => setCustomising(false)} onSaved={() => { setCustomising(false); if (onChanged) onChanged(); run(values) }} />}
 
-            <BCFilterBar filters={filters} values={values} onChange={setValues} lookups={reportLookups} onSubmit={() => run(values)} busy={loading} />
+            <BCFilterBar filters={filters} values={values} onChange={setValues} lookups={reportLookups} onSubmit={() => run(values)} busy={loading} years={lookups?.years} />
 
             {error && <Notice tone='warn' title='The report could not be run' action={<Button small onClick={() => run(values)}>Try again</Button>}>{error}</Notice>}
             <BCPreparing progress={preparing} />
