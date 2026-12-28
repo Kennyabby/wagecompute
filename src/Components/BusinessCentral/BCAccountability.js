@@ -6,6 +6,7 @@ import { formatValue } from './bcFormat'
 import { useBCAccess } from './bcAccess'
 import { Finding } from './BCReconcile'
 import { confirmAction } from '../../Resources/confirmAction'
+import { AskEpsilonButton } from '../Epsilon/askEpsilon'
 
 // What happens to each reconciliation difference: reviewed, logged as in
 // correction, or charged to the staff responsible and taken through payroll.
@@ -413,6 +414,7 @@ const BCAccountability = ({ api, notify }) => {
                     <div className='bc-acc-period'>
                         <Field label='From'><input type='date' value={period.from} onChange={(event) => setPeriod((current) => ({ ...current, from: event.target.value }))} /></Field>
                         <Field label='To'><input type='date' value={period.to} onChange={(event) => setPeriod((current) => ({ ...current, to: event.target.value }))} /></Field>
+                        <AskEpsilonButton question={`Summarise Business Central accountability from ${period.from} to ${period.to}: the differences to review, what is in correction, what was charged and what staff still owe.`}>Ask Epsilon about this period</AskEpsilonButton>
                     </div>
                 )}
             >

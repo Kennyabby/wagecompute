@@ -23,6 +23,7 @@ import {
 } from 'react-icons/md'
 import { Button, Empty, LoadFailed, Loading, Paged } from '../Shared/ui/kit'
 import '../Shared/ui/kit.css'
+import { EPSILON_MOUNTED } from './askEpsilon'
 
 const STYLE_OPTIONS = [
     { value: 'quick', label: 'Quick', note: 'Short answers' },
@@ -110,6 +111,19 @@ const TOOL_STATUS_LABELS = {
     check_partner_ledger_drift: 'Checking the partner ledger…',
     explain_asset_value: 'Checking asset value…',
     explain_depreciation_due: 'Checking depreciation…',
+    bc_overview: 'Checking your Business Central access…',
+    bc_dashboard: 'Reading the BC dashboard…',
+    bc_explain_figure: 'Looking up what that figure means…',
+    bc_find_reports: 'Finding the right BC report…',
+    bc_run_report: 'Running the BC report…',
+    bc_drill: 'Reading the entries behind that figure…',
+    bc_financial_analysis: 'Working out the financial ratios…',
+    bc_trend: 'Reading the months of the year…',
+    bc_what_if: 'Working out the estimate…',
+    bc_reconciliations: 'Reading the reconciliations…',
+    bc_accountability: 'Reading the accountability record…',
+    bc_sync: 'Checking the BC sync…',
+    bc_einvoice: 'Checking e-invoicing…',
 }
 const toolStatusLabel = (toolName) => (
     TOOL_STATUS_LABELS[toolName]
@@ -437,8 +451,19 @@ const Epsilon = () => {
     // E.g. an "Ask Epsilon why" affordance next to a blocked-action error.
     // Without that component needing to import/control this one directly.
     // Same wc:*-CustomEvent convention App.js already uses for dashboard-
-    // summary updates. No call sites wire this up yet (a fast follow, not
-    // part of this pass), the mechanism is just ready for when they do.
+    // summary updates. The Business Central pages use it through
+    // askEpsilon.js.
+    // Pages show their "Ask Epsilon" buttons only while this is mounted
+    // (askEpsilon.js).
+    useEffect(() => {
+        window.__wcEpsilonMounted = true
+        window.dispatchEvent(new CustomEvent(EPSILON_MOUNTED, { detail: { mounted: true } }))
+        return () => {
+            window.__wcEpsilonMounted = false
+            window.dispatchEvent(new CustomEvent(EPSILON_MOUNTED, { detail: { mounted: false } }))
+        }
+    }, [])
+
     useEffect(() => {
         const handler = (e) => {
             setOpen(true)

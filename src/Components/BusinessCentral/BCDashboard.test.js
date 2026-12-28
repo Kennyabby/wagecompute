@@ -385,3 +385,27 @@ test('the print button hands the dashboard, its sections and its filters to the 
     expect(handed.reportTitles).toEqual({ accountSection: 'Account Section' })
     expect(handed.filters).toEqual(expect.objectContaining({ locations: [], branches: [], source: 'Read live from Business Central' }))
 })
+
+test('Ask Epsilon shows only while Epsilon is there, and opens it with the period and branch typed in', async () => {
+    const api = { getDashboard: jest.fn().mockResolvedValue({ dashboard: { ...dashboard, params: { from: '2026-10-01', to: '2026-10-25', branches: ['NORTH'] } } }) }
+    const { unmount } = render(<BCDashboard api={api} lookups={{ hasBranch: true, locations: [], branches: [] }} live onOpenReport={() => {}} />)
+    expect(await screen.findByText('No report behind this')).toBeInTheDocument()
+    // No AI seat, no Epsilon mounted: no button that would do nothing.
+    expect(screen.queryByRole('button', { name: 'Ask Epsilon about these figures' })).toBeNull()
+    unmount()
+
+    window.__wcEpsilonMounted = true
+    const asked = []
+    const listen = (event) => asked.push(event.detail.question)
+    window.addEventListener('wc:epsilon-ask', listen)
+    try {
+        render(<BCDashboard api={api} lookups={{ hasBranch: true, locations: [], branches: [] }} live onOpenReport={() => {}} />)
+        fireEvent.click(await screen.findByRole('button', { name: 'Ask Epsilon about these figures' }))
+        fireEvent.click(screen.getByRole('button', { name: 'Ask Epsilon for a financial analysis' }))
+        expect(asked[0]).toBe('Explain my Business Central dashboard for 2026-10-01 to 2026-10-25, branch NORTH: what stands out, and what should I act on first?')
+        expect(asked[1]).toMatch(/^Give me a financial analysis of the business for 2026-10-01 to 2026-10-25, branch NORTH/)
+    } finally {
+        window.removeEventListener('wc:epsilon-ask', listen)
+        window.__wcEpsilonMounted = false
+    }
+})

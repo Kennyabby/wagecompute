@@ -11,6 +11,7 @@ import { applySavedMapping, checkMapping, looksLikeTemplate, toSavedPart, toTemp
 import { confirmAction } from '../../Resources/confirmAction'
 import { Button, Empty, LoadFailed, Loading, Paged, SlideOver, TableRoom } from '../Shared/ui/kit'
 import { twoDpRows } from '../../Resources/twoDp'
+import { AskEpsilonButton } from '../Epsilon/askEpsilon'
 
 // Reconciling a report against the person's own records. The server makes
 // the template for the report's period and does the comparing; this page
@@ -576,6 +577,7 @@ const BCReconcile = ({ api, definition, report, companyInfo }) => {
                     <div className='bc-actions'>
                         <button type='button' className='ux-btn' disabled={!!busy} onClick={() => exportAll('excel')}>{busy === 'excel' ? 'Preparing...' : 'Download the reconciliation (Excel)'}</button>
                         <button type='button' className='ux-btn' disabled={!!busy} onClick={() => exportAll('pdf')}>{busy === 'pdf' ? 'Preparing...' : 'Download the reconciliation (PDF)'}</button>
+                        <AskEpsilonButton question={`Explain this reconciliation of the ${definition.title} report${savedRunId ? ` (run ${savedRunId})` : ''}: what differs, the likely causes, and how to settle each difference.`}>Ask Epsilon about these differences</AskEpsilonButton>
                         {mayDelete && savedRunId && <button type='button' className='ux-btn is-danger' disabled={!!busy} onClick={() => removeRun({ id: savedRunId, file: imported?.file, createdAt: viewing?.createdAt })}>Delete this run</button>}
                     </div>
                     <p className='bc-muted'>Every line, difference, transaction, Business Central entry and step to settle it, to review before posting anything.</p>

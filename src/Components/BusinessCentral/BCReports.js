@@ -15,6 +15,17 @@ import BCFilterBar, { initialFilterValues } from './BCFilterBar'
 import { formatKpi, formatValue } from './bcFormat'
 import BCPreparing, { BCUpdating, usePreparingRetry } from './BCPreparing'
 import { Button, Dialog, Field, Loading, Notice } from '../Shared/ui/kit'
+import { AskEpsilonButton } from '../Epsilon/askEpsilon'
+
+// The period and filters of a report, for a question to Epsilon.
+const periodOfParams = (given) => {
+    const params = given || {}
+    const parts = []
+    if (params.from && params.to) parts.push(` for ${params.from} to ${params.to}`)
+    else if (params.asOf) parts.push(` as of ${params.asOf}`)
+    ;['branches', 'locations'].forEach((key) => { if (params[key]?.length) parts.push(`, ${key === 'branches' ? 'branch' : 'location'} ${params[key].join(', ')}`) })
+    return parts.join('')
+}
 
 // Filter values written out for the export header, so a printed report says
 // what it was filtered to.
@@ -152,6 +163,7 @@ const ReportViewer = ({ api, definition, lookups, lastSyncedAt, onBack, onLoaded
                     {mayEdit && !definition.custom && <button type='button' className='ux-btn' aria-expanded={customising} onClick={() => setCustomising(!customising)}>Edit report</button>}
                     <button type='button' className='ux-btn' disabled={!can('reports.export') || !report?.rows.length || !!exporting} onClick={() => exportReport('excel')}>{exporting === 'excel' ? 'Exporting...' : 'Export to Excel'}</button>
                     <button type='button' className='ux-btn' disabled={!can('reports.export') || !report?.rows.length || !!exporting} onClick={() => exportReport('pdf')}>{exporting === 'pdf' ? 'Exporting...' : 'Download as PDF'}</button>
+                    {report && <AskEpsilonButton question={`Explain the ${definition.title} report (key ${definition.key})${periodOfParams(report.params)}: what it shows, what stands out, and what I should check.`}>Ask Epsilon about this report</AskEpsilonButton>}
                 </div>
             </div>
 

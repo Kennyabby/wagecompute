@@ -10,6 +10,7 @@ import BCChart from './BCChart'
 import BCFilterBar, { initialFilterValues } from './BCFilterBar'
 import { formatKpi, formatValue, formatAgo } from './bcFormat'
 import { Button, Loading, Notice, TableRoom } from '../Shared/ui/kit'
+import { AskEpsilonButton } from '../Epsilon/askEpsilon'
 
 const describeChange = (change, comparedWith) => {
     if (change === null || change === undefined) return ''
@@ -37,6 +38,17 @@ const SIGN = { less: 'less', equals: 'gives' }
  * in full so the net profit can be traced back to what it is made of.
  */
 // An answer kept from before figures carried a sign has only `amount`.
+// The period, branches and locations a question to Epsilon is about. A
+// dashboard kept from before it carried its own params has none to give.
+const scopeText = (params) => {
+    const asked = params || {}
+    return [
+        asked.from && asked.to ? ` for ${asked.from} to ${asked.to}` : '',
+        asked.branches?.length ? `, branch ${asked.branches.join(', ')}` : '',
+        asked.locations?.length ? `, location ${asked.locations.join(', ')}` : '',
+    ].join('')
+}
+
 const signedOf = (figure) => (figure.signed === undefined ? figure.amount : figure.signed)
 
 const FinancialSummary = ({ financial, comparedWith, period, onOpen, onOpenReport }) => {
@@ -976,6 +988,8 @@ const BCDashboard = ({ api, lookups, lastSyncedAt, syncedAt, live, canManage, on
                     {can('dashboard.arrange') && (
                         <button type='button' className='ux-btn' aria-expanded={arranging} onClick={() => setArranging(!arranging)}>{arranging ? 'Close arranging' : 'Arrange dashboard'}</button>
                     )}
+                    <AskEpsilonButton question={() => `Explain my Business Central dashboard${scopeText(dashboard.params)}: what stands out, and what should I act on first?`}>Ask Epsilon about these figures</AskEpsilonButton>
+                    <AskEpsilonButton question={() => `Give me a financial analysis of the business${scopeText(dashboard.params)}: profitability, working capital and cash, what to watch and what to do.`}>Ask Epsilon for a financial analysis</AskEpsilonButton>
                 </div>
             )}
             {printError && <Notice tone='warn' title='The PDF could not be made' action={<Button small onClick={print}>Try again</Button>}>{printError}</Notice>}

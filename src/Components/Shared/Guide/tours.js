@@ -779,6 +779,8 @@ export const TOURS = {
             { target: heading('Where to focus'), title: 'Where to focus', body: 'Short notes worked out from your figures, such as a margin that dropped.' },
             { target: heading('Your most opened reports'), title: 'Your reports', body: 'The reports you open most, one press away.' },
             { target: heading('Arrange the dashboard'), title: 'Arrange the dashboard', body: 'Choose which cards show and in what order. Your layout is kept for you only.' },
+            { target: button('Ask Epsilon about these figures'), title: 'Ask Epsilon about these figures', body: 'Opens Epsilon with a question about this dashboard, for the period and branches you picked, already typed in. Send it as it is or change it first. Epsilon reads the same figures you see here and nothing your access leaves out.' },
+            { target: button('Ask Epsilon for a financial analysis'), title: 'Ask Epsilon for a financial analysis', body: 'Asks Epsilon to read the period as a finance lead would: margins, expenses, how long cash is tied up in stock and what customers owe, whether cash covers what is owed, what to watch and what to do. Every ratio is worked out on the server from your figures. Anything marked estimate is a projection.' },
             { common: true, target: button('Sync now'), title: 'Sync', body: 'Reads the latest records from Business Central. Rebuild summaries works every figure out again from the stored copy.' },
             { common: true, target: button('Read everything again'), title: 'Read everything again', body: 'Press Read everything again to read every record from Business Central again, for example after the stored copy was cleared.' },
             guideButton,
@@ -807,6 +809,8 @@ export const TOURS = {
             { target: heading('Your pinned reports'), title: 'Pinned reports', body: 'Pin a report you use often and it stays at the top of this page.' },
             { title: 'Running a report', body: 'Pick the period and any filters, then run it. A finished report can be saved as Excel or PDF, and its figures open the postings behind them.' },
             { title: 'Quick periods open at once', body: 'Beside the dates, Quick period sets the period in one pick: today, yesterday, this or last week, the last 7 or 30 days, this or last month, this or the previous quarter, any quarter of this year, the year to date, last year or an earlier year.\nWith a stored copy, the server works every report out ahead of time for these periods as it opens and saves the result, so it opens at once. Periods that end today are worked out again after each sync. Older ones are refreshed once a day, and when you open one saved before the latest sync it shows straight away and updates a few seconds later. A report run with other filters is saved the first time anyone runs it.' },
+            { target: button('Ask Epsilon about this report'), title: 'Ask Epsilon about this report', body: 'With a report open, this asks Epsilon what it shows and what stands out, for the period and filters you ran it with. Epsilon runs the report itself under your access, and can list the entries behind any figure.' },
+            { target: button('Ask Epsilon about these differences'), data: true, title: 'Ask Epsilon about these differences', body: 'After a reconciliation, asks Epsilon to explain each difference, its likely cause and how to settle it.' },
             { target: button('How to build a report'), title: 'How to build a report', body: 'Press How to build a report for every step of the report form with two worked examples. Press Start building to close it and begin.' },
             guideButton,
         ],
@@ -855,6 +859,7 @@ export const TOURS = {
         page: pageTitle('Accountability'),
         steps: [
             { title: 'Accountability', body: 'Differences found by reconciliation, such as stock counted short, and who is responsible for them. A difference is either corrected or charged to the people responsible.' },
+            { target: button('Ask Epsilon about this period'), title: 'Ask Epsilon about this period', body: 'Asks Epsilon to sum up the dates above: differences still to review, what is in correction, what was charged and what staff still owe.' },
             ...inTab('Differences', [
                 { target: tab('Differences'), title: 'Differences', body: 'Each difference with what was entered, what Business Central holds and what it is worth. Open one to decide what happens to it.' },
                 { title: 'Settling a difference', body: 'If it can be corrected: pick who will correct it and what has to be posted. It stays In correction until the posting is made.\nIf it cannot: choose the people responsible, how the amount is split between them and from which payroll it is taken, with a reason.' },
@@ -987,8 +992,9 @@ export const TOURS = {
             {
                 target: '.epsilon-root [data-tour="composer"]',
                 onlyIf: { text: 'BC dashboard', within: 'nav.nav-list', kind: 'a, button' },
+                rev: 2,
                 title: 'Ask about Business Central',
-                body: 'Ask Epsilon about any Business Central page, dashboard tile, report or column: what it shows, how the figure is worked out, why it may look wrong, how reconciliation and accountability work, or which reports answer a question about profit, margins, cash, stock or what is owed. It covers only the pages and reports your Business Central access lets you open.',
+                body: 'Ask Epsilon about any Business Central page, dashboard tile, report or column, and about your own figures: what the dashboard shows for a period or branch, a report run for you, the entries behind a figure, a financial analysis with margins, working capital and cash, the months of a year against the year before, what a change in prices or costs would do, reconciliations, accountability, sync and e-invoicing.\nIt reads only what your Business Central access lets you open. Every figure comes from your data, and projections are marked as estimates. Budgets are not read from Business Central yet.',
             },
             { target: '.epsilon-root [data-tour="voice"]', title: 'Talk instead of typing', body: 'Press the microphone to talk to Epsilon. It listens, answers out loud, then listens again. Tap the circle to interrupt it, and press Leave voice mode when you are done.' },
             { target: '.epsilon-root [data-tour="read-aloud"]', title: 'Read replies aloud', body: 'Turn this on to hear every reply while you keep typing. Press it again to stop.' },
