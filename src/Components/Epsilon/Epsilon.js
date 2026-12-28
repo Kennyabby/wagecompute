@@ -9,7 +9,7 @@
 // component already uses, so it's automatically tenant/permission-scoped to
 // whoever is logged in.
 import './Epsilon.css'
-import { useState, useEffect, useRef, useContext, useMemo } from 'react'
+import { useState, useEffect, useLayoutEffect, useRef, useContext, useMemo } from 'react'
 import ContextProvider from '../../Resources/ContextProvider'
 import renderMarkdownLite from './markdownLite'
 import streamEpsilonMessage from './streamEpsilon'
@@ -457,9 +457,11 @@ const Epsilon = () => {
     // (askEpsilon.js).
     useEffect(() => {
         window.__wcEpsilonMounted = true
+        document.body.classList.add('has-epsilon')
         window.dispatchEvent(new CustomEvent(EPSILON_MOUNTED, { detail: { mounted: true } }))
         return () => {
             window.__wcEpsilonMounted = false
+            document.body.classList.remove('has-epsilon')
             window.dispatchEvent(new CustomEvent(EPSILON_MOUNTED, { detail: { mounted: false } }))
         }
     }, [])
@@ -472,6 +474,16 @@ const Epsilon = () => {
         window.addEventListener('wc:epsilon-ask', handler)
         return () => window.removeEventListener('wc:epsilon-ask', handler)
     }, [])
+
+    // The box grows with what is in it, up to its max-height in Epsilon.css.
+    // A question drafted by an Ask Epsilon button is often two or three lines,
+    // and at one line the person could not read what they were about to send.
+    useLayoutEffect(() => {
+        const box = inputRef.current
+        if (!box) return
+        box.style.height = 'auto'
+        box.style.height = `${box.scrollHeight + 2}px`
+    }, [draft, open])
 
     const changeStyle = (value) => {
         setStyle(value)

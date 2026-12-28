@@ -183,6 +183,45 @@ export const LoadFailed = ({ children, onRetry }) => (
 )
 
 /**
+ * On a phone each row is drawn as a card, and a cell shows its column name
+ * only through data-label. Many tables were written before that and set none,
+ * which left cards of bare numbers. A table that sets no labels of its own
+ * gets them here from its headings. A table that sets any is left alone,
+ * since it chose which cells to name. Cells holding a block (a note under a
+ * name) are stacked under their label. Headings that are only for screen
+ * readers (an actions column) give no label.
+ */
+const headingText = (th) => [...th.childNodes]
+    .filter((node) => !(node.classList && /(^|[-\s])sr(-only)?($|[-\s])/.test(node.className)))
+    .map((node) => node.textContent).join('').trim()
+const nameCells = (table) => {
+    if (!table.dataset.autoLabels && table.querySelector('td[data-label]')) return
+    const head = table.tHead?.rows[table.tHead.rows.length - 1]
+    if (!head) return
+    const names = []
+    for (const th of head.cells) {
+        const text = headingText(th)
+        for (let n = 0; n < (th.colSpan || 1); n += 1) names.push(text)
+    }
+    table.dataset.autoLabels = 'true'
+    for (const body of table.tBodies) {
+        for (const row of body.rows) {
+            let at = 0
+            for (const cell of row.cells) {
+                const name = (cell.colSpan || 1) === 1 ? names[at] : ''
+                if (name && cell.tagName === 'TD') {
+                    cell.setAttribute('data-label', name)
+                    // A name with a note under it reads as one block: beside its
+                    // label it would be squeezed off the edge of the card.
+                    if ([...cell.children].some((child) => /^(DIV|P|UL|OL)$/.test(child.tagName))) cell.classList.add('is-stack')
+                } else cell.removeAttribute('data-label')
+                at += cell.colSpan || 1
+            }
+        }
+    }
+}
+
+/**
  * The room a table is drawn in. Cells keep a comfortable width (kit.css), and
  * when that makes the table wider than its card it scrolls sideways with a
  * bar that is always in view and its first column held in place. Paged puts
@@ -196,6 +235,7 @@ export const TableRoom = ({ children }) => {
     const fit = () => {
         const box = ref.current
         if (!box) return
+        box.querySelectorAll('table.ux-table').forEach(nameCells)
         const wide = !!box.querySelector('table.ux-table') && box.scrollWidth > box.clientWidth + 1
         box.classList.toggle('is-wide', wide)
         if (wide) box.tabIndex = 0

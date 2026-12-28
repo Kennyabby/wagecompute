@@ -394,6 +394,7 @@
     .ux table.ux-table td[data-label]::before { content: attr(data-label); flex: none; max-width: 45%; text-align: left; font-size: var(--ux-label); color: var(--ux-muted); }
     .ux table.ux-table td:not([data-label]) { display: block; text-align: left; }
     .ux table.ux-table td.is-stack { display: block; text-align: left; }
+    .ux table.ux-table td > * { min-width: 0; }
     .ux table.ux-table td.is-stack::before { display: block; max-width: none; margin-bottom: 4px; }
     .ux table.ux-table tbody tr:hover td { background: transparent; }
     .ux .ux-pager { justify-content: space-between; padding: 12px 16px; }

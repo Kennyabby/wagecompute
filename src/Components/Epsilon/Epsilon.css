@@ -1508,3 +1508,13 @@
     }
 }
 
+
+/* The round button floats over the bottom right of every page. Without room
+   at the end, the last line of a page (a table's final cell, a Save button)
+   stays under it however far you scroll. POS is left out: its order screen
+   has to fit one window exactly. */
+body.has-epsilon main.ux:not(.posx)::after {
+    content: '';
+    display: block;
+    height: 76px;
+}
