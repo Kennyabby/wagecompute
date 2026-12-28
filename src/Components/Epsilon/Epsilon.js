@@ -109,7 +109,11 @@ const MODEL_LABELS = {
     'claude-haiku-4-5-20251001': 'Haiku 4.5',
     'claude-fable-5-1': 'Fable 5.1',
 }
-const modelLabel = (modelId) => MODEL_LABELS[modelId] || modelId || ''
+// General questions can be answered by another model (freeRoute.js on the
+// server). Which one is not shown: users are told it is Epsilon's guide,
+// never how the assistant is put together (owner decision, 28 Dec 2026).
+const freeLabel = (modelId) => (/^(grok|gemini)/i.test(modelId) ? 'Epsilon Guide' : '')
+const modelLabel = (modelId) => MODEL_LABELS[modelId] || freeLabel(modelId || '') || modelId || ''
 
 const formatTokens = (n) => {
     const num = Number(n || 0)

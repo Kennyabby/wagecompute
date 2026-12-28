@@ -24,7 +24,7 @@ const place = (rect, cardH) => {
     return { mode: 'corner' }
 }
 
-const TourOverlay = ({ title, steps, index, onIndex, onDone, onSkip, onAsk }) => {
+const TourOverlay = ({ title, steps, index, busy, onIndex, onDone, onSkip, onAsk }) => {
     const step = steps[index]
     const last = index === steps.length - 1
     const [rect, setRect] = useState(null)
@@ -73,12 +73,13 @@ const TourOverlay = ({ title, steps, index, onIndex, onDone, onSkip, onAsk }) =>
     useEffect(() => {
         const onKey = (event) => {
             if (event.key === 'Escape') { event.preventDefault(); onSkip() }
+            else if (busy) return
             else if (event.key === 'ArrowRight') { event.preventDefault(); last ? onDone() : onIndex(index + 1) }
             else if (event.key === 'ArrowLeft' && index > 0) { event.preventDefault(); onIndex(index - 1) }
         }
         document.addEventListener('keydown', onKey)
         return () => document.removeEventListener('keydown', onKey)
-    }, [index, last, onDone, onIndex, onSkip])
+    }, [busy, index, last, onDone, onIndex, onSkip])
 
     const spot = place(rect, cardH)
     const cardStyle = spot.mode === 'at' ? { top: spot.top, left: spot.left, width: spot.width } : undefined
@@ -103,7 +104,10 @@ const TourOverlay = ({ title, steps, index, onIndex, onDone, onSkip, onAsk }) =>
             >
                 <div className='guide-card-top'>
                     <span className='guide-card-area'>{title} tour</span>
-                    <span className='guide-card-count'>Step {index + 1} of {steps.length}</span>
+                    {/* The section, not a step count: steps this person cannot see
+                        are passed over as the tour reaches them, so a count would
+                        jump. The bar still shows how far through it is. */}
+                    {step.section && <span className='guide-card-count'>{step.section}</span>}
                 </div>
                 <div className='guide-bar' aria-hidden='true'><span style={{ width: `${((index + 1) / steps.length) * 100}%` }} /></div>
                 <h2 id='guide-step-title' aria-live='polite'>{step.title}</h2>
@@ -114,9 +118,9 @@ const TourOverlay = ({ title, steps, index, onIndex, onDone, onSkip, onAsk }) =>
                     <button type='button' className='guide-link' onClick={onSkip}>Skip tour</button>
                     <button type='button' className='guide-link' onClick={() => onAsk(step)}>Ask about this</button>
                     <span className='guide-push' />
-                    {index > 0 && <button type='button' className='ux-btn is-small' onClick={() => onIndex(index - 1)}>Back</button>}
-                    <button ref={next} type='button' className='ux-btn is-primary is-small' onClick={() => (last ? onDone() : onIndex(index + 1))}>
-                        {last ? 'Finish tour' : 'Next'}
+                    {index > 0 && <button type='button' className='ux-btn is-small' disabled={busy} onClick={() => onIndex(index - 1)}>Back</button>}
+                    <button ref={next} type='button' className='ux-btn is-primary is-small' disabled={busy} onClick={() => (last ? onDone() : onIndex(index + 1))}>
+                        {busy ? 'Opening...' : last ? 'Finish tour' : 'Next'}
                     </button>
                 </div>
             </div>

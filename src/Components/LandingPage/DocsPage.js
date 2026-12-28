@@ -34,7 +34,7 @@ const DocsPage = () => {
         { id: 'tenant-setup', title: 'Company Onboarding' },
         { id: 'pricing-apps', title: 'App Selection' },
         { id: 'payments', title: 'Payment Processing' },
-        { id: 'guide', title: 'Tours & Setup Helper' },
+        { id: 'guide', title: 'Tours & Epsilon Guide' },
       ]
     },
     {
@@ -274,38 +274,45 @@ const DocsPage = () => {
       case 'guide':
         return (
           <article className="docs-article">
-            <h1>Tours and the Setup Helper</h1>
-            <p>Press <strong>Guide</strong> at the bottom of the side menu to take a module's tour, see what is left to set up, or ask the setup helper a question.</p>
+            <h1>Tours and Epsilon AI (Tour and Guide)</h1>
+            <p>Press <strong>Guide and tours</strong> at the bottom of the side menu to take a module's tour, see what is left to set up, or ask Epsilon AI (Tour and Guide) a question.</p>
 
             <div className="docs-step">
               <h4>Tours</h4>
-              <p>The first time you open a module, a short tour walks you through its screen one part at a time. Press Next and Back to move, or use the arrow keys. Skip tour, or Escape, closes it.</p>
-              <p>Each person's tours are remembered separately for each module. A tour you finished or skipped is not offered again unless it changes. You can take it again at any time from Guide, Show me around. Steps for parts of the screen your access hides are left out.</p>
-              <p>Ask about this, on any step, pauses the tour and opens the setup helper with a question about that step. Guide then offers to continue from the same step.</p>
-              <p>A module that still needs setting up shows its setup screen first, and its tour waits until the setup is done. The setup screen has a Help me set this up button that opens the helper.</p>
+              <p>The first time you open a module, a tour teaches you how to use it, one part at a time. It opens each tab and sub-tab itself and shows you how to use what is inside, so one tour covers the whole module. Each HRM page and each Business Central page has a tour of its own.</p>
+              <p>Press Next and Back to move, or use the arrow keys. Skip tour, or Escape, closes it. You can take a tour again at any time from Guide and tours, Show me around.</p>
+              <p>Tours only show the tabs, buttons and sections your permissions allow. Parts you cannot use are passed over.</p>
+              <p>Ask about this, on any step, pauses the tour and opens Epsilon AI (Tour and Guide) with a question about that step. Closing it carries on from the same step; if you moved to another screen meanwhile, Guide and tours offers to continue from it when you come back.</p>
+              <p>A module that still needs setting up shows its setup screen first, and its tour waits until the setup is done. Help me set this up, on the setup screen, asks Epsilon AI (Tour and Guide) what is still missing for that module.</p>
+            </div>
+
+            <div className="docs-step">
+              <h4>New for you</h4>
+              <p>When you are given access to something you have not been shown, such as a new tab or button, the screen offers a short tour of just that part. Show me takes it; Not now dismisses it.</p>
+              <p>What you have been shown is remembered, so if access is taken away and given back later, you are not shown it again. When a screen changes, the people who can use the changed part are offered it the same way. The parts inside a record or window, such as an employee file, a purchase or the till’s payment window, are offered the same way the first time you open one.</p>
             </div>
 
             <div className="docs-step">
               <h4>Getting set up</h4>
               <p>The Guide panel lists the setup most workspaces need, with a tick for each part that is done: payment methods, warehouses and locations, units of measure, categories, the chart of accounts, account links, departments, positions, employees and products. Only the lines for the modules you use are shown.</p>
-              <p>Help asks the setup helper about that line. Open goes to the screen where it is set up. Settings lines show Admin only to people who cannot change Settings.</p>
+              <p>Help asks about that line. Open goes to the screen where it is set up. Settings lines show Admin only to people who cannot change Settings.</p>
             </div>
 
             <div className="docs-step">
-              <h4>The setup helper</h4>
-              <p>The setup helper answers questions about setting up and using the app. It runs on free AI services, Grok first and Gemini when Grok is busy, so it costs nothing and needs no Epsilon add-on.</p>
-              <p>It sees the help pages, how far your setup has got as counts and yes or no answers, and what you type. It never reads your records. Questions about your own sales, stock or staff belong to Epsilon.</p>
-              <p>The free services may keep what is typed to improve their products, so do not type personal details, bank details or passwords into the helper.</p>
+              <h4>Epsilon AI (Tour and Guide)</h4>
+              <p>It answers questions about using the modules and setting up the workspace, only for the modules your permissions allow. For anything else it tells you an admin can give access.</p>
+              <p>It does not read your records, so questions about your own sales, stock or staff belong to Epsilon AI in the workspace. Do not type personal details, bank details or passwords into it.</p>
+              <p>Epsilon AI in the workspace answers general questions about how to use the modules without using your Epsilon tokens. Questions about your own records use tokens as before.</p>
             </div>
 
             <div className="docs-step">
               <h4>Drafts</h4>
-              <p>The helper can draft warehouses, payment methods, units of measure, categories and chart of accounts lines. A draft is a suggestion: Open in form fills the normal form, and nothing is saved until you check it and press Save. If an item with the same name already exists, you are told so, and in Settings that item opens instead. Settings drafts are saved by an admin. The same access rules apply as when the form is filled by hand.</p>
+              <p>For admins, it can draft warehouses, payment methods, units of measure, categories and chart of accounts lines. A draft is a suggestion: Open in form fills the normal form, and nothing is saved until you check it and press Save. If an item with the same name already exists, you are told so, and in Settings that item opens instead.</p>
             </div>
 
             <div className="docs-note">
-              <h4>When the helper is busy</h4>
-              <p>If both free services are busy, the helper asks you to try again shortly. It does not fall back to a paid service. Each person can ask 8 questions a minute and 120 a day, and a workspace 400 a day. Tours and the checklist keep working either way.</p>
+              <h4>Limits</h4>
+              <p>Each person can ask 8 questions a minute and 120 a day, and a workspace 400 a day. If it is busy, try again shortly. Tours and the checklist keep working either way.</p>
             </div>
           </article>
         )

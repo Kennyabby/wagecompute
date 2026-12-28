@@ -96,7 +96,14 @@
 
 /* ---- Log out and connection ---- */
 .ux .nav-foot { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-top: 1px solid var(--ux-line); }
+/* Guide, Log out and the connection status no longer fit on one line, which
+   cut the labels down to "G." and "L...". Guide gets a row of its own and a
+   tint, so people find the tours, and Log out shares the next row with the
+   status. */
+.ux .nav-foot { flex-wrap: wrap; }
 .ux .nav-foot .nav-item { flex: 1 1 auto; width: auto; min-width: 0; }
+.ux .nav-foot .nav-guide { flex-basis: 100%; background: #e8f3ec; color: #1d5c3c; font-weight: 600; }
+.ux .nav-foot .nav-guide:hover { background: #d7ecdf; }
 .ux .nav-connection { display: flex; flex: none; align-items: center; gap: 6px; padding: 0 8px; font-size: var(--ux-note); font-weight: 500; }
 .ux .nav-dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
 .ux .nav-connection.online { color: #1d6b2f; }
@@ -126,8 +133,8 @@
 .ux.sidenav.collapsed .nav-count { position: absolute; top: 3px; left: calc(50% + 6px); min-width: 15px; padding: 0 3px; border-radius: 8px; box-shadow: 0 0 0 2px #fff; font-size: 10px; line-height: 15px; }
 .ux.sidenav.collapsed .nav-count.is-approved { top: auto; bottom: 3px; }
 .ux.sidenav.collapsed .nav-foot { flex-direction: column; padding: 8px; }
-.ux.sidenav.collapsed .nav-foot .nav-item { width: 100%; }
-.ux.sidenav.collapsed .nav-connection { padding: 4px 0; }
+.ux.sidenav.collapsed .nav-foot .nav-item { flex: none; width: 100%; }
+.ux.sidenav.collapsed .nav-connection { flex-basis: auto; padding: 4px 0; }
 .ux .nav-hint {
     position: fixed;
     z-index: 3002;

@@ -46,15 +46,37 @@ const MissingList = ({ title, items }) => (items?.length ? (
 // The setup helper is asked about the module by name only. The missing
 // list can quote payment method and room names, which are workspace records
 // and stay out of the free AI service (owner decision, 28 Dec 2026).
-const LedgerConfigurationBlock = ({ status, onOpenAccounting, onOpenCOA }) => {
+// The question the setup helper gets from this screen. It is built from
+// helperMissing, which names no records, because the helper runs on free AI
+// services that may keep what they are sent.
+const setupQuestion = (status, admin) => {
+    const gaps = (status.helperMissing || []).slice(0, 12)
+    return [
+        `I am on the ${status.title} setup screen.`,
+        gaps.length ? 'Still to do:' : '',
+        ...gaps.map((gap) => `- ${gap}`),
+        admin ? '' : 'I am not an admin in this workspace.',
+        'What do I need to do, in order, and on which screen?',
+    ].filter(Boolean).join('\n').slice(0, 1400)
+}
+
+const LedgerConfigurationBlock = ({ status, admin, onOpenAccounting, onOpenCOA }) => {
     const guide = useGuide()
+    // While this screen shows, the module's tour waits; it is offered once
+    // the setup is done and the module itself appears.
+    const hold = guide?.holdTours
+    useEffect(() => {
+        if (!hold) return undefined
+        hold(true)
+        return () => hold(false)
+    }, [hold])
     return (
         <main className='ux shell-block'>
             <Card
                 title={`${status.title} needs setting up first`}
                 description='Postings, approvals, balances and reports depend on these settings and account links.'
                 footer={<>
-                    {guide && <Button onClick={() => guide.openHelper(`Help me finish setting up ${status.title}. What do I need to do, in order?`)}>Help me set this up</Button>}
+                    {guide && <Button onClick={() => guide.openHelper(setupQuestion(status, admin))}>Help me set this up</Button>}
                     <Button onClick={onOpenCOA}>Open Journals & COA</Button>
                     <Button variant='primary' onClick={onOpenAccounting}>Open Settings</Button>
                 </>}
@@ -118,6 +140,7 @@ const Dashboard = ()=>{
                 return (
                     <LedgerConfigurationBlock
                         status={setupStatus}
+                        admin={companyRecord?.status === 'admin'}
                         onOpenCOA={() => Navigate('/journals')}
                         onOpenAccounting={() => Navigate('/settings?view=accounting')}
                     />

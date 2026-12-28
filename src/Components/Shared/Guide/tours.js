@@ -6,10 +6,23 @@
 //   `text`, so a tour follows the words the person actually sees, and keeps
 //   working when the layout around them changes.
 // A step whose part is not on screen (hidden by permissions, an empty list)
-// is left out of that run. A step with no target is shown in the middle.
+// is left out of that run. A step with no target is shown in the middle;
+// give it onlyIf (same form as a target) when it talks about something only
+// some people can see, so it is left out for everyone else.
 //
 // Raise a tour's `version` when it changes enough to be worth seeing again:
 // everyone who finished or skipped an older version is offered it once more.
+//
+// Every change to a screen gets a step here. A new part of a screen gets a
+// new step; a part that now looks or works differently gets its step's body
+// rewritten and its `rev` raised (rev: 2, 3, ...). Either way, people who
+// can use that part and have not been shown the new step get a short "New
+// for you" offer on that screen (GuideContext.js), while people whose
+// permissions hide it never hear of it. Steps someone was shown stay
+// remembered for good, so a permission taken away and given back does not
+// bring them round again. Mark steps whose part only shows when there is
+// data (a row's Edit button) with `data: true`, so new records do not
+// look like a new feature.
 // The server only accepts the area keys listed in setupGuide.js (AREAS).
 
 export const AREA_NAMES = {
@@ -19,6 +32,11 @@ export const AREA_NAMES = {
     'business-partners': 'Customers & Vendors', pos: 'Point of Sale', delivery: 'Order Delivery',
     accommodations: 'Accommodation', purchase: 'Purchases', expenses: 'Expenses',
     'business-central': 'Business Central', settings: 'Settings', setup: 'Getting set up',
+    'hrm-me': 'My HR', 'hrm-employees': 'HRM Employees', 'hrm-lists': 'HR lists', 'hrm-attendance': 'HRM Attendance',
+    'hrm-approvals': 'HRM Approvals', 'hrm-leave': 'Leave', 'hrm-payroll': 'HRM Payroll', 'hrm-loans': 'Loans',
+    'hrm-salary': 'Salary and tax', 'hrm-access': 'HR access',
+    'bc-transactions': 'BC Transactions', 'bc-reports': 'BC Reports', 'bc-bank': 'BC Bank statements', 'bc-einvoice': 'BC E-Invoicing',
+    'bc-changes': 'BC Changes', 'bc-accountability': 'BC Accountability', 'bc-data': 'BC Data sync', 'bc-connection': 'BC Connection', 'bc-access': 'BC Access',
 }
 
 const visible = (el) => !!el && el.getClientRects().length > 0 && !el.closest('[aria-hidden="true"], [hidden], .guide-panel, .guide-tour')
@@ -34,717 +52,917 @@ export const findTarget = (target) => {
     if (!scope) return null
     const want = String(target.text).toLowerCase()
     const kinds = target.kind || 'button, [role=tab], a, h1, h2, h3, label, th, summary'
-    return [...scope.querySelectorAll(kinds)].find((el) => visible(el) && words(el).startsWith(want)) || null
+    // whole: the label itself, or the label and a count such as "Products (12)",
+    // so a tab called Sales is not taken for one called Sales amount.
+    const fits = target.whole
+        ? (have) => have === want || (have.startsWith(`${want} (`) && have.endsWith(')'))
+        : (have) => have.startsWith(want)
+    return [...scope.querySelectorAll(kinds)].find((el) => visible(el) && fits(words(el))) || null
 }
 
 // Short helpers so each tour reads as the screen does.
-const tab = (text, within = '.mainview') => ({ text, within, kind: '[role=tab], .ux-tabs button' })
+const tab = (text, within = '.mainview') => ({ text, within, kind: '[role=tab], .ux-tabs button', whole: true })
 const button = (text, within = '.mainview') => ({ text, within, kind: 'button, a' })
 const heading = (text, within = '.mainview') => ({ text, within, kind: 'h1, h2, h3' })
 const field = (text, within = '.mainview') => ({ text, within, kind: 'label' })
+// A page's own title. A tour with `page` only starts when it is on screen, so
+// someone sent to another page for lack of access is not toured this one.
+const pageTitle = (text, whole = true) => ({ text, within: '.mainview', kind: 'h1, h2', whole })
+
+// Steps inside a tab. The tour opens the tab before each of them, so Back
+// and Next always land on the right one. When the tab is not there for this
+// person, the whole group is passed over together. Nest inTab for sub-tabs:
+// the outer tab is opened first.
+const inTab = (text, steps, within = '.mainview') => steps.map((step) => ({
+    section: step.section || text,
+    ...step,
+    open: [tab(text, within), ...(step.open ? [].concat(step.open) : [])],
+}))
+
+// Steps inside a section opened by a button rather than a tab, such as the
+// parts of Settings. Opening one only changes the view.
+const inSection = (text, steps, within = '.mainview') => steps.map((step) => ({
+    section: step.section || text,
+    ...step,
+    open: [{ text, within, kind: 'button', whole: true }, ...(step.open ? [].concat(step.open) : [])],
+}))
+
+// Steps inside the Month-end closing card. Its Show the tools button reads
+// Hide the tools once open, so it is found by its place, not its words.
+const closingTools = (steps) => steps.map((step) => ({ section: 'Month-end closing', ...step, open: ['.jx-closing button[aria-expanded]'] }))
+
+// The Offline Sync window. Its parts are taught when someone opens it from a
+// POS or Delivery page; the store and cache views are for full admins only.
+const offlineSync = [
+    { target: 'button[data-nav="offline-sync"]', title: 'Offline Sync', body: 'When the connection drops, sales, sessions and table changes are kept on this device and sent once it is back. The number on Offline Sync in the side menu counts what has not gone yet. Press it to see them.' },
+    { target: '.offline-dialog .offline-stats', section: 'Offline Sync', title: 'Waiting to send', body: 'How many changes are waiting, how many the server refused, the oldest one and whether you are online. Press Send now to send them straight away. A refused row shows its reason, such as a closed session, and sending again will not help until that is dealt with.' },
+    { target: tab('Saved on this device', '.offline-dialog'), section: 'Offline Sync', title: 'Saved on this device', body: 'The orders, sessions, tables and stock movements POS keeps on this device so it can work offline.' },
+    { target: tab('App cache', '.offline-dialog'), section: 'Offline Sync', title: 'App cache', body: 'The lists kept on this device so pages open quickly, with when each was last refreshed.' },
+]
+
+/** What a step is remembered by once someone has been shown it. */
+export const stepKey = (step) => {
+    const key = step.id || [step.section || '', step.title].join('|')
+    return step.rev ? `${key}@${step.rev}` : key
+}
 
 // The side menu's Guide button. Every tour ends on it so people know where
 // to find the tour again after skipping it.
 const guideButton = {
+    // Shared by every tour, so it never counts as a reason to start one.
+    common: true,
     target: { text: 'Guide', within: '.nav-foot', kind: 'button' },
     title: 'Come back to this any time',
-    body: 'Press Guide to take this tour again, see what is left to set up, or ask the setup helper a question about this screen.',
+    body: 'Press Guide to take this tour again, see what is left to set up, or ask Epsilon AI (Tour and Guide) about this screen.',
 }
-
-// Lists that most record modules share: dates, filters, export.
-const filterSteps = [
-    {
-        target: field('From'),
-        title: 'Pick the dates',
-        body: 'From and To set the period the list and totals cover. Press Apply filters after changing them.',
-    },
-    {
-        target: button('Filters'),
-        title: 'Narrow the list',
-        body: 'Filters opens more ways to narrow the list, such as location, status or who recorded it.',
-    },
-    {
-        target: button('Export'),
-        title: 'Take it to Excel',
-        body: 'Export saves what is on screen as a spreadsheet, using the dates and filters you chose.',
-    },
-]
 
 export const TOURS = {
     dashboard: {
-        version: 1,
+        version: 2,
         steps: [
             {
                 title: 'Welcome to your dashboard',
-                body: 'This screen brings together sales, stock, purchases and expenses for the dates you pick.\nUse Next and Back to move through the tour, or Skip tour to close it. You can take it again from Guide in the side menu.',
+                body: 'This screen brings together sales, stock, purchases and expenses for the dates you pick.\nUse Next and Back to move through the tour, or Skip tour to close it. You can take it again from Guide and tours in the side menu.',
             },
-            {
-                target: 'nav.nav-list',
-                title: 'Your modules',
-                body: 'Each module your workspace uses is listed here. Your access decides which ones you see and what you can do inside them.',
-            },
-            {
-                target: button('Today'),
-                title: 'Choose the period',
-                body: 'Pick a ready range such as Today or This month, or type your own dates under From and To and press Apply dates.',
-            },
-            {
-                target: field('Location'),
-                title: 'Filter by place, product or person',
-                body: 'Narrow every figure to one location, product, employee or season. Clear all filters puts everything back.',
-            },
-            {
-                target: heading('Financial overview'),
-                title: 'Financial overview',
-                body: 'Revenue, cost of goods sold, stock adjustments and expenses for the period. Press a figure to see the records behind it, and use Excel or PDF to keep a copy.',
-            },
-            {
-                target: heading('Needs your attention'),
-                title: 'Needs your attention',
-                body: 'Things waiting on someone show here so they do not get missed.',
-            },
-            {
-                target: heading('Stock alerts'),
-                title: 'Stock alerts',
-                body: 'Items below their reorder level. Generate PO for inspection has Epsilon draft a purchase order for these items, which you check before anything is saved.',
-            },
-            {
-                target: button('Payment receipts'),
-                title: 'Payment receipts',
-                body: 'Lists money by the day it was received. Search by order number or session ID to find a payment.',
-            },
+            { target: 'nav.nav-list', title: 'Your modules', body: 'Every module you can open is in the side menu. Press one to go to it. What you see depends on your plan and your permissions.' },
+            { target: button('Today'), title: 'Choose the period', body: 'Press Today, Yesterday, Last 7 days, This month or another button and every figure on the page changes to that period.' },
+            { target: field('From'), title: 'Your own dates', body: 'For any other period, type a From and a To date and press Apply dates.' },
+            { target: field('Location'), title: 'Filter the figures', body: 'Pick a Location, Product, Employee or Season to see only their figures. Clear all filters puts everything back.' },
+            { target: button('Refresh'), title: 'Refresh', body: 'Press Refresh to read the latest figures without leaving the page.' },
+            { target: heading('Financial overview'), title: 'Financial overview', body: 'Revenue, cost of goods sold, expenses and profit for the period. Tick Compare with the period before to see how each moved.' },
+            { target: button('Cost of goods sold'), title: 'See what is behind a figure', body: 'Press a figure, such as Cost of goods sold or Total expenses, to list the records it is made of.' },
+            { target: button('Excel'), title: 'Save the overview', body: 'Press Excel or PDF to save the overview for the dates you chose.' },
+            { target: heading('Daily trend'), title: 'Daily trend', body: 'Takings and costs day by day. Press Table to read the same figures as numbers.' },
+            { target: heading('Needs your attention'), title: 'Needs your attention', body: 'Approvals waiting for you and sessions left open. Press one to go straight to it.' },
+            { target: heading('Activity'), title: 'Activity', body: 'How many records of each kind were made. Press Product sales, Purchases or another kind to open those records.' },
+            { target: heading('Stock alerts'), title: 'Stock alerts', body: 'Products running low or out, per place.' },
+            { target: button('Generate PO for inspection'), title: 'Order what is low', body: 'Press Generate PO for inspection to draft a purchase order from the alerts. Check and change it in Purchases before it is recorded.' },
+            { target: heading('POS sessions'), title: 'Sessions', body: 'Point of sale and delivery sessions in the period, who ran them and what they took. Press one to open it.' },
+            { target: heading('Monthly performance'), title: 'Monthly performance', body: 'Each month of the year side by side, so a slow month stands out.' },
+            { target: heading('Revenue mix'), title: 'Revenue mix', body: 'How takings split between product sales, accommodation and rentals.' },
+            { target: heading('Top selling products'), title: 'Top sellers', body: 'Your best products. Switch between Sales amount and Quantity with the tabs on the card.' },
+            { target: heading('Top locations'), rev: 2, title: 'Top places and people', body: 'The locations and employees that sold the most. On Top employees, switch between Sales and Accommodation and rentals with the tabs on the card.' },
+            { target: heading('Insights'), title: 'Insights', body: 'Short notes worked out from your figures, such as a product that stopped selling.' },
+            { target: button('Payment receipts'), title: 'Find a receipt', body: 'Press Payment receipts, search for the payment, then print or send its receipt again.' },
             guideButton,
         ],
     },
 
     journals: {
-        version: 1,
+        version: 2,
         steps: [
-            {
-                title: 'Journals and chart of accounts',
-                body: 'This is the accounting ledger. Sales, purchases, payroll and the other modules post here through the account links, and you can post your own journal entries.',
-            },
-            {
-                target: tab('Chart of accounts'),
-                title: 'Chart of accounts',
-                body: 'Every account sits in a section: Assets, Liabilities, Equity, Revenue, Expenses or Cost of Goods Sold. A new workspace starts by setting up the default accounts.',
-            },
-            {
-                target: button('Set up the default accounts'),
-                title: 'Start with the default accounts',
-                body: 'This adds a standard chart of accounts you can rename and extend. Only admins can do this.',
-            },
-            {
-                target: button('New account'),
-                title: 'Add an account',
-                body: 'Add an account when the defaults do not cover something, for example a second bank account. Each account needs a section, a name and a code.',
-            },
-            {
-                target: button('Account links'),
-                title: 'Account links',
-                body: 'Account links tell each module which accounts to post to, for example which revenue account a sale goes to. Modules stay on the setup screen until their links are filled in.',
-            },
-            {
-                target: button('Add missing default accounts'),
-                title: 'Fill the gaps',
-                body: 'Adds any default account your chart is missing, without changing the ones you already have.',
-            },
-            {
-                target: tab('General ledger and journals'),
-                title: 'General ledger and journals',
-                body: 'Every posted entry, by account and date. Post a manual journal here, or reverse an entry that was wrong. Entries are reversed so the history stays complete.',
-            },
-            {
-                target: tab('Reports'),
-                title: 'Reports',
-                body: 'Trial balance, profit and loss and the other ledger reports, built from the posted entries.',
-            },
-            {
-                target: heading('Month-end closing'),
-                title: 'Month-end closing',
-                body: 'Show the tools opens the month-end actions. Build monthly closings saves the balances for each month once it is done.',
-            },
+            { title: 'Journals and chart of accounts', body: 'The accounting ledger. Sales, purchases, payroll and the other modules post here through the account links, and you can post journal entries by hand.' },
+            { target: button('Set up the default accounts'), data: true, title: 'Start with the default accounts', body: 'A new workspace has no accounts. Press Set up the default accounts to add a standard chart you can rename and extend.' },
+            { target: button('New account'), title: 'Add an account', body: '1. Press New account.\n2. Pick the Section it belongs to, such as Current Assets.\n3. Type a G/L code and the account name.\n4. Press Save account.' },
+            { target: button('Add missing default accounts'), title: 'Fill the gaps', body: 'Press Add missing default accounts to add any standard account your chart lacks. Your own accounts are not changed.' },
+            { target: button('Account links'), title: 'Link the modules', body: 'Press Account links and pick a posting account for each line: revenue, receivables, stock, cost of sales, purchases, salaries, each sales point, room and payment method. Press Save links. A module will not post until its links are set.' },
+            { target: button('Trial balance'), title: 'Trial balance', body: 'Press Trial balance to check debits against credits by account. Trial balance to Excel and Trial balance PDF save it.' },
+            { target: heading('Month-end closing'), rev: 2, title: 'Month-end closing', body: 'Press Show the tools to open the closing tools. A month-end closing saves the balances at the end of a month, so opening balances load from it and its figures stay as reported.' },
+            ...closingTools([
+                { target: button('Open the last closing'), title: 'Open the last closing', body: 'Press Open the last closing to read the balances it saved.' },
+                { target: button('Confirm closing'), title: 'Confirm closing', body: 'Press Confirm closing once you have checked the last closing. It can still be corrected until it is locked.' },
+                { target: button('Lock closing'), title: 'Lock closing', body: 'Press Lock closing when the month is final. It is then left out of normal rebuilds, and only an admin can change it.' },
+                { target: button('Rebuild closing'), title: 'Rebuild closing', body: 'Press Rebuild closing to work the last closing out again from the records as they are now, for example after a late correction.' },
+                { target: button('Build monthly closings'), title: 'Build monthly closings', body: 'Press Build monthly closings to make every missing month-end closing, from your first posting up to the period you picked. Reports then load opening balances from them instead of adding up all history.' },
+                { target: button('Build monthly closings with ledgers'), title: 'With ledgers', body: 'The same, and each closing also keeps the ledger lines behind its balances for an audit. It takes longer, so use it when you need that proof.' },
+                { target: button('Open monthly closings'), title: 'Open monthly closings', body: 'Press Open monthly closings to list every saved closing with its summary, status and lock.' },
+                { target: button('Find late changes'), title: 'Find late changes', body: 'Press Find late changes to find backdated or changed records that touch months already closed. Those months go into the recheck queue.' },
+                { target: button('Open the recheck queue'), title: 'Open the recheck queue', body: 'Press Open the recheck queue to see the closing dates waiting to be worked out again.' },
+                { target: button('Run the recheck queue'), title: 'Run the recheck queue', body: 'Press Run the recheck queue to rebuild the queued months that are not locked.' },
+                { target: button('Run the queue, locked months too'), title: 'Locked months too', body: 'For admins. Rebuilds the queued months, locked ones included. Use it only when a locked month must take a correction.' },
+                { target: button('Populate GL backlog'), title: 'Populate GL backlog', body: 'For admins. Posts ledger entries for older sales, purchases, stock, asset and business partner records that have none yet, locked months included. Records already posted are skipped, so it is safe to run again.' },
+                { target: button('Migrate old desktop data'), title: 'Migrate old desktop data', body: 'Desktop app only, for the workspace super admin. Posts ledger entries for records this computer saved before the app had accounting, so totals such as Sales Amount include them. Safe to run again.' },
+                { target: { text: 'What each tool does', within: '.mainview', kind: 'summary' }, title: 'What each tool does', body: 'Open What each tool does for a line on every tool you can use.' },
+            ]),
+            ...inTab('Chart of accounts', [
+                { target: tab('Chart of accounts'), title: 'Chart of accounts', body: 'Every account with its opening balance, debits, credits and closing balance for the dates you pick.' },
+                { target: field('Category'), title: 'Narrow the chart', body: 'Pick a Category or Statement to see part of the chart. Set From and To, or a Quick date, and press Show these dates.' },
+                { target: button('Fold every section'), title: 'Fold sections', body: 'Press Fold every section to see section totals only. Press a section to open it again.' },
+                { target: button('Edit'), data: true, title: 'Edit an account', body: 'Press Edit on an account to rename it or change its category. An account with postings cannot be deleted; stop using it instead.' },
+            ]),
+            ...inTab('General ledger and journals', [
+                { target: tab('General ledger and journals'), title: 'General ledger', body: 'Every posting from every module, and the journal entries typed in here.' },
+                { target: button('New journal entry'), title: 'Post a journal entry', body: '1. Press New journal entry.\n2. Set the Posting date, a Reference and a Description.\n3. Add a line per account with its Debit or Credit; Add a line for more.\n4. Press Post journal entry once debits equal credits. Close and keep what I typed saves your work for later.' },
+                { target: button('Import journal entries'), title: 'Import entries', body: 'Press Download journal template, fill it in, then press Import journal entries. Problem rows are shown before anything posts.' },
+                { target: button('Filters'), title: 'Find a posting', body: 'Press Filters to narrow by date, account, module or reference.' },
+                { target: button('Ledger to Excel'), title: 'Save the ledger', body: 'Press Ledger to Excel or Ledger PDF to save the list as shown.' },
+            ]),
+            ...inTab('Reports', [
+                { target: tab('Reports'), title: 'Reports', body: 'The financial statements, worked out from the ledger for your dates.' },
+                ...inTab('Profit and loss', [{ target: tab('Profit and loss'), title: 'Profit and loss', body: 'Revenue, cost of sales and expenses for the period, and the profit left.' }]),
+                ...inTab('Trial balance', [{ target: tab('Trial balance'), title: 'Trial balance', body: 'Opening balance, debits, credits and closing balance by account.' }]),
+                ...inTab('Balance sheet', [{ target: tab('Balance sheet'), title: 'Balance sheet', body: 'Assets, liabilities and equity at the end of the period.' }]),
+                { target: button('Download Excel'), title: 'Download', body: 'Press Download Excel or Download PDF on any report.' },
+            ]),
+            { target: button('Load again'), section: 'General ledger and journals', title: 'Load again', body: 'Press Load again to read the ledger again with the filters you set.' },
+            { target: button('Stop after this record', 'body'), section: 'Month-end closing', title: 'Stopping a backlog run', body: 'While Populate GL backlog runs, Stop after this record ends it once the record being posted is finished, never halfway. Force stop frees the controls at once; the record being posted still finishes safely.' },
+            { target: button('Download a fresh template', 'body'), title: 'An import was refused', body: 'When a journal import has problems, nothing is posted and each problem is listed. Press Download a fresh template, fix the rows and import again.' },
             guideButton,
         ],
     },
 
+    // Basic HR, for workspaces not moved to HRM.
     employees: {
-        version: 1,
+        version: 2,
         steps: [
-            {
-                title: 'Employees',
-                body: 'Everyone on your staff list, with their department, position and contact details. Payroll and attendance read from this list.',
-            },
-            {
-                target: button('Add Employee'),
-                title: 'Add someone',
-                body: 'Add one person at a time here. Set up departments and positions first so you can choose them on the form.',
-            },
-            {
-                target: button('Import'),
-                title: 'Add many at once',
-                body: 'Import reads an Excel file with one person per row. There is a template to fill in.',
-            },
-            {
-                target: tab('Current'),
-                title: 'Current and dismissed',
-                body: 'People who have left move to Dismissed, so their history and past payslips stay on record.',
-            },
-            {
-                target: button('More filters'),
-                title: 'Find people',
-                body: 'Narrow the list by department, position or hire date, then press Apply filters.',
-            },
+            { title: 'Employees', body: 'Everyone on your staff list, with department, position and contact details. Payroll and attendance read from this list.' },
+            { target: button('Add Employee'), title: 'Add someone', body: '1. Set up departments and positions first.\n2. Press Add Employee.\n3. Fill in their details, department, position, hire date and pay.\n4. Save. Details missing flags anything payroll will need.' },
+            { target: button('Import'), title: 'Add many at once', body: 'Press Import and choose an Excel file with one person per row; there is a template to fill in. Problem rows are shown before anything is saved.' },
+            { target: field('Search by name'), title: 'Find someone', body: 'Search by name, ID, role or phone, and sort the list with the column headings.' },
+            { target: tab('Current'), title: 'Current and dismissed', body: 'Open a person and press Enter a dismissal date when they leave. They move to Dismissed with the reason, and their history and pay slips stay on record.' },
+            { target: button('More filters'), title: 'Narrow the list', body: 'Press More filters for department, position or hire date, then Apply filters.' },
+            { title: 'Changing a record', body: 'Press a person, then Edit. The record is split into parts; change what you need and save, or Discard changes.' },
             guideButton,
         ],
     },
 
     departments: {
-        version: 1,
+        version: 2,
         steps: [
-            {
-                title: 'Departments',
-                body: 'Departments group your staff, for example Kitchen, Bar or Front desk. Payroll and reports can be split by department.',
-            },
-            {
-                target: button('Add Department'),
-                title: 'Add a department',
-                body: 'Give it a name and a short description.',
-            },
-            {
-                target: tab('With people'),
-                title: 'Who works where',
-                body: 'With people lists departments that have staff now. No one now shows the empty ones.',
-            },
-            {
-                target: button('Import'),
-                title: 'Import and export',
-                body: 'Import adds many departments from Excel. Export saves the list.',
-            },
+            { title: 'Departments', body: 'Departments group your staff, for example Kitchen, Bar or Front desk. Payroll and reports can be split by department.' },
+            { target: button('Add Department'), title: 'Add a department', body: 'Press Add Department, give it a name and a short description, and save.' },
+            { target: tab('With people'), title: 'Who works where', body: 'With people lists departments with staff now; No one now shows the empty ones. Press a department to see its staff or rename it.' },
+            { target: button('Import'), title: 'Import and export', body: 'Press Import to add many departments from Excel, or Export to save the list.' },
             guideButton,
         ],
     },
 
     positions: {
-        version: 1,
+        version: 2,
         steps: [
-            {
-                title: 'Positions',
-                body: 'Positions are job titles such as Cook or Accountant. Each employee holds one.',
-            },
-            {
-                target: button('Add Position'),
-                title: 'Add a position',
-                body: 'Name the position. Each employee is given one on their form.',
-            },
-            {
-                target: tab('With people'),
-                title: 'Filled and empty positions',
-                body: 'With people shows positions someone holds now. No one now shows positions that are empty.',
-            },
-            {
-                target: button('Import'),
-                title: 'Import and export',
-                body: 'Import adds many positions from Excel. Export saves the list.',
-            },
+            { title: 'Positions', body: 'Job titles such as Cook or Accountant. Each employee holds one.' },
+            { target: button('Add Position'), title: 'Add a position', body: 'Press Add Position, name it and save. It can then be picked on an employee\u2019s form.' },
+            { target: tab('With people'), title: 'Filled and empty', body: 'With people shows positions someone holds now; No one now shows the empty ones.' },
+            { target: button('Import'), title: 'Import and export', body: 'Press Import to add many positions from Excel, or Export to save the list.' },
             guideButton,
         ],
     },
 
     attendance: {
-        version: 1,
+        version: 2,
         steps: [
-            {
-                title: 'Attendance',
-                body: 'Attendance records the days each person worked in a month. Payroll uses these days to work out pay.',
-            },
-            {
-                target: button('Post attendance'),
-                title: 'Post a month',
-                body: 'Choose the file from your clock, or fill in the template by hand. Each month is posted once, and may need approval before payroll can use it.',
-            },
-            {
-                target: tab('Posted'),
-                title: 'Posted and waiting',
-                body: 'Posted months are ready for payroll. Waiting for approval, Approved and Rejected show postings that are still being checked.',
-            },
-            {
-                target: button('More filters'),
-                title: 'Find a month',
-                body: 'Narrow the list by month, department or people with no pay.',
-            },
-            {
-                target: button('Export'),
-                title: 'Export',
-                body: 'Saves the postings on screen as a spreadsheet. Open a month and press Export to get each person in it.',
-            },
+            { title: 'Attendance', body: 'The days each person worked in a month. Payroll uses these days to work out pay.' },
+            { target: button('Post attendance'), title: 'Post a month', body: '1. Press Post attendance and pick the month and posting date.\n2. Choose the Excel or CSV file from your clock, or fill in the template.\n3. Check the people in the file: days worked against expected days, and anyone that needs a look.\n4. Post it. It may need approval before payroll can use it.' },
+            { target: tab('Posted'), title: 'Posted and waiting', body: 'Posted months are ready for payroll. Waiting for approval, Approved and Rejected show postings still being checked. Approvers press Approve or reject.' },
+            { title: 'Correcting a month', body: 'Open a month to see each person\u2019s days, hours and pay. Recount hours works them out again; Open in Payroll goes straight to paying it.' },
+            { target: button('More filters'), title: 'Find a month', body: 'Press More filters for month, department or people with no pay. Clear the filters puts them back.' },
+            { target: button('Export'), title: 'Export', body: 'Press Export to save the list. Inside a month, Export gives each person in it.' },
             guideButton,
         ],
     },
 
     payroll: {
-        version: 1,
+        version: 2,
         steps: [
-            {
-                title: 'Payroll',
-                body: 'Payroll turns posted attendance into pay slips for each month.',
-            },
-            {
-                target: button('Open Attendance'),
-                title: 'Attendance comes first',
-                body: 'A month needs its attendance posted before you can pay it.',
-            },
-            {
-                target: tab('Pay slips'),
-                title: 'Pay slips',
-                body: 'Every saved pay slip, by person and month. Open one to print it or save it as a PDF.',
-            },
-            {
-                target: tab('Months'),
-                title: 'Months',
-                body: 'Each paid month with its totals, ready to check against what was posted to the ledger.',
-            },
-            {
-                target: button('Print or export'),
-                title: 'Print or export',
-                body: 'Print or export what is on screen.',
-            },
+            { title: 'Payroll', body: 'Payroll turns posted attendance into pay slips for each month.' },
+            { target: button('Open Attendance'), title: 'Attendance comes first', body: 'A month needs its attendance posted first. Press Open Attendance to post it.' },
+            { title: 'Paying a month', body: '1. Pick the month and press Work out pay.\n2. Check each person: days worked, pay for days, additions, deductions and debt due.\n3. Change the days, add or take off an amount, or mark someone Not paid this month.\n4. Save. The pay slips are kept and posted to the accounts.' },
+            { target: tab('Pay slips'), title: 'Pay slips', body: 'Every saved pay slip by person and month. Search by name, ID, position or bank; open one to print it or save it as a PDF.' },
+            { target: tab('Months'), title: 'Months', body: 'Each paid month with its totals, to check against what was posted to the ledger.' },
+            { target: button('Print or export'), title: 'Print or export', body: 'Press Print or export to save what is on screen.' },
             guideButton,
         ],
     },
 
     hrm: {
-        version: 1,
+        version: 2,
+        page: pageTitle('HR dashboard'),
         steps: [
+            { title: 'HRM', body: 'HRM covers your staff from hiring to payroll. Each part has its own page in the side menu, each with its own tour, and you only see the pages your HR access allows.' },
+            { common: true, target: 'nav.nav-list', title: 'The HRM pages', body: 'Press a page in the side menu to open it: My HR, Employees, HR lists, Attendance, Approvals, Leave, Payroll, Loans, Salary and tax and HR access, as your access allows.' },
+            { target: button('Staff'), title: 'Quick links', body: 'Press a figure to jump to staff, attendance, leave, payroll or loans owed.' },
+            { target: heading('Net pay by month'), title: 'Net pay by month', body: 'The total paid each month. Press Show as a table for the same figures as numbers.' },
+            { target: heading('Away today'), title: 'Away today', body: 'People on leave or off today, so you can plan the day.' },
+            { target: heading('Recent activity'), title: 'Recent activity', body: 'The latest HR changes. The Audit log lists every change with who made it.' },
             {
-                title: 'HRM',
-                body: 'HRM covers your staff from hiring to payroll: employee files, attendance, leave, payroll, loans and appraisals. Each part has its own page in the side menu.',
-            },
-            {
-                target: 'nav.nav-list',
-                title: 'The HRM pages',
-                body: 'Employees, HR lists, Attendance, Leave, Payroll and the other HRM pages are listed in the side menu. What you see depends on your HR access.',
-            },
-            {
-                target: button('Staff'),
-                title: 'Quick links',
-                body: 'Jump straight to staff, attendance, leave, payroll or loans owed.',
-            },
-            {
-                target: heading('Net pay by month'),
-                title: 'Net pay by month',
-                body: 'The total paid each month. Show as a table gives the same figures as numbers.',
-            },
-            {
-                target: heading('Away today'),
-                title: 'Away today',
-                body: 'People on leave or off today, so you can plan the day.',
-            },
-            {
-                target: heading('Recent activity'),
-                title: 'Recent activity',
-                body: 'The latest HR changes. The Audit log lists every change with who made it.',
-            },
-            {
+                onlyIf: { text: 'HR lists', within: 'nav.nav-list', kind: 'a, button' },
                 title: 'Setting up HRM',
-                body: 'Start in HR lists: departments, positions, work locations, levels, banks, document types, leave types and public holidays. Then add employees, post attendance and run payroll.',
+                body: '1. HR lists: departments, positions, work locations, levels, banks, document types, leave types and public holidays.\n2. Salary and tax: the salary split, pension and PAYE bands, and a structure per level.\n3. Employees: add your staff.\n4. Attendance settings, then import the clock file each month.\n5. Payroll: make a run.',
             },
+            guideButton,
+        ],
+    },
+
+    // One tour per HRM page. GuideContext picks 'hrm-<tab>' from ?tab=.
+    'hrm-me': {
+        version: 2,
+        page: pageTitle('My HR'),
+        steps: [
+            { title: 'My HR', body: 'Your own HR record: details, payslips, attendance, leave, loans and pension. Only you see these here.' },
+            ...inTab('My record', [{ target: tab('My record'), title: 'My record', body: 'Your details as HR holds them, your salary breakdown and the documents HR filed for you. Ask HR if anything is wrong.' }]),
+            ...inTab('Payslips', [{ target: tab('Payslips'), title: 'Payslips', body: 'Every payslip paid to you. Open one to print it or save it as a PDF.' }]),
+            ...inTab('Attendance', [{ target: tab('Attendance'), title: 'Attendance', body: 'Your days present, late and on leave each month, as payroll will use them.' }]),
+            ...inTab('Leave', [{ target: tab('Leave'), title: 'Ask for leave', body: 'Press File leave, pick the leave type, first and last day and a reason, then Send the request. Follow it here until it is approved.' }]),
+            ...inTab('Loans', [{ target: tab('Loans'), title: 'Ask for a loan', body: 'Press File a loan, pick loan or advance, the amount and how many months to repay, then Send for approval. See what is left to repay here.' }]),
+            ...inTab('Pension', [{ target: tab('Pension'), title: 'Pension', body: 'What was taken for your pension each month, and what the company added.' }]),
+            {
+                target: { text: 'Your login is not linked', within: '.mainview', kind: '.ux-empty strong' },
+                title: 'Not linked yet',
+                body: 'Ask HR to put your staff number or email ID on your employee record. Your payslips and requests show here after that.',
+            },
+            {
+                target: { text: 'My HR is for staff', within: '.mainview', kind: '.ux-empty strong' },
+                title: 'Not linked yet',
+                body: 'Ask HR to put your staff number or email ID on your employee record. Your payslips and requests show here after that.',
+            },
+            {
+                target: { text: 'Your sign-in is not linked', within: '.mainview', kind: '.ux-empty strong' },
+                title: 'Link your own record',
+                body: '1. Open the Employees page.\n2. Open your own employee record, or add one if you have none.\n3. Put your sign-in ID in its Email ID and save.\nMy HR then shows your record, payslips, attendance, leave, loans and pension. Anyone who can edit employees can do this for you.',
+            },
+            guideButton,
+        ],
+    },
+
+    'hrm-employees': {
+        version: 2,
+        page: pageTitle('Employees'),
+        steps: [
+            { title: 'Employees', body: 'Every employee file: personal details, job, pay, bank, documents and appraisals.' },
+            { target: button('Add employee'), title: 'Add an employee', body: '1. Press Add employee.\n2. Identity: name, gender, date of birth, phone, emails and the Email ID they sign in with.\n3. Placement: department, position, level, housing cost level and work location, from HR lists.\n4. Employment: date joined, status and shift.\n5. Pay and bank: bank, account number and name, and when PAYE and pension start.\n6. Guarantor and first salary, then save.' },
+            { target: button('Import'), title: 'Import employees', body: 'Press Import and choose a spreadsheet. Problem rows are shown before anything is saved.' },
+            { target: button('Export'), title: 'Export', body: 'Press Export to save the list as shown.' },
+            ...inTab('Working here', [{ target: tab('Working here'), title: 'Working here', body: 'Staff currently employed. Press a name to open their file and change it, add documents or record that they left.' }]),
+            { target: tab('Details', '.hrm-panel'), section: 'Employee file', title: 'Details', body: 'Identity, placement, employment, bank and guarantor. Press Edit, change what you need and save.' },
+            { target: tab('Salary', '.hrm-panel'), section: 'Employee file', title: 'Salary', body: 'What this person is paid: the structure from their level, any exception, and the breakdown payroll uses. Press Add a row for a new salary from a start date, or Correct on a row to fix it with a reason. Old rows stay, so pay history stays right.' },
+            { target: tab('Pay history', '.hrm-panel'), section: 'Employee file', title: 'Pay history', body: 'Every payroll month they were on, newest first. Months not yet approved can still change. Export saves it.' },
+            { target: tab('Documents', '.hrm-panel'), section: 'Employee file', title: 'Their documents', body: 'Contracts, IDs and other files for this person, with expiry dates. Add one or replace an old one here.' },
+            { target: tab('Appraisals', '.hrm-panel'), section: 'Employee file', title: 'Their appraisals', body: 'Reviews for this person with ratings and the next appraisal date. Add a new one here.' },
+            { target: tab('Sign-in', '.hrm-panel'), section: 'Employee file', title: 'Sign-in', body: 'The login linked to this file and what it can do in HRM. Send the setup link again if they never set their password.' },
+            { target: button('Add a photo', '.hrm-panel'), section: 'Employee file', title: 'Photo', body: 'Press Add a photo to put their picture on the file.' },
+            { target: button('Edit', '.hrm-panel'), section: 'Employee file', title: 'Edit the file', body: 'Press Edit, change any part of the file and save.' },
+            { target: button('Export their records', '.hrm-panel'), section: 'Employee file', title: 'Export their records', body: 'Press Export their records to save everything held on this person in one file, removed documents included.' },
+            { target: button('Record exit', '.hrm-panel'), section: 'Employee file', title: 'Record exit', body: 'When someone leaves, press Record exit, give the date and reason, and press Record the exit. From that date they cannot sign in, lose their permissions and drop out of payroll runs. End any open till session of theirs first.' },
+            { target: button('Undo the exit', '.hrm-panel'), section: 'Employee file', title: 'Undo the exit', body: 'Press Undo the exit if an exit was recorded by mistake or they came back.' },
+            { target: button('Delete', '.hrm-panel'), section: 'Employee file', title: 'Delete', body: 'For HR super admins. Only a file with nothing pointing at it, such as one added by mistake, can be deleted. Anyone with salary rows, documents, appraisals, a sign-in or other history is refused; record an exit for them instead.' },
+            ...inTab('Left', [{ target: tab('Left'), title: 'Left', body: 'People who have left. Their records stay for payroll history and audits.' }]),
+            ...inTab('Archived', [{ target: tab('Archived'), title: 'Archived', body: 'Files put away, such as ones made by mistake. Nothing is deleted.' }]),
+            ...inTab('Documents', [{ target: tab('Documents'), title: 'Documents', body: 'Every document filed across your staff. Filter by Type or Expiry to find contracts or IDs running out.' }]),
+            ...inTab('Appraisals', [{ target: tab('Appraisals'), title: 'Appraisals', body: 'Reviews by Rating and the Next appraisal date. Tick Show earlier appraisals too for the history.' }]),
+            guideButton,
+        ],
+    },
+
+    'hrm-lists': {
+        version: 2,
+        page: pageTitle('HR lists'),
+        steps: [
+            { title: 'HR lists', body: 'The lists the rest of HRM picks from. Fill these before adding employees.' },
+            { target: button('Add'), title: 'Add to a list', body: '1. Open the list with its tab.\n2. Press Add.\n3. Fill in the name and the details that list asks for.\n4. Press Save.\nEntries in use are archived rather than deleted; tick Show archived to see them.' },
+            ...inTab('Departments', [{ target: tab('Departments'), title: 'Departments', body: 'Departments, each with an optional parent department and location.' }]),
+            ...inTab('Positions', [{ target: tab('Positions'), title: 'Positions', body: 'Job titles. Each employee holds one.' }]),
+            ...inTab('Work locations', [{ target: tab('Work locations'), title: 'Work locations', body: 'Where staff work, with the city. Attendance rules and HR access can differ by location.' }]),
+            ...inTab('Levels', [{ target: tab('Levels'), title: 'Levels', body: 'Grade levels. Salary structures in Salary and tax are set per level.' }]),
+            ...inTab('Housing cost levels', [{ target: tab('Housing cost levels'), title: 'Housing cost levels', body: 'Used to work out rent relief for PAYE.' }]),
+            ...inTab('Banks', [{ target: tab('Banks'), title: 'Banks', body: 'Banks salaries are paid into, with their CBN code.' }]),
+            ...inTab('Document types', [{ target: tab('Document types'), title: 'Document types', body: 'Kinds of documents you file, such as an offer letter or ID.' }]),
+            ...inTab('Leave types', [{ target: tab('Leave types'), title: 'Leave types', body: 'Annual, sick and other leave, with the most days a year, the months of service needed and how it counts.' }]),
+            ...inTab('Public holidays', [{ target: tab('Public holidays'), title: 'Public holidays', body: 'Days nobody is expected at work, by Year. Attendance and leave skip them.' }]),
+            guideButton,
+        ],
+    },
+
+    'hrm-attendance': {
+        version: 2,
+        page: pageTitle('Attendance'),
+        steps: [
+            { title: 'Attendance', body: 'Clock-in records by month. Payroll uses the months for absences, lateness and penalties.' },
+            ...inTab('Settings', [
+                { target: tab('Settings'), title: 'Set the rules first', body: 'Pick the location under Settings for, or leave the default for every location.' },
+                { target: heading('The month and the day'), title: 'The month and the day', body: 'The day a month starts, and the hours for a full, three-quarter and half day.' },
+                { target: heading('Grace'), title: 'Grace', body: 'Minutes of grace and how many days a month each is allowed before a penalty.' },
+                { target: heading('Off days and shifts'), title: 'Off days and shifts', body: 'Off days, the latest clock-in and earliest clock-out for each shift, and how many late or early days are allowed.' },
+                { target: heading('Penalties'), title: 'Penalties', body: 'The amount taken when an allowance is used up. Penalty rules below adds your own.' },
+                { target: heading("The clock's file"), title: 'Your clock file', body: 'Tell it which columns your clocking machine exports, then press Save the settings.' },
+            ]),
+            ...inTab('Uploads', [
+                { target: tab('Uploads'), title: 'Uploads', body: 'Every clock file imported, by Month.' },
+                { target: button('Import a clock file'), title: 'Import a clock file', body: '1. Press Import a clock file.\n2. Pick the Location and choose the file.\n3. Press Check the file; problems are shown before anything is saved.\n4. Save it. Punches are matched to staff by their biometric ID.' },
+                { target: button('Import a summary'), title: 'Import a summary', body: 'Already have days worked per person? Press Import a summary and bring in the month\u2019s totals instead.' },
+            ]),
+            ...inTab('Months', [{ target: tab('Months'), title: 'Months', body: 'Each person\u2019s month: full, three-quarter and half days, single punches, late, early, leave and penalties. Press Days to see the day-by-day record. Export saves it.' }]),
+            ...inTab('Offsite', [
+                { target: tab('Offsite'), title: 'Offsite', body: 'Clock-outs made away from the office, such as site visits.' },
+                { target: button('Record one'), title: 'Record an offsite clock-out', body: 'Press Record one, pick the employee, date, time they finished and where, add a note, then Save. It goes for approval.' },
+            ]),
+            guideButton,
+        ],
+    },
+
+    'hrm-approvals': {
+        version: 2,
+        page: pageTitle('Approvals'),
+        steps: [
+            { title: 'Approvals', body: 'Everything waiting for your decision. You only see what your HR access lets you approve.' },
+            ...inTab('Leave', [{ target: tab('Leave'), title: 'Leave', body: 'Leave requests waiting for you. Open one, check the dates and balance, then approve or decline it with a note.' }]),
+            ...inTab('Loans', [{ target: tab('Loans'), title: 'Loans', body: 'Loan and advance requests. Open one to see the amount, monthly repayment and what is left, then decide.' }]),
+            ...inTab('Offsite clock-outs', [{ target: tab('Offsite clock-outs'), title: 'Offsite clock-outs', body: 'Clock-outs made away from the office, by Month. Approve the ones you agree with.' }]),
+            guideButton,
+        ],
+    },
+
+    'hrm-leave': {
+        version: 2,
+        page: pageTitle('Leave'),
+        steps: [
+            { title: 'Leave', body: 'Leave requests from filing to approval. Leave types and their days come from HR lists.' },
+            { target: button('File leave'), title: 'File leave for someone', body: '1. Press File leave.\n2. Pick the employee and leave type.\n3. Set the first and last day and a reason.\n4. Press Send the request. It then goes through the approval steps.' },
+            ...inTab('Waiting for me', [{ target: tab('Waiting for me'), title: 'Waiting for me', body: 'Requests that need your decision now. Open one to approve or decline it.' }]),
+            ...inTab('All requests', [{ target: tab('All requests'), title: 'All requests', body: 'Every request with its status. Use Show to pick which.' }]),
+            ...inTab('My leave', [{ target: tab('My leave'), title: 'My leave', body: 'Your own leave requests and where each one is: waiting, approved or turned down.' }]),
+            { target: button('Ask for leave'), title: 'Ask for leave', body: '1. Press Ask for leave.\n2. Pick the leave type, the first and last day, and give a reason.\n3. Send the request. It shows under My leave until it is decided.' },
+            { target: button('Export'), title: 'Export', body: 'Press Export to save the list as shown.' },
+            guideButton,
+        ],
+    },
+
+    'hrm-payroll': {
+        version: 2,
+        page: pageTitle('Payroll'),
+        steps: [
+            { title: 'Payroll', body: 'Monthly pay runs: work out pay, check it, approve it and post it to the ledger. Each stage needs its own HR access, so you may see only some of them.' },
+            { target: button('New run'), title: 'Make a pay run', body: '1. Press New run.\n2. Pick the Month and Location.\n3. Press Make the run. Salaries, allowances, attendance, loans, pension and PAYE are worked out.\n4. Open the run, check each line, then send it for approval and post it.' },
+            ...inTab('Runs', [{ target: tab('Runs'), title: 'Runs', body: 'Each run with its month, location, people, net pay and status. Open one to review and move it on.' }]),
+            ...inTab('Payslips', [{ target: tab('Payslips'), title: 'Payslips', body: 'Pick From, To, Location or Department and press Show the payslips. Open PDF to print one; Export saves the list.' }]),
+            ...inTab('Allowances', [
+                { target: tab('Allowances'), title: 'Allowances', body: 'Extras and deductions on top of salary.' },
+                { target: button('New allowance'), title: 'Add an allowance', body: 'Press New allowance. Name it, choose how it is worked out and the amount, when it is paid and who gets it, then Save the allowance.' },
+                { target: heading('Paid once a year'), title: 'Paid once a year', body: 'Yearly allowances by Year. Record one paid outside payroll keeps the totals right.' },
+            ]),
+            ...inTab('Pension', [{ target: tab('Pension'), title: 'Pension', body: 'Pick the dates and filters and press Show the report for pension owed and remitted.' }]),
+            ...inTab('Before HRM', [{ target: tab('Before HRM'), title: 'Before HRM', body: 'Pay from before you used HRM, so year-to-date PAYE comes out right.' }]),
+            ...inTab('Settings', [{ target: tab('Settings'), title: 'Settings', body: 'How pay is worked out, the payslip note, whether PAYE and pension are taken, and emailing payslips after final approval. Save the settings.' }]),
+            guideButton,
+        ],
+    },
+
+    'hrm-loans': {
+        version: 2,
+        page: pageTitle('Loans'),
+        steps: [
+            { title: 'Loans and advances', body: 'Money lent to staff and how it is paid back. Repayments come off payroll each month.' },
+            { target: button('File a loan'), title: 'File a loan or advance', body: '1. Press File a loan.\n2. Pick the employee and the Kind.\n3. Enter the amount, any interest, the months to repay and the first month taken from pay.\n4. Press Send for approval.' },
+            ...inTab('Waiting for me', [{ target: tab('Waiting for me'), title: 'Waiting for me', body: 'Loan requests that need your decision.' }]),
+            ...inTab('All loans', [{ target: tab('All loans'), title: 'All loans', body: 'Every loan with the amount, monthly repayment and what is left.' }]),
+            ...inTab('My loans', [{ target: tab('My loans'), title: 'My loans', body: 'Your own loans and advances: what you asked for, what was approved and what is left to repay.' }]),
+            { target: button('Ask for a loan'), title: 'Ask for a loan', body: '1. Press Ask for a loan.\n2. Pick loan or advance, the amount and how many months to repay.\n3. Send it for approval. It shows under My loans.' },
+            { target: button('Export'), title: 'Export', body: 'Press Export to save the list as shown.' },
+            guideButton,
+        ],
+    },
+
+    'hrm-salary': {
+        version: 2,
+        page: pageTitle('Salary and tax'),
+        steps: [
+            { title: 'Salary and tax', body: 'How gross pay is split, the pension formulas, the PAYE bands and the salary for each level. You see the parts your HR access allows.' },
+            ...inTab('Components, pension and bands', [
+                { target: heading('How a gross is split'), title: 'How a gross is split', body: 'Set each part of a gross salary, such as basic, housing and transport, and how it is worked out. Press Save the components.' },
+                { target: heading('Pension formulas'), title: 'Pension formulas', body: 'The employee and company pension each month. Press Save the formulas.' },
+                { target: heading('PAYE bands'), title: 'PAYE bands', body: 'The tax bands and rates for a year. Add a band or Remove one, set the most rent relief, then Save the bands.' },
+                { target: button('Recompute now'), title: 'Recompute saved salaries', body: 'After changing the rules, press Recompute now to apply them to saved salaries. Posted runs stay as they were.' },
+            ]),
+            ...inTab('Work out PAYE', [{ target: tab('Work out PAYE'), title: 'Try a salary', body: 'Type a monthly gross, pick a housing cost level and press Work it out to see the split, pension and tax before saving anything.' }]),
+            ...inTab('Structures by level', [{ target: button('Add a structure'), title: 'Salary by level', body: 'Press Add a structure, pick the Level, the date it starts From and the monthly gross, then Save. New staff on that level start from it.' }]),
+            ...inTab('Exceptions', [{ target: button('Add an exception'), title: 'Exceptions', body: 'Someone paid differently from their level? Press Add an exception, pick the employee, enter their monthly gross and a note, then Save.' }]),
+            guideButton,
+        ],
+    },
+
+    'hrm-access': {
+        version: 2,
+        page: pageTitle('HR access'),
+        steps: [
+            { title: 'HR access', body: 'Who can see and do what in HRM. Only people allowed to manage access can change it.' },
+            ...inTab('Who holds what', [
+                { target: tab('Who holds what'), title: 'Who holds what', body: 'Each person with their templates, extra permissions and locations.' },
+                { target: button('Change'), data: true, title: 'Change someone\u2019s access', body: 'Press Change on a person, tick their templates and any extra permissions, pick the locations they cover, then save.' },
+            ]),
+            ...inTab('Templates', [
+                { target: tab('Templates'), title: 'Templates', body: 'Ready-made sets of permissions, such as HR admin or department manager.' },
+                { target: button('Add a template'), title: 'Add a template', body: 'Press Add a template, name it and tick its permissions. The Permission matrix shows every template side by side; Put default permissions back resets the built-in ones.' },
+            ]),
+            ...inTab('Networks', [{ target: tab('Networks'), title: 'Workplace networks', body: 'Turn on Only from these networks and list the office addresses, so HRM opens only from work. Press Save the list.' }]),
+            ...inTab('Two-step sign-in', [{ target: tab('Two-step sign-in'), title: 'Two-step sign-in', body: 'Tick the roles that must use a code from an authenticator app, then Save. Who has it set up lists each person\u2019s device.' }]),
+            ...inTab('Security', [{ target: tab('Security'), title: 'Security', body: 'Failed sign-ins with where they came from. Block an address to stop it, and see what else came from it.' }]),
+            ...inTab('Audit log', [{ target: tab('Audit log'), title: 'Audit log', body: 'Every HR change. Filter by Who, Action and dates, then Apply filters.' }]),
+            ...inTab('Security', [{ target: button('Block an address'), title: 'Block an address', body: 'Press Block an address, type the address and a reason, and press Block it. Sign-ins from it are refused. Press Unblock on a blocked address to let it in again.' }]),
             guideButton,
         ],
     },
 
     inventory: {
-        version: 1,
+        version: 2,
         steps: [
-            {
-                title: 'Inventory',
-                body: 'Inventory tracks every product in every place: what came in, what went out, and what is left.',
-            },
-            {
-                target: tab('Units and settings'),
-                title: 'Start with units and settings',
-                body: 'Set up units of measure, such as pieces or crates, and product categories before adding products.',
-            },
-            {
-                target: tab('Products'),
-                title: 'Products',
-                body: 'Add products here with their unit, category, cost and price.',
-            },
-            {
-                target: tab('Stock'),
-                title: 'Stock',
-                body: 'How much of each product is in each place right now.',
-            },
-            {
-                target: tab('Movements'),
-                title: 'Movements',
-                body: 'Every change to stock, with the record that caused it: a sale, a purchase, a transfer or an adjustment.',
-            },
-            {
-                target: tab('Adjustments'),
-                title: 'Adjustments and transfers',
-                body: 'Adjustments correct stock for damage or loss. Transfer orders move stock between places.',
-            },
-            {
-                target: tab('Reconciliation'),
-                title: 'Count your stock',
-                body: 'Count what is on the shelf and compare it with what the system expects. Posting a count adjusts the difference.',
-            },
-            {
-                target: button('Opening stock'),
-                title: 'The period at a glance',
-                body: 'Opening stock, purchases, sales, transfers and adjustments add up to closing stock. Press a figure to see its records.',
-            },
-            {
-                target: heading('Running low'),
-                title: 'Running low and expiring',
-                body: 'Products below their reorder level, and batches close to expiry when expiry tracking is turned on in Settings.',
-            },
+            { title: 'Inventory', body: 'Inventory tracks every product in every place: what came in, what went out, and what is left.' },
+            { target: field('From'), title: 'Dates and filters', body: 'Set From and To, and pick a Place, Type or Product. Press Apply filters; Reset clears them. Every tab follows these.' },
+            ...inTab('Overview', [
+                { target: tab('Overview'), title: 'Overview', body: 'Opening stock, purchases, sales, transfers, adjustments, production and closing stock for the period. Press a figure to list its records.' },
+                { target: heading('Transactions'), title: 'Transactions', body: 'Every stock movement in the period. Press Download as PDF or Export to save it.' },
+                { target: heading('Charts and insights'), title: 'Charts and insights', body: 'Pick 7, 30 or 90 days. See stock value by day, place and category, best sellers, items that did not sell, running low, expiring and below zero.' },
+                { target: button('Count stock'), title: 'Count stock', body: 'Press Count stock to start a count. It opens Reconciliation.' },
+            ]),
+            ...inTab('Units and settings', [
+                { target: tab('Units and settings'), title: 'Set this up first', body: 'Units and stock rules come before products.' },
+                { target: heading('Units of measure'), title: 'Units of measure', body: '1. Press Add a unit.\n2. Give it a code and name, such as CRT, Crate.\n3. If it holds a number of another unit, pick that unit and how many.\n4. Press Save the units.' },
+                { target: heading('Stock control'), title: 'Stock control', body: 'Tick Track expiry dates to be asked for them when receiving, Allow first expiring, first out, set the warning days and the daily stock alert email. Press Save the settings.' },
+                { target: heading('Places and categories'), title: 'Places and categories', body: 'Which places sell and receive purchases, and which categories each holds. Press Open Settings to change them.' },
+            ]),
+            ...inTab('Products', [
+                { target: tab('Products'), title: 'Products', body: 'Your product list with cost, price, units and restock level. Press a product to change it.' },
+                { target: button('New product'), title: 'Add a product', body: '1. Press New product.\n2. What it is: name, kind, category, the units it is sold in and bought in, and a barcode if it has one.\n3. Prices: sales price, VIP and short rest prices if you use them, cost price and VAT.\n4. Stock: restock at, how many to order, where it is received and a preferred vendor.\n5. Production, if you make it, and a picture.\n6. Press Add the product.' },
+                { target: button('Import'), title: 'Import products', body: 'Press Import and choose a spreadsheet. Problem rows are shown before anything is saved.' },
+                { target: button('Print barcodes'), title: 'Barcodes, price list, menu', body: 'Press Print barcodes for labels, Price list as PDF for a price list, or Menu QR codes for a public menu people open on their phone.' },
+            ]),
+            ...inTab('Stock', [
+                { target: tab('Stock'), title: 'Stock', body: 'What is in each place now, per product. Pick a Category to narrow it.' },
+                { target: button('Choose the columns'), title: 'Columns and export', body: 'Press Choose the columns to pick the places and figures shown, then Export to Excel.' },
+                { target: button('New transfer order'), title: 'Move stock between places', body: '1. Press New transfer order.\n2. Pick From, To and the Date.\n3. Add a line per product with how many move.\n4. Press Save as a draft, or Approve and post if you may approve it.' },
+            ]),
+            ...inTab('Movements', [
+                { target: tab('Movements'), title: 'Movements', body: 'Every movement. Pick a Kind to trace how a quantity came about.' },
+                { target: button('Look for duplicates'), title: 'Look for duplicates', body: 'Press Look for duplicates to list movements that look recorded twice, then check each one.' },
+            ]),
+            ...inTab('Adjustments', [
+                { target: tab('Adjustments'), title: 'Adjustments', body: 'Corrections to stock. Past adjustments lists them, Requests holds those waiting for approval.' },
+                { target: button('New adjustment'), title: 'Correct a quantity', body: '1. Press New adjustment.\n2. Choose what you are entering, the Date, a Reason and the Category.\n3. Type the products and quantities, add Notes.\n4. Save. It may need approval before stock changes.' },
+            ]),
+            ...inTab('Transfer orders', [
+                { target: tab('Transfer orders'), title: 'Transfer orders', body: 'Stock on its way between places. Open one to approve it, post it or receive it at the other end. Earlier transfers holds the finished ones.' },
+            ]),
+            ...inTab('Production', [
+                { target: tab('Production'), title: 'Production', body: 'Turn ingredients into products, and write off damaged or lost stock.' },
+                { target: button('New production order'), title: 'Make something', body: '1. Press New production order.\n2. Pick what it Makes and How many.\n3. Choose where the components come from and where finished goods go.\n4. Check What it uses, then Save the draft. Post it when the batch is made.' },
+                ...inTab('Damage and loss', [{ target: button('Write off stock'), title: 'Write off stock', body: 'Press Write off stock for broken, spoiled or missing items, with the quantity and a reason.' }]),
+            ]),
+            ...inTab('Reconciliation', [
+                { target: tab('Reconciliation'), title: 'Reconciliation', body: 'Count what is on the shelf and compare it with what the system expects.' },
+                { target: field('Date'), title: 'Count and save', body: '1. Pick the Date and Category.\n2. Type what you counted for each product.\n3. Add photos of the count if you like.\n4. Press Save the count. Differences are worked out for you.' },
+                { target: button('Reports'), title: 'Count reports', body: 'Press Reports to see past counts and the differences they found.' },
+            ]),
+            { target: button('Download the sheet'), section: 'Reconciliation', title: 'Count on paper', body: 'Press Download the sheet to print the products for this place, count them, then type the counts here.' },
+            { target: button('Withdraw', 'body'), section: 'Transfer orders', title: 'Withdraw a transfer', body: 'While your transfer order is waiting, press Withdraw and give a note to take it back. Nothing moves.' },
+            { target: button('See the stock lines', 'body'), section: 'Transfer orders', title: 'See the stock lines', body: 'On a posted transfer, press See the stock lines to list the stock that left one place and arrived at the other.' },
+            { target: button('Turn it down', 'body'), section: 'Transfer orders', title: 'Turn down a transfer', body: 'An approver can turn a transfer down with a note saying why. The person who asked sees the note.' },
             guideButton,
         ],
     },
 
     assets: {
-        version: 1,
+        version: 2,
         steps: [
-            {
-                title: 'Assets',
-                body: 'The register of what your business owns, such as equipment and vehicles, with depreciation worked out each month.',
-            },
-            {
-                target: button('New asset'),
-                title: 'Add an asset',
-                body: 'Record what it cost, when it was bought, how long it will last and what it will be worth at the end.',
-            },
-            {
-                target: tab('Groups'),
-                title: 'Groups',
-                body: 'Groups set the depreciation method, useful life and residual value for a type of asset. Set them up first so each new asset picks them up.',
-            },
-            {
-                target: button('Run depreciation'),
-                title: 'Run depreciation',
-                body: 'Posts every month that is due, for every asset in use. Months already posted are skipped, so running it twice posts nothing new.',
-            },
-            {
-                target: tab('Disposals'),
-                title: 'Disposals',
-                body: 'Selling or writing off an asset is recorded here, and the gain or loss is posted.',
-            },
-            {
-                target: tab('Requests'),
-                title: 'Requests',
-                body: 'Changes waiting for approval, if your approval rules ask for it.',
-            },
-            {
-                target: button('Register as PDF'),
-                title: 'Asset register',
-                body: 'Print the full register with cost, depreciation so far and book value.',
-            },
+            { title: 'Assets', body: 'The register of what your business owns, such as equipment and vehicles, with depreciation worked out each month.' },
+            ...inTab('Groups', [
+                { target: tab('Groups'), title: 'Start with groups', body: 'A group sets the depreciation method, useful life and accounts for every asset in it.' },
+                { target: button('New group'), title: 'Add a group', body: '1. Press New group.\n2. Name it, pick the Method, useful life in months or a yearly rate, and the residual value.\n3. Pick the asset, depreciation, vendor, gain and loss accounts.\n4. Press Save group.' },
+            ]),
+            { target: button('New asset'), title: 'Add an asset', body: '1. Press New asset.\n2. The asset: name, group, serial number, where it is, who looks after it and the vendor.\n3. Cost and payment: date bought, cost, how much was paid and from which account.\n4. Depreciation comes from the group; change it here if this asset differs.\n5. Press Save draft, then post it.' },
+            { target: button('Run depreciation'), title: 'Run depreciation', body: 'At month end press Run depreciation, pick the Up to date, check how many assets it covers, then press Approve and post.' },
+            { target: button('Export'), title: 'Export and register', body: 'Press Export for a spreadsheet, or Register as PDF for the full register.' },
+            ...inTab('Assets', [{ target: tab('Assets'), title: 'Assets', body: 'Each asset with its cost, depreciation so far and value now. Open one to post, move or dispose of it.' }]),
+            ...inTab('Depreciation', [{ target: tab('Depreciation'), title: 'Depreciation', body: 'Each depreciation run and what it posted.' }]),
+            ...inTab('Disposals', [{ target: tab('Disposals'), title: 'Disposals', body: 'Assets sold or written off, with the gain or loss posted.' }]),
+            ...inTab('Requests', [{ target: tab('Requests'), title: 'Requests', body: 'Asset postings waiting for approval. Open one to approve or decline it.' }]),
+            { target: button('Post depreciation', 'body'), section: 'An asset', title: 'Post depreciation', body: 'Open an asset in use and press Post depreciation to post its depreciation for the period. The book value drops by that amount.' },
+            { target: button('Pay the vendor', 'body'), section: 'An asset', title: 'Pay the vendor', body: 'When an asset was bought on credit, press Pay the vendor, pick the payment method and amount, and post it. What is still owed shows on the asset.' },
             guideButton,
         ],
     },
 
     sales: {
-        version: 1,
+        version: 2,
         steps: [
-            {
-                title: 'Sales',
-                body: 'Sales holds each day\'s takings, rentals, debts and invoices, and posts them to the ledger.',
-            },
-            {
-                target: button('Post a sales day'),
-                title: 'Post a sales day',
-                body: 'Record a day\'s sales with how they were paid: cash, bank or debt.',
-            },
-            {
-                target: tab('Sales days'),
-                title: 'Sales days',
-                body: 'Every sales day posted, with its totals and who posted it.',
-            },
-            {
-                target: tab('Debt recovery'),
-                title: 'Debt recovery',
-                body: 'Money still owed from sales. Record payments here as they come in.',
-            },
-            {
-                target: tab('Quotes, orders and invoices'),
-                title: 'Quotes, orders and invoices',
-                body: 'Quotes, orders and invoices for your customers.',
-            },
-            {
-                target: button('Send offline sales'),
-                title: 'Send offline sales',
-                body: 'Sales saved on this device while the internet was down are sent when you press this.',
-            },
-            ...filterSteps,
+            { title: 'Sales', body: 'Sales holds each day\u2019s takings, rentals, debts and invoices, and posts them to the ledger.' },
+            { target: button('Post a sales day'), title: 'Post a sales day', body: '1. Press Post a sales day and set the Posting date.\n2. For each person who sold: pick them, enter their total sales and any amount left as a sales debt, then Add employee sales.\n3. Press Approve request, or send it for approval.' },
+            { target: button('Debts still owed'), title: 'Debts still owed', body: 'Press Debts still owed to see sales not yet paid in full, by person.' },
+            { target: button('Send offline sales'), title: 'Offline sales', body: 'Press Send offline sales to send what was recorded while the connection was down.' },
+            { target: field('From'), title: 'Dates and filters', body: 'Set From and To and the Sales person, then press Apply filters.' },
+            { target: button('Print sales report'), title: 'Print and export', body: 'Press Print sales report, or Export for a spreadsheet.' },
+            ...inTab('Sales days', [{ target: tab('Sales days'), title: 'Sales days', body: 'Each posted day. Open one to see its lines, payments and approval.' }]),
+            ...inTab('Rentals', [
+                { target: tab('Rentals'), title: 'Rentals', body: 'Rent from your rental spaces and what each renter owes.' },
+                { target: button('Record a rental payment'), title: 'Record rent', body: '1. Press Record a rental payment.\n2. Pick the payment date, rental space and month.\n3. Check the rent, previous debt and expected payment, then enter what was paid; the balance works itself out.\n4. Add the payment point, receipt number, who paid and a photo of the receipt.\n5. Press Post rental.' },
+            ]),
+            ...inTab('Debt recovery', [
+                { target: tab('Debt recovery'), title: 'Debt recovery', body: 'Money collected against earlier unpaid sales.' },
+                { target: button('Recover a debt'), title: 'Recover a debt', body: '1. Press Recover a debt.\n2. Pick the employee, month and year to see their debts.\n3. Add a debt recovery for what was paid.\n4. Press Post recovery.' },
+            ]),
+            ...inTab('Quotes, orders and invoices', [
+                { target: tab('Quotes, orders and invoices'), title: 'Quotes, orders and invoices', body: 'Documents for business customers. A quote becomes an order, then an invoice.' },
+                { target: button('New quote, order or invoice'), title: 'Make a document', body: '1. Press New quote, order or invoice and pick the Document type.\n2. Pick the Customer (or New customer), the date and due date.\n3. Add a line per product: where it is sold from, quantity, unit price, discount, tax and income account.\n4. Press Save. Open it later to turn it into the next stage.' },
+                { target: button('Payment from a customer'), title: 'Take a customer payment', body: '1. Press Payment from a customer.\n2. Pick the customer and the invoices it is Against.\n3. Enter the amount, where it was paid into, the date and reference.\n4. Add proof of payment and press Record.' },
+            ]),
+            ...inTab('Reports', [
+                { target: tab('Reports'), title: 'Reports', body: 'Sales, debt and customer reports.' },
+                { target: heading('Debt report'), title: 'Debt report', body: 'Pick the Employee, Month and Year, then press Print debt report.' },
+                { target: heading('Customer reports'), title: 'Customer reports', body: 'Pick the Report, the Customer and the As at date, then press Show report.' },
+            ]),
+            { target: button('Reverse sales day', 'body'), section: 'A sales day', title: 'Reverse a sales day', body: 'Open a posted sales day and press Reverse sales day with a reason. Reversing entries are posted for everything the day posted, and the day can then be posted again. The record stays, marked reversed. A day with money already paid back cannot be reversed; correct the session instead.' },
+            { target: button('Reverse rental payment', 'body'), section: 'A rental payment', title: 'Reverse a rental payment', body: 'For admins. Open a rental payment and press Reverse rental payment with a reason. Reversing entries are posted and the record stays, marked Reversed. Record the payment again if it was entered wrongly.' },
             guideButton,
         ],
     },
 
     'business-partners': {
-        version: 1,
+        version: 2,
         steps: [
-            {
-                title: 'Customers and vendors',
-                body: 'The people and businesses you sell to and buy from, with what each one owes or is owed.',
-            },
-            {
-                target: button('New customer'),
-                title: 'Add a customer or vendor',
-                body: 'Add a customer here. Switch to the Vendors tab to add a supplier.',
-            },
-            {
-                target: tab('Sales documents'),
-                title: 'Sales documents and bills',
-                body: 'Invoices you sent customers and bills you received from vendors.',
-            },
-            {
-                target: tab('Payments'),
-                title: 'Payments',
-                body: 'Money received from customers and paid to vendors, matched against their documents.',
-            },
-            {
-                target: tab('Reports'),
-                title: 'Reports',
-                body: 'Aged receivables and payables, and a ledger for each customer and vendor.',
-            },
-            ...filterSteps,
+            { title: 'Customers and vendors', body: 'The people and businesses you sell to and buy from, with what each owes or is owed.' },
+            { target: button('New customer'), title: 'Add a customer', body: '1. Press New customer.\n2. Fill in the name, type, contact person, phone, email and tax ID.\n3. Set payment terms in days and the address.\n4. Press Save customer.' },
+            { target: button('Export'), title: 'Export and filters', body: 'Press Export for a spreadsheet, or Filters then Apply filters to narrow the list.' },
+            ...inTab('Customers', [{ target: tab('Customers'), title: 'Customers', body: 'Each customer with their balance. Open one for their documents and payments.' }]),
+            ...inTab('Vendors', [
+                { target: tab('Vendors'), title: 'Vendors', body: 'Suppliers with what you owe each one.' },
+                { target: button('New vendor'), title: 'Add a vendor', body: 'Press New vendor, fill in the same details as a customer, and press Save vendor.' },
+                { target: button('Link old purchases to vendors'), title: 'Link old purchases', body: 'Press Link old purchases to vendors to match purchases recorded before vendors existed to the right vendor.' },
+            ]),
+            ...inTab('Sales documents', [{ target: tab('Sales documents'), title: 'Sales documents', body: 'Quotes, orders and invoices sent to customers. New quote, order or invoice starts one.' }]),
+            ...inTab('Bills', [
+                { target: tab('Bills'), title: 'Bills', body: 'Bills from vendors, unpaid and paid.' },
+                { target: button('New bill'), title: 'Record a bill', body: '1. Press New bill.\n2. Pick the Vendor, type their invoice number, bill date and due date.\n3. Add a line per item: what it is for, quantity, unit price, tax and expense account.\n4. Press Post bill.' },
+            ]),
+            ...inTab('Payments', [
+                { target: tab('Payments'), title: 'Payments', body: 'Money paid to vendors and received from customers.' },
+                { target: button('Pay a vendor'), title: 'Pay a vendor', body: '1. Press Pay a vendor.\n2. Pick the vendor and the bills it is Against.\n3. Enter the amount, the account it is Paid from, the date and reference.\n4. Add proof of payment and press Record.' },
+            ]),
+            ...inTab('Reports', [{ target: tab('Reports'), title: 'Reports', body: 'Pick the Report, the customer or vendor and the dates, then press Show report for a statement or aged balances.' }]),
+            { target: button('Change details', 'body'), section: 'A partner', title: 'Change a partner', body: 'Open a customer or vendor and press Change details to update their name, contacts, terms or account.' },
+            { target: button('Download statement', 'body'), section: 'A partner', title: 'Statement', body: 'Press Download statement for every document and payment with this partner and the running balance.' },
+            { target: button('Use again', 'body'), section: 'A partner', title: 'Use again', body: 'A partner no longer in use is not offered on new documents, but what is owed can still be settled. Press Use again to offer them again.' },
+            { target: button('Ship the goods', 'body'), section: 'A document', title: 'Ship the goods', body: 'On a sales order, press Ship the goods and pick the date shipped. The products leave stock at the places on each line and their cost is posted. This cannot be undone from here.' },
+            { target: button('Link old purchases to vendors'), section: 'Vendors', title: 'Link old purchases', body: 'For admins. Purchases recorded before vendors were kept here carry only the name as typed. Press Link old purchases to vendors to link each one to the vendor with the same or a close name; a vendor is added where none is close. Amounts, stock and the accounts do not change. Check the vendor list afterwards for any that should be one.' },
             guideButton,
         ],
     },
 
     pos: {
-        version: 1,
+        version: 2,
         steps: [
-            {
-                title: 'Point of Sale',
-                body: 'Take orders at the counter, collect payment and close each session at the end of a shift.',
-            },
-            {
-                target: '.mainview [role=tablist]',
-                title: 'Pick your location',
-                body: 'Each location has its own tills. Choose where you are working.',
-            },
-            {
-                target: heading('Tills'),
-                title: 'Tills',
-                body: 'Press a free till to start a session and take orders. A till in use by someone else is marked.',
-            },
-            {
-                target: button('All sessions'),
-                title: 'All sessions',
-                body: 'Every open and closed session, for supervisors who need to check or close them.',
-            },
-            {
-                target: button('Sync now'),
-                title: 'Working offline',
-                body: 'If the connection drops, sales are kept on this device. Press Sync now once the network is back.',
-            },
+            { title: 'Point of Sale', body: 'Take orders at the counter, collect payment and close each session at the end of a shift.' },
+            { target: { text: '', within: '.mainview', kind: '[role=tablist]' }, title: 'Pick your place', body: 'Each place has its own tills. Press the place you are selling at.' },
+            { target: heading('Tills'), title: 'Tills', body: 'Each till shows if it is free, waiting for payment, waiting to deliver or in use. Press a till to open its order screen.' },
+            { target: field('Show'), title: 'Show', body: 'Show only free tills, those waiting for payment or those waiting to deliver.' },
+            { title: 'Taking an order', body: '1. Press products by category, or search, to add them.\n2. Change quantities on the order.\n3. Press pay, pick one or more payment methods and the amounts.\n4. The receipt prints; it can be printed again later from Payment receipts.' },
+            { title: 'Your session', body: 'Your first sale opens a session on your till. At the end of your shift, end the session and enter the cash you counted. A shortage is recorded against the session, and a supervisor may need to approve it.' },
+            { target: button('All sessions'), title: 'All sessions', body: 'Press All sessions to see open and closed sessions, what each took and any shortage.' },
+            { target: button('Sync now'), title: 'Sync now', body: 'Press Sync now to send sales taken offline and read the latest prices and stock.' },
+            { target: button('New sale'), title: 'New sale', body: 'In a shop, press New sale to start an order at the counter.' },
+            { target: heading('Open sales'), title: 'Open sales', body: 'Sales placed and not paid yet, oldest first. Open one to take payment or change it.' },
+            { target: button('Add a table'), title: 'Add a table', body: 'In a restaurant, press Add a table, name it and press Add the table. Each table keeps its own orders.' },
+            { target: '[title^="Search by name, ID or barcode"], input[aria-label="Search by name, ID or barcode"]', section: 'Order screen', title: 'Find a product', body: 'Press Search or scan and type a name, ID or barcode, or press a category and then the product. A barcode scanner works without opening the search.' },
+            { target: '.till-order-card', section: 'Order screen', title: 'The order', body: 'What you add lands here. Press a line to change its quantity with the number pad or take it off. The total updates as you go.' },
+            { target: button('New order'), section: 'Order screen', title: 'Another order', body: 'Press New order to start a second order at the same till or table, for example for a guest paying alone.' },
+            { target: button('All orders'), section: 'Order screen', title: 'All orders', body: 'Press All orders to list the orders here. Search by number, amount or who placed it, use the chips to show one kind, and sort newest, oldest, highest or lowest.' },
+            { target: button('Mark items delivered'), section: 'Order screen', title: 'Mark items delivered', body: 'Press Mark items delivered when the order has gone out. Delivery and stock see it at once.' },
+            { target: '.till-prints', section: 'Order screen', title: 'Print slips', body: 'Press Kitchen, Bar or Customer to print that slip. Which ones show is set in Settings, Receipts.' },
+            { target: button('Take payment'), section: 'Order screen', title: 'Take payment', body: 'Press Take payment when the customer is ready to pay.' },
+            { target: '[aria-label="Payment method"]', section: 'Payment', title: 'Paid by', body: 'Press each payment method the customer used and type its amount. One bill can be split across several methods.' },
+            { target: '[aria-label="Cash handed over"]', section: 'Payment', title: 'Cash handed over', body: 'For cash, type what the customer handed over and the change to give back is shown.' },
+            { target: button('Record payment', 'body'), section: 'Payment', title: 'Record the payment', body: 'Check the amounts, then press Record payment. Back to the amounts lets you fix them first; Cancel payment leaves the order unpaid.' },
+            { target: heading('People'), section: 'Sessions', title: 'People', body: 'Everyone who sells at a sales point. Search by name, ID or sales point, and use the chips to show Everyone, Open, Ended, No session yet or Cannot start.' },
+            { target: button('Start session'), section: 'Sessions', title: 'Start a session', body: 'Press Start session next to a person before they sell, and type the cash in the drawer. It is added to the cash expected at the end.' },
+            { target: button('End session'), section: 'Sessions', title: 'End a session', body: '1. Press End session.\n2. Check what the session holds.\n3. Type the cash counted at each pay point.\n4. Confirm. A shortage is recorded as debt for the session.' },
+            { target: button('Correct ended sessions'), section: 'Sessions', title: 'Correct an ended session', body: 'Press Correct ended sessions, pick the days and press Show sessions, then press Correct and end again on the one to count again. Press Current sessions when done.' },
+            { target: button('Start the Session Manager'), id: 'pos|session-manager', section: 'Sessions', title: 'Session Manager', body: 'Where your workspace uses it, the Session Manager opens and closes the business day. Start it before the first session and stop it after the last one ends.' },
+            { target: button('Stop the Session Manager'), id: 'pos|session-manager', section: 'Sessions', title: 'Session Manager', body: 'The Session Manager is running for today. Stop it after the last session ends to close the business day.' },
+            { target: button('Run account clearing'), section: 'Sessions', title: 'Account clearing', body: 'Press Run account clearing to move what each auto-clear payment method took to its receiving account. It shows the postings first. A button to clear what is left from earlier days shows when there is any.' },
+            { target: button('View reports'), section: 'Sessions', title: 'Session reports', body: 'Press View reports, pick the days and read or print what each session took.' },
+            ...offlineSync,
             guideButton,
         ],
     },
 
     delivery: {
-        version: 1,
+        version: 2,
         steps: [
-            {
-                title: 'Order delivery',
-                body: 'Serve orders to tables, and see what is still waiting to be delivered.',
-            },
-            {
-                target: '.mainview [role=tablist]',
-                title: 'Pick your location',
-                body: 'Choose where you are working. Each location has its own tables.',
-            },
-            {
-                target: heading('Tables'),
-                title: 'Tables',
-                body: 'Press a table to see its orders. The label shows whether it is free or has something to deliver.',
-            },
-            {
-                target: button('All sessions'),
-                title: 'All sessions',
-                body: 'Every open and closed session, for supervisors.',
-            },
-            {
-                target: button('Sync now'),
-                title: 'Working offline',
-                body: 'Deliveries made without a connection are kept on this device. Press Sync now once the network is back.',
-            },
+            { title: 'Order delivery', body: 'Serve orders to tables or counters, and see what is still waiting.' },
+            { target: { text: '', within: '.mainview', kind: '[role=tablist]' }, title: 'Pick your place', body: 'Press the place you are serving.' },
+            { target: heading('Tables'), title: 'Tables', body: 'Each table shows whether it has anything to deliver. Press one to see its orders.' },
+            { target: field('Show'), title: 'Show', body: 'Show every table, only those with orders to deliver, or those with nothing waiting.' },
+            { title: 'Delivering an order', body: 'Open a table and mark each item delivered as it goes out. The till sees it at once.' },
+            { target: heading('Orders at this table'), section: 'At a table', title: 'Orders at this table', body: 'Press an order to deliver what is left on it. Search by order number or who placed it.' },
+            { target: '[aria-label="Show orders"]', section: 'At a table', title: 'Show orders', body: 'Pick All, To deliver, Delivered or Cancelled. The number on each says how many orders it holds.' },
+            { target: button('Deliver every order here'), section: 'At a table', title: 'Deliver every order here', body: 'Press Deliver every order here to deliver what is left on every order at this table in one go.' },
+            { target: button('Back to tables'), section: 'At a table', title: 'Back to tables', body: 'Press Back to tables, or the arrows to go to the previous or next table.' },
+            { target: button('All sessions'), title: 'All sessions', body: 'Press All sessions to see delivery sessions and what each delivered.' },
+            { target: button('Sync now'), title: 'Sync now', body: 'Press Sync now to send what was done offline and read the latest orders.' },
+            ...offlineSync,
             guideButton,
         ],
     },
 
     accommodations: {
-        version: 1,
+        version: 2,
         steps: [
-            {
-                title: 'Accommodation',
-                body: 'Bookings, rooms and guests in one place.',
-            },
-            {
-                target: tab('Rooms'),
-                title: 'Set up your rooms',
-                body: 'Rooms are products in the Room category. Add them in Inventory under Products with a sales price, and they show here.',
-            },
-            {
-                target: button('Book a room'),
-                title: 'Book a room',
-                body: 'Choose the guest, the room and the dates of the stay.',
-            },
-            {
-                target: tab('Guests'),
-                title: 'Guests',
-                body: 'Everyone who has stayed, with their past bookings.',
-            },
-            {
-                target: button('Rooms in use today'),
-                title: 'Rooms in use today',
-                body: 'How full you are today.',
-            },
-            ...filterSteps,
+            { title: 'Accommodation', body: 'Bookings, rooms and guests in one place, with what each guest has paid and still owes.' },
+            { target: button('Book a room'), title: 'Book a room', body: '1. Press Book a room.\n2. Pick the Guest, or Add a new guest.\n3. Pick the Room, the day it is posted on, arrival and departure dates and times.\n4. Add a note if needed and press Book the room. The price comes from the room.' },
+            { target: button('Rooms in use today'), title: 'Rooms in use today', body: 'Press Rooms in use today to see who is in which room and who leaves today.' },
+            { target: field('From'), title: 'Dates and filters', body: 'Set From and To, use Filters for room, guest or status, then press Apply filters.' },
+            { target: button('Print report'), title: 'Print and export', body: 'Press Print report, or Export for a spreadsheet.' },
+            ...inTab('Bookings', [{ target: tab('Bookings'), title: 'Bookings', body: 'Each booking with its dates, room, amount and balance. Open one to take a payment, extend the stay or check the guest out.' }]),
+            ...inTab('Rooms', [
+                { target: tab('Rooms'), title: 'Rooms', body: 'Every room on the chosen day: free, booked or in use.' },
+                { target: field('Day'), title: 'Look ahead', body: 'Pick a Day, such as next weekend, to see what is free before booking.' },
+            ]),
+            ...inTab('Guests', [
+                { target: tab('Guests'), title: 'Guests', body: 'Your guest list with contact details and past stays.' },
+                { target: button('Add a guest'), title: 'Add a guest', body: 'Press Add a guest, fill in the full name and phone number (the rest is optional, such as ID document and number), and press Add guest.' },
+                { target: button('Import from Excel'), title: 'Import guests', body: 'Press Import from Excel to add many guests from a spreadsheet.' },
+            ]),
+            { target: button('Registration form', 'body'), section: 'A booking', title: 'Registration form', body: 'Open a booking and press Registration form to print the form for the guest to sign.' },
+            { target: button('Reverse booking', 'body'), section: 'A booking', title: 'Reverse a booking', body: 'Press Reverse booking and give the reason. Reversing entries are posted and the booking stays on record, marked reversed.' },
+            { target: button('Change details', 'body'), section: 'A guest', title: 'Change a guest', body: 'Open a guest and press Change details to correct their name, contacts or ID.' },
+            { target: button('See the receipts report', 'body'), section: 'A payment', title: 'A receipt number used before', body: 'If the receipt number was used before, press See the receipts report to find where, then use the right number.' },
             guideButton,
         ],
     },
 
     purchase: {
-        version: 1,
+        version: 2,
         steps: [
-            {
-                title: 'Purchases',
-                body: 'Order from vendors, receive the goods into stock and record what you paid.',
-            },
-            {
-                target: button('New purchase'),
-                title: 'New purchase',
-                body: 'Choose the vendor, the items and where they are going. Receiving a purchase adds the items to stock.',
-            },
-            {
-                target: tab('Requests'),
-                title: 'Requests',
-                body: 'Purchases waiting for approval, if your approval rules ask for it.',
-            },
-            {
-                target: field('Dates by'),
-                title: 'Which date to use',
-                body: 'Choose whether the dates match when a purchase was ordered, approved, received or last paid.',
-            },
-            ...filterSteps,
+            { title: 'Purchases', body: 'Order from vendors, receive the goods into stock and record what you paid.' },
+            { target: button('New purchase'), title: 'Record a purchase', body: '1. Press New purchase.\n2. Pick the Department, Vendor (or Add a vendor), who handled it, the Category and where the goods go.\n3. Set the Date, then fill in quantity, unit and price for each product bought. Only lines filled in shows just those.\n4. Press Record purchase. It goes for approval if your rules ask for it.' },
+            { title: 'From order to paid', body: 'A purchase moves through ordered, approved, received and paid. Open it to receive the goods, which adds them to stock, and to record payments to the vendor.' },
+            { target: field('Dates by'), title: 'Which date to filter by', body: 'Choose whether the dates filter by the day it was ordered, approved, received or last paid.' },
+            { target: field('From'), title: 'Dates and filters', body: 'Set From and To, use Filters for vendor, place or status, then press Apply filters.' },
+            { target: button('Print report'), title: 'Print and export', body: 'Press Print report, or Export for a spreadsheet.' },
+            ...inTab('Purchases', [{ target: tab('Purchases'), title: 'Purchases', body: 'Each purchase with its stage. Open one to receive it, pay it or see what it posted.' }]),
+            ...inTab('Requests', [{ target: tab('Requests'), title: 'Requests', body: 'Purchases waiting for approval. Open one to approve or decline it.' }]),
+            { target: button('Receive goods', 'body'), section: 'A purchase', title: 'Receive goods', body: 'Open an approved purchase order and press Receive goods. Enter what arrived at each place and post it. Stock goes up and the cost is posted.' },
+            { target: button('Pay vendor', 'body'), section: 'A purchase', title: 'Pay vendor', body: 'Press Pay vendor, pick the payment method and amount, and post it. What is still owed shows on the purchase.' },
+            { target: button('Post purchase', 'body'), section: 'A purchase', title: 'Post a purchase', body: 'If an approved purchase could not post on its own, the reason is shown. Fix it and press Post purchase.' },
+            { target: button('Change and send again', 'body'), section: 'A request', title: 'Change and send again', body: 'When your request is rejected, the reason is shown. Press Change and send again, fix it and send it for approval again.' },
+            { target: button('Remove request', 'body'), section: 'A request', title: 'Remove a request', body: 'A request not yet approved can be removed. Nothing was recorded from it, and a new one can be sent at any time.' },
+            { target: button('Delete order', 'body'), section: 'A purchase', title: 'Delete an order', body: 'A purchase order with no goods received can be deleted. No stock or accounts change, and it cannot be brought back.' },
+            { target: button('Reverse', 'body'), section: 'A purchase', title: 'Reverse a receipt', body: 'For admins. Reversing a receipt takes the goods received back out of stock, and the purchase waits for its goods again. It stays on record with its stock history. Money already paid stays recorded against it.' },
+            { target: button('Set up locations', 'body'), section: 'A purchase', title: 'No place to receive into', body: 'Goods need a place to arrive. Press Set up locations to add one in Settings.' },
+            { target: button('Put back the approved lines', 'body'), section: 'A purchase', title: 'More than was approved', body: 'If the goods come to more than was approved, press Put back the approved lines, or send the change for approval.' },
+            { target: button('Count the stock', 'body'), section: 'A purchase', title: 'Stock was below zero', body: 'If stock was below zero when the goods came in, press Count the stock to count it and put it right.' },
             guideButton,
         ],
     },
 
     expenses: {
-        version: 1,
+        version: 2,
         steps: [
-            {
-                title: 'Expenses',
-                body: 'Running costs that are not stock, such as rent, fuel or repairs.',
-            },
-            {
-                target: button('New expense'),
-                title: 'New expense',
-                body: 'Record what was spent, what it was for, and how it was paid.',
-            },
-            {
-                target: tab('Requests'),
-                title: 'Requests',
-                body: 'Expenses waiting for approval, if your approval rules ask for it.',
-            },
-            {
-                target: field('Dates by'),
-                title: 'Which date to use',
-                body: 'Choose whether the dates match the expense date, when it was approved, or when it was recorded.',
-            },
-            ...filterSteps,
+            { title: 'Expenses', body: 'Running costs that are not stock, such as rent, fuel or repairs.' },
+            { target: button('New expense'), title: 'Record an expense', body: '1. Press New expense.\n2. Pick the Department, who it was Paid to, who handled it, the Category and the expense date.\n3. Under What it was for, add a line per item with quantity and unit price.\n4. Under How it was paid, pick the account Paid from; Split across another method if it was paid two ways.\n5. Press Record expense. It goes for approval if your rules ask for it.' },
+            { target: field('Dates by'), title: 'Which date to filter by', body: 'Filter by the expense date, the day it was approved or the day it was recorded.' },
+            { target: field('From'), title: 'Dates and filters', body: 'Set From and To, use Filters for account, place or status, then press Apply filters.' },
+            { target: button('Print report'), title: 'Print and export', body: 'Press Print report, or Export for a spreadsheet.' },
+            ...inTab('Expenses', [{ target: tab('Expenses'), title: 'Expenses', body: 'Each expense with its account and status. Open one to see the receipt and what it posted.' }]),
+            ...inTab('Requests', [{ target: tab('Requests'), title: 'Requests', body: 'Expenses waiting for approval. Open one to approve or decline it.' }]),
+            { target: button('Change and send again', 'body'), section: 'An expense', title: 'Change and send again', body: 'When your expense is rejected, the reason is shown. Press Change and send again, fix it and send it for approval again.' },
+            { target: button('Remove request', 'body'), section: 'An expense', title: 'Remove a request', body: 'An expense not yet approved can be removed. Nothing was recorded from it.' },
+            { target: button('Post expense', 'body'), section: 'An expense', title: 'Post an expense', body: 'If an approved expense could not post on its own, the reason is shown. Fix it and press Post expense.' },
+            { target: button('Reverse expense', 'body'), section: 'An expense', title: 'Reverse an expense', body: 'For admins. Press Reverse expense and give a reason. Reversing entries are posted and the expense stays on record, marked reversed.' },
             guideButton,
         ],
     },
 
+    // Business Central: one tour per page (?tab=), like HRM. Each page and
+    // each button on it only shows for people whose BC access allows it, so
+    // steps for the rest are passed over.
     'business-central': {
-        version: 1,
+        version: 2,
         steps: [
-            {
-                title: 'Business Central',
-                body: 'Connects this workspace to your Microsoft Dynamics Business Central server so its records can be read here.',
-            },
-            {
-                target: heading('Business Central server'),
-                title: 'The connection',
-                body: 'Enter the OData address and the sign-in your Business Central administrator gave you.',
-            },
-            {
-                target: button('Test connection'),
-                title: 'Test it first',
-                body: 'Checks the details and lists the companies you can reach.',
-            },
-            {
-                target: heading('Company and data'),
-                title: 'Company and data',
-                body: 'Choose the company, how branches are held, and whether reports read live from Business Central or from a saved copy.',
-            },
-            {
-                target: button('Save connection'),
-                title: 'Save the connection',
-                body: 'Saves the connection for this workspace.',
-            },
-            {
-                target: heading('Move between workspaces'),
-                title: 'Move between workspaces',
-                body: 'A Business Central company belongs to one workspace at a time. Make a code here, and enter it in the workspace that should have it.',
-            },
+            { title: 'Business Central', body: 'This module reads your Microsoft Dynamics Business Central company and shows it here: a dashboard, transactions, reports, bank matching, e-invoicing and the checks behind them.\nEach page has its own entry in the side menu, and you only see the pages your Business Central access allows.' },
+            { common: true, target: { text: 'BC dashboard', within: 'nav.nav-list', kind: 'a, button' }, title: 'The Business Central pages', body: 'Open any page from the side menu. Each one has its own short tour the first time you open it.' },
+            { target: heading('Profit for the period'), title: 'Profit for the period', body: 'Revenue less costs for the period at the top of the page. Press a figure to open the report it comes from, such as the income statement for this month or the year.' },
+            { target: heading('Monthly performance'), title: 'Monthly performance', body: 'Each month of the year side by side. Hover a month to see its sales, cost and margin; switch to Table to read the same figures as numbers.' },
+            { target: heading('Where the money goes'), title: 'Where the money goes', body: 'Your largest expense accounts for the period, with their share of the total. Press one to open its postings.' },
+            { target: heading('Cost of goods sold'), title: 'Cost of goods sold', body: 'Shows how cost of sales was worked out: the item ledger at cost against the general ledger, so a gap between them stands out.' },
+            { target: heading('At or below reorder point'), title: 'Reorder point', body: 'Items with stock at or under their reorder point, with what is on hand and what is needed.' },
+            { target: heading('Stock with no sales'), title: 'Stock that is not moving', body: 'Items with no sales or use in the period, and when each last moved out. Use it to decide what to stop buying.' },
+            { target: heading('Where to focus'), title: 'Where to focus', body: 'Short notes worked out from your figures, such as a margin that dropped.' },
+            { target: heading('Your most opened reports'), title: 'Your reports', body: 'The reports you open most, one press away.' },
+            { target: heading('Arrange the dashboard'), title: 'Arrange the dashboard', body: 'Choose which cards show and in what order. Your layout is kept for you only.' },
+            { common: true, target: button('Sync now'), title: 'Sync', body: 'Reads the latest records from Business Central. Rebuild summaries works every figure out again from the stored copy.' },
+            { common: true, target: button('Read everything again'), title: 'Read everything again', body: 'Press Read everything again to read every record from Business Central again, for example after the stored copy was cleared.' },
+            guideButton,
+        ],
+    },
+
+    'bc-transactions': {
+        version: 1,
+        page: pageTitle('Transactions'),
+        steps: [
+            { title: 'Transactions', body: 'Sales and purchases from Business Central, line by line, with a check for sales that look entered twice.' },
+            { target: heading('Transaction history'), title: 'Transaction history', body: 'Item movements for the period you pick in the filter bar: purchases, sales, transfers, adjustments and production, each with its quantity and value.' },
+            { target: button('Purchases'), title: 'Open one kind', body: 'Press a kind, such as Purchases or Sales, to list its lines. Open a line to see the document it belongs to.' },
+            { target: button('Possible duplicate sales'), title: 'Possible duplicate sales', body: 'Sales with the same customer, items and amount close together. Check each one in Business Central before correcting it there.' },
+            { target: button('Open as a list'), title: 'Open as a list', body: 'Shows the movements as one list you can sort, filter and export.' },
+            guideButton,
+        ],
+    },
+
+    'bc-reports': {
+        version: 1,
+        page: pageTitle('Reports'),
+        steps: [
+            { title: 'Reports', body: 'Financial and stock reports built from your Business Central data. The reports you see depend on your access.' },
+            { target: field('Search reports'), title: 'Find a report', body: 'Type part of a report name to find it, then press it to run it for the period you pick.' },
+            { target: heading('Your pinned reports'), title: 'Pinned reports', body: 'Pin a report you use often and it stays at the top of this page.' },
+            { title: 'Running a report', body: 'Pick the period and any filters, then run it. A finished report can be saved as Excel or PDF, and its figures open the postings behind them.' },
+            { target: button('How to build a report'), title: 'How to build a report', body: 'Press How to build a report for every step of the report form with two worked examples. Press Start building to close it and begin.' },
+            guideButton,
+        ],
+    },
+
+    'bc-bank': {
+        version: 1,
+        page: pageTitle('Bank statements'),
+        steps: [
+            { title: 'Bank statements', body: 'Match a bank statement against what is posted in Business Central, so missing or wrong postings show up.' },
+            { target: heading('Match a bank statement'), title: 'Match a statement', body: '1. Pick the bank account and the period.\n2. Upload the statement file from your bank.\n3. Check of the file shows whether every line was read.' },
+            { target: field('Bank account'), title: 'Bank account and period', body: 'The Business Central bank account the statement belongs to, and the dates it covers.' },
+            { target: field('Statement file'), title: 'Statement file', body: 'The spreadsheet or CSV from your bank.' },
+            { target: heading('Results of the match'), title: 'Results', body: 'Matched lines, lines on the statement but not posted, lines posted but not on the statement, and amounts that do not agree. Post or correct the gaps in Business Central.' },
+            guideButton,
+        ],
+    },
+
+    'bc-einvoice': {
+        version: 1,
+        page: pageTitle('E-Invoicing'),
+        steps: [
+            { title: 'E-Invoicing', body: 'Sends your sales invoices to the NRS e-invoicing service and keeps what NRS answered.' },
+            { target: tab('Invoices'), title: 'Invoices', body: 'Every invoice with its NRS status. Search, select several and send or check them together. Open one to see its lines, what is missing and what was said to NRS.' },
+            { target: button('Fix what is missing'), title: 'Fix what is missing', body: 'An invoice NRS cannot take yet lists what is missing, such as a customer tax ID. Fill it in, then send it again.' },
+            { target: button('Check with NRS'), title: 'Check with NRS', body: 'Asks NRS for the latest status of the selected invoices.' },
+            { target: button('Leave out'), title: 'Leave out and bring back', body: 'Leave out an invoice that should not go to NRS. Bring back undoes it.' },
+            { target: tab('Add invoices'), title: 'Add invoices', body: 'Invoices not from Business Central: type one in, or upload a spreadsheet of them.' },
+            { target: tab('Activity'), title: 'Activity', body: 'Every call made to NRS with its answer and time, for checking what happened to an invoice.' },
+            { target: tab('Setup'), title: 'Setup', body: 'Your business details as they appear on every invoice, the NRS keys and how to get them, and what runs by itself.' },
+            guideButton,
+        ],
+    },
+
+    'bc-changes': {
+        version: 1,
+        page: pageTitle('Changes'),
+        steps: [
+            { title: 'Changes', body: 'What changed in Business Central since the last sync, compared with the stored copy: records added, changed and removed. Open a change to see the before and after.' },
+            guideButton,
+        ],
+    },
+
+    'bc-accountability': {
+        version: 1,
+        page: pageTitle('Accountability'),
+        steps: [
+            { title: 'Accountability', body: 'Differences found by reconciliation, such as stock counted short, and who is responsible for them. A difference is either corrected or charged to the people responsible.' },
+            ...inTab('Differences', [
+                { target: tab('Differences'), title: 'Differences', body: 'Each difference with what was entered, what Business Central holds and what it is worth. Open one to decide what happens to it.' },
+                { title: 'Settling a difference', body: 'If it can be corrected: pick who will correct it and what has to be posted. It stays In correction until the posting is made.\nIf it cannot: choose the people responsible, how the amount is split between them and from which payroll it is taken, with a reason.' },
+            ]),
+            ...inTab('Charges', [
+                { target: tab('Charges'), title: 'Charges', body: 'What each employee was charged, what payroll has taken and what is still owed. Lower the share or cancel what is still owed, with a reason kept in the history.' },
+            ]),
+            ...inTab('Records checked', [
+                { target: tab('Records checked'), title: 'Records checked', body: 'Every reconciliation by person and department: how many agreed and how many found differences.' },
+            ]),
+            guideButton,
+        ],
+    },
+
+    'bc-data': {
+        version: 1,
+        page: pageTitle('Data', false),
+        steps: [
+            { title: 'Data sync', body: 'How the copy of your Business Central data is kept up to date.' },
+            { target: field('Automatic sync'), title: 'Automatic sync', body: 'Turn on to read changes from Business Central on a schedule.' },
+            { target: heading('Recent runs'), title: 'Recent runs', body: 'Each sync with who started it, how long it took and the rows read, new, changed and removed. A failed run shows why.' },
+            { target: heading('Storage and speed'), title: 'Storage and speed', body: 'How much is stored and the tables that are out of step with Business Central.' },
+            guideButton,
+        ],
+    },
+
+    'bc-connection': {
+        version: 1,
+        page: pageTitle('Connection'),
+        steps: [
+            { title: 'Connection', body: 'The Business Central company this workspace reads from. Admins only.' },
+            { target: heading('Company and data'), title: 'Company and data', body: 'The server, company and how data is read: live each time, or from a stored copy kept in step by syncs.' },
+            { target: heading('Published pages'), title: 'Published pages', body: 'The Business Central pages and queries this module reads. A missing one shows here with how to publish it.' },
+            { target: heading('Remove connection'), title: 'Remove connection', body: 'Disconnects this company. Stored data is kept for the history.' },
+            guideButton,
+        ],
+    },
+
+    'bc-access': {
+        version: 1,
+        page: pageTitle('Access'),
+        steps: [
+            { title: 'Access', body: 'Who may use Business Central here, and what each person may open and do. Admins only.' },
+            { target: field('Search users'), title: 'Find a user', body: 'Search by name, then open the person to change their access.' },
+            { title: 'Setting someone\u2019s access', body: '1. Tick the pages they may open.\n2. Tick what they may do, such as run a sync.\n3. Choose which reports they may run, and any limits such as a period.\n4. Save. Copy access from another user fills it in from someone similar.' },
             guideButton,
         ],
     },
 
     settings: {
-        version: 1,
+        version: 2,
         steps: [
-            {
-                title: 'Settings',
-                body: 'Settings holds what the rest of the workspace depends on. Most of it is for admins.',
-            },
-            {
-                target: button('Team Access'),
-                title: 'Team Access',
-                body: 'Add the people who use this workspace and choose what each one can see and do.',
-            },
-            {
-                target: button('Approval Rules'),
-                title: 'Approval Rules',
-                body: 'Decide which records need someone to approve them before they are posted.',
-            },
-            {
-                target: button('General Config'),
-                title: 'General Config',
-                body: 'Warehouses, payment methods, units of measure and product categories. Most modules need these first.',
-            },
-            {
-                target: button('Accounting Links'),
-                title: 'Accounting Links',
-                body: 'Which ledger accounts each module posts to. Set up the chart of accounts in Journals before filling these in.',
-            },
-            {
-                target: button('Stock control'),
-                title: 'Stock control',
-                body: 'Expiry tracking, first expiring first out and daily stock alerts. All are off until you turn them on.',
-            },
-            {
-                target: button('Two-step sign-in'),
-                title: 'Two-step sign-in',
-                body: 'Ask for a code from an authenticator app as well as the password when people sign in.',
-            },
-            {
-                target: button('Change history'),
-                title: 'Change history',
-                body: 'Every settings change, with who made it and when.',
-            },
-            {
-                target: button('Company Profile'),
-                title: 'Company Profile and billing',
-                body: 'Your business details, logo and plan.',
-            },
+            { title: 'Settings', body: 'Settings holds what the rest of the workspace depends on: people and access, the business set-up, and the workspace itself. You see the sections your access allows.' },
+            ...inSection('Team Access', [
+                { target: button('Team Access'), title: 'Team Access', body: 'Everyone who can sign in, with what they may open and do.' },
+                { target: button('Add Profile'), title: 'Give someone a login', body: '1. Press Add Profile.\n2. Sign-in details: pick the employee, set an access password, the access level and the page they open on.\n3. Access: turn on login access, debt recovery and Epsilon if they need them.\n4. Permissions: tick the modules they may open, the places they may sell at, delivery control and the other actions listed.\n5. Save. They can sign in straight away.' },
+                { title: 'Change what someone may do', body: 'Open a person in the list to change their permissions, turn Epsilon on for them, or stop them signing in. Every change is kept in Change history.' },
+            ]),
+            ...inSection('Approval Rules', [
+                { target: heading('Approval Rules'), title: 'Approval Rules', body: 'Who approves what, per module: sales, accommodation, purchase, expenses, attendance, inventory and assets.' },
+                { title: 'Set up approvals for a module', body: '1. Press the module.\n2. Add the approvers and give each a rank.\n3. Set the final rank: a record is fully approved once someone at that rank signs it.\n4. Choose which sections each approver covers, then save.' },
+            ]),
+            ...inSection('Two-step sign-in', [
+                { target: heading('By role'), title: 'Two-step by role', body: 'Choose for owners, admins and staff whether a code from an authenticator app is asked for at sign-in.' },
+                { target: heading('By person'), rev: 2, title: 'Two-step by person', body: 'Each person\u2019s setting, whether their authenticator is set up, and why they are or are not asked for a code. Use the filters to find people who still need to set it up. Change the setting next to a person to ask or stop asking them; turning it off asks you to confirm first.' },
+            ]),
+            ...inSection('Change history', [
+                { target: tab('Settings'), title: 'Change history', body: 'Every change to settings, with who made it and what changed. Sign-in and access lists permission changes, sign-ins refused and from where.' },
+            ]),
+            ...inSection('General Config', [
+                { target: heading('General Config'), title: 'General Config', body: 'The lists every module picks from. Each tab works the same way: press Create New to add, or press an entry to change it.' },
+                ...inTab('Warehouses', [{ target: tab('Warehouses'), title: 'Warehouses and sales points', body: 'Your places. For each, choose whether it sells, receives purchases, which categories it holds and which payment methods it takes.' }]),
+                ...inTab('Payment Methods', [{ target: tab('Payment Methods'), title: 'Payment methods', body: 'Cash, bank transfer, card and so on, with the account number and the modules each is used in.' }]),
+                ...inTab('Product UOM', [{ target: tab('Product UOM'), title: 'Units of measure', body: 'Units such as pieces or crates. A unit can be a multiple of a base unit, such as a crate of 24 pieces.' }]),
+                ...inTab('Product Categories', [{ target: tab('Product Categories'), title: 'Product categories', body: 'Groups such as Food or Drinks, used for places, reports and purchase and expense accounts.' }]),
+                ...inTab('POS Settings', [{ target: tab('POS Settings'), title: 'POS settings', body: 'Each till type with its status and session manager.' }]),
+                ...inTab('Operational G/L Linking', [{ target: tab('Operational G/L Linking'), title: 'Operational G/L linking', body: 'The record that ties modules to accounts. Create it once; Accounting Links fills it in.' }]),
+                ...inTab('POS Reconciliation', [{ target: tab('POS Reconciliation'), title: 'POS reconciliation', body: 'Require a stock count before a session can end, and choose the places it applies to. Save Configuration.' }]),
+                ...inTab('Backlog Access', [{ target: tab('Backlog Access'), title: 'Backlog access', body: 'How many hours someone given backlog access may post into past dates.' }]),
+                ...inTab('Offline Sync', [{ target: tab('Offline Sync'), title: 'Offline sync password', body: 'The password the desktop app asks for before it syncs sales taken offline. Type it twice and press Set the password.' }]),
+            ]),
+            ...inSection('Accounting Links', [
+                { target: heading('Accounting Links'), title: 'Accounting Links', body: 'Which account each module posts to. A module will not post until its links are set.' },
+                { target: heading('Orders'), title: 'Fill in each group', body: 'Go down the page: orders, inventory and costing, purchases, vendors, expenses, sales and recovery, corporate sales, accommodation, rentals, payroll and assets. Pick a posting account for each line.' },
+                { target: heading('Payment Methods G/L Links'), title: 'Per payment method and place', body: 'Each payment method, sales point, purchase and expense category, room and rental space can post to its own account.' },
+                { target: button('Save Links'), title: 'Save', body: 'Save Links keeps them. Refresh Links reads them again if someone else changed them.' },
+                { target: button('Find next not linked'), title: 'Find what is missing', body: 'In a long group, press Find next not linked to jump to the next item that still has no account.' },
+            ]),
+            ...inSection('Payroll Labels', [
+                { target: heading('Column Management'), title: 'Payroll labels', body: 'Extra columns for the basic payroll sheet, such as a bonus. Type the name and press Add Column.' },
+            ]),
+            ...inSection('Stock control', [
+                { target: heading('Stock control'), title: 'Stock control', body: 'Expiry tracking, first expiring first out, the expiry warning, a daily stock alert email and the public menu address. Save the settings when done.' },
+            ]),
+            ...inSection('Receipts', [
+                { target: tab('Payment receipt'), title: 'Receipts and slips', body: 'Design the payment receipt, customer bill, kitchen slip and bar slip separately. Pick the slip with the tabs.' },
+                { target: heading('What prints'), title: 'What prints', body: 'Tick what appears: logo, company details, order number, who served, payments, a tax line and so on. Set the title and the texts above and below it.' },
+                { target: heading('Printing'), title: 'Printing', body: 'Paper width, text size and copies. The preview shows the result as you change it. Press Save receipt designs.' },
+            ]),
+            ...inSection('Company Profile', [
+                { target: heading('Company details'), title: 'Company profile', body: 'Name, contact details, logo and the signature used on documents and PDFs. Press Save Company Profile.' },
+                { target: heading('Report Addresses'), title: 'Report addresses', body: 'Email addresses that receive reports. Add Address, then Save Report Addresses.' },
+            ]),
+            ...inSection('Billing & Plan', [
+                { target: heading('Renew subscription'), title: 'Renew', body: 'Pick the billing period and pay by card with Paystack, or by bank transfer with an invoice.' },
+                { target: button("I've paid, verify now"), title: 'Paid by bank transfer', body: 'After the transfer to the account shown, press I\u2019ve paid, verify now. The plan renews once the payment is confirmed.' },
+                { target: heading('Add modules'), title: 'Add modules', body: 'Tick modules you do not have yet and press Add Selected Modules. Some modules need others, which the list shows.' },
+                ...inTab('Epsilon AI', [
+                    { target: heading('Buy Epsilon AI seats'), title: 'Epsilon seats', body: 'Buy seats for Epsilon, the AI assistant, then turn it on for people in Team Access.' },
+                    { target: heading("Epsilon's tone"), title: 'Tone and voice', body: 'Choose how Epsilon writes and the voice it reads answers in.' },
+                ]),
+            ]),
             guideButton,
         ],
     },

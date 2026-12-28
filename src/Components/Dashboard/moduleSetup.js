@@ -277,6 +277,9 @@ export const getLedgerSetupStatus = (page, settings = [], chartOfAccounts = [], 
     }
 
     const ledgerMissing = []
+    // The same gaps for the free setup helper, which must never be sent a
+    // record's name: a payment method or room is counted, not named.
+    const helperGaps = []
     const postingCodes = getPostingAccountCodes(chartOfAccounts)
     const mappings = (settings || []).find((setting) => setting?.name === 'accountingMappings')
     const modules = mappings?.modules || {}
@@ -288,15 +291,18 @@ export const getLedgerSetupStatus = (page, settings = [], chartOfAccounts = [], 
 
     if (!postingCodes.size) {
         ledgerMissing.push('Initialize the Chart of Accounts so posting accounts are available.')
+        helperGaps.push('The chart of accounts has no posting accounts yet.')
     }
 
     if (!mappings?.name) {
         ledgerMissing.push('Create the Operational G/L Linking record from Settings or Journals.')
+        helperGaps.push('The account links have never been saved.')
     }
 
     ;(requirement.fields || []).forEach(([moduleName, field, label]) => {
         if (!hasValidCode(modules?.[moduleName]?.[field])) {
             ledgerMissing.push(`${label} is not linked to a valid posting account.`)
+            helperGaps.push(`Account link missing: ${label}.`)
         }
     })
 
@@ -304,18 +310,24 @@ export const getLedgerSetupStatus = (page, settings = [], chartOfAccounts = [], 
         const rows = listName ? modules?.[moduleName]?.[listName] : modules?.[moduleName]
         if (!Array.isArray(rows) || !rows.length) {
             ledgerMissing.push(`${label} links are not available yet.`)
+            helperGaps.push(`No ${label.toLowerCase()} account links yet.`)
             return
         }
 
+        let unlinked = 0
         rows.forEach((row) => {
             if (!hasValidCode(row?.[field])) {
+                unlinked += 1
                 ledgerMissing.push(`${label} "${row?.label || row?.key || 'Unnamed'}" is not linked to a valid posting account.`)
             }
         })
+        if (unlinked) helperGaps.push(`${unlinked} of ${rows.length} ${label.toLowerCase()} links have no posting account.`)
     })
 
     const settingMissing = getSettingsSetupIssues(page, settings)
     const missing = Array.from(new Set([...settingMissing, ...ledgerMissing]))
+    // Setting labels are the product's own words, so they are safe as they are.
+    const helperMissing = Array.from(new Set([...settingMissing, ...helperGaps]))
 
     return {
         ready: missing.length === 0,
@@ -323,6 +335,7 @@ export const getLedgerSetupStatus = (page, settings = [], chartOfAccounts = [], 
         missing,
         settingMissing: Array.from(new Set(settingMissing)),
         ledgerMissing: Array.from(new Set(ledgerMissing)),
+        helperMissing,
         title: requirement.title,
     }
 }

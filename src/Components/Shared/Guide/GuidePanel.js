@@ -53,8 +53,8 @@ const CHECKLIST = [
 ]
 
 const FAILURES = {
-    NOT_CONFIGURED: 'The setup helper is not switched on for this server yet. The tours and the checklist still work.',
-    BUSY: 'The free AI services are busy right now. Please try again in a minute or two.',
+    NOT_CONFIGURED: 'Epsilon AI (Tour and Guide) is not switched on for this workspace yet. The tours and the checklist still work.',
+    BUSY: 'Epsilon AI (Tour and Guide) is busy right now. Please try again in a minute or two.',
 }
 
 const Hub = ({ onChat, onClose }) => {
@@ -90,13 +90,13 @@ const Hub = ({ onChat, onClose }) => {
                             <button type='button' className='ux-btn is-primary is-small' onClick={() => guide.startTour()}>Show me around</button>
                         </div>
                     </>
-                ) : <p className='guide-muted'>There is no tour for this screen yet. The setup helper can explain it.</p>}
+                ) : <p className='guide-muted'>There is no tour for this screen yet. Epsilon AI (Tour and Guide) can explain it.</p>}
             </section>
 
             <section className='guide-block'>
-                <h3>Setup helper</h3>
-                <p className='guide-muted'>Ask how to set something up or how a screen works. It can draft warehouses, payment methods, units, categories and accounts for you to check and save.</p>
-                <button type='button' className='ux-btn is-small' onClick={() => onChat()}>Ask the setup helper</button>
+                <h3>Epsilon AI (Tour and Guide)</h3>
+                <p className='guide-muted'>Ask how to set something up or how a screen works.</p>
+                <button type='button' className='ux-btn is-small' onClick={() => onChat()}>Ask Epsilon</button>
             </section>
 
             <section className='guide-block'>
@@ -218,9 +218,6 @@ const Chat = ({ seed, onSeedUsed }) => {
 
     return (
         <div className='guide-chat'>
-            <p className='guide-privacy'>
-                This helper uses free AI services. It sees the help pages and how far your setup has got, never your records. Do not type bank details or anyone&rsquo;s personal details here.
-            </p>
             <div className='guide-messages' ref={list} aria-live='polite'>
                 {!messages.length && !sending && (
                     <div className='guide-empty'>
@@ -246,7 +243,7 @@ const Chat = ({ seed, onSeedUsed }) => {
                     maxLength={MAX}
                     rows={2}
                     placeholder='Ask about setup or this screen'
-                    aria-label='Question for the setup helper'
+                    aria-label='Question for Epsilon AI (Tour and Guide)'
                     onChange={(event) => setText(event.target.value)}
                     onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); send(text) } }}
                 />
@@ -270,7 +267,7 @@ const GuidePanel = ({ view, onView, onClose, seed, onSeedUsed }) => {
         <aside className='ux guide-panel' ref={panel} aria-label='Guide'>
             <header className='guide-head'>
                 {view === 'chat' && <button type='button' className='ux-btn is-quiet is-icon' aria-label='Back to the guide' onClick={() => onView('hub')}><IoArrowBack /></button>}
-                <h2>{view === 'chat' ? 'Setup helper' : 'Guide'}</h2>
+                <h2>{view === 'chat' ? 'Epsilon AI (Tour and Guide)' : 'Guide'}</h2>
                 <button type='button' className='ux-btn is-quiet is-icon' aria-label='Close the guide' onClick={onClose}><IoClose /></button>
             </header>
             {/* Both stay mounted, so going back to the hub keeps the conversation. */}

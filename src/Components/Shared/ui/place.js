@@ -123,10 +123,15 @@ export const useModuleLink = () => {
 export const useAskedFor = (key) => {
     const location = useLocation()
     const navigate = useNavigate()
-    const asked = new URLSearchParams(location.search).get(key) || ''
+    // Only the address of this page counts. A page still on screen for one
+    // render after the side menu moved on would otherwise take the next
+    // page's request as its own: Inventory read /hrm?tab=me as its own tab
+    // and cleared it, so My HR opened on the HR dashboard instead.
+    const own = useRef(location.pathname).current
+    const asked = location.pathname === own ? new URLSearchParams(location.search).get(key) || '' : ''
     const from = asked ? location.state?.from || '' : ''
     const back = useCallback(() => navigate(-1), [navigate])
-    const done = () => { if (asked) navigate(location.pathname, { replace: true, state: null }) }
+    const done = () => { if (asked && window.location.pathname === own) navigate(own, { replace: true, state: null }) }
     return { asked, from, back, done }
 }
 

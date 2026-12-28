@@ -614,17 +614,17 @@ const SideNav = () => {
                     {guide && (
                         <button
                             type='button'
-                            className='nav-item'
+                            className='nav-item nav-guide'
                             onClick={() => { hideHint(); setIsMenuOpen(false); guide.openHub() }}
                             aria-label={collapsed ? 'Guide' : undefined}
-                            title={collapsed ? undefined : 'Tours of each screen, the setup helper and the setup checklist'}
+                            title={collapsed ? undefined : 'Tours of each screen, Epsilon AI (Tour and Guide) and the setup checklist'}
                             onMouseEnter={(e) => showHint(e, 'Guide')}
                             onMouseLeave={hideHint}
                             onFocus={(e) => showHint(e, 'Guide')}
                             onBlur={hideHint}
                         >
                             <MdOutlineExplore className='nav-icon' aria-hidden='true' />
-                            {!collapsed && <span className='nav-label'>Guide</span>}
+                            {!collapsed && <span className='nav-label'>Guide and tours</span>}
                         </button>
                     )}
                     <button
