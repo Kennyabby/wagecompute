@@ -1,7 +1,8 @@
 // Builds network-blocklist.js, the VPN, hosting and Tor address ranges that
-// middleware.js refuses at Vercel's edge. Runs before every build (the
-// prebuild script) and once a week from GitHub Actions, which commits the
-// result so the live site picks up the new lists.
+// middleware.js refuses at Vercel's edge. Runs before every Vercel build (the
+// prebuild script; local builds skip it, see the end of this file) and once a
+// week from GitHub Actions, which commits the result so the live site picks
+// up the new lists.
 //
 // The edge cannot download the lists on each request, so they are baked into
 // the deployment. If a download fails, or comes back much smaller than the
@@ -163,4 +164,15 @@ const main = async () => {
   console.log(`network blocklist: ${data.v4Count} IPv4 and ${data.v6Count} IPv6 ranges written, ${relay.v4Count} and ${relay.v6Count} iCloud Private Relay ranges let through`)
 }
 
-main()
+
+// A build on a developer's machine keeps the committed copy. Rebuilding there
+// only rewrote the file with an older or identical list, which then sat in
+// the working tree as a change nobody should commit: pushing an older copy
+// would undo ranges the weekly job had added. Vercel (VERCEL=1) still
+// rebuilds on every deploy, and running this script by hand still works,
+// since only the prebuild step is skipped.
+if (process.env.npm_lifecycle_event === 'prebuild' && !process.env.VERCEL) {
+  console.log('network blocklist: local build, keeping the copy in the repository')
+} else {
+  main()
+}
