@@ -341,7 +341,7 @@
 .ux .till-method strong { font-size: 13px; letter-spacing: 0.02em; }
 .ux .till-method small { font-size: 12px; color: var(--ux-muted); font-variant-numeric: tabular-nums; }
 .ux .till-method-icon { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 8px; background: #e7f1eb; color: var(--brand-secondary); font-size: 16px; flex: none; }
-.ux .till-lock { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 8px 0 0; font-size: 12px; color: var(--ux-muted); }
+.ux .till-cash-note { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 8px 0 0; font-size: 12px; color: var(--ux-muted); }
 .ux .till-amount { display: block; }
 .ux .till-amount-box { display: flex; align-items: center; gap: 8px; height: 56px; padding: 0 14px; border: 1px solid var(--ux-line-strong); border-radius: 10px; background: #fff; }
 .ux .till-amount-box:focus-within { border-color: var(--brand-secondary); box-shadow: 0 0 0 3px rgba(29, 122, 70, 0.15); }

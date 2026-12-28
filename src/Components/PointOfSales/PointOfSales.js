@@ -5330,7 +5330,7 @@ const PaymentModal = ({
                                 })}
                             </div>
                             {cashIn ? (
-                                <p className='till-lock'>
+                                <p className='till-cash-note'>
                                     Cash is entered last, because the change is worked out from what is left.
                                     {method === 'cash' ? <Button small variant='quiet' onClick={() => typeIn('amount', '')}>Clear the cash amount</Button> : null}
                                 </p>
