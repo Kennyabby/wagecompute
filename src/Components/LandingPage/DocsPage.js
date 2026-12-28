@@ -666,6 +666,13 @@ const DocsPage = () => {
               <li><strong>Internal Transfers:</strong> Moving items from a Main Store to a specific POS Outlet.</li>
               <li><strong>Reorder Levels:</strong> Automated alerts when stock is running low.</li>
             </ul>
+
+            <h3>Counting stock</h3>
+            <p>Staff who only count stock see the products and type what they counted, with at least one photo. They are not shown what the records expect, the difference or any shortage charge, and they cannot export the count, so a count cannot be bent to match the records. Admins and people who hold Inventory see the figures and can export them.</p>
+
+            <h3>Stock trail</h3>
+            <p>Every transfer order, stock adjustment, damage and loss note, and production, assembly or disassembly order keeps a stock trail, and so does each place on a count report from Reconciliation. It records what each product held at each place when the request was sent for approval (or when the count was saved), at each approval and at the moment it posted, each with its date and time to the second. For production it covers the product made and every component; for a transfer, both places.</p>
+            <p>Between those times the trail adds up the other stock entries that changed the figures, such as sales, receipts and other transfers, so the change from the request to the posting can be followed entry by entry. Show each entry lists them with their time, reference and who made them. Anyone who can see the record can see its trail. Records from before the trail was kept say Not recorded.</p>
           </article>
         )
 

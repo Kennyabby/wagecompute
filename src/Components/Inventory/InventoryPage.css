@@ -9,6 +9,10 @@
 .ux .inv-sub { display: block; font-size: var(--ux-note); color: var(--ux-muted); line-height: 1.35; }
 .ux .inv-gap { margin-top: 20px; margin-bottom: 8px; }
 .ux .inv-gap-small { margin: 12px 0 6px; }
+/* Stock trail on transfer, adjustment, production and damage records (StockTrail.js). */
+.ux .inv-trail-intro { color: var(--ux-soft-ink); font-size: var(--ux-label); max-width: 78ch; margin: 0 0 10px; }
+.ux .inv-trail-sub { font-size: var(--ux-label); font-weight: 600; margin: 16px 0 6px; }
+.ux .inv-trail-more { margin: 10px 0; }
 .ux .inv-error { color: #b3382c; font-size: var(--ux-label); margin: 8px 0 0; }
 .ux .inv-lead { color: var(--ux-soft-ink); max-width: 78ch; margin: 0 0 12px; }
 .ux .inv-stack, .invx .inv-overview { display: grid; gap: 16px; }

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Button, Card, Empty, LoadFailed, Loading, Notice, Paged, SearchBox, SlideOver, TableRoom, Tag } from '../Shared/ui/kit'
 import { countOf, matches, money, nameOf, qty, showDate, showWhen } from './inventoryFields'
 import useWho from './useWho'
+import StockTrail from './StockTrail'
 import { ApprovalFacts, ApprovalNotices, DecideDialog, StatusTag, canDecide, isFinalRank, useMe } from './approvalBits'
 
 const FILTERS = [['', 'Every request'], ['forme', 'Waiting for my approval'], ['requested', 'Waiting for approval'], ['rejected', 'Turned down'], ['posted', 'Posted'], ['withdrawn', 'Withdrawn']]
@@ -103,6 +104,7 @@ const AdjustmentRequests = ({ ask, act, busy, problem, setProblem, may, onMoveme
                         </table>
                     </TableRoom>
                     {open.mode === 'count' && open.status === 'requested' ? <p className='ux-note'>When it is approved, each count is compared with the records at the end of {showDate(open.postingDate)} and only the differences are posted.</p> : null}
+                    <StockTrail body={{ kind: 'adjustment', id: open._id }} version={`${open.status}-${(open.history || []).length}`} names={new Map((open.lines || []).map((l) => [l.productId, l.name]))} status={open.status} />
                 </SlideOver>
             ) : null}
             {(asking === 'approve' || asking === 'reject') && open ? (

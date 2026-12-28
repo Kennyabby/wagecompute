@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { IoAdd } from 'react-icons/io5'
 import { Button, Card, Dialog, Empty, Field, LoadFailed, Loading, Notice, Paged, SearchBox, SlideOver, TableRoom, Tabs, Tag } from '../Shared/ui/kit'
 import useWho from './useWho'
+import StockTrail from './StockTrail'
 import { ApprovalFacts, ApprovalNotices, DecideDialog, StatusTag, canDecide, isFinalRank, useMe } from './approvalBits'
 import Lines, { emptyLine, filledLines, linesProblem } from './Lines'
 import { ORDER_TYPES, countOf, matches, money, nameOf, qty, round4, showDate, showWhen, today } from './inventoryFields'
@@ -264,6 +265,7 @@ const ProductionTab = ({ snap, list, listFailed, reloadList, may, minDate, kept,
                             <tbody>{(open.components || []).map((c) => <tr key={c.productId}><td>{nameOf(c.productName, c.productId)}</td><td>{c.location}</td><td className='is-number'>{qty(c.quantity)}</td></tr>)}</tbody>
                         </table>
                     </TableRoom>
+                    {open.status !== 'draft' || open.hasStockTrail ? <StockTrail body={{ kind: 'production', id: open._id }} version={`${open.status}-${(open.history || []).length}`} names={new Map([[open.productId, open.productName], ...(open.components || []).map((c) => [c.productId, c.productName])])} status={open.status} /> : null}
                 </SlideOver>
             ) : null}
 
@@ -296,6 +298,7 @@ const ProductionTab = ({ snap, list, listFailed, reloadList, may, minDate, kept,
                             <tbody>{(note.lines || []).map((l) => <tr key={l.productId}><td>{nameOf(l.productName, l.productId)}</td><td className='is-number'>{qty(l.quantity)}</td>{note.status === 'posted' ? <td className='is-number'>{money(Math.abs(l.totalCost || 0))}</td> : null}</tr>)}</tbody>
                         </table>
                     </TableRoom>
+                    <StockTrail body={{ kind: 'damage', id: note._id }} version={`${note.status}-${(note.history || []).length}`} names={new Map((note.lines || []).map((l) => [l.productId, l.productName]))} status={note.status} />
                 </SlideOver>
             ) : null}
 

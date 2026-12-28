@@ -5,6 +5,7 @@ import { uploadFile, UPLOAD_ACCEPT } from '../../Resources/ClientServerAPIConn/A
 import { twoDp } from '../../Resources/twoDp'
 import { Button, Card, Dialog, Empty, Field, LoadFailed, Loading, Notice, Stat, Tag } from '../Shared/ui/kit'
 import { countOf, money, nameOf, round2, showDate, today } from './inventoryFields'
+import StockTrail from './StockTrail'
 import './InventoryPage.css'
 
 // Column sums across a place's lines. The same fields and signs as each row,
@@ -314,6 +315,16 @@ const ReconciliationReports = ({ linkTo = null, onLinkUsed }) => {
                                                     </tbody>
                                                 </table>
                                             </div>
+                                            <StockTrail
+                                                path='inventoryReconciliation/stockTrail'
+                                                body={{ postingDate: date, location: loc.location }}
+                                                version={`${loc.locked ? 'locked' : 'open'}-${loc.savedAt || ''}`}
+                                                names={new Map((loc.lines || []).map((line) => [line.productId, line.name]))}
+                                                sentWord='Count saved'
+                                                postedWord={loc.lockedReason === 'shortage' ? 'Shortage posted' : 'Adjustment posted'}
+                                                intro='What each counted product held at this place when the count was saved and when its difference was posted, and the stock entries in between that changed it.'
+                                                oldNote={loc.locked ? 'This count was posted before stock figures were kept with each count, so there are no figures to show.' : 'This count was saved before stock figures were kept with each count. What the place holds when its difference posts will be saved.'}
+                                            />
                                         </>
                                     ) : null}
                                 </Card>

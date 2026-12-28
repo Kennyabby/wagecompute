@@ -4,6 +4,7 @@ import { Button, Card, Dialog, Empty, Field, Notice, Paged, SearchBox, SlideOver
 import { SortHeading } from '../Shared/lists/sorting'
 import Lines, { emptyLine, filledLines, linesProblem } from './Lines'
 import useWho from './useWho'
+import StockTrail from './StockTrail'
 import { TRANSFER_ACTIONS, TRANSFER_STATUS, isRequest, countOf, inOrder, matches, money, nameOf, qty, showDate, showWhen, today } from './inventoryFields'
 
 const COLUMNS = [
@@ -143,6 +144,14 @@ const TransferPanel = ({ order, snap, me, may, busy, problem, onEdit, onRequest,
                     })}</tbody>
                 </table>
             </TableRoom>
+            {order.status !== 'draft' || order.hasStockTrail ? (
+                <StockTrail
+                    body={{ kind: 'transfer', id: order._id }}
+                    version={`${order.status}-${(order.history || []).length}`}
+                    names={new Map((snap.products || []).map((p) => [p.i_d, p.name]))}
+                    status={order.status}
+                />
+            ) : null}
             <h3 className='ux-section inv-gap'>Who did what</h3>
             <ol className='inv-timeline'>
                 {[...(order.history || [])].reverse().map((h, i) => (

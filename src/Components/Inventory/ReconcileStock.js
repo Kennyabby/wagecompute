@@ -138,7 +138,10 @@ const ReconcileStock = ({ standalone = false }) => {
             setSheet((was) => ({ ...was, record: resp.record }))
             setPending((was) => ({ ...was, [place]: [] }))
             setFigures({})
-            const totals = resp.totals || {}
+            // Someone who only counts is not told how the count compares with
+            // the records, so the count cannot be bent to match them.
+            if (!resp.totals) { say('good', `Count saved for ${place}`, 'Someone who reviews counts compares it with the records.'); return }
+            const totals = resp.totals
             say('good', `Count saved for ${place}`, `Over by ${Number(totals.positiveDifferenceQty || 0)}, short by ${Math.abs(Number(totals.negativeDifferenceQty || 0))}, against the records at the end of ${showDate(date)}.`)
         } catch (e) {
             say('warn', 'The count was not saved', 'The connection dropped. Check it and save again.')
@@ -230,8 +233,8 @@ const ReconcileStock = ({ standalone = false }) => {
                         <SearchBox label='Find a product' placeholder='Search by name or ID' value={query} onChange={(event) => setQuery(event.target.value)} />
                         <span className='ux-muted ux-push'>{countOf(entered.length, 'product', 'products')} counted, worth {money(totalValue)} at sales price</span>
                         {!entryClosed ? <Button disabled={saving || !Object.keys(figures).length} onClick={() => setFigures({})}>Clear what I typed</Button> : null}
-                        {saved ? <Button disabled={exporting} onClick={() => exportAs('excel')}>Export to Excel</Button> : null}
-                        {saved ? <Button disabled={exporting} onClick={() => exportAs('pdf')}>Export to PDF</Button> : null}
+                        {saved && sheet?.seesStock ? <Button disabled={exporting} onClick={() => exportAs('excel')}>Export to Excel</Button> : null}
+                        {saved && sheet?.seesStock ? <Button disabled={exporting} onClick={() => exportAs('pdf')}>Export to PDF</Button> : null}
                         {!entryClosed ? <Button variant='primary' disabled={saving || uploading || loadState.loading} onClick={save}>{saving ? 'Saving the count...' : `Save the count for ${place}`}</Button> : null}
                     </div>
                     {message ? <div className='ux-message'><Notice tone={message.tone} title={message.title} action={<Button small onClick={() => setMessage(null)}>Done</Button>}>{message.text}</Notice></div> : null}
