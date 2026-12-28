@@ -10,18 +10,38 @@ const PAD = 6
 const GAP = 14
 const CARD_W = 360
 
-// Where the card goes: under the highlighted part if it fits, else above,
-// else in the corner (a part taller than most of the screen, or none at all).
+// Where the card goes, never over the part it describes: under it if it
+// fits, else above, else beside it (right, then left). A card with a long
+// list of steps often fits none of those next to a part in the middle of
+// the screen, so it then takes whichever corner leaves the part uncovered.
 const place = (rect, cardH) => {
     const vw = window.innerWidth
     const vh = window.innerHeight
-    if (vw < 640) return { mode: 'dock' }
-    if (!rect || rect.height > vh * 0.6) return { mode: rect ? 'corner' : 'center' }
+    // On a phone the card spans the width, at the edge away from the part.
+    if (vw < 640) return { mode: rect && rect.top + rect.height / 2 > vh / 2 ? 'dock-top' : 'dock' }
+    if (!rect) return { mode: 'center' }
     const width = Math.min(CARD_W, vw - 24)
-    const left = Math.max(12, Math.min(rect.left, vw - width - 12))
-    if (rect.bottom + PAD + GAP + cardH < vh - 12) return { mode: 'at', top: rect.bottom + PAD + GAP, left, width }
-    if (rect.top - PAD - GAP - cardH > 12) return { mode: 'at', top: rect.top - PAD - GAP - cardH, left, width }
-    return { mode: 'corner' }
+    const spot = { top: rect.top - PAD, bottom: rect.bottom + PAD, left: rect.left - PAD, right: rect.right + PAD }
+    if (rect.height <= vh * 0.6) {
+        const left = Math.max(12, Math.min(rect.left, vw - width - 12))
+        if (spot.bottom + GAP + cardH < vh - 12) return { mode: 'at', top: spot.bottom + GAP, left, width }
+        if (spot.top - GAP - cardH > 12) return { mode: 'at', top: spot.top - GAP - cardH, left, width }
+    }
+    const top = Math.max(12, Math.min(rect.top, vh - cardH - 12))
+    if (spot.right + GAP + width < vw - 12) return { mode: 'at', top, left: spot.right + GAP, width }
+    if (spot.left - GAP - width > 12) return { mode: 'at', top, left: spot.left - GAP - width, width }
+    // Last resort: the corner whose card overlaps the part least.
+    const h = Math.min(cardH, vh - 24)
+    const corners = [
+        { top: vh - 12 - h, left: vw - 12 - width },
+        { top: vh - 12 - h, left: 12 },
+        { top: 12, left: vw - 12 - width },
+        { top: 12, left: 12 },
+    ]
+    const overlap = (c) => Math.max(0, Math.min(c.left + width, spot.right) - Math.max(c.left, spot.left))
+        * Math.max(0, Math.min(c.top + h, spot.bottom) - Math.max(c.top, spot.top))
+    const best = corners.reduce((a, b) => (overlap(b) < overlap(a) ? b : a))
+    return { mode: 'at', top: best.top, left: best.left, width }
 }
 
 const TourOverlay = ({ title, steps, index, busy, onIndex, onDone, onSkip, onAsk }) => {
