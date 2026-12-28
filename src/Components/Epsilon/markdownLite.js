@@ -148,7 +148,7 @@ const renderMarkdownLite = (text) => {
             const items = []
             while (i < lines.length && /^\s*[-*]\s+/.test(lines[i])) {
                 items.push(lines[i].replace(/^\s*[-*]\s+/, ''))
-                i += 1
+                i = nextInList(lines, i + 1, /^\s*[-*]\s+/)
             }
             blockIndex += 1
             const bi = blockIndex
@@ -162,14 +162,17 @@ const renderMarkdownLite = (text) => {
 
         if (/^\s*\d+[.)]\s+/.test(line)) {
             const items = []
+            // A list broken by other text and picked up again keeps the
+            // number it was written with, so it reads 3, 4 after a note.
+            const start = Number(line.match(/^\s*(\d+)/)[1]) || 1
             while (i < lines.length && /^\s*\d+[.)]\s+/.test(lines[i])) {
                 items.push(lines[i].replace(/^\s*\d+[.)]\s+/, ''))
-                i += 1
+                i = nextInList(lines, i + 1, /^\s*\d+[.)]\s+/)
             }
             blockIndex += 1
             const bi = blockIndex
             blocks.push(
-                <ol key={`ol-${blockIndex}`} className="epsilon-md-list">
+                <ol key={`ol-${blockIndex}`} className="epsilon-md-list" start={start === 1 ? undefined : start}>
                     {items.map((item, idx) => <li key={idx}>{renderInline(item, `ol-${bi}-${idx}`)}</li>)}
                 </ol>
             )
@@ -206,6 +209,16 @@ const renderMarkdownLite = (text) => {
     }
 
     return blocks
+}
+
+// Models put a blank line between list items ("loose" lists), which is
+// ordinary markdown. Ending the list there made every item its own list, so
+// a numbered answer read 1. 1. 1. A blank line now stays inside the list
+// when the next line carries on with the same kind of item.
+const nextInList = (lines, at, item) => {
+    let next = at
+    while (next < lines.length && lines[next].trim() === '') next += 1
+    return next < lines.length && item.test(lines[next]) ? next : at
 }
 
 export default renderMarkdownLite
