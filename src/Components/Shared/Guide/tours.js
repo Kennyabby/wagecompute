@@ -984,6 +984,12 @@ export const TOURS = {
             },
             { target: '.epsilon-root [data-tour="composer"]', title: 'Ask a question', body: 'Type a question and press Enter to send it. Shift and Enter starts a new line. If Epsilon is still answering, what you send waits and goes as soon as the answer ends. Press the pencil on it to edit it first, or the cross to remove it.' },
             { target: '.epsilon-root .epsilon-starter', title: 'Not sure what to ask?', body: 'An empty chat offers a few questions to start with. Pressing one puts it in the box so you can change it before sending.' },
+            {
+                target: '.epsilon-root [data-tour="composer"]',
+                onlyIf: { text: 'BC dashboard', within: 'nav.nav-list', kind: 'a, button' },
+                title: 'Ask about Business Central',
+                body: 'Ask Epsilon about any Business Central page, dashboard tile, report or column: what it shows, how the figure is worked out, why it may look wrong, how reconciliation and accountability work, or which reports answer a question about profit, margins, cash, stock or what is owed. It covers only the pages and reports your Business Central access lets you open.',
+            },
             { target: '.epsilon-root [data-tour="voice"]', title: 'Talk instead of typing', body: 'Press the microphone to talk to Epsilon. It listens, answers out loud, then listens again. Tap the circle to interrupt it, and press Leave voice mode when you are done.' },
             { target: '.epsilon-root [data-tour="read-aloud"]', title: 'Read replies aloud', body: 'Turn this on to hear every reply while you keep typing. Press it again to stop.' },
             { target: '.epsilon-root .epsilon-usage-footer', data: true, title: 'What each answer used', body: 'Under every reply: the tokens it used and what that cost, how many are left in your current window, and when the window resets. Simple questions use none.' },

@@ -303,6 +303,7 @@ const DocsPage = () => {
               <p>It answers questions about using the modules and setting up the workspace, only for the modules your permissions allow. For anything else it tells you an admin can give access.</p>
               <p>It does not read your records, so questions about your own sales, stock or staff belong to Epsilon AI in the workspace. Do not type personal details, bank details or passwords into it.</p>
               <p>Epsilon AI in the workspace answers general questions about how to use the modules without using your Epsilon tokens. Questions about your own records use tokens as before.</p>
+              <p>Both explain the Business Central module in full: every page, every dashboard tile and section, every report and each of its columns, how each figure is worked out, reconciliation, accountability, and which reports answer questions about profit, margins, cash, stock and what is owed. Each explains only the Business Central pages and reports your Business Central access lets you open.</p>
             </div>
 
             <div className="docs-step">
