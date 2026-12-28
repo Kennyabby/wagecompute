@@ -61,8 +61,19 @@ const ReceiptSettings = ({ isAdmin }) => {
         phone: centralCompany?.phone || '',
         email: centralCompany?.email || '',
         logoUrl: centralCompany?.logoUrl || companyRecord?.logoUrl || '',
+        fileBase: server,
     }
     const preview = receiptHtml(design, companyForPreview, type === 'kitchen' || type === 'bar' ? { ...SAMPLE, payments: [] } : SAMPLE)
+
+    // Changes show in the preview at once, which read as saved: no workspace
+    // had a saved design while people believed they had set one. The page
+    // says so while there are changes, and the browser asks before leaving.
+    useEffect(() => {
+        if (!changed || !isAdmin) return undefined
+        const hold = (event) => { event.preventDefault(); event.returnValue = '' }
+        window.addEventListener('beforeunload', hold)
+        return () => window.removeEventListener('beforeunload', hold)
+    }, [changed, isAdmin])
 
     const tell = (message, state = 'error', ms = 5000) => { setAlertState(state); setAlert(message); setAlertTimeout(ms) }
 
@@ -117,6 +128,11 @@ const ReceiptSettings = ({ isAdmin }) => {
             />
             {!isAdmin ? <Notice tone='warn' title='Admins only'>Only a workspace admin can change how receipts print. The preview shows the design in use.</Notice> : null}
             {problem ? <Notice tone='error' title='Not done'>{problem}</Notice> : null}
+            {isAdmin && changed ? (
+                <Notice tone='warn' title='Not saved yet' action={<Button small variant='primary' onClick={save} disabled={busy || uploading}>{busy ? 'Saving...' : 'Save receipt designs'}</Button>}>
+                    The tills still print the last saved designs. Press Save receipt designs to use these changes.
+                </Notice>
+            ) : null}
             <Tabs label='Kind of slip' items={RECEIPT_TYPES.map(({ key, label }) => ({ key, label }))} value={type} onChange={setType} />
             <div className='rcpt-layout'>
                 <div className='rcpt-form'>

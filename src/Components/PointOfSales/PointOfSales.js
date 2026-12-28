@@ -1,4 +1,4 @@
-import { designFor, printReceipt as printReceiptPage, receiptHtml } from '../../Resources/receiptPrint'
+import { designFor, keepReceiptLogos, printReceipt as printReceiptPage, receiptHtml } from '../../Resources/receiptPrint'
 import { findUsedReceipt } from '../../Resources/receiptMatch';
 import React, { useState, useEffect, useContext, useRef, useMemo } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
@@ -201,6 +201,14 @@ const PointOfSales = () => {
     // order card once loaded.
     const location = useLocation()
     const [glDeepLink, setGlDeepLink] = useState(null)
+
+    // Receipt logos are fetched when the till opens and again when the designs
+    // or the company logo change, so the first slip prints with its logo.
+    const receiptLogoKey = [centralCompany?.logoUrl, companyRecord?.logoUrl, JSON.stringify((settings || []).find((entry) => entry?.name === 'receiptDesigns')?.designs || {})].join('|')
+    useEffect(() => {
+        const source = centralCompany || {}
+        keepReceiptLogos(settings, { logoUrl: source.logoUrl || companyRecord?.logoUrl || '', fileBase: server })
+    }, [receiptLogoKey, server]) // eslint-disable-line react-hooks/exhaustive-deps
     useEffect(() => {
         const params = new URLSearchParams(location.search)
         const openGlSource = params.get('openGlSource')
@@ -3621,6 +3629,7 @@ const PointOfSales = () => {
             phone: source.phone || source.mobile || '',
             email: source.email || '',
             logoUrl: source.logoUrl || companyRecord?.logoUrl || '',
+            fileBase: server,
         }
     }
     const slipItem = (item) => ({

@@ -663,6 +663,9 @@ const DocsPage = () => {
               <li><strong>Offline Mode:</strong> Continue sales even if the internet goes down. Data syncs when back online.</li>
               <li><strong>Offline Sync panel:</strong> Lists the changes a device has not sent yet, with the reason for any the server refused, and sends them on request. The menu entry shows for people with POS or Delivery and for admins with every permission. Admins open it directly. Anyone else needs the Offline Sync password, which an admin sets in Settings, General Config, Offline Sync. Changes are sent by themselves either way.</li>
             </ul>
+
+            <h3>Receipt designs</h3>
+            <p>A workspace admin sets how the payment receipt, customer bill, kitchen slip and bar slip print in Settings, Receipts: the logo, which details show, the header and footer, the tax line, paper width and copies. The preview changes as you edit, but the tills keep printing the last saved design until Save receipt designs is pressed. Until a design is saved, each slip prints the defaults the page shows. The logo is fetched when the till opens, so the first slip prints with it.</p>
           </article>
         )
 
@@ -752,7 +755,7 @@ const DocsPage = () => {
             <p>Create orders for suppliers. Once received, the system automatically updates inventory levels and creates a "Payable" entry in Accounting.</p>
 
             <h3>Customer credit limits</h3>
-            <p>Under Customers and Vendors, Credit limits, a workspace admin can turn on the customer funds check. It is off until turned on. While it is on, a sales order, a shipment or an invoice is refused when the customer has not paid in enough to cover it. What they have paid, less what they were invoiced, less what is promised to their other open sales orders, must cover the document, and the message says how much is missing. Quotes are not checked.</p>
+            <p>A workspace admin turns on the customer funds check in Settings, Customer credit. It is off until turned on, and the Credit limits tab under Customers and Vendors shows whether it is on. While it is on, a sales order, a shipment or an invoice is refused when the customer has not paid in enough to cover it. What they have paid, less what they were invoiced, less what is promised to their other open sales orders, must cover the document, and the message says how much is missing. Quotes are not checked.</p>
             <p>A customer with a credit limit may go short by up to that amount, and what they already owe uses it up. Anyone with Customers and Vendors can ask for a limit, for one customer or several at once, or ask for credit to be turned off. Requests go up the ranks set on Settings, Approval Rules, Customers &amp; Vendors, and a limit changes only at the final approval. Approvers need the Approve customer credit limits permission on Team Access.</p>
           </article>
         )

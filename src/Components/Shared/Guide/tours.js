@@ -630,7 +630,7 @@ export const TOURS = {
             ]),
             ...inTab('Credit limits', [
                 { target: tab('Credit limits'), title: 'Credit limits', body: 'Whether customers may buy more than they have paid in, and by how much. Each customer shows what they have paid less what was invoiced, what is promised to their open orders, what is left, and their credit limit.' },
-                { target: heading('Customer funds check'), title: 'The funds check', body: 'While it is on, a sales order, a shipment or an invoice is refused when the customer has not paid in enough to cover it, unless the shortfall fits within their credit limit. The message says how much is missing. Only a workspace admin can turn it on or off.' },
+                { target: heading('Customer funds check'), rev: 2, title: 'The funds check', body: 'Shows whether the check is on. While it is on, a sales order, a shipment or an invoice is refused when the customer has not paid in enough to cover it, unless the shortfall fits within their credit limit. The message says how much is missing. A workspace admin turns it on or off in Settings, Customer credit.' },
                 { target: button('Ask for credit limits'), title: 'Ask for a limit', body: '1. Press Ask for credit limits, or Ask for a limit beside one customer.\n2. Pick the customer, then Give a limit with the amount, or Turn credit off.\n3. Press Add another customer to ask for several at once.\n4. Say why it is needed and press Send for approval.' },
                 { target: heading('Requests'), title: 'Approving requests', body: 'Requests go up the ranks set on Settings, Approval Rules, Customers & Vendors. Press Approve or Turn down on one waiting for you. Limits change only at the final approval. The person who asked can withdraw it while it waits.' },
             ]),
@@ -965,7 +965,10 @@ export const TOURS = {
             ...inSection('Receipts', [
                 { target: tab('Payment receipt'), title: 'Receipts and slips', body: 'Design the payment receipt, customer bill, kitchen slip and bar slip separately. Pick the slip with the tabs.' },
                 { target: heading('What prints'), title: 'What prints', body: 'Tick what appears: logo, company details, order number, who served, payments, a tax line and so on. Set the title and the texts above and below it.' },
-                { target: heading('Printing'), title: 'Printing', body: 'Paper width, text size and copies. The preview shows the result as you change it. Press Save receipt designs.' },
+                { target: heading('Printing'), rev: 2, title: 'Printing', body: 'Paper width, text size and copies. The preview shows the result as you change it, but the tills keep printing the last saved design until you press Save receipt designs. Not saved yet shows while there are changes.' },
+            ]),
+            ...inSection('Customer credit', [
+                { target: heading('Customer funds check'), title: 'Customer funds check', body: 'Turn this on to refuse a sales order, shipment or invoice a corporate customer has not paid enough for, unless their approved credit limit covers the shortfall. Off until an admin turns it on. Credit limits themselves are asked for and approved under Customers & Vendors, Credit limits.' },
             ]),
             ...inSection('Company Profile', [
                 { target: heading('Company details'), title: 'Company profile', body: 'Name, contact details, logo and the signature used on documents and PDFs. Press Save Company Profile.' },

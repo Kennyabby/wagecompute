@@ -33,6 +33,54 @@ export const RECEIPT_DEFAULTS = {
 
 export const driveImage = (fileId) => (fileId ? `https://drive.google.com/thumbnail?id=${encodeURIComponent(fileId)}&sz=w600` : '')
 
+// A logo uploaded for one slip is served by the API's logo proxy, which
+// reads it from Drive itself. A Drive link printed blank on a till not
+// signed in to the Google account holding the file. company.fileBase is the
+// API address; without it (older callers) the Drive link is used.
+const customLogo = (fileId, base) => {
+    if (!fileId) return ''
+    if (!base || !/^[A-Za-z0-9_-]{10,200}$/.test(fileId)) return driveImage(fileId)
+    return `${String(base).replace(/\/+$/, '')}/public/logo-proxy/${fileId}`
+}
+
+/** The address of the logo a design prints, before any copy kept in memory. */
+export const logoAddress = (design, company = {}) => {
+    const d = { ...BASE, ...design }
+    return d.logo === 'custom' ? customLogo(d.logoFile, company.fileBase) : d.logo === 'company' ? safeSrc(company.logoUrl) : ''
+}
+
+// Logos fetched once and kept as data addresses. The print frame waits only
+// 2.5 seconds for pictures, and the proxy takes about two seconds to read a
+// logo from Drive the first time, so a slip printed early came out without
+// it. Kept in memory, the logo is on the page before printing starts, also
+// when the till has lost its connection.
+const KEPT = new Map()
+const KEPT_TYPES = /^image\/(png|jpeg|gif|webp)$/i
+const KEPT_MOST_BYTES = 1.5 * 1024 * 1024
+export const keepLogo = async (src) => {
+    if (!src || KEPT.has(src) || typeof fetch !== 'function' || typeof FileReader === 'undefined') return
+    try {
+        const resp = await fetch(src, { credentials: 'omit' })
+        if (!resp.ok) return
+        const blob = await resp.blob()
+        if (!KEPT_TYPES.test(blob.type) || blob.size > KEPT_MOST_BYTES) return
+        const data = await new Promise((resolve, reject) => {
+            const reader = new FileReader()
+            reader.onload = () => resolve(reader.result)
+            reader.onerror = reject
+            reader.readAsDataURL(blob)
+        })
+        if (typeof data === 'string' && data.startsWith('data:image/')) KEPT.set(src, data)
+    } catch (e) {
+        // Not kept: the slip falls back to the address and the print wait.
+    }
+}
+
+/** Fetches every logo the saved designs print, ahead of the first slip. */
+export const keepReceiptLogos = (settings, company) => Promise.all(
+    RECEIPT_TYPES.map(({ key }) => keepLogo(logoAddress(designFor(settings, key), company))),
+)
+
 export const designsFrom = (settings) => (settings || []).find((entry) => entry?.name === 'receiptDesigns')?.designs || {}
 
 export const designFor = (settings, type) => ({ ...(RECEIPT_DEFAULTS[type] || BASE), ...(designsFrom(settings)[type] || {}) })
@@ -46,16 +94,21 @@ const LOGO_PX = { small: 90, medium: 140, large: 200 }
 // comes through this server's own /public/logo-proxy, which is http on a
 // local server and in the desktop app; https only dropped the logo there.
 const safeSrc = (src) => (/^https?:\/\/[^\s"'<>]+$/i.test(String(src || '')) ? String(src) : '')
+// A data address reaches the page only from keepLogo, which fetched it
+// itself and checked it is one of the four web picture types (no SVG). One
+// sent in as a logo address is still refused by safeSrc.
+const keptSrc = (data) => (/^data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/=]+$/.test(String(data || '')) ? data : '')
 
 /**
  * The whole page for one slip.
- * company: { name, address, phone, email, logoUrl }
+ * company: { name, address, phone, email, logoUrl, fileBase }
  * slip: { title?, orderNumber, table, place, handler, date, items: [{ name, quantity, total }],
  *         total, payments: [{ label, amount, receipt }], change, paid, notes, edited }
  */
 export const receiptHtml = (design, company = {}, slip = {}) => {
     const d = { ...BASE, ...design }
-    const logoSrc = d.logo === 'custom' ? driveImage(d.logoFile) : d.logo === 'company' ? safeSrc(company.logoUrl) : ''
+    const address = logoAddress(d, company)
+    const logoSrc = keptSrc(KEPT.get(address)) || safeSrc(address)
     const width = d.paper === '58mm' ? 58 : 80
     const font = d.textSize === 'large' ? 13 : 11.5
     const reach = [d.showAddress ? company.address : '', d.showPhone ? company.phone : '', d.showEmail ? company.email : ''].filter(Boolean)

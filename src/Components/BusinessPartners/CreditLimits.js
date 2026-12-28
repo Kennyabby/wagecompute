@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { IoAdd, IoTrashOutline } from 'react-icons/io5'
-import { Button, Card, Dialog, Empty, Field, LoadFailed, Loading, Notice, Paged, SearchBox, Stat, Switch, Tag } from '../Shared/ui/kit'
+import { Button, Card, Dialog, Empty, Field, LoadFailed, Loading, Notice, Paged, SearchBox, Stat, Tag } from '../Shared/ui/kit'
 import useWho from '../Inventory/useWho'
 import { money, nameOf } from './partnerFields'
 
@@ -122,17 +123,14 @@ const CreditLimits = ({ ask, say, onChanged }) => {
                 title='Customer funds check'
                 description='While this is on, a sales order, a shipment or an invoice is refused when the customer has not paid in enough to cover it, unless the shortfall fits within their approved credit limit. Open sales orders count against what they have paid. Quotes are not checked.'
             >
-                {data.maySwitch ? (
-                    <Switch
-                        label={data.fundsCheck ? 'On: sales documents are checked' : 'Off: sales documents are not checked'}
-                        hint='Only a workspace admin can change this. Turning it on applies to the next document saved, shipped or posted.'
-                        checked={!!data.fundsCheck}
-                        disabled={busy}
-                        onChange={(event) => act('customer-credit/setFundsCheck', { on: event.target.checked })}
-                    />
-                ) : (
-                    <p className='ux-note'>{data.fundsCheck ? <Tag tone='good'>On</Tag> : <Tag>Off</Tag>} {data.fundsCheck ? 'Sales documents are checked against what each customer has paid.' : 'A workspace admin can turn this on.'}</p>
-                )}
+                {/* Turned on and off in Settings, Customer credit, with the other
+                    workspace switches. Shown here so people asking for limits
+                    can see whether limits matter yet. */}
+                <p className='ux-note'>
+                    {data.fundsCheck ? <Tag tone='good'>On</Tag> : <Tag>Off</Tag>}{' '}
+                    {data.fundsCheck ? 'Sales documents are checked against what each customer has paid.' : 'Sales documents are not checked yet.'}{' '}
+                    {data.maySwitch ? <Link to='/settings?view=credit'>Change it in Settings, Customer credit</Link> : 'A workspace admin turns it on in Settings, Customer credit.'}
+                </p>
             </Card>
 
             <div className='ux-stats'>

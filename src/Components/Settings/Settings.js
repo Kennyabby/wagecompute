@@ -1,13 +1,14 @@
 import { useEffect, useState, useContext, useRef } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import ContextProvider from '../../Resources/ContextProvider'
-import { IoBusiness, IoCard, IoCheckmarkDone, IoCube, IoInformationCircle, IoLink, IoOptions, IoPeople, IoPricetags, IoReceipt, IoRefresh, IoServer, IoShieldCheckmark, IoTime, IoTrash } from 'react-icons/io5'
+import { IoBusiness, IoCard, IoCheckmarkDone, IoCube, IoInformationCircle, IoWallet, IoLink, IoOptions, IoPeople, IoPricetags, IoReceipt, IoRefresh, IoServer, IoShieldCheckmark, IoTime, IoTrash } from 'react-icons/io5'
 import { Button, Card, ConfirmPassword, Dialog, Empty, Field, Notice, Paged, SectionHead, Tabs, Toast } from '../Shared/ui/kit'
 import AccountingLinks from './AccountingLinks'
 import ApprovalRules from './ApprovalRules'
 import { MODULE_NAMES, describeApprovalChanges } from '../../Resources/approvalWorkflow'
 import StockControlSettings from './StockControlSettings'
 import ReceiptSettings from './ReceiptSettings'
+import CustomerCreditSettings from './CustomerCreditSettings'
 import BillingSettingsPanel from './BillingSettingsPanel'
 import ChangeHistory from './ChangeHistory'
 import CompanyProfile from './CompanyProfile'
@@ -732,7 +733,7 @@ const Settings = () => {
         const params = new URLSearchParams(location.search)
         const view = params.get('view')
         const wanted = params.get('list')
-        if (!['general', 'accounting'].includes(view) || handledSearch.current === location.search) return
+        if (!['general', 'accounting', 'credit'].includes(view) || handledSearch.current === location.search) return
         if (wanted && !settingGroups.length) return
         handledSearch.current = location.search
         setCurrentView(view)
@@ -1904,6 +1905,7 @@ const Settings = () => {
             ['payroll', 'Payroll Labels', IoPricetags, !workspacePaused],
             ['stock', 'Stock control', IoCube, isTenantAdmin && !workspacePaused],
             ['receipts', 'Receipts', IoReceipt, isTenantAdmin && !workspacePaused],
+            ['credit', 'Customer credit', IoWallet, isTenantAdmin && !workspacePaused],
         ]],
         ['Workspace', [
             ['company', 'Company Profile', IoBusiness, isTenantAdmin],
@@ -1997,6 +1999,8 @@ const Settings = () => {
                 return <StockControlSettings isAdmin={isTenantAdmin} />
             case 'receipts':
                 return <ReceiptSettings isAdmin={isTenantAdmin} />
+            case 'credit':
+                return <CustomerCreditSettings isAdmin={isTenantAdmin} />
             case 'payroll':
                 return (
                     <>

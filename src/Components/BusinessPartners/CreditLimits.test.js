@@ -1,7 +1,10 @@
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import CreditLimits from './CreditLimits'
 
 jest.mock('../Inventory/useWho', () => () => (login) => login)
+
+const show = (props) => render(<MemoryRouter><CreditLimits say={jest.fn()} {...props} /></MemoryRouter>)
 
 const overview = (over = {}) => ({
     ok: true,
@@ -20,11 +23,13 @@ const overview = (over = {}) => ({
 })
 
 describe('credit limits screen', () => {
-    it('shows the check, the figures and the waiting request, and hides the switch from non-admins', async () => {
+    it('shows the check, the figures and the waiting request, and tells non-admins who turns it on', async () => {
         const ask = jest.fn(async () => overview())
-        render(<CreditLimits ask={ask} say={jest.fn()} />)
+        show({ ask })
         expect(await screen.findByText('Customer funds check')).toBeInTheDocument()
         expect(screen.queryByRole('switch')).toBeNull()
+        expect(screen.queryByRole('link', { name: /Settings/ })).toBeNull()
+        expect(screen.getByText(/A workspace admin turns it on in Settings, Customer credit/)).toBeInTheDocument()
         expect(screen.getAllByText(/Acme Stores/).length).toBeGreaterThan(0)
         expect(screen.getByText('CCR-00002')).toBeInTheDocument()
         expect(screen.getByRole('button', { name: /Ask for credit limits/ })).toBeInTheDocument()
@@ -34,7 +39,7 @@ describe('credit limits screen', () => {
 
     it('needs a note to turn a request down, and sends the decision to the server', async () => {
         const ask = jest.fn(async (path) => (path === 'customer-credit/decide' ? { ok: true, mess: 'Done.' } : overview()))
-        render(<CreditLimits ask={ask} say={jest.fn()} />)
+        show({ ask })
         fireEvent.click(await screen.findByRole('button', { name: 'Turn down' }))
         const dialog = await screen.findByRole('dialog')
         expect(within(dialog).getByText('Why it is turned down')).toBeInTheDocument()
@@ -43,12 +48,14 @@ describe('credit limits screen', () => {
         await waitFor(() => expect(ask).toHaveBeenCalledWith('customer-credit/decide', { requestId: 'r2', approve: false, note: 'Not yet' }))
     })
 
-    it('shows the switch to an admin and a plain message when loading fails', async () => {
+    it('sends an admin to Settings for the switch, and shows a plain message when loading fails', async () => {
         const ask = jest.fn(async () => overview({ maySwitch: true }))
-        const { unmount } = render(<CreditLimits ask={ask} say={jest.fn()} />)
-        expect(await screen.findByRole('switch')).toBeInTheDocument()
+        const { unmount } = show({ ask })
+        const link = await screen.findByRole('link', { name: /Settings, Customer credit/ })
+        expect(link).toHaveAttribute('href', '/settings?view=credit')
+        expect(screen.queryByRole('switch')).toBeNull()
         unmount()
-        render(<CreditLimits ask={jest.fn(async () => ({ err: true, mess: 'Server is busy.' }))} say={jest.fn()} />)
+        show({ ask: jest.fn(async () => ({ err: true, mess: 'Server is busy.' })) })
         expect(await screen.findByText(/Server is busy/)).toBeInTheDocument()
     })
 })
