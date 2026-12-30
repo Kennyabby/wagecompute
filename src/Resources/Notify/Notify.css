@@ -1,7 +1,10 @@
 /* The app's toasts and questions (Notify.js). Questions use the kit's Dialog. */
 
 .ux.ntf-stack { position: fixed; top: 16px; right: 16px; z-index: 100200; display: flex; flex-direction: column; gap: 8px; width: min(400px, calc(100vw - 32px)); pointer-events: none; }
-.ux .ntf-toast { position: relative; display: flex; align-items: flex-start; gap: 10px; padding: 12px 12px 14px 14px; overflow: hidden; border: 1px solid var(--gray-200); border-left: 4px solid var(--brand-secondary); border-radius: 10px; background: #fff; box-shadow: 0 12px 32px rgba(19, 26, 21, 0.18); color: var(--ux-ink); pointer-events: auto; animation: ntf-in 0.18s ease-out; }
+/* A message sits over the page's own buttons (a till's top bar, a page's
+   Save), and a loading message can stay up for seconds. Clicks and taps go
+   through it to whatever is underneath; only its close button takes them. */
+.ux .ntf-toast { position: relative; display: flex; align-items: flex-start; gap: 10px; padding: 12px 12px 14px 14px; overflow: hidden; border: 1px solid var(--gray-200); border-left: 4px solid var(--brand-secondary); border-radius: 10px; background: #fff; box-shadow: 0 12px 32px rgba(19, 26, 21, 0.18); color: var(--ux-ink); pointer-events: none; animation: ntf-in 0.18s ease-out; }
 .ux .ntf-toast.is-success { border-left-color: #2b6a4b; }
 .ux .ntf-toast.is-error { border-left-color: #b03a2e; }
 .ux .ntf-toast.is-warning { border-left-color: #b7791f; }
@@ -14,7 +17,7 @@
 .ux .ntf-text { flex: 1; min-width: 0; margin: 0; font-size: 0.9rem; line-height: 1.45; overflow-wrap: anywhere; }
 /* Read out, not shown: the icon already says it to those who see it. */
 .ux .ntf-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-.ux .ntf-close { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; margin: -4px -4px 0 0; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--ux-muted); cursor: pointer; }
+.ux .ntf-close { pointer-events: auto; flex: none; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; margin: -4px -4px 0 0; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--ux-muted); cursor: pointer; }
 .ux .ntf-close:hover { background: var(--gray-100); color: var(--ux-ink); }
 .ux .ntf-close:focus-visible { outline: 2px solid var(--brand-secondary); outline-offset: 1px; }
 .ux .ntf-time, .ux .ntf-busy { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: currentColor; opacity: 0.25; }

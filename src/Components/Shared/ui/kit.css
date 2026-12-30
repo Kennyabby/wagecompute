@@ -357,7 +357,7 @@
 .ux .ux-dialog-foot { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; padding: 0 20px 20px; }
 
 /* ---- Saved / failed message ---- */
-.ux.ux-toast { position: fixed; left: 50%; bottom: 72px; z-index: 100200; transform: translateX(-50%); width: max-content; max-width: min(480px, calc(100vw - 32px)); padding: 10px 16px; border-radius: var(--ux-radius); background: var(--brand-primary); color: #fff; font-weight: 500; box-shadow: 0 8px 24px rgba(19, 26, 21, 0.25); overflow-wrap: anywhere; }
+.ux.ux-toast { pointer-events: none; position: fixed; left: 50%; bottom: 72px; z-index: 100200; transform: translateX(-50%); width: max-content; max-width: min(480px, calc(100vw - 32px)); padding: 10px 16px; border-radius: var(--ux-radius); background: var(--brand-primary); color: #fff; font-weight: 500; box-shadow: 0 8px 24px rgba(19, 26, 21, 0.25); overflow-wrap: anywhere; }
 
 @keyframes ux-fade { from { opacity: 0; } }
 @keyframes ux-slide { from { transform: translateX(24px); opacity: 0; } }
