@@ -1,10 +1,12 @@
 /* The app's toasts and questions (Notify.js). Questions use the kit's Dialog. */
 
-.ux.ntf-stack { position: fixed; top: 16px; right: 16px; z-index: 100200; display: flex; flex-direction: column; gap: 8px; width: min(400px, calc(100vw - 32px)); pointer-events: none; }
+.ux.ntf-stack { position: fixed; bottom: 16px; left: 16px; z-index: 100200; display: flex; flex-direction: column; gap: 8px; width: min(400px, calc(100vw - 32px)); pointer-events: none; }
 /* A message sits over the page's own buttons (a till's top bar, a page's
    Save), and a loading message can stay up for seconds. Clicks and taps go
    through it to whatever is underneath; only its close button takes them. */
-.ux .ntf-toast { position: relative; display: flex; align-items: flex-start; gap: 10px; padding: 12px 12px 14px 14px; overflow: hidden; border: 1px solid var(--gray-200); border-left: 4px solid var(--brand-secondary); border-radius: 10px; background: #fff; box-shadow: 0 12px 32px rgba(19, 26, 21, 0.18); color: var(--ux-ink); pointer-events: none; animation: ntf-in 0.18s ease-out; }
+.ux .ntf-toast { position: relative; display: flex; align-items: flex-start; gap: 10px; padding: 12px 12px 14px 14px; overflow: hidden; border: 1px solid var(--gray-200); border-left: 4px solid var(--brand-secondary); border-radius: 10px; background: #fff; box-shadow: 0 12px 32px rgba(19, 26, 21, 0.18); color: var(--ux-ink); pointer-events: none; transition: opacity 0.15s ease; animation: ntf-in 0.18s ease-out; }
+.ux .ntf-toast.is-aside { opacity: 0.08; }
+.ux .ntf-toast.is-aside .ntf-close { opacity: 0; pointer-events: none; }
 .ux .ntf-toast.is-success { border-left-color: #2b6a4b; }
 .ux .ntf-toast.is-error { border-left-color: #b03a2e; }
 .ux .ntf-toast.is-warning { border-left-color: #b7791f; }
@@ -31,11 +33,12 @@
 .ux .ntf-question { margin: 0; line-height: 1.5; overflow-wrap: anywhere; }
 .ux .ntf-foot { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; width: 100%; }
 
-@keyframes ntf-in { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
+@keyframes ntf-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @keyframes ntf-shrink { from { transform: scaleX(1); } to { transform: scaleX(0); } }
 @keyframes ntf-pulse { 0%, 100% { opacity: 0.12; } 50% { opacity: 0.4; } }
 
-/* On a phone the message sits along the bottom, where it does not cover the page title. */
+/* The stack sits bottom left: page headers keep their buttons top right, and the
+   till keeps its pay and page controls there too. On a phone it runs along the bottom. */
 @media (max-width: 560px) {
     .ux.ntf-stack { top: auto; bottom: 12px; right: 12px; left: 12px; width: auto; }
     .ux .ntf-foot { flex-direction: column-reverse; }
