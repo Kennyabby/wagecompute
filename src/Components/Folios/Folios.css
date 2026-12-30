@@ -1,0 +1,29 @@
+/* The Folios page. The rest comes from Shared/ui/kit.css. */
+
+.ux.fol { min-height: 100%; padding: 20px 24px 88px; background: var(--brand-bg-soft); }
+.ux.fol .ux-stats, .ux .fol-panel-body .ux-stats { margin-bottom: 16px; }
+.ux .fol-sub { display: block; color: var(--ux-muted); font-size: var(--ux-label, 12px); }
+.ux .fol-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.ux .fol-actions { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+/* A record named in a line opens on a click, so it reads as a link. */
+.ux .fol-inline { display: inline; width: auto; color: var(--brand-secondary); }
+.ux .fol-panel-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.ux .fol-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px 20px; margin: 0 0 20px; }
+.ux .fol-facts dt { font-size: var(--ux-label, 12px); color: var(--ux-muted); }
+.ux .fol-facts dd { margin: 2px 0 0; overflow-wrap: anywhere; }
+/* A corrected line stays on the folio, greyed, so the record shows what happened. */
+.ux .ux-table tr.is-corrected td { color: var(--ux-muted); }
+.ux .fol-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px 16px; }
+.ux .fol-points { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.ux .fol-point { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; }
+.ux .fol-pay { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px 12px; align-items: end; padding: 10px 0; border-bottom: 1px solid var(--gray-200); }
+
+/* The menu button sits over the top left corner at these widths. */
+@media (max-width: 1024px) {
+    .ux.fol { padding-top: 14px; }
+    .ux.fol > .ux-head .ux-head-text { min-height: 44px; padding-left: 56px; }
+}
+@media (max-width: 640px) {
+    .ux.fol { padding: 14px 12px 88px; }
+    .ux .fol-panel-actions .ux-btn { flex: 1 1 auto; justify-content: center; min-height: 44px; }
+}

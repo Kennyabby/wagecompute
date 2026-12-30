@@ -24,6 +24,7 @@ const WORDS = {
     postdisposal: 'asset disposal',
     postdepreciation: 'depreciation posting',
     postcredit: 'customer credit limits',
+    correctfolio: 'folio line corrections',
     accomodation: 'accommodation',
 }
 
@@ -42,6 +43,10 @@ const NAMES = {
     allow_asset_posts: 'Book and dispose of assets, sent for approval',
     allow_depreciation_posts: 'Post depreciation, sent for approval',
     reports: 'Reports',
+    open_folio: 'Open, change and close folios',
+    charge_folio: 'Charge to folio, at the till and on the folio',
+    settle_folio: 'Take payments on folios',
+    transfer_folio: 'Move folio balances to another folio or a company',
 }
 
 // Set for a sales point by name: pos_bar1, delivery_bar1, override_bar1.

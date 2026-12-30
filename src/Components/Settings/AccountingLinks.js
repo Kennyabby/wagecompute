@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useContext, useState } from 'react'
+import ContextProvider from '../../Resources/ContextProvider'
 import { Button, Card, Empty, Field, Loading, Notice, Paged, SectionHead, Tag } from '../Shared/ui/kit'
 
 // Which G/L accounts each part of the business posts to. The fields are
@@ -14,6 +15,7 @@ const GROUPS = [
     ['accommodations', 'Accommodation', 'Room revenue and receivables', [['revenueAccount', 'Default Revenue'], ['receivableAccount', 'Receivable Account']]],
     ['rentals', 'Rentals', 'Rental revenue and receivables', [['revenueAccount', 'Default Revenue'], ['receivableAccount', 'Receivable Account']]],
     ['payroll', 'Payroll', 'Attendance and salary flows', [['salaryExpenseAccount', 'Salary Expense'], ['salaryPayableAccount', 'Salary Payable'], ['employeeReceivableAccount', 'Employee Receivable']]],
+    ['folios', 'Folios', 'What folio holders owe, and manual folio charges', [['receivableAccount', 'Folio Receivable'], ['revenueAccount', 'Manual Charge Revenue']], 'folios'],
     ['assets', 'Assets', 'Register, depreciation, and disposal links', [['fixedAssetAccount', 'Fixed Asset Account'], ['accumulatedDepreciationAccount', 'Accumulated Depreciation'], ['depreciationExpenseAccount', 'Depreciation Expense'], ['payableAccount', 'Asset Payable'], ['disposalGainAccount', 'Disposal Gain'], ['disposalLossAccount', 'Disposal Loss']]],
 ]
 
@@ -80,6 +82,10 @@ const LinkList = ({ title, rows, field, accounts, onChange }) => {
 }
 
 const AccountingLinks = ({ mappings, accounts, loading, saving, onRefresh, onSave, onField, onListField, onPaymentMethod }) => {
+    // A group tied to a module (the fifth item) shows only where the
+    // workspace has that module.
+    const { enabledModules } = useContext(ContextProvider)
+    const groups = GROUPS.filter(([, , , , module]) => !module || (enabledModules || []).includes(module))
     const modules = mappings?.modules || {}
     return (
         <>
@@ -101,7 +107,7 @@ const AccountingLinks = ({ mappings, accounts, loading, saving, onRefresh, onSav
                 <Card className='settings-gap'><Loading label='Loading accounting links' rows={6} /></Card>
             ) : (
                 <>
-                    {GROUPS.map(([key, title, help, fields]) => (
+                    {groups.map(([key, title, help, fields]) => (
                         <Card
                             key={key}
                             className='settings-gap'

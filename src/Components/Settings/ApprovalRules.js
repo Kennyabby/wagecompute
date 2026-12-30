@@ -115,7 +115,11 @@ const Person = ({ id, name }) => (
 // The same, on one line, for the module cards.
 const Chip = ({ id, name, note = '' }) => <span className='settings-wf-chip'>{name || 'No name on file'} <small>ID: {id}{note ? `, ${note}` : ''}</small></span>
 
-const ApprovalRules = ({ config, canEdit, profiles = [], employees = [], focus = null, onSaveModule, onOpenTeam }) => {
+// Modules that only some workspaces have. Their approvals are listed where
+// the workspace has the module, or already saved rules for it.
+const ONLY_WITH_MODULE = ['folios']
+
+const ApprovalRules = ({ config, canEdit, profiles = [], employees = [], focus = null, onSaveModule, onOpenTeam, enabledModules = null }) => {
     const { nameOf, label } = useMemo(() => namesFrom(employees), [employees])
     const [openKey, setOpenKey] = useState('')
     const [draft, setDraft] = useState(null) // the module being edited, a copy until saved
@@ -128,8 +132,9 @@ const ApprovalRules = ({ config, canEdit, profiles = [], employees = [], focus =
     const modules = useMemo(() => {
         const saved = config.modules || {}
         const keys = [...new Set([...Object.keys(APPROVAL_SECTIONS), ...Object.keys(saved)])]
+            .filter((key) => !ONLY_WITH_MODULE.includes(key) || saved[key] || !enabledModules || enabledModules.includes(key))
         return keys.map((key) => [key, saved[key] || { type: 'rank', finalLevel: 1, approverIds: {} }])
-    }, [config])
+    }, [config, enabledModules])
     const savedOf = (key) => (modules.find(([k]) => k === key) || [])[1]
 
     const startEdit = (key) => {

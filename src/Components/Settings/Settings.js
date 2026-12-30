@@ -1783,6 +1783,9 @@ const Settings = () => {
         { title: 'Delivery Control', keys: deliveryPostsPermissions },
         { title: 'Operational Posting', keys: postingPermissions },
         { title: 'Approval Authority', keys: approvalPermissions },
+        // Only where the workspace has Folios. Charge to folio may be given
+        // to a cashier without the Folios page itself.
+        { title: 'Folios', keys: (enabledModules || []).includes('folios') ? ['open_folio', 'charge_folio', 'settle_folio', 'transfer_folio', 'approve_correctfolio'] : [] },
         { title: 'System Security', keys: editDeletePermissions },
         { title: 'POS Management', keys: posAdminPermissions },
         { title: 'Inventory Logistics', keys: stockTransferPermissions },
@@ -1991,6 +1994,7 @@ const Settings = () => {
                 return (
                     <ApprovalRules
                         config={approvalConfig}
+                        enabledModules={enabledModules}
                         canEdit={canConfigureApprovals}
                         onSaveModule={saveApprovalModule}
                         profiles={profiles}

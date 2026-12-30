@@ -25,6 +25,7 @@ import Journals from '../Journals/Journals'
 import LicenseExpired from '../LandingPage/LicenseExpired'
 import BusinessPartners from '../BusinessPartners/BusinessPartners'
 import BusinessCentral from '../BusinessCentral/BusinessCentral'
+import Folios from '../Folios/Folios'
 import { Button, Card, Loading, Paged } from '../Shared/ui/kit'
 import { getLedgerSetupStatus } from './moduleSetup'
 import SubscriptionBanner from './SubscriptionBanner'
@@ -197,6 +198,8 @@ const Dashboard = ()=>{
                 // warehouse, category or chart of accounts setup the native
                 // modules wait for.
                 setView(<BusinessCentral/>)
+            }else if (path === 'folios' && may('folios')){
+                setView(guardPage(path, <Folios/>))
             }else if (path === 'settings' && may('settings')){
                 setView(<Settings/>)
             }else{

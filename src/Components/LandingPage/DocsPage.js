@@ -72,6 +72,7 @@ const DocsPage = () => {
         { id: 'sales-purchase', title: 'Sales & Purchases' },
         { id: 'logistics-expenses', title: 'Delivery & Expenses' },
         { id: 'accommodation', title: 'Accommodation' },
+        { id: 'folios', title: 'Folios' },
       ]
     }
   ]
@@ -531,12 +532,49 @@ const DocsPage = () => {
               <li><strong>Room Dashboard:</strong> Real-time view of room status (Available, Occupied, Dirty, Maintenance).</li>
               <li><strong>Check-in/Out:</strong> Capture guest details, duration of stay, and automated billing for room rates.</li>
               <li><strong>Housekeeping:</strong> Integrated alerts for housekeeping staff when a guest checks out.</li>
-              <li><strong>Folio Management:</strong> Consolidate room charges, restaurant bills, and laundry into a single guest invoice.</li>
+              <li><strong>Folios:</strong> Restaurant, bar and laundry charges for a guest go on a folio in the Folios module, which is kept apart from the booking.</li>
             </ul>
 
             <h3>Setting up rooms</h3>
             <p>Rooms are products in Inventory with the category &quot;room&quot;. Add that category in Settings, Product Categories first if it is missing. The number at the end of the product name is the room number, so name them like Room 101. Its sales price is the nightly rate.</p>
             <p>Each room needs its own revenue account link, and links are made only when Accounting Links is saved. After adding or renaming rooms, open Settings, Accounting Links, press Refresh Links, check the accounts under Accommodation Rooms and press Save Links. Until then, Accommodation shows that it needs setting up first, with &quot;No rooms yet&quot; under Account links to complete.</p>
+          </article>
+        )
+
+      case 'folios':
+        return (
+          <article className="docs-article">
+            <h1>Folios (open accounts)</h1>
+            <p>A folio is an open account for a guest, patient, student, table tab or company. Charges collect on it until it is settled. Its number looks like FOL-000001.</p>
+            <p>Folios is its own module, priced on its own in Central Admin. A workspace gets it when it is added to its modules, or when its trial started on or after 30 December 2026. Workspaces made before that see no change until they add it.</p>
+
+            <div className="docs-step">
+              <h4><span className="docs-step-number">1</span> Open a folio</h4>
+              <p>Needs the Team Access permission Open, change and close folios. Choose who it is for and enter the name, plus a room, patient or table number the till can search by. You can also set a phone number, a credit limit (empty means no limit), the tills that may charge it (none ticked means any till) and, for a company folio, the company customer. Edit details changes these later.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">2</span> Charge it</h4>
+              <p>Needs Charge to folio, at the till and on the folio. Use Charge on the folio, or Charge to folio on the till's payment screen. At the till the cashier finds an open folio by number, name or room among those their sales point may charge. Part or all of the order goes on the folio and the rest can be paid any other way. The server checks the folio, the sales point, the limit and the permission again when the payment arrives, and tells the cashier why if it refuses. Cancelling the order takes the charge off the folio.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">3</span> Take payment or move the balance</h4>
+              <p>Take payment (Take payments on folios) can be split across up to ten payment methods. Every method except cash needs a receipt or reference, and a receipt already used elsewhere in the workspace is refused. Move balance (Move folio balances to another folio or a company) sends what is owed to another open folio, or to a company customer as a posted sales invoice paid like any other.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">4</span> Close it</h4>
+              <p>Close folio needs the balance at zero and no correction waiting. Open again reopens it. Nothing on a folio is ever deleted. Statement PDF downloads every line with the running balance.</p>
+            </div>
+
+            <h3>Ledger</h3>
+            <p>A charge made in Folios posts Dr the folio receivable, Cr folio revenue. A till charge posts with the POS order: the part on the folio debits the folio receivable in place of cash. A payment posts Dr the payment method's account, Cr the folio receivable. The accounts are in Settings, Accounting Links, Folios. A line whose posting failed shows Not posted with the reason, and Post to ledger tries again.</p>
+
+            <h3>Corrections</h3>
+            <p>A wrong manual charge or payment is reversed by a correction line dated the day it is applied. Ask to correct sends it through Settings, Approval Rules, Folios, Correct folio lines. Nobody approves their own request. A till charge is corrected by cancelling the POS order, and a move to a company on the invoice it became.</p>
+
+            <div className="docs-note">
+              <h4>Not yet</h4>
+              <p>Folios do not work offline on the desktop app and are not sent to Business Central.</p>
+            </div>
           </article>
         )
 

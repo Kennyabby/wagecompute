@@ -374,6 +374,12 @@ const PaymentReceiptsModal = ({ open, onClose, paymentReceipts: receiptsProp, ti
     return opensReports ? <ReportLink type={type} id={id} date={date} newTab={!!fixedRange} onOpen={leaveFor}>{id}</ReportLink> : id;
   };
   const orderLink = (r) => linkTo('Orders', r.paymentOrder, dayOfRow(r.paymentDate));
+  // A folio payment opens its folio. The server checks Folios access again
+  // when it opens; this only spares people a link that would be refused.
+  const opensFolios = companyRecord?.status === 'admin' || ['all', 'folios'].some((permission) => (companyRecord?.permissions || []).includes(permission));
+  const forCell = (r) => (r.paymentFolio && opensFolios
+    ? <Link className='pr-link' state={{ from: 'Payment receipts' }} to={`/folios?${new URLSearchParams({ folio: r.paymentFolio })}`} title='Open this folio' {...(fixedRange ? { target: '_blank', rel: 'noreferrer' } : { onClick: leaveFor })}>{r.paymentFor}</Link>
+    : r.paymentFor);
   const sessionLink = (r) => linkTo('POSSessions', sessionOf(r), Number(r.sessionId) ? localDate(Number(r.sessionId)) : dayOfRow(r.paymentDate));
   const sortBy = (key) => setSortConfig((s) => ({ key, direction: s.key === key && s.direction === 'asc' ? 'desc' : 'asc' }));
   const heading = ([key, label]) => (
@@ -395,7 +401,7 @@ const PaymentReceiptsModal = ({ open, onClose, paymentReceipts: receiptsProp, ti
       <td data-label='Receipt no.'>{r.paymentReceipt}</td>
       <td data-label='Date'>{dateText(r.paymentDate)}</td>
       <td data-label='Handler'><Person id={r.paymentHandler} people={people} /></td>
-      <td data-label='For'>{r.paymentFor}</td>
+      <td data-label='For'>{forCell(r)}</td>
       <td data-label='Order no.'>{orderLink(r)}</td>
       <td data-label='Session ID'>{sessionLink(r)}</td>
       <td data-label='Approved by'><Person id={r.paymentApprover} people={people} /></td>
@@ -542,7 +548,7 @@ const PaymentReceiptsModal = ({ open, onClose, paymentReceipts: receiptsProp, ti
                             ...(r.kind ? [['Recovered', money(r.recoveredAmount)], ['Remaining', money(r.remainingAmount)]] : []),
                             ['Receipt no.', r.paymentReceipt], ['Date', dateText(r.paymentDate)],
                             ['Handler', <Person key='handler' id={r.paymentHandler} people={people} />],
-                            ['For', r.paymentFor], ['Order no.', orderLink(r)], ['Session ID', sessionLink(r)],
+                            ['For', forCell(r)], ['Order no.', orderLink(r)], ['Session ID', sessionLink(r)],
                             ['Approved by', <Person key='approver' id={r.paymentApprover} people={people} />],
                           ].map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}
                         </dl>

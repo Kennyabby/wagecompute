@@ -35,7 +35,7 @@ export const HEADER_NAV = [
           { name: 'Sales', desc: 'Orders, invoicing and revenue', to: '/products/sales' },
           { name: 'Purchase', desc: 'Procurement and goods receipt', to: '/products/purchase' },
           { name: 'Delivery', desc: 'Dispatch and reconciliation', to: '/products/delivery' },
-          { name: 'Accommodations', desc: 'Rooms, stays and folio billing', to: '/products/accommodations' },
+          { name: 'Accommodations', desc: 'Rooms, stays and guest payments', to: '/products/accommodations' },
         ],
       },
       {
@@ -94,7 +94,7 @@ export const HEADER_NAV = [
         title: 'Hospitality & services',
         items: [
           { name: 'Restaurants & QSR', desc: 'Tables, kitchen and delivery', to: '/industries/restaurants' },
-          { name: 'Hotels & accommodation', desc: 'Rooms, folios and housekeeping', to: '/industries/hospitality' },
+          { name: 'Hotels & accommodation', desc: 'Rooms, guest folios and the restaurant till', to: '/industries/hospitality' },
           { name: 'Professional services', desc: 'People, time and recoverable cost', to: '/industries/professional-services' },
           { name: 'Education', desc: 'Staff, fees and departmental budgets', to: '/industries/education' },
         ],

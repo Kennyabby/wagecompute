@@ -568,9 +568,13 @@ function App() {
   // This whole path only became reachable once a suspended tenant could log
   // in at all, so the gap was latent until now.
   const pathList = ['', 'login', 'profile', 'dashboard', 'license-expired', 'renew',
-    'employees', 'departments', 'positions', 'attendance', 'payroll', 'hrm', 'pos', 'delivery', 'sales', 'business-partners', 'inventory', 'assets', 'accommodations', 'purchase', 'expenses', 'reports', 'journals', 'business-central', 'settings', 'test']
+    'employees', 'departments', 'positions', 'attendance', 'payroll', 'hrm', 'pos', 'delivery', 'sales', 'business-partners', 'inventory', 'assets', 'accommodations', 'purchase', 'expenses', 'reports', 'journals', 'business-central', 'folios', 'settings', 'test']
   const dashList = ['dashboard',
-    'employees', 'departments', 'positions', 'attendance', 'payroll', 'hrm', 'pos', 'delivery', 'sales', 'business-partners', 'inventory', 'assets', 'accommodations', 'purchase', 'expenses', 'reports', 'journals', 'business-central', 'settings']
+    'employees', 'departments', 'positions', 'attendance', 'payroll', 'hrm', 'pos', 'delivery', 'sales', 'business-partners', 'inventory', 'assets', 'accommodations', 'purchase', 'expenses', 'reports', 'journals', 'business-central', 'folios', 'settings']
+  // Modules that shipped after workspaces already existed, with the day each
+  // one shipped. Mirrors `since` in wageserver moduleCatalog.js: a workspace
+  // from before that day gets one only when it is added to its modules.
+  const LATE_MODULES = { folios: Date.UTC(2026, 11, 30) }
   // Must mirror the free-tier keys in wageserver/UserModule/Billing/moduleCatalog.js
   // exactly, these are always available regardless of what a tenant purchased.
   const FREE_TIER_MODULE_KEYS = ['dashboard', 'settings', 'employees', 'departments', 'positions', 'attendance']
@@ -606,8 +610,11 @@ function App() {
   const fullAccessModules = onHrm
     ? [...dashList.filter((key) => !BASIC_HR_KEYS.includes(key)), ...HRM_FREE_KEYS]
     : dashList.filter((key) => key !== 'hrm')
-  const enabledModules = isTrialFullAccess || !tenantEnabledModules
-    ? fullAccessModules
+  const trialStarted = Number(centralCompany?.trialStartsAt) || 0
+  const enabledModules = isTrialFullAccess
+    ? fullAccessModules.filter((key) => !LATE_MODULES[key] || (trialStarted && trialStarted >= LATE_MODULES[key]))
+    : !tenantEnabledModules
+    ? fullAccessModules.filter((key) => !LATE_MODULES[key])
     : onHrm
       ? Array.from(new Set([...FREE_TIER_MODULE_KEYS.filter((key) => !BASIC_HR_KEYS.includes(key)), ...HRM_FREE_KEYS, ...tenantEnabledModules.filter((key) => !BASIC_HR_KEYS.includes(key))]))
       // A workspace that has paid for HRM keeps basic Payroll working until the
