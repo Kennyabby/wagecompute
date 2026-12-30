@@ -110,6 +110,15 @@ const Folios = () => {
     }
 
     const may = data?.may || {}
+    // The permission that makes a kind of line is the one that posts or corrects
+    // it, the same rule the server applies.
+    const mayMake = (line) => {
+        const kind = line.type === 'correction' ? (folio?.lines || []).find((other) => other._id === line.correctsLineId)?.type : line.type
+        if (kind === 'charge') return !!may.charge
+        if (kind === 'settlement') return !!may.settle
+        if (kind === 'transfer-out' || kind === 'transfer-in') return !!may.transfer
+        return !!may.open
+    }
     const folios = useMemo(() => data?.folios || [], [data])
     const corrections = data?.corrections || []
     const waiting = corrections.filter((r) => r.status === 'requested' || r.status === 'applying')
@@ -330,8 +339,8 @@ const Folios = () => {
                                                     </td>
                                                     <td className='is-end'>
                                                         <span className='fol-actions'>
-                                                            {line.ledger === 'failed' && (may.charge || may.settle) ? <Button small disabled={busy} onClick={() => act('folios/repost', { lineId: line._id })}>Post to ledger</Button> : null}
-                                                            {may.correct && !line.corrected && ((line.type === 'charge' && line.source?.kind === 'manual') || line.type === 'settlement') ? <Button small variant='quiet' disabled={busy} onClick={() => { setProblem(''); setAction({ kind: 'correct', line, reason: '' }) }}>{may.final ? 'Correct' : 'Ask to correct'}</Button> : null}
+                                                            {line.ledger === 'failed' && mayMake(line) ? <Button small disabled={busy} onClick={() => act('folios/repost', { lineId: line._id })}>Post to ledger</Button> : null}
+                                                            {!line.corrected && ((line.type === 'charge' && line.source?.kind === 'manual' && may.charge) || (line.type === 'settlement' && may.settle)) ? <Button small variant='quiet' disabled={busy} onClick={() => { setProblem(''); setAction({ kind: 'correct', line, reason: '' }) }}>{may.final ? 'Correct' : 'Ask to correct'}</Button> : null}
                                                         </span>
                                                     </td>
                                                 </tr>

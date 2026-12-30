@@ -565,11 +565,14 @@ const DocsPage = () => {
               <p>Close folio needs the balance at zero and no correction waiting. Open again reopens it. Nothing on a folio is ever deleted. Statement PDF downloads every line with the running balance.</p>
             </div>
 
+            <h3>Who can do what</h3>
+            <p>Every folio action needs its own permission in Team Access, and the server checks it each time: Folios to see the page; Open, change and close folios; Charge to folio, which is also all a cashier needs for Charge to folio at the till; Take payments on folios; and Move folio balances. Deciding corrections needs a place on Approval Rules, Folios. Workspace admins have every permission, as in every module.</p>
+
             <h3>Ledger</h3>
             <p>A charge made in Folios posts Dr the folio receivable, Cr folio revenue. A till charge posts with the POS order: the part on the folio debits the folio receivable in place of cash. A payment posts Dr the payment method's account, Cr the folio receivable. The accounts are in Settings, Accounting Links, Folios. A line whose posting failed shows Not posted with the reason, and Post to ledger tries again.</p>
 
             <h3>Corrections</h3>
-            <p>A wrong manual charge or payment is reversed by a correction line dated the day it is applied. Ask to correct sends it through Settings, Approval Rules, Folios, Correct folio lines. Nobody approves their own request. A till charge is corrected by cancelling the POS order, and a move to a company on the invoice it became.</p>
+            <p>A wrong manual charge or payment is reversed by a correction line dated the day it is applied. Asking needs the permission that makes that kind of line: Charge to folio for a charge, Take payments on folios for a payment. Ask to correct sends it through Settings, Approval Rules, Folios, Correct folio lines. Nobody approves their own request. A till charge is corrected by cancelling the POS order, and a move to a company on the invoice it became.</p>
 
             <div className="docs-note">
               <h4>Not yet</h4>

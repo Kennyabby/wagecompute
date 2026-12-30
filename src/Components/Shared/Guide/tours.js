@@ -745,7 +745,7 @@ export const TOURS = {
             { target: button('Take payment', 'body'), section: 'A folio', title: 'Take payment', body: 'Press Take payment, pick the payment method and amount, and type the receipt or reference for anything but cash. Split across another method adds a second payment.' },
             { target: button('Move balance', 'body'), section: 'A folio', title: 'Move the balance', body: 'Press Move balance to send what is owed to another folio, or to a company customer as a posted invoice.' },
             { target: button('Statement PDF', 'body'), section: 'A folio', title: 'Statement', body: 'Press Statement PDF to download every line with the running balance.' },
-            { target: button('Ask to correct', 'body'), section: 'A folio', data: true, title: 'Correct a line', body: 'A wrong charge or payment is reversed by a correction, never deleted. Press Ask to correct, say why and send it. It waits for the approvers in Settings, Approval Rules, Folios.' },
+            { target: button('Ask to correct', 'body'), section: 'A folio', data: true, rev: 2, title: 'Correct a line', body: 'A wrong charge or payment is reversed by a correction, never deleted. Press Ask to correct, say why and send it. You see the button on charges if you may charge folios, and on payments if you may take payments. It waits for the approvers in Settings, Approval Rules, Folios.' },
             { target: button('Close folio', 'body'), section: 'A folio', title: 'Close it', body: 'Once nothing is owed and no correction waits, press Close folio. Open again reopens it.' },
             guideButton,
         ],
