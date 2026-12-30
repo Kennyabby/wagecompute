@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useContext, useMemo, useRef } from 'react';
 import DatePicker from 'react-datepicker';
-import PaymentReceiptsModal from '../../DashView/PaymentReceiptsModal';
+import PaymentReceiptsModal, { useReopenReceipts } from '../../DashView/PaymentReceiptsModal';
 import 'react-datepicker/dist/react-datepicker.css';
 import { IoArrowBack, IoChevronDown, IoDocumentTextOutline, IoGridOutline, IoOptionsOutline, IoReceiptOutline, IoContractOutline, IoExpandOutline } from 'react-icons/io5';
 import { Button, Card, Empty, Field, LoadFailed, Loading, Notice, Paged, SearchBox, SlideOver, Stat, Tag } from '../ui/kit';
@@ -57,6 +57,7 @@ const TransactionReports = ({
     const [showFilters, setShowFilters] = useState(false);
     const [expandedSessions, setExpandedSessions] = useState({});
     const [showReceiptsModal, setShowReceiptsModal] = useState(false)
+    useReopenReceipts(() => setShowReceiptsModal(true))
     const [payPointAccounts, setPayPointAccounts] = useState({})
     const [glDeepLinkApplied, setGlDeepLinkApplied] = useState(false)
     // Populated by ref callbacks on each session/order card as they render

@@ -212,7 +212,9 @@ const PointOfSales = () => {
     useEffect(() => {
         const params = new URLSearchParams(location.search)
         const openGlSource = params.get('openGlSource')
-        if (!openGlSource) return;
+        // Back to an entry without a link shows View Reports as it was before
+        // the link was followed, not the record the link opened.
+        if (!openGlSource) { setGlDeepLink((held) => (held ? null : held)); return; }
         const [sourceType, sourceId] = openGlSource.split(':')
         if (!['Orders', 'POSSessions'].includes(sourceType)) return;
         setGlDeepLink({ sourceType, sourceId, postingDate: params.get('openGlDate') || '', asked: location.key, from: location.state?.from || '' })

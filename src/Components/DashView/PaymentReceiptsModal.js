@@ -1,4 +1,4 @@
-import { useState, useMemo, useContext, useEffect } from 'react';
+import { useState, useMemo, useContext, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { IoArrowDown, IoArrowUp, IoDownloadOutline } from 'react-icons/io5';
 import ContextProvider from '../../Resources/ContextProvider';
@@ -46,6 +46,32 @@ const COLUMNS = [
 const ReportLink = ({ type, id, date, newTab, onOpen, children }) => (
   <Link className='pr-link' state={{ from: 'Payment receipts' }} to={`/pos?${new URLSearchParams({ openGlSource: `${type}:${id}`, openGlDate: date })}`} title={`Open this ${type === 'Orders' ? 'order' : 'session'} in View Reports`} {...(newTab ? { target: '_blank', rel: 'noreferrer' } : { onClick: onOpen })}>{children}</Link>
 );
+
+// Back from an order or session opened here finds this window open again,
+// with the filters, view and order it had. The mark sits on the page's own
+// history entry, so a fresh visit from the menu opens nothing.
+const MARK = 'receiptsOpen';
+const leftOpen = () => window.history.state?.[MARK] || null;
+const forget = () => {
+  if (!leftOpen()) return;
+  const rest = { ...window.history.state };
+  delete rest[MARK];
+  window.history.replaceState(rest, '');
+};
+
+/** For the page holding the window: calls reopen when the reader comes Back
+ *  to it from a link inside the window. A page that stays mounted (View
+ *  Reports inside the till) only hears it through popstate. */
+export const useReopenReceipts = (reopen) => {
+  const latest = useRef(reopen);
+  latest.current = reopen;
+  useEffect(() => {
+    const check = () => { if (leftOpen()) latest.current(); };
+    check();
+    window.addEventListener('popstate', check);
+    return () => window.removeEventListener('popstate', check);
+  }, []);
+};
 
 const Person = ({ id, people }) => {
   const name = nameOfPerson(people.get(String(id)));
@@ -110,6 +136,7 @@ const PaymentReceiptsModal = ({ open, onClose, paymentReceipts: receiptsProp, ti
 
   const [filter, setFilter] = useState({ from: earliestDate, to: '', paypoint: [], module: [], handler: [], approver: [], receipt: '', order: '', session: '', onlyDuplicates: false });
 
+  const restored = useRef(false);
   // Clamp the date filters to the current day for users without backlog access
   useEffect(() => {
     // The reconciliation is read for the dates chosen; resetting them to
@@ -120,7 +147,7 @@ const PaymentReceiptsModal = ({ open, onClose, paymentReceipts: receiptsProp, ti
     } else if (isNonAdmin) {
       const { dayStart, today } = getViewDays();
       setFilter(f => ({ ...f, from: dayStart, to: today }));
-    } else {
+    } else if (!restored.current) {
       setFilter(f => ({ ...f, from: earliestDate, to: '' }));
     }
     // Lists fixedRange.from and fixedRange.to. The fixedRange object itself is
@@ -153,6 +180,36 @@ const PaymentReceiptsModal = ({ open, onClose, paymentReceipts: receiptsProp, ti
   const [sortConfig, setSortConfig] = useState({ key: 'paymentDate', direction: 'desc' });
   const [saving, setSaving] = useState('');
   const [saveError, setSaveError] = useState('');
+
+  // Picks up what the window showed before a link inside it was followed.
+  // The date clamp above still applies to someone without backlog access.
+  const leaving = useRef(false);
+  const wasOpen = useRef(open);
+  useEffect(() => {
+    if (open) {
+      leaving.current = false;
+      const saved = leftOpen();
+      if (saved && typeof saved === 'object') {
+        restored.current = true;
+        if (saved.filter) setFilter((f) => (isNonAdmin && !fixedRange ? { ...f, ...saved.filter, from: f.from, to: f.to } : { ...f, ...saved.filter }));
+        if (saved.viewType) setViewType(saved.viewType);
+        if (typeof saved.showSubtotals === 'boolean') setShowSubtotals(saved.showSubtotals);
+        if (saved.sortConfig) setSortConfig(saved.sortConfig);
+      }
+    } else if (wasOpen.current && !leaving.current) {
+      // Closed by the reader, so Back should not bring it up again.
+      forget();
+      restored.current = false;
+    }
+    wasOpen.current = open;
+    // Runs on opening and closing only; the rest is read at that moment.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+  const leaveFor = () => {
+    leaving.current = true;
+    window.history.replaceState({ ...window.history.state, [MARK]: { filter, viewType, showSubtotals, sortConfig } }, '');
+    onClose();
+  };
 
   const filteredReceipts = useMemo(() => {
     const allows = (chosen, value) => !chosen.length || chosen.includes(String(value));
@@ -314,7 +371,7 @@ const PaymentReceiptsModal = ({ open, onClose, paymentReceipts: receiptsProp, ti
   const opensReports = companyRecord?.status === 'admin' || ['all', 'pos'].some((permission) => (companyRecord?.permissions || []).includes(permission));
   const linkTo = (type, id, date) => {
     if (id === '' || id === null || id === undefined) return '-';
-    return opensReports ? <ReportLink type={type} id={id} date={date} newTab={!!fixedRange} onOpen={onClose}>{id}</ReportLink> : id;
+    return opensReports ? <ReportLink type={type} id={id} date={date} newTab={!!fixedRange} onOpen={leaveFor}>{id}</ReportLink> : id;
   };
   const orderLink = (r) => linkTo('Orders', r.paymentOrder, dayOfRow(r.paymentDate));
   const sessionLink = (r) => linkTo('POSSessions', sessionOf(r), Number(r.sessionId) ? localDate(Number(r.sessionId)) : dayOfRow(r.paymentDate));

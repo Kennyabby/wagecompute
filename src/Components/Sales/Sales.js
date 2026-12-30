@@ -1,5 +1,5 @@
 import './Sales.css'
-import PaymentReceiptsModal from '../DashView/PaymentReceiptsModal';
+import PaymentReceiptsModal, { useReopenReceipts } from '../DashView/PaymentReceiptsModal';
 import { currentDayWindow } from '../../Resources/viewWindow';
 import heic2any from "heic2any";
 import { useState, useEffect, useContext, useRef, useMemo } from 'react'
@@ -129,6 +129,7 @@ const Sales = () => {
     const [showDebtReport, setShowDebtReport] = useState(false)
     const [showReceipt, setShowReceipt] = useState(false)
     const [showReceiptsModal, setShowReceiptsModal] = useState(false)
+    useReopenReceipts(() => setShowReceiptsModal(true))
     const [reportSales, setReportSales] = useState(null)
     const [isMultiple, setIsMultiple] = useState(false)
     const [saleEmployee, setSaleEmployee] = useState('')

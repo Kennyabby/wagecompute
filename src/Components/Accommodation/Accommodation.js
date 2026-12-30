@@ -8,7 +8,7 @@ import { canSeeBacklog, currentDayWindow } from '../../Resources/viewWindow'
 import ApprovalBox from '../../Resources/ApprovalBox/ApprovalBox'
 import { uploadFile, deleteFile } from '../../Resources/ClientServerAPIConn/API/fileCrudApi'
 import { postWithResumability, usePostingOperationProgress } from '../../Resources/postingOperations'
-import PaymentReceiptsModal from '../DashView/PaymentReceiptsModal'
+import PaymentReceiptsModal, { useReopenReceipts } from '../DashView/PaymentReceiptsModal'
 import ApprovalCallout from '../Shared/ui/ApprovalCallout'
 import { Button, Card, Dialog, Empty, Field, LoadFailed, Loading, Notice, Paged, SearchBox, SectionHead, Stat, Tabs, Tag } from '../Shared/ui/kit'
 import { useAskedFor, useKept, useModuleLink, withPlace } from '../Shared/ui/place'
@@ -85,6 +85,7 @@ const Accommodation = () => {
     const [exporting, setExporting] = useState(false)
     const [importing, setImporting] = useState(false)
     const [showReceipts, setShowReceipts] = useState(false)
+    useReopenReceipts(() => setShowReceipts(true))
     const [busy, setBusy] = useState(false)
     const [reverseWhy, setReverseWhy] = useState('')
     const [problem, setProblem] = useState('')

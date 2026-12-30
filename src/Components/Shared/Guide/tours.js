@@ -144,7 +144,7 @@ export const TOURS = {
             { target: heading('Top selling products'), title: 'Top sellers', body: 'Your best products. Switch between Sales amount and Quantity with the tabs on the card.' },
             { target: heading('Top locations'), rev: 2, title: 'Top places and people', body: 'The locations and employees that sold the most. On Top employees, switch between Sales and Accommodation and rentals with the tabs on the card.' },
             { target: heading('Insights'), title: 'Insights', body: 'Short notes worked out from your figures, such as a product that stopped selling.' },
-            { target: button('Payment receipts'), title: 'Find a receipt', body: 'Press Payment receipts, search for the payment, then print or send its receipt again.' },
+            { target: button('Payment receipts'), rev: 2, title: 'Find a receipt', body: 'Press Payment receipts, search for the payment, then print or send its receipt again. An order or session number opens it in View Reports. Press Back to Payment receipts, or the browser Back button, and the window opens again with the filters you had.' },
             guideButton,
         ],
     },

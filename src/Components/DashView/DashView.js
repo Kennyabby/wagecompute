@@ -4,7 +4,7 @@ import { IoChevronForward, IoDownloadOutline, IoOptionsOutline, IoReceiptOutline
 import ContextProvider from '../../Resources/ContextProvider'
 import { generateExcel, generatePDF } from '../../utils/exportUtils'
 import { Button, Card, Empty, Field, Loading, LoadFailed, Notice, Paged, SectionHead, SlideOver, Stat, Switch, Tabs, Tag } from '../Shared/ui/kit'
-import PaymentReceiptsModal from './PaymentReceiptsModal'
+import PaymentReceiptsModal, { useReopenReceipts } from './PaymentReceiptsModal'
 import { KINDS, MixBar, MonthlyChart, NetMissing, RankBars, TrendChart } from './charts'
 import { APPROVAL_PAGES } from '../Notifications/notificationRules'
 import { approvalsWaiting, changeOf, count, dayText, insightsFor, marginText, money, movedText, outcome, PERIODS, periodDates, pricedBelowCost, QUARTERS, rangeText, revenueOf, soldCost, totalOf, withNet } from './dashboardFigures'
@@ -125,6 +125,7 @@ const DashView = () => {
 
     const [filtersOpen, setFiltersOpen] = useState(false)
     const [panel, setPanel] = useState('') // '', receipts, stock or prices
+    useReopenReceipts(() => setPanel('receipts'))
     const [stockAt, setStockAt] = useState('')
     const [trendView, setTrendView] = useState('chart')
     const [monthView, setMonthView] = useState('chart')
