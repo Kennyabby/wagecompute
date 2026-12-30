@@ -21,10 +21,11 @@ import { setDesktopTenant, callDesktop } from '../../Resources/ClientServerAPICo
 import applogo from '../../Resources/assets/images/enterprisecompute.png'
 import { Button, Check, Field, Loading, Notice } from '../Shared/ui/kit'
 import SignShell from '../Login/SignShell'
+import IndustrySelect from '../Shared/IndustrySelect'
 
 const emptyCreateFields = {
     companyName: '', subdomain: '', fullName: '', emailid: '', password: '',
-    address: '', city: '', country: 'Nigeria', state: '',
+    address: '', city: '', country: 'Nigeria', state: '', industry: '',
 }
 
 // mode='initial' (default): the full first-run chain, terms, license,
@@ -429,6 +430,7 @@ const TenantSetup = ({ mode = 'initial' }) => {
                             <input name='state' value={createFields.state} onChange={handleCreateFieldChange} />
                         </Field>
                     </div>
+                    <IndustrySelect value={createFields.industry} onChange={(value, event) => handleCreateFieldChange(event)} hint='Adds starter product categories and the right till mode. It can be changed later in Settings.' />
                     <div className='sign-row is-buttons'>
                         <Button variant='primary' type='submit' disabled={busy}>{busy ? 'Creating...' : 'Create workspace'}</Button>
                         <Button onClick={() => setStage('picker')}>Cancel</Button>

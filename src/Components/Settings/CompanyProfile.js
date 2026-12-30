@@ -1,5 +1,6 @@
 import { Button, Card, Field, Loading, LoadFailed, Picture, SectionHead, Tag } from '../Shared/ui/kit'
 import ReportAddresses from './ReportAddresses'
+import IndustryCard from './IndustryCard'
 
 const DETAILS = [['name', 'Company Name'], ['email', 'Email'], ['phone', 'Phone'], ['address', 'Address'], ['city', 'City'], ['state', 'State'], ['country', 'Country']]
 const IMAGES = [['logo', 'Company Logo', 'logoUrl'], ['signature', 'Management Signature', 'signatureUrl']]
@@ -54,6 +55,7 @@ const CompanyProfile = ({ profile, loadState, onRetry, pictures, onField, onFile
                 <Fact label='Reference'>{profile?.subscriptionReference || '-'}</Fact>
             </dl>
         </Card>
+        <IndustryCard guide={profile?.industryGuide} />
         {/* Kept in the same state as the form above, because Save Company Profile writes the whole document back. */}
         {profile && <ReportAddresses saved={profile.reportAddresses} onSaved={onAddresses} />}
         </> : null}

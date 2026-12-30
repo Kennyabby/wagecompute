@@ -150,15 +150,24 @@ const DocsPage = () => {
         return (
           <article className="docs-article">
             <h1>Sign Up & Registration</h1>
-            <p>Joining Enterprise Compute allows you to create a dedicated cloud environment for your business operations.</p>
-            
+            <p>Signing up creates a workspace of its own for your business, at its own address.</p>
+
             <h3>Registration Steps</h3>
             <ol>
-              <li><strong>Personal Details:</strong> Provide your name, email, and contact information.</li>
-              <li><strong>Company Identity:</strong> Enter your legal business name. This generates your unique Tenant ID.</li>
-              <li><strong>Subdomain Choice:</strong> Pick a unique handle that will serve as your workspace address.</li>
-              <li><strong>Verification:</strong> Confirm your email address via the link sent to your inbox.</li>
+              <li><strong>Work email:</strong> Enter the email you will sign in with.</li>
+              <li><strong>Code:</strong> Enter the six-digit code emailed to it.</li>
+              <li><strong>Business details:</strong> Business name, workspace address, your name, a password and the office address.</li>
+              <li><strong>Industry:</strong> Pick one of 14 industries, or Something else.</li>
+              <li><strong>People and pay:</strong> Basic Payroll or HRM.</li>
+              <li><strong>Epsilon:</strong> Optional seats for the AI assistant, paid after signup.</li>
             </ol>
+
+            <h3>What the industry does</h3>
+            <p>It adds starter product categories, such as Room for hotels, which Accommodation needs to find rooms, and sets the till to restaurant mode for restaurants and hotels. It also hides Settings sections the business has no use for, such as Receipts for a non-profit. A section stays while the workspace has bought a module it serves or has saved values in it.</p>
+            <p>It never turns a module on or off and never changes who can do what. Something else is a general workspace that sees every section, the same as every workspace made before industries.</p>
+
+            <h3>Changing it later</h3>
+            <p>A workspace admin chooses or changes the industry in Settings, Company Profile, Industry. The card shows the modules that industry uses and its starter categories, and can add the categories the workspace does not have yet. Existing categories, the till mode, modules and permissions stay as they are. Every change is listed in Settings, Change history.</p>
 
             <div className="docs-note">
               <h4>Domain Uniqueness</h4>

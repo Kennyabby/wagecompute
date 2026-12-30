@@ -10,6 +10,7 @@ import QRCode from 'qrcode'
 import { passwordProblem } from '../../Resources/passwordRule'
 import { ConfirmHost, confirmAction } from '../../Resources/confirmAction'
 import HrmSwitchCard from '../Settings/HrmSwitchCard'
+import IndustrySelect, { industryName } from '../Shared/IndustrySelect'
 import { twoDp } from '../../Resources/twoDp'
 import { HumanCheck, useHumanCheck } from '../Shared/HumanCheck/HumanCheck'
 import { MdChevronLeft, MdChevronRight, MdClose, MdLogout, MdMenu, MdRefresh, MdVisibility, MdVisibilityOff, MdOutlineSpaceDashboard, MdOutlineApartment, MdOutlinePeopleAlt, MdOutlineWifiTethering, MdOutlineMonitorHeart, MdOutlineCreditCard, MdOutlineSmartToy, MdOutlineVpnKey, MdOutlineDesktopWindows, MdOutlineSupportAgent, MdOutlineArticle, MdOutlineInsights, MdOutlineLock, MdOutlineBlock, MdOutlineBuild, MdOutlineSettings } from 'react-icons/md'
@@ -345,6 +346,10 @@ const CentralAdminApp = () => {
   // one of those fired, not just when this action itself was in flight.
   const [isSavingTokenPrice, setIsSavingTokenPrice] = useState(false)
   const [isSavingModules, setIsSavingModules] = useState(false)
+  // The tenant's industry: suggestions and Settings sections only, never
+  // modules or access (wageserver Billing/industryProfiles.js).
+  const [industryDraft, setIndustryDraft] = useState('')
+  const [isSavingIndustry, setIsSavingIndustry] = useState(false)
   const [isCleaningTestData, setIsCleaningTestData] = useState(false)
   const [enquiries, setEnquiries] = useState([])
   const [selectedEnquiry, setSelectedEnquiry] = useState(null)
@@ -957,6 +962,19 @@ const CentralAdminApp = () => {
     </fieldset>
   )
 
+  const handleSaveTenantIndustry = async () => {
+    if (!selectedTenant) return
+    setIsSavingIndustry(true)
+    const response = await requestAdmin('POST', 'admin/tenant/industry', { database: selectedTenant, industry: industryDraft || 'general' })
+    setIsSavingIndustry(false)
+    if (response.err || !response.ok) {
+      setNotice('error', response.mess || 'Unable to set the industry.')
+      return
+    }
+    setNotice('success', `Industry set to ${industryName(industryDraft)}.`)
+    await loadTenantDetails(selectedTenant)
+  }
+
   const handleSaveTenantModules = async () => {
     if (!selectedTenant) return
     setIsSavingModules(true)
@@ -1519,6 +1537,7 @@ const CentralAdminApp = () => {
       setTenantDetails(response)
       const allKeys = (response.moduleCatalog || []).map((m) => m.key)
       setDraftModules(Array.isArray(response.enabledModules) ? response.enabledModules : allKeys)
+      setIndustryDraft(response.industry && response.industry !== 'general' ? response.industry : '')
     } catch (error) {
       setNotice('error', error.message || 'Unable to load tenant details.')
     } finally {
@@ -1985,6 +2004,13 @@ const CentralAdminApp = () => {
 
                         {tenantDetailTab === 'modules' && (
                           <>
+                            <Card
+                              title='Industry'
+                              description={`Now: ${industryName(tenantDetails.industry === 'general' ? '' : tenantDetails.industry)}. Decides which modules are suggested and which Settings sections show. It does not change modules or access.`}
+                              footer={<Button variant='primary' onClick={handleSaveTenantIndustry} disabled={isSavingIndustry || industryDraft === (tenantDetails.industry === 'general' ? '' : tenantDetails.industry || '')}>{isSavingIndustry ? 'Saving...' : 'Save industry'}</Button>}
+                            >
+                              <IndustrySelect value={industryDraft} onChange={setIndustryDraft} label='Industry' />
+                            </Card>
                             <Card
                               title='Enabled modules'
                               description="Only ticked modules are open to this tenant's admin and employees. Modules others depend on are ticked by themselves."

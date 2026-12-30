@@ -93,6 +93,8 @@
 .ux .settings-image { display: grid; align-content: start; gap: 12px; min-width: 0; }
 .ux .settings-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: 14px 20px; margin: 0; }
 .ux .settings-facts.settings-gap-below { margin-bottom: 16px; }
+/* Settings, Company Profile, Industry: the picker, what it brings, and the choice to add categories. */
+.ux .settings-industry { display: flex; flex-direction: column; gap: 16px; max-width: 72ch; }
 .ux .settings-fact dt { font-size: var(--ux-label); color: var(--ux-muted); }
 .ux .settings-fact dd { margin: 2px 0 0; font-weight: 500; overflow-wrap: anywhere; }
 .ux .settings-address + .settings-address { margin-top: 20px; padding-top: 20px; border-top: 1px solid var(--ux-line); }

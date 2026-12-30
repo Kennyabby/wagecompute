@@ -1892,6 +1892,7 @@ const Settings = () => {
     }, settingGroups.length > 0)
 
     const desktop = !!window.electronAPI?.isElectron
+    const hiddenSections = centralCompany?.industryGuide?.hiddenSections || []
     const navigation = [
         ['People and access', [
             ['employees', 'Team Access', IoPeople, true],
@@ -1913,7 +1914,10 @@ const Settings = () => {
             ['databases', 'Databases', IoServer, desktop && isTenantAdmin && !workspacePaused],
             ['about', 'About', IoInformationCircle, true],
         ]],
-    ].map(([title, views]) => [title, views.filter(([, , , shown]) => shown)]).filter(([, views]) => views.length)
+    // A section the workspace's industry has no use for, worked out by the
+    // server (Billing/industryProfiles.js). Empty for a workspace without an
+    // industry, so it sees every section as before.
+    ].map(([title, views]) => [title, views.filter(([key, , , shown]) => shown && !hiddenSections.includes(key))]).filter(([, views]) => views.length)
 
     const renderView = () => {
         switch (currentView) {

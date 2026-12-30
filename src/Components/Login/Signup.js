@@ -11,6 +11,7 @@ import { toggleModuleSelection, neededByNote, desktopModules } from '../../Resou
 import { passwordProblem } from '../../Resources/passwordRule'
 import { twoDp } from '../../Resources/twoDp';
 import { HumanCheck, useHumanCheck } from '../Shared/HumanCheck/HumanCheck';
+import IndustrySelect from '../Shared/IndustrySelect';
 
 const Signup = () => {
   const { server, fetchServer, storePath } = useContext(ContextProvider)
@@ -37,6 +38,10 @@ const Signup = () => {
   // Basic Payroll or HRM. A workspace has one or the other (wageserver
   // moduleCatalog.js); basic is the default, as before this question existed.
   const [hrFamily, setHrFamily] = useState('basic')
+  // What the business does (wageserver Billing/industryProfiles.js). Empty is
+  // "Something else", the general workspace every earlier signup got.
+  const [industry, setIndustry] = useState('')
+  const [industries, setIndustries] = useState([])
   const [epsilonSeatsRequested, setEpsilonSeatsRequested] = useState(1)
   const [isCheckingSubdomain, setIsCheckingSubdomain] = useState(false)
   const [subdomainAvailable, setSubdomainAvailable] = useState(null)
@@ -117,6 +122,7 @@ const Signup = () => {
       if (data?.ok) {
         setModuleCatalog(data.catalog || []);
         setOfflinePricing(data.offlinePricing || {});
+        setIndustries(Array.isArray(data.industries) ? data.industries : []);
       }
     }).catch(() => {});
   }, [server]);
@@ -126,6 +132,16 @@ const Signup = () => {
   // re-resolves and is authoritative for what's actually billed/granted.
   const toggleModule = (key) => {
     setSelectedModules((prev) => toggleModuleSelection(moduleCatalog, prev, key));
+  };
+
+  // Picking an industry on the desktop licence ticks the modules it uses.
+  // It only adds: anything already ticked stays ticked.
+  const pickIndustry = (key) => {
+    setIndustry(key);
+    if (usageType !== 'offline') return;
+    const suggested = (industries.find((entry) => entry.key === key)?.suggestedModules || [])
+      .filter((moduleKey) => desktopModules(moduleCatalog).some((m) => m.key === moduleKey && m.tier === 'standard' && m.key !== 'epsilon'));
+    setSelectedModules((prev) => suggested.reduce((selection, moduleKey) => (selection.includes(moduleKey) ? selection : toggleModuleSelection(moduleCatalog, selection, moduleKey)), prev));
   };
 
   const offlineTotalNaira = selectedModules.reduce((sum, key) => sum + (Number(offlinePricing[key]) || 0), 0);
@@ -270,6 +286,7 @@ const Signup = () => {
     const signupResp = await fetchServer("POST", {
       ...field,
       hrFamily,
+      industry,
       otp: signupOtp,
       epsilonSeatsRequested: wantsEpsilon ? Math.max(1, Math.floor(Number(epsilonSeatsRequested) || 1)) : 0
     }, "signupNewCompany", server)
@@ -465,6 +482,8 @@ const Signup = () => {
                   </Field>
                 </div>
 
+                <IndustrySelect value={industry} onChange={pickIndustry} hint="Adds starter product categories, the right till mode, and shows the Settings your business needs. You can change it later in Settings." />
+
                 <fieldset className="sign-choice">
                   <legend>People and pay</legend>
                   <div className="sign-options is-stacked">
@@ -524,6 +543,8 @@ const Signup = () => {
                   </Field>
                   {passwordField}
                 </div>
+
+                <IndustrySelect value={industry} onChange={pickIndustry} hint="Ticks the modules that business usually needs. Untick any you do not want." />
 
                 <fieldset className="sign-choice">
                   <legend>Modules, paid yearly</legend>
