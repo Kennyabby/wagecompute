@@ -4,7 +4,7 @@ import { Button, Card, LoadFailed, Loading, Stat, TableRoom } from '../Shared/ui
 import { RankBars } from '../DashView/charts'
 import { shortMoney } from '../DashView/dashboardFigures'
 import '../DashView/DashView.css'
-import { countOf, naira, showDay } from './hrmShared'
+import { Person, countOf, naira, showDay } from './hrmShared'
 
 // The HRM dashboard (plan 7.8, U2). Every figure comes from one server route
 // (UserModule/HRM/hrmDashboard.js) that already limits it to the caller's
@@ -96,7 +96,7 @@ const HrmDashboard = ({ ask, onOpen }) => {
             <div className='hrm-dash-pair'>
                 <Card title='Away today'>
                     {!leave.onLeaveToday.length ? <p className='ux-note'>Nobody is on approved leave today.</p> : (
-                        <ul className='hrm-dash-list'>{leave.onLeaveToday.map((row) => <li key={row.employeeId}><strong>{row.name} ({row.employeeId})</strong><span>{row.leaveType || 'Leave'}, back after {showDay(row.until)}</span></li>)}</ul>
+                        <ul className='hrm-dash-list'>{leave.onLeaveToday.map((row) => <li key={row.employeeId}><strong><Person id={row.employeeId} name={row.name} /></strong><span>{row.leaveType || 'Leave'}, back after {showDay(row.until)}</span></li>)}</ul>
                     )}
                 </Card>
                 {recent ? (

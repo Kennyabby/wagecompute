@@ -4,6 +4,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { IoAdd, IoArrowBack, IoCloudUploadOutline, IoDocumentTextOutline, IoDownloadOutline, IoFunnelOutline } from 'react-icons/io5'
 import ContextProvider from '../../Resources/ContextProvider'
 import useOpenApproval from '../../Resources/useOpenApproval'
+import { glRecordId } from '../../Resources/glLink'
 import { canSeeBacklog, currentDayWindow } from '../../Resources/viewWindow'
 import { getQueueSummary, syncPendingChanges } from '../../Resources/offlineSync'
 import ApprovalBox from '../../Resources/ApprovalBox/ApprovalBox'
@@ -76,7 +77,7 @@ const Expenses = () => {
     const location = useLocation()
     const navigate = useNavigate()
     const glSource = new URLSearchParams(location.search).get('openGlSource') || ''
-    const glId = glSource.startsWith('Expenses:') ? glSource.slice('Expenses:'.length) : ''
+    const glId = glSource.startsWith('Expenses:') ? glRecordId(glSource.slice('Expenses:'.length)) : ''
 
     useEffect(() => {
         storePath('expenses')

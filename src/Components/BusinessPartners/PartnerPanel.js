@@ -16,10 +16,14 @@ const PURCHASE_STATE = {
  * record with them however old, read from the server when the panel opens.
  * Records kept here open in their own panel; purchases and expenses open in
  * their own module, and Back returns here.
+ *
+ * credit is set for a customer only while the workspace funds check is on:
+ * { on, limit, waiting, final, mayAsk }. A final-rank approver sets the limit
+ * at once; anyone else sends a request for the approvers.
  */
 const PartnerPanel = ({
     kind, row, loadActivity, admin, busy, problem, from, onBack, onEdit, onNewDoc, onPayment, onOpenDoc, purchaseLink, expenseLink, assetLink,
-    onStatement, onToggleUse, onDelete, onClose,
+    onStatement, onToggleUse, onDelete, onClose, credit, onCredit,
 }) => {
     const words = PARTNERS[kind]
     const partner = row.partner
@@ -103,6 +107,22 @@ const PartnerPanel = ({
                 <Stat label='Paid' value={money(row.paid)} />
                 <Stat label={words.owes} value={money(row.balance)} tone={row.balance > 0.005 ? 'warn' : ''} />
             </div>
+
+            {credit ? (
+                <div className='ux-message'>
+                    <Notice
+                        tone={credit.waiting ? 'warn' : credit.on ? 'good' : ''}
+                        title={credit.on ? `Credit limit ${money(credit.limit)}` : 'No credit limit'}
+                        action={credit.mayAsk && !credit.waiting ? <Button small className='bpx-credit-ask' disabled={busy} onClick={onCredit}>{credit.final ? (credit.on ? 'Change the credit limit' : 'Set a credit limit') : (credit.on ? 'Ask to change the limit' : 'Ask for a credit limit')}</Button> : null}
+                    >
+                        {credit.waiting
+                            ? `${credit.waiting} is waiting for approval. The limit changes once it is fully approved.`
+                            : credit.on
+                                ? 'Sales orders, shipments and invoices may go beyond what they have paid by up to this amount.'
+                                : 'Sales orders, shipments and invoices are refused when they have not paid in enough to cover them.'}
+                    </Notice>
+                </div>
+            ) : null}
 
             <div className='bpx-buttons'>
                 {using && vendor ? <Button small onClick={() => onNewDoc('bill')}>New bill</Button> : null}

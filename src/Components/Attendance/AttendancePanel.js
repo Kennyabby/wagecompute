@@ -260,7 +260,7 @@ const AttendancePanel = ({ ask, post, approval, stateOf, pay, photoOf, openPerso
                                                         const name = entry.name || 'Unnamed'
                                                         return (
                                                             <tr key={entry.id}>
-                                                                <td data-label='ID' className='ux-id'>{entry.id}</td>
+                                                                <td data-label='ID' className='ux-id'>{open ? <button type='button' className='ux-row-button' onClick={open}>{entry.id}</button> : entry.id}</td>
                                                                 <td><div className='ux-person'><Avatar name={name} photo={photoOf(entry)} />{open ? <button type='button' className='ux-row-button' title='Open their employee record' onClick={open}>{name}</button> : <span>{name}</span>}{entry.listed ? null : <Tag tone='bad'>Not on the list</Tag>}</div></td>
                                                                 <td data-label='Department'>{entry.department || '-'}</td>
                                                                 <td data-label='Position'>{entry.position || '-'}</td>

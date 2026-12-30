@@ -5,10 +5,11 @@ import heic2any from "heic2any";
 import { useState, useEffect, useContext, useRef, useMemo } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom';
 import useOpenApproval from '../../Resources/useOpenApproval'
+import { glMissingText, glRecordId } from '../../Resources/glLink'
 import WaitingApprovals from '../Shared/ui/WaitingApprovals'
 import ContextProvider from '../../Resources/ContextProvider'
 import ApprovalBox from '../../Resources/ApprovalBox/ApprovalBox';
-import { IoAdd, IoChevronDown, IoChevronUp, IoCloudUploadOutline, IoDocumentTextOutline, IoDownloadOutline, IoFunnelOutline, IoReceiptOutline } from 'react-icons/io5'
+import { IoAdd, IoArrowBack, IoChevronDown, IoChevronUp, IoCloudUploadOutline, IoDocumentTextOutline, IoDownloadOutline, IoFunnelOutline, IoReceiptOutline } from 'react-icons/io5'
 import html2pdf from 'html2pdf.js';
 import { withReportAddress } from '../../utils/exportAddress';
 import SalesReport from './SalesReport/SalesReport';
@@ -173,6 +174,9 @@ const Sales = () => {
     // recovery line today, so the session view is as precise as this gets.
     const glLocation = useLocation()
     const glDeepLinkAppliedRef = useRef(false)
+    // false, then 'loading' while older records are fetched, then 'done'.
+    const glReachRef = useRef(false)
+    const [glRetry, setGlRetry] = useState(0)
     // A sales day, recovery, rental or product list the server posted the
     // moment it was finally approved (Settings > Approval Rules) shows up
     // straight away, with the stock and debts it changed.
@@ -188,27 +192,39 @@ const Sales = () => {
         return () => window.removeEventListener('wc:approval-auto-posted', refresh)
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [company, products])
+    // Payment lines carry the rental's id with a suffix, and debt and
+    // recovery lines the sale's (glLink.js). Only recent records are loaded
+    // here, so an older one is fetched back to its date before giving up, and
+    // the person is told when it is not there at all.
     useEffect(() => {
         if (glDeepLinkAppliedRef.current) return;
         const params = new URLSearchParams(glLocation.search)
         const openGlSource = params.get('openGlSource') || ''
-        if (openGlSource.startsWith('Rentals:')) {
-            const targetId = openGlSource.split(':')[1]
-            const match = (rentals || []).find((r) => String(r._id) === String(targetId))
-            if (match) {
-                glDeepLinkAppliedRef.current = true
-                handleRentalViewClick(match)
-            }
-        } else if (openGlSource.startsWith('Sales:')) {
-            const targetId = openGlSource.split(':')[1].split('-debt-')[0].split('-recovery-')[0]
-            const match = (sales || []).find((s) => String(s._id) === String(targetId))
-            if (match) {
-                glDeepLinkAppliedRef.current = true
-                handleViewClick(match)
-            }
+        const rental = openGlSource.startsWith('Rentals:')
+        if (!rental && !openGlSource.startsWith('Sales:')) return
+        const targetId = glRecordId(openGlSource.slice(openGlSource.indexOf(':') + 1))
+        const list = (rental ? rentals : sales) || []
+        const match = list.find((entry) => String(entry._id) === targetId)
+        if (match) {
+            glDeepLinkAppliedRef.current = true
+            if (rental) handleRentalViewClick(match); else handleViewClick(match)
+            return
         }
+        // Nothing loaded yet means the first load is still on its way.
+        if (!company || !list.length || glReachRef.current === 'loading') return
+        if (glReachRef.current === 'done') {
+            glDeepLinkAppliedRef.current = true
+            setAlertState('error')
+            setAlert(glMissingText(rental ? 'rental' : 'sales day'))
+            setAlertTimeout(9000)
+            return
+        }
+        glReachRef.current = 'loading'
+        Promise.resolve(rental ? getRentals(company, 'all') : loadFrom('sales', params.get('openGlDate') || '1970-01-01'))
+            .catch(() => null)
+            .finally(() => { glReachRef.current = 'done'; setGlRetry((n) => n + 1) })
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [rentals, sales])
+    }, [rentals, sales, company, glRetry])
 
     const [, setIsApprover] = useState(false)
     const [, setIsProductApprover] = useState(false)
@@ -4512,6 +4528,7 @@ const Sales = () => {
                     : `${countOf(posted.length, 'sales day', 'sales days')} from ${getDate(saleFrom)} to ${getDate(saleTo)}, ${naira(sum(posted, 'total'))} sold.`}
                 actions={(
                     <>
+                        {glLocation.state?.from && new URLSearchParams(glLocation.search).get('openGlSource') ? <Button onClick={() => window.history.back()}><IoArrowBack /> Back to {glLocation.state.from}</Button> : null}
                         <Button onClick={handleSyncOfflineSales} disabled={isSyncing} title='Send sales saved on this device while it was offline'><IoCloudUploadOutline /> {isSyncing ? 'Sending...' : 'Send offline sales'}</Button>
                         {listing && mayReport ? <Button disabled={!shownRows.length} onClick={() => setExporting(true)}><IoDownloadOutline /> Export</Button> : null}
                         {view === 'sales' && mayReport ? <Button onClick={() => { calculateReportSales(); if (saleTo && saleFrom) setShowReport(true) }}><IoDocumentTextOutline /> Print sales report</Button> : null}
@@ -4605,7 +4622,7 @@ const Sales = () => {
                                     <tbody>{reversedShown.map((sale) => (
                                         <tr key={String(sale._id || sale.createdAt)}>
                                             <td data-label='Sales day'>{getDate(sale.postingDate)}</td>
-                                            <td data-label='Document'>{sale.documentNo || '-'}</td>
+                                            <td data-label='Document'>{sale.documentNo ? <button type='button' className='ux-row-button' onClick={() => handleViewClick(sale)}>{sale.documentNo}</button> : '-'}</td>
                                             <td data-label='Reversed'>{sale.reversed?.at ? new Date(sale.reversed.at).toLocaleString() : '-'}</td>
                                             <td data-label='By'>{sale.reversed?.by ? who(sale.reversed.by) : '-'}</td>
                                             <td data-label='Why'>{sale.reversed?.reason || '-'}</td>

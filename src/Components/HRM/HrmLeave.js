@@ -4,7 +4,7 @@ import { Button, Card, Dialog, Empty, Field, Loading, Notice, Paged, SlideOver, 
 import { useKept } from '../Shared/ui/place'
 import SheetExport from '../Shared/lists/SheetExport'
 import { asSheet } from './HrmAttendance'
-import { countOf, hasRole, holds, showDay, todayInLagos } from './hrmShared'
+import { Person, countOf, hasRole, holds, showDay, todayInLagos } from './hrmShared'
 
 // HRM leave (plan 7.5, appendix L). The server counts the days, checks the
 // balance and decides who may act at each stage (UserModule/HRM/hrmLeave.js);
@@ -162,7 +162,7 @@ const RequestTable = ({ rows, label, onOpen, showName = true }) => (
                     <thead><tr><th>No.</th>{showName ? <th>Employee</th> : null}<th>Leave type</th><th>Dates</th><th>Days</th><th>Status</th><th>Asked</th></tr></thead>
                     <tbody>{page.map((row) => (
                         <tr key={row.id}>
-                            <td><button type='button' className='ux-row-button' onClick={() => onOpen(row)}>{row.no}</button></td>{showName ? <td>{row.name} ({row.employeeId})</td> : null}<td>{row.leaveType}</td><td>{dates(row)}</td><td>{row.days}</td><td>{statusTag(row)}</td><td>{showDay(row.at)}</td>
+                            <td><button type='button' className='ux-row-button' onClick={() => onOpen(row)}>{row.no}</button></td>{showName ? <td><Person id={row.employeeId} name={row.name} /></td> : null}<td>{row.leaveType}</td><td>{dates(row)}</td><td>{row.days}</td><td>{statusTag(row)}</td><td>{showDay(row.at)}</td>
                         </tr>
                     ))}</tbody>
                 </table>

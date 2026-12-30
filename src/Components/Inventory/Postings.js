@@ -70,7 +70,9 @@ const Detail = ({ kind, posting, onOpenProduct, onMovements, onClose }) => {
     )
 }
 
-const Postings = ({ kind, ask, snap, backlog, onOpenProduct, onMovements, actions }) => {
+// openRef: { ref, day } from a stock line. The list is narrowed to that day
+// and reference, the posting opens, and onOpenRefDone(found) is told.
+const Postings = ({ kind, ask, snap, backlog, onOpenProduct, onMovements, actions, openRef, onOpenRefDone }) => {
     const words = WORDS[kind]
     const columns = useMemo(() => columnsFor(kind), [kind])
     const who = useWho()
@@ -104,6 +106,25 @@ const Postings = ({ kind, ask, snap, backlog, onOpenProduct, onMovements, action
     }
     // The search runs on the server too, so it reaches every page; typing waits a moment first.
     useEffect(() => { const t = setTimeout(() => load(), query ? 350 : 0); return () => clearTimeout(t) }, [range.from, range.to, place, query]) // eslint-disable-line react-hooks/exhaustive-deps
+
+    const asked = useRef(null)
+    useEffect(() => {
+        if (!openRef) return
+        asked.current = openRef
+        if (backlog && openRef.day) { setFrom(openRef.day); setTo(openRef.day) }
+        setPlace('')
+        setQuery(openRef.ref)
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [openRef])
+    useEffect(() => {
+        const want = asked.current
+        if (!want || !data || query !== want.ref) return
+        asked.current = null
+        const hit = data.postings.find((p) => p.ref === want.ref)
+        if (hit) setOpenKey(hit.key)
+        onOpenRefDone?.(!!hit)
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [data])
 
     const rows = useMemo(() => (data ? inOrder(data.postings.map((p) => ({ ...p, count: p.lines.length })), sort, columns) : []), [data, sort, columns])
     const open = openKey && data ? data.postings.find((p) => p.key === openKey) : null

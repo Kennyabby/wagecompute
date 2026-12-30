@@ -187,6 +187,7 @@ export const TOURS = {
                 { target: button('Import journal entries'), title: 'Import entries', body: 'Press Download journal template, fill it in, then press Import journal entries. Problem rows are shown before anything posts.' },
                 { target: button('Filters'), title: 'Find a posting', body: 'Press Filters to narrow by date, account, module or reference.' },
                 { target: button('Ledger to Excel'), title: 'Save the ledger', body: 'Press Ledger to Excel or Ledger PDF to save the list as shown.' },
+                { target: button('Open in'), data: true, title: 'Open the record', body: 'Press Open in beside a line, or in its details, to open the booking, sale, expense, invoice or stock line it came from, whatever dates that module is showing. If you do not have access to that module, or the line is older than today and you have no backlog access, a message says so instead.' },
             ]),
             ...inTab('Reports', [
                 { target: tab('Reports'), title: 'Reports', body: 'The financial statements, worked out from the ledger for your dates.' },
@@ -407,6 +408,7 @@ export const TOURS = {
         page: pageTitle('Leave'),
         steps: [
             { title: 'Leave', body: 'Leave requests from filing to approval. Leave types and their days come from HR lists.' },
+            { title: 'Staff numbers open the person', body: 'On every HRM page, a name with a staff number, such as Ada Obi (102), opens that person\u2019s employee record when you can read employee records. Press Back to Leave, or the browser Back button, to return.' },
             { target: button('File leave'), title: 'File leave for someone', body: '1. Press File leave.\n2. Pick the employee and leave type.\n3. Set the first and last day and a reason.\n4. Press Send the request. It then goes through the approval steps.' },
             ...inTab('Waiting for me', [{ target: tab('Waiting for me'), title: 'Waiting for me', body: 'Requests that need your decision now. Open one to approve or decline it.' }]),
             ...inTab('All requests', [{ target: tab('All requests'), title: 'All requests', body: 'Every request with its status. Use Show to pick which.' }]),
@@ -500,6 +502,7 @@ export const TOURS = {
             ...inTab('Overview', [
                 { target: tab('Overview'), title: 'Overview', body: 'Opening stock, purchases, sales, transfers, adjustments, production and closing stock for the period. Press a figure to list its records.' },
                 { target: heading('Transactions'), title: 'Transactions', body: 'Every stock movement in the period. Press Download as PDF or Export to save it.' },
+                { target: { text: 'Document no', within: '.mainview', kind: 'th' }, title: 'Open the document', body: 'Press a Document no or Reference to open what the line came from: the POS order, purchase, transfer, adjustment, count, production order, damage note or customer shipment. Press Back to Overview, or the browser Back button, to return to this list as it was. If you cannot open it, a message says why.' },
                 { target: heading('Charts and insights'), title: 'Charts and insights', body: 'Pick 7, 30 or 90 days. See stock value by day, place and category, best sellers, items that did not sell, running low, expiring and below zero.' },
                 { target: button('Count stock'), title: 'Count stock', body: 'Press Count stock to start a count. It opens Reconciliation.' },
             ]),
@@ -613,7 +616,10 @@ export const TOURS = {
             { title: 'Customers and vendors', body: 'The people and businesses you sell to and buy from, with what each owes or is owed.' },
             { target: button('New customer'), title: 'Add a customer', body: '1. Press New customer.\n2. Fill in the name, type, contact person, phone, email and tax ID.\n3. Set payment terms in days and the address.\n4. Press Save customer.' },
             { target: button('Export'), title: 'Export and filters', body: 'Press Export for a spreadsheet, or Filters then Apply filters to narrow the list.' },
-            ...inTab('Customers', [{ target: tab('Customers'), title: 'Customers', body: 'Each customer with their balance. Open one for their documents and payments.' }]),
+            ...inTab('Customers', [
+                { target: tab('Customers'), title: 'Customers', body: 'Each customer with their balance. Open one for their documents and payments.' },
+                { target: { text: 'Credit limit', within: '.mainview', kind: 'th', whole: true }, title: 'Credit limit column', body: 'Shown while the customer funds check is on: each customer\'s approved credit limit, None, or the request still waiting for approval.' },
+            ]),
             ...inTab('Vendors', [
                 { target: tab('Vendors'), title: 'Vendors', body: 'Suppliers with what you owe each one.' },
                 { target: button('New vendor'), title: 'Add a vendor', body: 'Press New vendor, fill in the same details as a customer, and press Save vendor.' },
@@ -631,10 +637,11 @@ export const TOURS = {
             ...inTab('Credit limits', [
                 { target: tab('Credit limits'), title: 'Credit limits', body: 'Whether customers may buy more than they have paid in, and by how much. Each customer shows what they have paid less what was invoiced, what is promised to their open orders, what is left, and their credit limit.' },
                 { target: heading('Customer funds check'), rev: 2, title: 'The funds check', body: 'Shows whether the check is on. While it is on, a sales order, a shipment or an invoice is refused when the customer has not paid in enough to cover it, unless the shortfall fits within their credit limit. The message says how much is missing. A workspace admin turns it on or off in Settings, Customer credit.' },
-                { target: button('Ask for credit limits'), title: 'Ask for a limit', body: '1. Press Ask for credit limits, or Ask for a limit beside one customer.\n2. Pick the customer, then Give a limit with the amount, or Turn credit off.\n3. Press Add another customer to ask for several at once.\n4. Say why it is needed and press Send for approval.' },
+                { target: '.mainview .bpx-credit-set', rev: 2, title: 'Set or ask for a limit', body: 'If you approve credit limits at the final rank, the button says Set credit limits and what you save applies at once; the note is optional. Everyone else sees Ask for credit limits, and the request waits for the approvers.\n1. Press the button, or Set a limit or Ask for a limit beside one customer.\n2. Pick the customer, then Give a limit with the amount, or Turn credit off.\n3. Press Add another customer for several at once.\n4. Press Save limits, or say why it is needed and press Send for approval.' },
                 { target: heading('Requests'), title: 'Approving requests', body: 'Requests go up the ranks set on Settings, Approval Rules, Customers & Vendors. Press Approve or Turn down on one waiting for you. Limits change only at the final approval. The person who asked can withdraw it while it waits.' },
             ]),
             ...inTab('Reports', [{ target: tab('Reports'), title: 'Reports', body: 'Pick the Report, the customer or vendor and the dates, then press Show report for a statement or aged balances.' }]),
+            { target: '.bpx-panel .bpx-credit-ask', section: 'A partner', title: 'Credit limit', body: 'While the funds check is on, a customer shows their credit limit here. If you approve at the final rank, press Set a credit limit or Change the credit limit and it applies at once. Otherwise press Ask for a credit limit, say why, and it goes to the approvers. While a request waits, the button is hidden and the request number shows instead.' },
             { target: button('Change details', 'body'), section: 'A partner', title: 'Change a partner', body: 'Open a customer or vendor and press Change details to update their name, contacts, terms or account.' },
             { target: button('Download statement', 'body'), section: 'A partner', title: 'Statement', body: 'Press Download statement for every document and payment with this partner and the running balance.' },
             { target: button('Use again', 'body'), section: 'A partner', title: 'Use again', body: 'A partner no longer in use is not offered on new documents, but what is owed can still be settled. Press Use again to offer them again.' },

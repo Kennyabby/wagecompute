@@ -44,7 +44,7 @@ const COLUMNS = [
 
 /** Opens the order or session in View Reports, the way the journal's links do. */
 const ReportLink = ({ type, id, date, newTab, onOpen, children }) => (
-  <Link className='pr-link' to={`/pos?${new URLSearchParams({ openGlSource: `${type}:${id}`, openGlDate: date })}`} title={`Open this ${type === 'Orders' ? 'order' : 'session'} in View Reports`} {...(newTab ? { target: '_blank', rel: 'noreferrer' } : { onClick: onOpen })}>{children}</Link>
+  <Link className='pr-link' state={{ from: 'Payment receipts' }} to={`/pos?${new URLSearchParams({ openGlSource: `${type}:${id}`, openGlDate: date })}`} title={`Open this ${type === 'Orders' ? 'order' : 'session'} in View Reports`} {...(newTab ? { target: '_blank', rel: 'noreferrer' } : { onClick: onOpen })}>{children}</Link>
 );
 
 const Person = ({ id, people }) => {

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { IoAdd, IoCloudUploadOutline, IoDownloadOutline, IoHomeOutline, IoKeyOutline, IoArchiveOutline } from 'react-icons/io5'
+import { IoAdd, IoArrowBack, IoCloudUploadOutline, IoDownloadOutline, IoHomeOutline, IoKeyOutline, IoArchiveOutline } from 'react-icons/io5'
 import { Button, Card, Dialog, Empty, Field, LoadFailed, Loading, Notice, Paged, SearchBox, Tabs, TableRoom, Tag } from '../Shared/ui/kit'
 import { useAskedFor, useKept } from '../Shared/ui/place'
 import ListExport from '../Shared/lists/ListExport'
@@ -55,7 +55,7 @@ const HrmEmployees = ({ me, ask, say, fileSrc, upload, company }) => {
     const [moving, setMoving] = useState('')
     const [housing, setHousing] = useState(null) // the bulk housing dialog
     const [loginResults, setLoginResults] = useState(null)
-    const { asked, done: doneAsking } = useAskedFor('person')
+    const { asked, from, back, done: doneAsking } = useAskedFor('person')
 
     const canEdit = holds(me, 'employee_management')
     const canLogins = holds(me, 'user_management')
@@ -112,6 +112,7 @@ const HrmEmployees = ({ me, ask, say, fileSrc, upload, company }) => {
 
     return (
         <>
+            {from ? <div className='ux-toolbar'><Button onClick={back}><IoArrowBack /> Back to {from}</Button></div> : null}
             <Tabs label='What to show' items={views.map((item) => ({ ...item, label: item.key === show && rows && !records ? `${item.label} (${rows.length})` : item.label }))} value={show} onChange={setShow} />
             {show === 'documents' ? <EveryDocument ask={ask} lists={lists} onOpenPerson={readsPeople(me) ? setOpenId : null} />
                 : show === 'appraisals' ? <EveryAppraisal ask={ask} onOpenPerson={setOpenId} />

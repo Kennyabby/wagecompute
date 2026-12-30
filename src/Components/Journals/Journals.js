@@ -1,6 +1,6 @@
 import './Journals.css'
 import { useState, useContext, useEffect, useMemo, useRef } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { useLocation } from 'react-router-dom'
 import ContextProvider from '../../Resources/ContextProvider'
 import { IoAdd, IoAnalyticsOutline, IoArrowUndoOutline, IoChevronDown, IoChevronForward, IoCloudUploadOutline, IoCreateOutline, IoDocumentTextOutline, IoDownloadOutline, IoFunnelOutline, IoLibraryOutline, IoLinkOutline, IoOpenOutline, IoRefresh, IoTrashOutline } from 'react-icons/io5'
 import jsPDF from 'jspdf'
@@ -17,6 +17,7 @@ import { Button, Card, Dialog, Empty, Field, LoadFailed, Loading, Notice, Paged,
 import { useKept, useModuleLink, withPlace } from '../Shared/ui/place'
 import { SortHeading } from '../Shared/lists/sorting'
 import { twoDp } from '../../Resources/twoDp'
+import { canSeeBacklog, currentDayWindow } from '../../Resources/viewWindow'
 import { usePrefill } from '../Shared/Guide/prefill'
 import './JournalsPage.css'
 
@@ -87,7 +88,7 @@ const Journals = () => {
         server, fetchServer, company, companyRecord, centralCompany,
         setAlertState, setAlert, setAlertTimeout,
         chartOfAccounts, getChartOfAccounts, storePath,
-        employees, profiles, enabledModules,
+        employees, profiles, enabledModules, allowBacklogs, getSessionStart,
     } = useContext(ContextProvider)
 
     useEffect(() => {
@@ -95,7 +96,6 @@ const Journals = () => {
         document.title = 'Accounting > Journals | Enterprise Compute Central'
     }, [storePath])
 
-    const navigate = useNavigate()
     const [payrollGap, setPayrollGap] = useState(null)
 
     // /reports opens this page too, so it starts on the reports there.
@@ -189,7 +189,9 @@ const Journals = () => {
     const [accountingSnapshotMeta, setAccountingSnapshotMeta] = useState(null)
 
     // Drill-down modal
-    const [drillDown, setDrillDown] = useState(null) // { glCode, accountName, side: 'debit'|'credit'|'net' }
+    // Kept with the page's place, so Back from a record opened out of the
+    // drill-down finds the same account's lines open again.
+    const [drillDown, setDrillDown] = useKept('drill', null) // { glCode, accountName, side: 'debit'|'credit'|'net' }
 
     // Init progress dialog
     const [initProgress, setInitProgress] = useState(null) // null = hidden | { steps: [], done: false }
@@ -1108,7 +1110,7 @@ const Journals = () => {
     // server on every keystroke; Apply/Refresh commits them into
     // glFilters/fromDate/toDate, which is what actually triggers a fetch.
     const [draftGlFilters, setDraftGlFilters] = useState(emptyGlFilters)
-    const [glDetailRow, setGlDetailRow] = useState(null)
+    const [glDetailRow, setGlDetailRow] = useKept('glRow', null)
     const [glFiltersOpen, setGlFiltersOpen] = useKept('glFiltersOpen', false)
     const [glReversing, setGlReversing] = useState(false)
 
@@ -1722,10 +1724,20 @@ const Journals = () => {
         }
     }
 
-    const handleOpenDrillDown = async (acc, side) => {
-        const glCode = String(acc['g/l code'])
-        setDrillDown({ glCode, accountName: acc.name, side });
-        if (rawLedger?.[glCode]) return
+    const handleOpenDrillDown = (acc, side) => {
+        setDrillDown({ glCode: String(acc['g/l code']), accountName: acc.name, side })
+    }
+    // The lines load here, not on the press, so a drill-down found again on
+    // Back loads its lines too.
+    const drillLoading = useRef('')
+    useEffect(() => {
+        const glCode = drillDown?.glCode
+        if (!glCode || rawLedger?.[glCode] || drillLoading.current === glCode) return
+        drillLoading.current = glCode
+        loadDrillLines(glCode).finally(() => { drillLoading.current = '' })
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [drillDown?.glCode, fromDate, toDate])
+    const loadDrillLines = async (glCode) => {
 
         setIsDrillDownLoading(true)
         try {
@@ -2317,22 +2329,39 @@ const Journals = () => {
 
     const handleGoToSource = (row) => {
         const route = GL_SOURCE_ROUTE_MAP[row.source]
+        const tell = (state, text) => { setAlertState(state); setAlert(text); setAlertTimeout(9000) }
         if (!route) {
-            setAlertState('info')
-            setAlert('This entry\'s module has no dedicated browsable record view yet. See the details panel for everything we know about it.')
-            setAlertTimeout(4000)
+            tell('info', 'This entry\'s module has no page that opens one record. Open entry shows everything known about it.')
             return;
         }
-        const params = new URLSearchParams(GL_SOURCE_LINK[row.source]
+        // Said here, before leaving the ledger: the module would only open
+        // empty or refuse, and the person would not know why.
+        const page = route.slice(1)
+        const name = sourceModule[route] || 'that module'
+        if (!(enabledModules || []).includes(page)) {
+            tell('error', `This entry came from ${name}, which is turned off for this workspace, so the record cannot be opened. Open entry shows everything the entry holds.`)
+            return;
+        }
+        if (!(isAdmin || perms.includes('all') || perms.includes(page))) {
+            tell('error', `This entry came from ${name}, and you do not have access to ${name}. Ask a workspace admin for access to open the record. Open entry shows everything the entry holds.`)
+            return;
+        }
+        const firstDay = currentDayWindow(getSessionStart).start
+        if (!canSeeBacklog(companyRecord, allowBacklogs) && row.postingDate && String(row.postingDate).slice(0, 10) < firstDay) {
+            tell('error', `This entry is dated ${String(row.postingDate).slice(0, 10)}. Without backlog access you can open records from the current business day only. Ask a workspace admin for backlog access.`)
+            return;
+        }
+        const params = GL_SOURCE_LINK[row.source]
             ? GL_SOURCE_LINK[row.source](row)
-            : { openGlSource: `${row.source}:${row.sourceId || ''}`, openGlDate: row.postingDate || '' })
+            : { openGlSource: `${row.source}:${row.sourceId || ''}`, openGlDate: row.postingDate || '' }
         // A recovery's own date is the day the money came back; Inventory
         // finds the count from the sourceId, and the person is a fallback for
         // entries whose session can no longer be found.
-        if (row.source === 'POSSessions' && row.handlerId) {
-            params.set('openGlHandler', row.handlerId)
-        }
-        navigate(`${route}?${params.toString()}`)
+        if (row.source === 'POSSessions' && row.handlerId) params.openGlHandler = row.handlerId
+        // Through the shared link, so this page's place (tab, drill-down, open
+        // entry) is kept for Back, and the module offers Back to General Ledger.
+        const go = linkTo(page, params, 'General Ledger')
+        if (go) go()
     }
 
     const handleReverseGlRow = async (row, confirmed = false) => {
@@ -2390,7 +2419,6 @@ const Journals = () => {
     const isAdmin = companyRecord?.status === 'admin'
     const mayPost = isAdmin || perms.includes('all') || perms.includes('journals')
     const linkTo = useModuleLink()
-    const maySee = (page) => (isAdmin || perms.includes('all') || perms.includes(page)) && (enabledModules || []).includes(page)
 
     const money = (value) => Number(value || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
     const who = (id) => {
@@ -2428,8 +2456,9 @@ const Journals = () => {
 
     const sourceModule = { '/pos': 'POS', '/accommodations': 'Accommodation', '/sales': 'Sales', '/expenses': 'Expenses', '/assets': 'Assets', '/business-partners': 'Customers and Vendors', '/inventory': 'Inventory', '/delivery': 'Delivery', '/purchase': 'Purchase' }
     const sourceRoute = (row) => {
-        const route = GL_SOURCE_ROUTE_MAP[row?.source]
-        return route && maySee(route.slice(1)) ? route : ''
+        // The button shows even without access to the module, so pressing it
+        // can say why the record will not open (handleGoToSource).
+        return GL_SOURCE_ROUTE_MAP[row?.source] || ''
     }
 
     // ---- Dates, shared by every tab ----

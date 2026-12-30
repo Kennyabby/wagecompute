@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import ContextProvider from '../../Resources/ContextProvider'
 import { uploadFile } from '../../Resources/ClientServerAPIConn/API/fileCrudApi'
 import { Card, Empty, LoadFailed, Loading, SectionHead } from '../Shared/ui/kit'
-import { useKept, withPlace } from '../Shared/ui/place'
+import { useKept, usePlaceLink, withPlace } from '../Shared/ui/place'
 import HrmAccess from './HrmAccess'
 import HrmAttendance, { seesAttendanceTab } from './HrmAttendance'
 import HrmDashboard from './HrmDashboard'
@@ -15,7 +15,7 @@ import HrmLoans, { seesLoansTab } from './HrmLoans'
 import HrmMyHR from './HrmMyHR'
 import HrmPayroll, { readsPayroll } from './HrmPayroll'
 import HrmSalary from './HrmSalary'
-import { hasRole, holds } from './hrmShared'
+import { PersonOpener, hasRole, holds } from './hrmShared'
 import './HRM.css'
 
 const opensDashboard = (me) => me.superAdmin || hasRole(me, 'hr_admin', 'finance_manager', 'department_manager', 'store_manager') || holds(me, 'employee_management')
@@ -107,7 +107,10 @@ const HRM = () => {
     const page = tabs.find((item) => item.key === current)
 
     const props = { me, ask, say }
+    const placeLink = usePlaceLink()
+    const openPerson = me && readsPeople(me) ? (id) => placeLink(`/hrm?${new URLSearchParams({ tab: 'employees', person: id })}`, page ? (page.key === 'me' ? 'My HR' : page.nav || page.label) : 'HRM') : null
     return (
+        <PersonOpener.Provider value={openPerson}>
         <main className='ux hrm'>
             <SectionHead
                 title={page ? (page.key === 'me' ? 'My HR' : page.nav || page.label) : 'HRM'}
@@ -140,6 +143,7 @@ const HRM = () => {
                             </>
                         )}
         </main>
+        </PersonOpener.Provider>
     )
 }
 

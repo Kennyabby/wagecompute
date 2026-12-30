@@ -3,6 +3,7 @@ import { IoAdd, IoArrowBack, IoCloudUploadOutline, IoDocumentTextOutline, IoDown
 import ContextProvider from '../../Resources/ContextProvider'
 import { getQueueSummary, syncPendingChanges } from '../../Resources/offlineSync'
 import useOpenApproval from '../../Resources/useOpenApproval'
+import { glMissingText, glRecordId } from '../../Resources/glLink'
 import { canSeeBacklog, currentDayWindow } from '../../Resources/viewWindow'
 import ApprovalBox from '../../Resources/ApprovalBox/ApprovalBox'
 import { uploadFile, deleteFile } from '../../Resources/ClientServerAPIConn/API/fileCrudApi'
@@ -292,15 +293,27 @@ const Accommodation = () => {
     const openApproval = open ? approvalOf(open) : null
     const openGuest = guestKey ? (customers || []).find((guest) => String(guest.createdAt ?? guest.i_d) === String(guestKey)) : null
 
-    // From a ledger entry: ?openGlSource=Accommodations:<id> opens that booking.
+    // From a ledger entry: ?openGlSource=Accommodations:<id> opens that
+    // booking. Payment lines carry the booking's id with a suffix (glLink.js),
+    // and the booking opens whatever dates the list is filtered to.
     useEffect(() => {
         if (glDone.current === true || !askedGl.startsWith('Accommodations:')) return
-        const id = askedGl.split(':')[1]
-        const stay = known.find((entry) => String(entry._id) === String(id))
+        const id = glRecordId(askedGl.slice('Accommodations:'.length))
+        const stay = known.find((entry) => String(entry._id) === id)
         if (!stay) {
+            // Someone who sees only their own bookings in full gets the others
+            // without their money, so the panel cannot show it.
+            if (bookings.some((entry) => entry.limited && String(entry._id) === id)) {
+                glDone.current = true
+                say('That booking was taken by someone else, and you can see only your own bookings in full. Ask a workspace admin for access to all bookings.', 'error', 9000)
+                return
+            }
             // Older than what is loaded: load everything once and look again.
-            // Once everything is in and it is still missing, it was deleted.
-            if (glDone.current === 'all') { if (allLoaded) glDone.current = true; return }
+            // Once everything is in and it is still missing, say so.
+            if (glDone.current === 'all') {
+                if (allLoaded) { glDone.current = true; say(glMissingText('booking'), 'error', 9000) }
+                return
+            }
             if (load.stays === 'ready' && !allLoaded) { glDone.current = 'all'; setLinkedOld(true) }
             return
         }
@@ -646,7 +659,7 @@ const Accommodation = () => {
                             <thead><tr>{GUEST_COLUMNS.map((column) => <SortHeading key={column.key} column={column} sort={guestSort} onSort={setGuestSort} className={column.number ? 'is-number' : undefined} />)}</tr></thead>
                             <tbody>{page.map((row) => (
                                 <tr key={row.key} className={String(guestKey) === row.key ? 'is-current' : undefined}>
-                                    <td data-label='Guest ID'><span className='ux-id'>{row.id}</span></td>
+                                    <td data-label='Guest ID'><button type='button' className='ux-row-button ux-id' onClick={() => { setProblem(''); setGuestKey(row.key) }}>{row.id}</button></td>
                                     <td data-label='Name'><button type='button' className='ux-row-button' onClick={() => { setProblem(''); setGuestKey(row.key) }}>{row.name}</button></td>
                                     <td data-label='Phone'>{row.phone || '-'}</td>
                                     <td data-label='Email'>{row.email || '-'}</td>

@@ -215,7 +215,7 @@ const PointOfSales = () => {
         if (!openGlSource) return;
         const [sourceType, sourceId] = openGlSource.split(':')
         if (!['Orders', 'POSSessions'].includes(sourceType)) return;
-        setGlDeepLink({ sourceType, sourceId, postingDate: params.get('openGlDate') || '', asked: location.key })
+        setGlDeepLink({ sourceType, sourceId, postingDate: params.get('openGlDate') || '', asked: location.key, from: location.state?.from || '' })
         setViewSessions(true)
         // location.key, so a second link opened from this page is followed too.
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -6559,6 +6559,7 @@ const POSDashboard = ({
                     initialOrderId={glDeepLink?.sourceType === 'Orders' ? glDeepLink.sourceId : null}
                     initialSessionSourceId={glDeepLink?.sourceType === 'POSSessions' ? glDeepLink.sourceId : null}
                     initialDateHint={glDeepLink?.postingDate || null}
+                    backTo={glDeepLink?.from ? { label: glDeepLink.from, onBack: () => window.history.back() } : null}
                 />
             )}
         </main>

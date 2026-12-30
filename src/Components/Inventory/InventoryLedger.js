@@ -6,6 +6,7 @@ import SheetExport from '../Shared/lists/SheetExport'
 import { generatePDF } from '../../utils/exportUtils'
 import useWho from './useWho'
 import { countOf, inOrder, matches, money, nameOf, qty, round2, showDate, today } from './inventoryFields'
+import { glMissingText } from '../../Resources/glLink'
 
 // The old Overview's filters, tiles and transactions table, read from
 // /inventory/ledger. The tiles always count every kind of movement, so that
@@ -26,7 +27,7 @@ const TYPES = [
 const COLUMNS = [
     { key: 'postingDate', label: 'Date', date: true, sortBy: (r) => `${r.postingDate}|${String(r.createdAt || 0).padStart(15, '0')}|${r._id}` },
     { key: 'label', label: 'Type' },
-    { key: 'documentNo', label: 'Line' },
+    { key: 'documentNo', label: 'Document no' },
     { key: 'name', label: 'Product' },
     { key: 'location', label: 'Place' },
     { key: 'baseQuantity', label: 'Quantity', number: true },
@@ -202,6 +203,14 @@ const InventoryLedger = ({ ask, snap, may, backlog, company, waiting, highlight,
     const pickedSet = new Set(picked)
     const allPicked = pickable.length > 0 && pickable.every((l) => pickedSet.has(l._id))
 
+    // Once the days around the linked line are in and it is not among them,
+    // say so; a silent list leaves the person looking for it.
+    useEffect(() => {
+        if (!highlight?.id || !data || data.from !== highlight.from || data.to !== highlight.to) return
+        if (data.lines.some((l) => l._id === highlight.id)) return
+        setProblem(glMissingText('stock line'))
+        onHighlightDone?.()
+    }, [highlight?.id, data]) // eslint-disable-line react-hooks/exhaustive-deps
     useEffect(() => {
         if (!highlight?.id || !data) return
         const row = document.querySelector(`[data-line="${highlight.id}"]`)
@@ -338,7 +347,7 @@ const InventoryLedger = ({ ask, snap, may, backlog, company, waiting, highlight,
                                         {data.mayClean && pickable.length ? <td className='inv-pick'>{l.twins ? <input type='checkbox' aria-label={`Choose ${l.name} on ${showDate(l.postingDate)}`} checked={pickedSet.has(l._id)} onChange={() => setPicked((was) => (pickedSet.has(l._id) ? was.filter((k) => k !== l._id) : [...was, l._id]))} /> : null}</td> : null}
                                         <td><span className='ux-date'>{showDate(l.postingDate)}</span></td>
                                         <td>{l.label}{l.twins ? <> <Tag tone='warn'>{l.twins} copies</Tag></> : null}</td>
-                                        <td>{l.documentNo || '-'}</td>
+                                        <td>{l.documentNo ? (go ? <button type='button' className='ux-row-button' title='Open the document this line came from' onClick={go}>{l.documentNo}</button> : l.documentNo) : '-'}</td>
                                         <td><button type='button' className='ux-row-button' onClick={() => onOpenProduct(l.productId)}>{nameOf(l.name, l.productId)}</button></td>
                                         <td>{l.location || '-'}</td>
                                         <td className='is-number'>{l.baseQuantity < 0 ? <span className='inv-out'>{signed(l.baseQuantity)}</span> : <span className='inv-in'>{signed(l.baseQuantity)}</span>}</td>

@@ -275,7 +275,7 @@ const ProductsTab = ({ rows, snap, may, kept, ask, onOpen, onNew, onCost, onExpo
                                     <tr key={r.key} className={openId === r.key ? 'is-selected' : undefined}>
                                         <td className='inv-pick'><input type='checkbox' aria-label={`Choose ${r.name}`} checked={pickedSet.has(r.key)} onChange={() => setPicked((was) => (pickedSet.has(r.key) ? was.filter((k) => k !== r.key) : [...was, r.key]))} /></td>
                                         <td className='inv-pic'>{pictureOf(r.product, 96) ? <img className='inv-thumb' src={pictureOf(r.product, 96)} alt='' loading='lazy' /> : <span className='inv-thumb is-empty' aria-hidden='true' />}</td>
-                                        <td className='ux-id'>{r.id}</td>
+                                        <td className='ux-id'><button type='button' className='ux-row-button' onClick={() => onOpen(r.key)}>{r.id}</button></td>
                                         <td><button type='button' className='ux-row-button' data-row-open onClick={() => onOpen(r.key)}>{r.name}</button>{r.product.barcode ? <small className='inv-sub'>{r.product.barcode}</small> : null}</td>
                                         <td>{r.category || '-'}{r.type === 'services' ? <small className='inv-sub'>Service</small> : null}</td>
                                         <td className='is-number'>{r.onHand === null ? '-' : r.out ? <Tag tone='bad'>{qty(r.onHand, r.unit)}</Tag> : r.low ? <Tag tone='warn'>{qty(r.onHand, r.unit)}</Tag> : qty(r.onHand, r.unit)}</td>

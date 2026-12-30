@@ -74,7 +74,7 @@ const MovementsTab = ({ ask, snap, backlog, today, kept, may, act, busy, problem
                                 <thead><tr><th>Line</th><th>Date</th><th>Product</th><th>Place</th><th>What happened</th><th>Reference</th><th className='is-number'>Quantity</th><th className='is-number'>Cost</th><th>By</th></tr></thead>
                                 <tbody>{page.map((l) => (
                                     <tr key={l._id}>
-                                        <td><span className='ux-id'>{l.documentNo || '-'}</span></td>
+                                        <td><span className='ux-id'>{l.documentNo && onOpenReference(l) ? <button type='button' className='ux-row-button' title='Open the document this line came from' onClick={onOpenReference(l)}>{l.documentNo}</button> : l.documentNo || '-'}</span></td>
                                         <td><span className='ux-date'>{showDate(l.postingDate)}</span>{l.createdAt ? <small className='inv-sub'>{showWhen(l.createdAt)}</small> : null}</td>
                                         <td><button type='button' className='ux-row-button' onClick={() => onOpenProduct(l.productId)}>{l.name || l.productName || l.productId}</button></td>
                                         <td>{l.location || '-'}</td>

@@ -5,7 +5,7 @@ import { useKept } from '../Shared/ui/place'
 import SheetExport from '../Shared/lists/SheetExport'
 import { downloadTemplate, readListFile } from '../Shared/lists/listSheets'
 import { guessColumns, readClockFile } from '../Attendance/attendanceFields'
-import { askedView, countOf, hasRole, holds, showDay, todayInLagos } from './hrmShared'
+import { Person, askedView, countOf, hasRole, holds, showDay, todayInLagos } from './hrmShared'
 import { monthLabel, saveLedgerPdf } from './hrmAttendancePdf'
 
 // HRM attendance (plan 7.4, appendix T). The server scores every day
@@ -202,7 +202,7 @@ const ClockImport = ({ ask, say, locations, onDone, onClose }) => {
                         <table className='ux-table'>
                             <thead><tr><th>Employee</th><th>New days</th><th>Full</th><th>3/4</th><th>Half</th><th>Single punch</th><th>Month credit</th></tr></thead>
                             <tbody>{preview.people.map((person) => (
-                                <tr key={person.employeeId}><td>{person.name} ({person.employeeId})</td><td>{person.newDays}</td><td>{person.fullDays}</td><td>{person.threeQuarterDays}</td><td>{person.halfDays}</td><td>{person.singlePunchDays}</td><td><strong>{two(person.totalCredit)}</strong></td></tr>
+                                <tr key={person.employeeId}><td><Person id={person.employeeId} name={person.name} /></td><td>{person.newDays}</td><td>{person.fullDays}</td><td>{person.threeQuarterDays}</td><td>{person.halfDays}</td><td>{person.singlePunchDays}</td><td><strong>{two(person.totalCredit)}</strong></td></tr>
                             ))}</tbody>
                         </table>
                     </TableRoom>
@@ -393,7 +393,7 @@ const Review = ({ ask, say, id, canImport, approver, onChanged, onClose }) => {
                                         const month = entry.month || {}
                                         return (
                                             <tr key={entry.employeeId} className={person === entry.employeeId ? 'is-picked' : ''}>
-                                                <td>{entry.name} ({entry.employeeId}){month.pending ? <> <Tag tone='warn'>Waiting</Tag></> : null}</td>
+                                                <td><Person id={entry.employeeId} name={entry.name} />{month.pending ? <> <Tag tone='warn'>Waiting</Tag></> : null}</td>
                                                 <td>{month.fullDays ?? 0}</td><td>{month.threeQuarterDays ?? 0}</td><td>{month.halfDays ?? 0}</td><td>{month.singlePunchDays ?? 0}</td><td>{month.graceDays ?? 0}</td>
                                                 <td>{month.lateDays ?? 0}</td><td>{month.earlyDays ?? 0}</td><td>{(month.sickLeave || 0) + (month.casualLeave || 0) + (month.annualLeave || 0)}</td><td>{two(month.penaltyAmount)}</td>
                                                 <td><strong>{two(month.totalCredit)}</strong></td>
@@ -604,7 +604,7 @@ const Months = ({ ask, me, locations, company, logoUrl }) => {
                             <thead><tr><th>Employee</th><th>From</th><th>Full</th><th>3/4</th><th>Half</th><th>Single punch</th><th>Late</th><th>Early</th><th>Leave</th><th>Penalty amount</th><th>Credit</th><th aria-label='Open' /></tr></thead>
                             <tbody>{page.map((row) => (
                                 <tr key={row.id}>
-                                    <td>{row.name} ({row.employeeId}){row.pending ? <> <Tag tone='warn'>Waiting</Tag></> : null}</td><td>{row.source === 'clock' ? 'Clock' : 'Summary'}</td>
+                                    <td><Person id={row.employeeId} name={row.name} />{row.pending ? <> <Tag tone='warn'>Waiting</Tag></> : null}</td><td>{row.source === 'clock' ? 'Clock' : 'Summary'}</td>
                                     <td>{row.fullDays}</td><td>{row.threeQuarterDays}</td><td>{row.halfDays}</td><td>{row.singlePunchDays}</td><td>{row.lateDays}</td><td>{row.earlyDays}</td>
                                     <td>{row.sickLeave + row.casualLeave + row.annualLeave}</td><td>{two(row.penaltyAmount)}</td><td><strong>{two(row.totalCredit)}</strong></td>
                                     <td><Button small onClick={() => setOpen(row.employeeId)}>Days</Button></td>
@@ -662,7 +662,7 @@ export const Offsite = ({ ask, say, me }) => {
                     <table className='ux-table'>
                         <thead><tr><th>Employee</th><th>Date</th><th>Clock-out</th><th>Where</th><th>Note</th><th>Recorded</th><th aria-label='Remove' /></tr></thead>
                         <tbody>{rows.map((row) => (
-                            <tr key={row.id}><td>{row.name} ({row.employeeId})</td><td>{showDay(row.date)}</td><td>{row.out}{row.nextDay ? ' (next day)' : ''}</td><td>{row.place}</td><td>{row.note}</td><td>{row.by}</td>
+                            <tr key={row.id}><td><Person id={row.employeeId} name={row.name} /></td><td>{showDay(row.date)}</td><td>{row.out}{row.nextDay ? ' (next day)' : ''}</td><td>{row.place}</td><td>{row.note}</td><td>{row.by}</td>
                                 <td>{can ? <Button small onClick={() => setRemoving({ ...row, reason: '' })}>Remove</Button> : null}</td></tr>
                         ))}</tbody>
                     </table>

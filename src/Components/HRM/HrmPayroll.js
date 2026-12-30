@@ -6,7 +6,7 @@ import SheetExport from '../Shared/lists/SheetExport'
 import { downloadTemplate, readListFile } from '../Shared/lists/listSheets'
 import { asSheet } from './HrmAttendance'
 import { AllPayslips, BasicHistory, PensionReport, RunPayslips, readsPension } from './HrmPayslips'
-import { askedView, countOf, hasRole, holds, naira, showDay } from './hrmShared'
+import { Person, askedView, countOf, hasRole, holds, naira, showDay } from './hrmShared'
 
 // HRM payroll (plan 7.6, appendix R and W). Every figure on a line is worked
 // out by the server (UserModule/HRM/hrmPayroll.js); this page sends only what
@@ -359,7 +359,7 @@ const YearlyPaid = ({ me, ask, say }) => {
                             <thead><tr><th>Employee</th><th>Allowance</th><th className='is-number'>Amount</th><th>Paid by</th><th>On</th><th>Status</th>{changes ? <th><span className='hrm-sr'>Actions</span></th> : null}</tr></thead>
                             <tbody>{page.map((row) => (
                                 <tr key={row.id}>
-                                    <td>{row.name} ({row.employeeId})</td><td>{row.allowance}</td><td className='is-number'>{naira(row.amount)}</td>
+                                    <td><Person id={row.employeeId} name={row.name} /></td><td>{row.allowance}</td><td className='is-number'>{naira(row.amount)}</td>
                                     <td>{row.runNo ? `Payroll run ${row.runNo} (${row.runMonth})` : `Outside payroll${row.reason ? `: ${row.reason}` : ''}`}</td>
                                     <td>{row.paidAt ? showDay(row.paidAt) : '-'}</td>
                                     <td>{row.paid ? <Tag tone='good'>Paid</Tag> : <Tag>Taken back</Tag>}</td>

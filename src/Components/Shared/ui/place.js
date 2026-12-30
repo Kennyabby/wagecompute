@@ -116,6 +116,20 @@ export const useModuleLink = () => {
 }
 
 /**
+ * A link inside a page whose permissions are its own (HRM keeps its own on
+ * the server), so useModuleLink's page check does not apply. The caller
+ * decides who may follow it; the place is kept for Back the same way.
+ */
+export const usePlaceLink = () => {
+    const place = useContext(PlaceContext)
+    const navigate = useNavigate()
+    return (path, from = '') => {
+        place?.write()
+        navigate(path, { state: { from } })
+    }
+}
+
+/**
  * The record a link asked for: { asked, from, back, done }. `back` returns to
  * the page that was left, as it was. `done` takes the request out of the
  * address once the record is closed, so a refresh does not open it again.
@@ -129,7 +143,10 @@ export const useAskedFor = (key) => {
     // and cleared it, so My HR opened on the HR dashboard instead.
     const own = useRef(location.pathname).current
     const asked = location.pathname === own ? new URLSearchParams(location.search).get(key) || '' : ''
-    const from = asked ? location.state?.from || '' : ''
+    // Where the link came from, whichever key it asked by: a page opened from
+    // the General Ledger by ?openGlSource also reads its `from` through
+    // useAskedFor('expense'), and used to lose the way back.
+    const from = location.pathname === own ? location.state?.from || '' : ''
     const back = useCallback(() => navigate(-1), [navigate])
     const done = () => { if (asked && window.location.pathname === own) navigate(own, { replace: true, state: null }) }
     return { asked, from, back, done }

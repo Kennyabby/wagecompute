@@ -3,7 +3,7 @@ import { IoDocumentTextOutline, IoDownloadOutline, IoMailOutline } from 'react-i
 import { Button, Card, Empty, Field, Loading, Notice, Paged, SlideOver, Stat, TableRoom, Tag } from '../Shared/ui/kit'
 import SheetExport from '../Shared/lists/SheetExport'
 import { asSheet } from './HrmAttendance'
-import { countOf, hasRole, holds, naira, openDocument, showDay } from './hrmShared'
+import { Person, countOf, hasRole, holds, naira, openDocument, showDay } from './hrmShared'
 
 // Payslips and pension (plan 7.6 and 7.8). A payslip exists only for a line on
 // an approved run, and the PDF is drawn by the server
@@ -104,7 +104,7 @@ export const RunPayslips = ({ me, ask, say, run, onClose }) => {
                                 <thead><tr><th>Employee</th><th>Email</th><th className='is-number'>Net pay</th><th>Sent</th><th><span className='hrm-sr'>Open</span></th></tr></thead>
                                 <tbody>{page.map((slip) => (
                                     <tr key={slip.id}>
-                                        <td>{slip.name} ({slip.employeeId})</td>
+                                        <td><Person id={slip.employeeId} name={slip.name} /></td>
                                         <td>{slip.email || <Tag tone='warn'>No email</Tag>}</td>
                                         <td className='is-number'>{naira(slip.net)}</td>
                                         <td>{slip.sentAt ? <Tag tone='good'>Sent {showDay(slip.sentAt)}</Tag> : slip.error ? <Tag tone='bad'>Not sent: {slip.error}</Tag> : <Tag>Not sent yet</Tag>}</td>
@@ -281,7 +281,7 @@ export const AllPayslips = ({ ask }) => {
                                             <tr key={slip.id}>
                                                 <td>{monthText(slip.month)}</td>
                                                 <td>{slip.runNo}</td>
-                                                <td className='hrm-keep'>{slip.name} ({slip.employeeId})</td>
+                                                <td className='hrm-keep'><Person id={slip.employeeId} name={slip.name} /></td>
                                                 <td className='hrm-keep'>{slip.department || '-'}</td>
                                                 <td className='hrm-keep'>{slip.location || '-'}</td>
                                                 <td className='is-number'>{naira(slip.gross)}</td>
@@ -365,7 +365,7 @@ export const BasicHistory = ({ ask }) => {
                                 <thead><tr><th>Employee</th><th className='is-number'>Gross</th><th className='is-number'>Deductions</th><th className='is-number'>Net pay</th><th className='is-number'>Carried</th><th><span className='hrm-sr'>Open</span></th></tr></thead>
                                 <tbody>{slips.map((slip) => (
                                     <tr key={slip.id}>
-                                        <td>{slip.name} ({slip.employeeId})</td>
+                                        <td><Person id={slip.employeeId} name={slip.name} /></td>
                                         <td className='is-number'>{naira(slip.gross)}</td><td className='is-number'>{naira(slip.deductions)}</td>
                                         <td className='is-number'>{slip.notPaid ? <Tag>Not paid</Tag> : naira(slip.net)}</td><td className='is-number'>{slip.carried ? naira(slip.carried) : '-'}</td>
                                         <td><Button small disabled={opening === slip.id} onClick={() => pdf(slip.id)}><IoDocumentTextOutline aria-hidden='true' /> {opening === slip.id ? 'Opening' : 'Open PDF'}</Button></td>

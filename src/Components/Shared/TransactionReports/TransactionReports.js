@@ -2,7 +2,7 @@ import React, { useState, useEffect, useContext, useMemo, useRef } from 'react';
 import DatePicker from 'react-datepicker';
 import PaymentReceiptsModal from '../../DashView/PaymentReceiptsModal';
 import 'react-datepicker/dist/react-datepicker.css';
-import { IoChevronDown, IoDocumentTextOutline, IoGridOutline, IoOptionsOutline, IoReceiptOutline, IoContractOutline, IoExpandOutline } from 'react-icons/io5';
+import { IoArrowBack, IoChevronDown, IoDocumentTextOutline, IoGridOutline, IoOptionsOutline, IoReceiptOutline, IoContractOutline, IoExpandOutline } from 'react-icons/io5';
 import { Button, Card, Empty, Field, LoadFailed, Loading, Notice, Paged, SearchBox, SlideOver, Stat, Tag } from '../ui/kit';
 import { format } from 'date-fns';
 import ContextProvider from '../../../Resources/ContextProvider';
@@ -24,6 +24,9 @@ const TransactionReports = ({
     tables = [],
     employees = [],
     onClose,
+    // { label, onBack } when the report was opened from a link in another
+    // page, such as the General Ledger or Inventory's stock lines.
+    backTo = null,
     wrhCategories,
     fetchSessionsByRange,
     fetchOrdersByRange,
@@ -63,15 +66,6 @@ const TransactionReports = ({
     const sessionCardRefs = useRef({})
     const orderCardRefs = useRef({})
     const [glDeepLinkScrollTarget, setGlDeepLinkScrollTarget] = useState(null)
-
-    // Temporary, unconditional diagnostic, logs exactly what this component
-    // received on mount, regardless of any later gating logic, so we can
-    // tell definitively whether the deep-link props are even arriving here
-    // at all before chasing anything further downstream.
-    useEffect(() => {
-        console.warn('[GL deep-link] TransactionReports mounted with:', { initialOrderId, initialSessionSourceId, initialDateHint })
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [])
 
     const initialDateRange = (() => {
         if (!initialDateHint) return null;
@@ -544,21 +538,6 @@ const TransactionReports = ({
             }
         }
 
-        // Temporary diagnostic: logs on every orders/sessions update (not
-        // just once) so the actual progression, empty on first render,
-        // then populated, then match-or-no-match, is visible in the
-        // console, instead of a single snapshot that could catch the
-        // arrays before they've finished loading.
-        const targetId = initialOrderId || initialSessionSourceId;
-        console.warn('[GL deep-link] match attempt', {
-            targetId,
-            lookingFor: initialOrderId ? 'order._id' : 'session._id/i_d/start',
-            found: Boolean(matchedOrder || matchedSession),
-            ordersLoaded: orders?.length || 0,
-            sessionsLoaded: sessions?.length || 0,
-            sampleOrderIds: (orders || []).slice(0, 5).map(o => o._id),
-            sampleSessionIds: (sessions || []).slice(0, 5).map(s => ({ _id: s._id, i_d: s.i_d, start: s.start })),
-        })
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [orders, sessions, initialOrderId, initialSessionSourceId, glDeepLinkApplied]);
 
@@ -602,9 +581,9 @@ const TransactionReports = ({
         if (!initialOrderId && !initialSessionSourceId) return;
         const timer = setTimeout(() => {
             if (glDeepLinkAppliedRef.current) return;
-            setAlertState('info')
-            setAlert(`${initialOrderId ? 'Order' : 'Session'} ${initialOrderId || initialSessionSourceId} was not found around this date. Widen the dates in the filters to look further.`)
-            setAlertTimeout(8000)
+            setAlertState('error')
+            setAlert(`The ${initialOrderId ? 'order' : 'session'} this ledger entry came from was not found within three days of its date. It may have been removed, or it sits in a session outside these dates. Widen the dates in the filters to look further.`)
+            setAlertTimeout(10000)
         }, 15000)
         return () => clearTimeout(timer)
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1134,6 +1113,7 @@ const TransactionReports = ({
             title={`${type === 'sales' ? 'POS' : 'Delivery'} transaction report`}
             subtitle={`${filters.startDate ? format(filters.startDate, 'MMM d, yyyy') : 'Any date'} to ${filters.endDate ? format(filters.endDate, 'MMM d, yyyy') : 'any date'}${isNonAdmin ? '. Current business day only.' : ''}`}
             onClose={onClose}
+            footer={backTo ? <Button onClick={backTo.onBack}><IoArrowBack /> Back to {backTo.label}</Button> : undefined}
         >
             {/* Kept outside the panel's own content: it opens as its own window. */}
             {showReceiptsModal && <PaymentReceiptsModal open={showReceiptsModal} onClose={() => setShowReceiptsModal(false)} paymentReceipts={paymentReceipts} />}

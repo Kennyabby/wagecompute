@@ -1,6 +1,7 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { IoAdd, IoArrowBack, IoDownloadOutline, IoFunnelOutline } from 'react-icons/io5'
 import ContextProvider from '../../Resources/ContextProvider'
+import { glMissingText, glRecordId } from '../../Resources/glLink'
 import { canSeeBacklog, currentDayWindow } from '../../Resources/viewWindow'
 import { Button, Card, Dialog, Empty, Field, LoadFailed, Loading, Notice, Paged, SearchBox, SectionHead, Stat, Tabs, Tag } from '../Shared/ui/kit'
 import { takeMade, useAskedFor, useKept, useModuleLink, withPlace } from '../Shared/ui/place'
@@ -115,12 +116,21 @@ const Assets = () => {
     // Asked for from another page: one asset, from a vendor's records or a ledger entry.
     useEffect(() => {
         if (!snap) return
-        const [type, id] = String(askedGl || '').split(':')
+        const [type, rawId] = String(askedGl || '').split(':')
+        const id = glRecordId(rawId)
         let wanted = askedAsset
         if (!wanted && id) {
             if (type === 'FixedAssets') wanted = id
             if (type === 'AssetDepreciations') wanted = (snap.depreciations || []).find((row) => String(row._id) === id)?.assetId || ''
             if (type === 'AssetDisposals') wanted = (snap.disposals || []).find((row) => String(row._id) === id)?.assetId || ''
+        }
+        // From the ledger, an asset or line that is not here is said, not
+        // left as an Assets page with nothing open.
+        if (!askedAsset && id && ['FixedAssets', 'AssetDepreciations', 'AssetDisposals'].includes(type) && !(snap.assets || []).some((asset) => String(asset._id) === String(wanted))) {
+            const what = { FixedAssets: 'asset', AssetDepreciations: 'depreciation', AssetDisposals: 'disposal' }[type]
+            setAlertState('error'); setAlert(glMissingText(what)); setAlertTimeout(9000)
+            doneGl()
+            return
         }
         if (!wanted) return
         setTab('assets')
@@ -323,7 +333,7 @@ const Assets = () => {
                             <thead><tr>{DEPRECIATION_COLUMNS.map((column) => <th key={column.key} className={column.number ? 'is-number' : undefined}>{column.label}</th>)}</tr></thead>
                             <tbody>{page.map((row) => (
                                 <tr key={row.key}>
-                                    <td><span className='ux-id'>{row.id}</span></td>
+                                    <td><button type='button' className='ux-row-button ux-id' title='Open the asset' onClick={() => { setTab('assets'); setOpenId(row.assetId) }}>{row.id}</button></td>
                                     <td><button type='button' className='ux-row-button' onClick={() => { setTab('assets'); setOpenId(row.assetId) }}>{row.asset}</button></td>
                                     <td>{row.period}</td>
                                     <td><span className='ux-date'>{showDate(row.date)}</span></td>
@@ -346,7 +356,7 @@ const Assets = () => {
                             <thead><tr>{DISPOSAL_COLUMNS.map((column) => <th key={column.key} className={column.number ? 'is-number' : undefined}>{column.label}</th>)}</tr></thead>
                             <tbody>{page.map((row) => (
                                 <tr key={row.key}>
-                                    <td><span className='ux-id'>{row.id}</span></td>
+                                    <td><button type='button' className='ux-row-button ux-id' title='Open the asset' onClick={() => { setTab('assets'); setOpenId(row.assetId) }}>{row.id}</button></td>
                                     <td><button type='button' className='ux-row-button' onClick={() => { setTab('assets'); setOpenId(row.assetId) }}>{row.asset}</button></td>
                                     <td><span className='ux-date'>{showDate(row.date)}</span></td>
                                     <td className='is-number'>{money(row.proceeds)}</td>
@@ -389,7 +399,7 @@ const Assets = () => {
                             <thead><tr>{COLUMNS.map((column) => <SortHeading key={column.key} column={column} sort={sort} onSort={setSort} className={column.number ? 'is-number' : undefined} />)}</tr></thead>
                             <tbody>{page.map((row) => (
                                 <tr key={row.key} className={String(openId) === row.key ? 'is-selected' : undefined}>
-                                    <td><span className='ux-id'>{row.id}</span></td>
+                                    <td><button type='button' className='ux-row-button ux-id' onClick={() => { setProblem(''); setOpenId(row.key) }}>{row.id}</button></td>
                                     <td><button type='button' className='ux-row-button' onClick={() => { setProblem(''); setOpenId(row.key) }}>{row.name}</button>{row.serial ? <small className='ast-sub'>{row.serial}</small> : null}</td>
                                     <td>{row.group || '-'}</td>
                                     <td>{row.location || '-'}</td>

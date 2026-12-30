@@ -740,6 +740,7 @@ const Purchase = () => {
                     methodsLabel={methodsLabel}
                     handlerLink={handlerLink}
                     vendorLink={(id) => linkTo('business-partners', { vendor: id }, 'Purchase')}
+                    productLink={(id) => (id ? linkTo('inventory', { product: id }, 'Purchase') : undefined)}
                     whoIs={(login) => whoIs(employees || [], login)}
                     from={asked ? from : ''}
                     onBack={back}

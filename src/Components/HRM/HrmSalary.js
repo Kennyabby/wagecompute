@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { IoAdd, IoRefreshOutline } from 'react-icons/io5'
 import { Button, Card, Dialog, Empty, Field, LoadFailed, Loading, Notice, Paged, Tabs, TableRoom } from '../Shared/ui/kit'
 import { useKept } from '../Shared/ui/place'
-import { askedView, countOf, hasRole, holds, naira, showDay, todayInLagos } from './hrmShared'
+import { Person, askedView, countOf, hasRole, holds, naira, showDay, todayInLagos } from './hrmShared'
 
 // Salary and tax (plan 7.3, appendix Y): how a gross is split, the pension
 // formulas, the PAYE bands, structures by level, exceptions for one person,
@@ -281,7 +281,7 @@ const Exceptions = ({ me, ask, say }) => {
                                 {page.map((row) => (
                                     <tr key={row.id}>
                                         {can ? <td><input type='checkbox' aria-label={`Choose the exception for ${names.get(row.employeeId) || row.employeeId}`} checked={picked.includes(row.id)} onChange={(event) => setPicked((now) => (event.target.checked ? [...now, row.id] : now.filter((id) => id !== row.id)))} /></td> : null}
-                                        <td>{names.get(row.employeeId) ? `${names.get(row.employeeId)} (${row.employeeId})` : row.employeeId}</td>
+                                        <td><Person id={row.employeeId} name={names.get(row.employeeId)} /></td>
                                         <td>{naira(row.gross)}</td>
                                         <td>{naira(row.payeMonthly)}</td>
                                         <td>{naira(row.netSalary)}</td>

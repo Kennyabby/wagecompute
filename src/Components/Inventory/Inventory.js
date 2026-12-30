@@ -28,6 +28,7 @@ import ReconcileStock from './ReconcileStock'
 import ReconciliationReports from './ReconciliationReports'
 import { FIRST, NO_PRODUCT_FILTERS } from './inventoryPlace'
 import { PRODUCT_COLUMNS, countOf, money, nameOf, productRow, showDate, today } from './inventoryFields'
+import { glRecordId } from '../../Resources/glLink'
 import './InventoryPage.css'
 
 const HERE = 'Inventory'
@@ -213,7 +214,8 @@ const Inventory = () => {
             doneTransfer()
         }
         if (askedTab && askedTab !== 'reconcile') { if (askedTab !== 'transfers' || seesTransfers) setTab(askedTab); doneTab() }
-        const [type, id] = String(askedGl || '').split(':')
+        const [type, rawId] = String(askedGl || '').split(':')
+        const id = glRecordId(rawId)
         if (id && type === 'InventoryTransactions') {
             const around = aroundDay(askedGlDate)
             if (around) { setTab('overview'); setHighlight({ id, ...around }) } else { setTab('movements'); setMoveRef(id); setMoveFrom('2000-01-01'); setMoveTo(today()) }
@@ -275,14 +277,65 @@ const Inventory = () => {
         if (key === 'movements' && extra.reference) { setMoveRef(extra.reference); setMoveKind('') }
         if (key === 'production' && extra.damage) { setProdView('damage'); setDamageStart({}) }
     }
+    // The list a document was opened from, for Back (openReference).
+    const [returnTo, setReturnTo] = useState(null)
+    const returnRef = useRef(null)
+    const [docRef, setDocRef] = useState(null)
+    useEffect(() => {
+        const onBack = () => {
+            const was = returnRef.current
+            if (!was) return
+            returnRef.current = null
+            setReturnTo(null)
+            setDocRef(null)
+            setTOpen(null)
+            setTab(was.tab)
+        }
+        window.addEventListener('popstate', onBack)
+        return () => window.removeEventListener('popstate', onBack)
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [])
     const showMovements = (reference) => {
         setTab('movements')
         if (['adjustments', 'transfers', 'production', 'damage', 'sales', 'purchases'].includes(reference)) { setMoveKind(reference); setMoveRef('') } else { setMoveRef(reference); setMoveKind('') }
     }
+    // A stock line's document number or reference opens the document it came
+    // from, the way the General Ledger opens its entries' records. Another
+    // module opens through the shared link, so Back returns here as it was.
+    // A document inside Inventory opens in its tab, with a history entry of
+    // its own, so the browser's Back and the Back button return to the list.
+    const tell = (text) => () => { setAlertState('error'); setAlert(text); setAlertTimeout(9000) }
+    const outside = (page, name, params) => linkTo(page, params, HERE)
+        || tell(`This line came from ${name}, and you do not have access to ${name}. Ask a workspace admin for access to open it.`)
+    const inPage = (run) => () => {
+        const label = (tabs.find((item) => item.key === tab)?.label || 'Inventory').replace(/ \(\d+\)$/, '')
+        returnRef.current = { tab, label }
+        setReturnTo(returnRef.current)
+        window.history.pushState(window.history.state, '')
+        setProblem('')
+        run()
+    }
     const openReference = (line) => {
-        if (line.purchaseNo && purchaseLink(line.purchaseNo)) return purchaseLink(line.purchaseNo)
-        if (line.transferNo && seesTransfers) return () => { const order = (snap.transfers || []).find((o) => o.transferNo === line.transferNo); setTab('transfers'); setTrView(order ? 'orders' : 'earlier'); if (order) setTOpen(order._id) }
+        const ref = line.referenceNo || ''
+        if (line.shipmentNo) return outside('business-partners', 'Customers and Vendors', { doc: line.shipmentNo })
+        if (line.orderNumber && line.sessionId) return outside('pos', 'POS', { openGlSource: `Orders:${line.orderNumber}`, openGlDate: line.postingDate || '' })
+        if (line.purchaseNo || line.purchaseRef) return outside('purchase', 'Purchase', { purchase: line.purchaseNo || line.purchaseRef })
+        if (line.transferNo) {
+            if (!seesTransfers) return tell('This line came from a transfer order. You need access to transfer orders on Team Access to open it.')
+            return inPage(() => { const order = (snap.transfers || []).find((o) => o.transferNo === line.transferNo); setTab('transfers'); setTrView(order ? 'orders' : 'earlier'); if (order) setTOpen(order._id); else setDocRef({ kind: 'transfers', ref: line.transferNo, day: line.postingDate }) })
+        }
+        if (line.source === 'ProductionOrders' && (ref || line.productionOrderId)) return inPage(() => { setTab('production'); setDamageStart(null); setDocRef({ kind: 'order', ref, id: line.productionOrderId, day: line.postingDate }) })
+        if (line.source === 'DamageLossNotes' && ref) return inPage(() => { setTab('production'); setDamageStart(null); setDocRef({ kind: 'note', ref, day: line.postingDate }) })
+        if (/^TRF-/i.test(ref)) {
+            if (!seesTransfers) return tell('This line came from a transfer. You need access to transfer orders on Team Access to open it.')
+            return inPage(() => { setTab('transfers'); setTrView('earlier'); setDocRef({ kind: 'transfers', ref, day: line.postingDate }) })
+        }
+        if (ref) return inPage(() => { setTab('counts'); setAdjView('past'); setDocRef({ kind: 'adjustments', ref, day: line.postingDate }) })
         return undefined
+    }
+    const refDone = (what) => (found) => {
+        setDocRef(null)
+        if (!found) { setAlertState('error'); setAlert(`The ${what} this stock line came from could not be found in that day's records. It may have been removed.`); setAlertTimeout(9000) }
     }
 
     const saveProduct = (form) => during(async () => {
@@ -366,6 +419,10 @@ const Inventory = () => {
                 setTab('reconcile'); setRecView('reports')
                 setRecLink({ sourceId: id || '', postingDate: askedGlDate || '', employeeId: askedGlHandler || '' })
                 setRecLinkNo((n) => n + 1)
+            } else {
+                setAlertState('error')
+                setAlert('This ledger entry is a stock count shortage, kept in Reconciliation reports. You need Review inventory reconciliation on Team Access to open it. Ask a workspace admin.')
+                setAlertTimeout(9000)
             }
             doneGl()
             return
@@ -418,16 +475,16 @@ const Inventory = () => {
         if (tab === 'counts') {
             const switcher = <ViewSwitch label='Adjustments' items={[['past', 'Past adjustments'], ['new', 'New adjustment'], ['requests', awaiting.adjustments ? `Requests (${awaiting.adjustments} for you)` : 'Requests']]} value={adjView} onChange={setAdjView} />
             if (adjView === 'requests') return <>{switcher}<AdjustmentRequests ask={ask} act={act} busy={saving} problem={problem} setProblem={setProblem} may={may} onMovements={showMovements} onCounted={load} /></>
-            if (adjView === 'past') return <>{switcher}<Postings kind='adjustments' ask={ask} snap={snap} backlog={backlog} onOpenProduct={(id) => { setTab('products'); setOpenId(id) }} onMovements={showMovements} actions={may.count ? <Button variant='primary' onClick={() => setAdjView('new')}>New adjustment</Button> : null} /></>
+            if (adjView === 'past') return <>{switcher}<Postings kind='adjustments' ask={ask} snap={snap} backlog={backlog} openRef={docRef?.kind === 'adjustments' ? docRef : null} onOpenRefDone={refDone('adjustment')} onOpenProduct={(id) => { setTab('products'); setOpenId(id) }} onMovements={showMovements} actions={may.count ? <Button variant='primary' onClick={() => setAdjView('new')}>New adjustment</Button> : null} /></>
             return <>{switcher}<CountsTab snap={snap} may={may} minDate={minDate} kept={keptState} act={act} busy={saving} problem={problem} setProblem={setProblem} onMovements={showMovements} onSent={() => setAdjView('requests')} /></>
         }
         if (tab === 'transfers') {
             const switcher = <ViewSwitch label='Transfers' items={[['orders', waiting ? `Transfer orders (${waiting} waiting)` : 'Transfer orders'], ['earlier', 'Earlier transfers'], ...(older || trView === 'older' ? [['older', `Older requests (${older})`]] : [])]} value={trView} onChange={setTrView} />
             if (trView === 'older') return <>{switcher}<OlderRequests may={may} openKey={trOlder} onOpen={setTrOlder} onPosted={load} /></>
-            if (trView === 'earlier') return <>{switcher}<p className='ux-note'>Transfers posted before transfer orders were used, rebuilt from their stock lines.</p><Postings kind='transfers' ask={ask} snap={snap} backlog={backlog} onOpenProduct={(id) => { setTab('products'); setOpenId(id) }} onMovements={showMovements} /></>
+            if (trView === 'earlier') return <>{switcher}<p className='ux-note'>Transfers posted before transfer orders were used, rebuilt from their stock lines.</p><Postings kind='transfers' ask={ask} snap={snap} backlog={backlog} openRef={docRef?.kind === 'transfers' ? docRef : null} onOpenRefDone={refDone('transfer')} onOpenProduct={(id) => { setTab('products'); setOpenId(id) }} onMovements={showMovements} /></>
             return <>{switcher}<TransfersTab draft={transferDraft} onDraftUsed={() => setTransferDraft(null)} snap={snap} me={me} may={may} minDate={minDate} kept={{ query: tQuery, setQuery: setTQuery, filter: tFilter, setFilter: setTFilter, sort: tSort, setSort: setTSort, openId: tOpen, setOpenId: setTOpen }} ask={ask} act={act} busy={saving} problem={problem} setProblem={setProblem} onMovements={showMovements} /></>
         }
-        if (tab === 'production') return <ProductionTab key={damageStart ? 'damage' : 'orders'} snap={snap} list={list} listFailed={listFailed} reloadList={loadList} may={may} minDate={minDate} kept={keptState} act={act} busy={saving} problem={problem} setProblem={setProblem} onMovements={showMovements} damageStart={damageStart} />
+        if (tab === 'production') return <ProductionTab key={damageStart ? 'damage' : 'orders'} snap={snap} list={list} listFailed={listFailed} reloadList={loadList} may={may} minDate={minDate} kept={keptState} act={act} busy={saving} problem={problem} setProblem={setProblem} onMovements={showMovements} damageStart={damageStart} openRef={docRef?.kind === 'order' || docRef?.kind === 'note' ? docRef : null} onOpenRefDone={refDone(docRef?.kind === 'note' ? 'damage note' : 'production order')} />
         if (tab === 'units') return <UnitsTab snap={snap} may={may} ask={ask} act={act} busy={saving} settingsLink={settingsLink} />
         return <Overview ask={ask} may={may} snap={snap} backlog={backlog} company={companyInfo} waiting={waiting} highlight={highlight} onHighlightDone={() => setHighlight(null)} places={snap.places || []} onOpenProduct={(id) => { setTab('products'); setOpenId(id) }} onOpenReference={openReference} onOpenTab={onOpenTab} onRestock={onRestock} />
     }
@@ -437,9 +494,9 @@ const Inventory = () => {
             <SectionHead
                 title='Inventory'
                 description={snap ? `${countOf(rows.length, 'product', 'products')} at ${countOf((snap.places || []).length, 'place', 'places')}.${(snap.low || []).length ? ` ${countOf(new Set(snap.low.map((l) => l.productId)).size, 'product is', 'products are')} running low.` : ''}${waiting ? ` ${countOf(waiting, 'transfer waits', 'transfers wait')} for approval.` : ''}` : 'Products, stock at each place, counts, transfers and production.'}
-                actions={<>{pending ? <Button disabled={syncing} onClick={sync}><IoCloudUploadOutline /> {syncing ? 'Sending...' : `Send offline changes (${pending})`}</Button> : null}{from && !open ? <Button onClick={back}><IoArrowBack /> Back to {from}</Button> : null}</>}
+                actions={<>{pending ? <Button disabled={syncing} onClick={sync}><IoCloudUploadOutline /> {syncing ? 'Sending...' : `Send offline changes (${pending})`}</Button> : null}{returnTo ? <Button onClick={() => window.history.back()}><IoArrowBack /> Back to {returnTo.label}</Button> : null}{from && !open && !returnTo ? <Button onClick={back}><IoArrowBack /> Back to {from}</Button> : null}</>}
             />
-            <Tabs label='Inventory sections' items={tabs} value={tab} onChange={(key) => { setProblem(''); setDamageStart(null); setTab(key) }} />
+            <Tabs label='Inventory sections' items={tabs} value={tab} onChange={(key) => { setProblem(''); setDamageStart(null); setDocRef(null); returnRef.current = null; setReturnTo(null); setTab(key) }} />
             {snap ? (
                 <ApprovalCallout
                     module='Inventory'

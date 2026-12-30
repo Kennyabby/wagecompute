@@ -19,6 +19,8 @@ import PaymentForm from './PaymentForm'
 import DocPanel from './DocPanel'
 import PartnerReports from './PartnerReports'
 import CreditLimits from './CreditLimits'
+import CreditAskDialog from './CreditAskDialog'
+import { glRecordId } from '../../Resources/glLink'
 import {
     BILL_COLUMNS, DOCS, FIRST_SORT, NO_DOC_FILTERS, NO_PARTNER_FILTERS, PARTNERS, PAYMENT_COLUMNS, SALES_COLUMNS, STATE_CHOICES, STATUS,
     REPORTS, accountsIn, billRow, choicesOf, countOf, inOrder, keyOf, matches, money, nameOf, paidByDocument, partnerColumns, partnerRow, paymentRow, salesRow, reportColumns, reportRows, today,
@@ -62,13 +64,19 @@ const BusinessPartners = () => {
     const [moving, setMoving] = useState(false)
     const [saving, setSaving] = useState(false)
     const [problem, setProblem] = useState('')
+    // Credit limits for the list column and the customer panel
+    // (customer-credit/limits). Shown only while the funds check is on.
+    const [credit, setCredit] = useState(null)
+    const [creditFor, setCreditFor] = useState('')
     const turn = useRef(0)
     const linkTo = useModuleLink()
     const { asked: askedNew, from, back, done } = useAskedFor('new')
     const { asked: askedVendor, done: doneVendor } = useAskedFor('vendor')
     const { asked: askedCustomer, done: doneCustomer } = useAskedFor('customer')
     const { asked: askedGl, done: doneGl } = useAskedFor('openGlSource')
-    const linked = !!(askedNew || askedVendor || askedCustomer || askedGl)
+    // A document by its number, such as a shipment from Inventory's stock lines.
+    const { asked: askedDoc } = useAskedFor('doc')
+    const linked = !!(askedNew || askedVendor || askedCustomer || askedGl || askedDoc)
 
     useEffect(() => {
         storePath('business-partners')
@@ -86,8 +94,11 @@ const BusinessPartners = () => {
         if (!company) return
         const mine = turn.current + 1
         turn.current = mine
-        const resp = await ask('business-partners/getSnapshot')
+        const [resp, limits] = await Promise.all([ask('business-partners/getSnapshot'), ask('customer-credit/limits')])
         if (turn.current !== mine) return
+        // A failed credit read leaves the column and buttons off; the rest of
+        // the page does not depend on it.
+        setCredit(limits?.ok ? limits : null)
         if (resp?.err || !resp?.ok) { setFailed(resp?.mess || 'Customers and vendors could not be loaded. Check the connection and try again.'); return }
         setFailed('')
         setSnap(Object.fromEntries(Object.keys(EMPTY).map((key) => [key, resp[key] || EMPTY[key]])))
@@ -113,14 +124,17 @@ const BusinessPartners = () => {
     }, [askedNew])
     useEffect(() => {
         if (!snap) return
-        const [glType, glId] = String(askedGl || '').split(':')
-        const key = askedVendor ? `vendor:${askedVendor}` : askedCustomer ? `customer:${askedCustomer}` : GL_SOURCES[glType] && glId ? `${GL_SOURCES[glType]}:${glId}` : ''
+        const [glType, glRaw] = String(askedGl || '').split(':')
+        const glId = glRecordId(glRaw)
+        const byNumber = askedDoc ? everyRow.find((row) => !PARTNERS[row.kind] && row.id === askedDoc) : null
+        const key = askedVendor ? `vendor:${askedVendor}` : askedCustomer ? `customer:${askedCustomer}` : GL_SOURCES[glType] && glId ? `${GL_SOURCES[glType]}:${glId}`
+            : askedDoc ? (byNumber ? byNumber.key : `shipment:${askedDoc}`) : ''
         if (!key) return
         setTab(TAB_OF[key.split(':')[0]])
         setTrail([])
         setOpenKey(key)
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [askedVendor, askedCustomer, askedGl, !!snap])
+    }, [askedVendor, askedCustomer, askedGl, askedDoc, !!snap])
 
     const settingOf = (name) => (settings || []).find((setting) => setting?.name === name) || {}
     const sellers = useMemo(() => (settingOf('warehouses').warehouses || []).filter(sellsNow), [settings]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -147,7 +161,11 @@ const BusinessPartners = () => {
         billPaid: paidByDocument(data.vendorPayments, 'billNo'),
     }), [data])
     const all = useMemo(() => ({
-        customers: data.customers.map((partner) => partnerRow('customer', partner, data.customerSummaries[partner._id])),
+        customers: data.customers.map((partner) => {
+            const row = partnerRow('customer', partner, data.customerSummaries[partner._id])
+            const limit = credit?.limits?.[partner._id] || {}
+            return { ...row, creditOn: !!limit.creditOn, creditLimit: limit.creditOn ? Number(limit.creditLimit) || 0 : 0, creditWaiting: limit.waiting || '' }
+        }),
         vendors: data.vendors.map((partner) => partnerRow('vendor', partner, data.vendorSummaries[partner._id])),
         sales: [
             ...data.quotes.map((doc) => salesRow('quote', doc, ctx)),
@@ -160,12 +178,19 @@ const BusinessPartners = () => {
             ...data.customerPayments.map((doc) => paymentRow('received', doc, ctx)),
             ...data.vendorPayments.map((doc) => paymentRow('paid', doc, ctx)),
         ],
-    }), [data, ctx])
+    }), [data, ctx, credit])
     const everyRow = useMemo(() => [...all.customers, ...all.vendors, ...all.sales, ...all.bills, ...all.payments], [all])
 
     // ---------- the list on screen ----------
     const partnersTab = tab === 'customers' || tab === 'vendors'
-    const columns = tab === 'customers' ? partnerColumns('customer') : tab === 'vendors' ? partnerColumns('vendor') : tab === 'sales' ? SALES_COLUMNS : tab === 'bills' ? BILL_COLUMNS : PAYMENT_COLUMNS
+    const creditOn = !!credit?.fundsCheck
+    const customerColumns = useMemo(() => {
+        const list = partnerColumns('customer')
+        if (!creditOn) return list
+        const at = list.findIndex((column) => column.key === 'status')
+        return [...list.slice(0, at), { key: 'creditLimit', label: 'Credit limit', number: true }, ...list.slice(at)]
+    }, [creditOn])
+    const columns = tab === 'customers' ? customerColumns : tab === 'vendors' ? partnerColumns('vendor') : tab === 'sales' ? SALES_COLUMNS : tab === 'bills' ? BILL_COLUMNS : PAYMENT_COLUMNS
     const sort = sorts[tab] || FIRST_SORT
     const setSort = (next) => setSorts((was) => ({ ...was, [tab]: next }))
     const words = keyOf(query).split(/\s+/).filter(Boolean)
@@ -428,6 +453,7 @@ const BusinessPartners = () => {
         if (column.key === 'status') return <Tag tone={STATUS[value]?.tone}>{STATUS[value]?.label || value}</Tag>
         if (column.key === 'stateLabel') return <Tag tone={row.tone}>{value}</Tag>
         if (column.key === 'kind') return DOCS[value]?.label || value
+        if (column.key === 'creditLimit') return row.creditOn ? money(row.creditLimit) : row.creditWaiting ? <Tag tone='warn'>{`${row.creditWaiting} waiting`}</Tag> : <span className='ux-muted'>None</span>
         if (column.key === 'terms') return `${value} ${value === 1 ? 'day' : 'days'}`
         if (column.key === 'name' || column.key === 'partner') return <button type='button' className='ux-row-button'>{value || '-'}</button>
         if (column.date) return showDate(value) || '-'
@@ -471,7 +497,7 @@ const BusinessPartners = () => {
             {tab === 'reports' ? (
                 <PartnerReports ask={ask} customers={data.customers} vendors={data.vendors} companyInfo={companyInfo} onOpenRef={openRef} />
             ) : tab === 'credit' ? (
-                <CreditLimits ask={ask} say={say} />
+                <CreditLimits ask={ask} say={say} onChanged={load} onOpenCustomer={(id) => openFresh(`customer:${id}`)} />
             ) : (
                 <>
                     <div className='ux-toolbar'>
@@ -589,6 +615,8 @@ const BusinessPartners = () => {
                     purchaseLink={purchaseLink}
                     expenseLink={expenseLink}
                     assetLink={assetLink}
+                    credit={openRow.kind === 'customer' && creditOn ? { on: openRow.creditOn, limit: openRow.creditLimit, waiting: openRow.creditWaiting, final: !!credit.final, mayAsk: !!credit.mayAsk } : null}
+                    onCredit={() => setCreditFor(openRow.partner._id)}
                     onStatement={() => statement(openRow)}
                     onToggleUse={() => toggleUse(openRow)}
                     onDelete={() => setAsking('delete')}
@@ -619,6 +647,17 @@ const BusinessPartners = () => {
                 />
             ) : null}
 
+            {creditFor && credit ? (
+                <CreditAskDialog
+                    customers={all.customers.map((row) => ({ customerId: row.partner._id, name: row.name, customerNo: row.id, creditOn: row.creditOn, creditLimit: row.creditLimit, waiting: row.creditWaiting }))}
+                    only={creditFor}
+                    final={!!credit.final}
+                    ask={ask}
+                    say={say}
+                    onClose={() => setCreditFor('')}
+                    onDone={() => { setCreditFor(''); load() }}
+                />
+            ) : null}
             {editing?.form === 'partner' ? (
                 <PartnerForm
                     kind={editing.kind}

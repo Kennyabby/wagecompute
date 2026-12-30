@@ -11,7 +11,7 @@ const WAYBILL_TYPES = 'image/*,.heic,.pdf'
  * The products of a purchase or a request. `atApproval` is the stock the
  * server took when it was approved; `showNow` adds the stock of this moment.
  */
-const Lines = ({ lines, products, uoms, admin, atApproval, showNow }) => {
+const Lines = ({ lines, products, uoms, admin, atApproval, showNow, productLink }) => {
     const unitName = (code) => uoms.find((entry) => keyOf(entry.code) === keyOf(code))?.name || code || '-'
     if (!lines.length) return <Empty title='No products on it' />
     return (
@@ -32,7 +32,7 @@ const Lines = ({ lines, products, uoms, admin, atApproval, showNow }) => {
                         return (
                             <tr key={`${line.productId}-${index}`}>
                                 <td data-label='Product'>{line.name || product?.name || '-'}</td>
-                                <td data-label='ID' className='ux-id'>{line.productId}</td>
+                                <td data-label='ID' className='ux-id'>{productLink?.(line.productId) ? <button type='button' className='ux-row-button' title='Open the product in Inventory' onClick={productLink(line.productId)}>{line.productId}</button> : line.productId}</td>
                                 {atApproval ? <td data-label='Stock at approval' className='is-number'>{inUnit(atApproval[line.productId], line.purchaseUom, uoms)}</td> : null}
                                 {showNow ? <td data-label='In stock now' className='is-number'>{inUnit(stockNow(product), line.purchaseUom, uoms)}</td> : null}
                                 <td data-label='Quantity' className='is-number'>{figure(line.quantity || line.baseQuantity)}</td>
@@ -111,7 +111,7 @@ const Since = ({ lines, uoms, values, onMoves }) => (
  * request rows carry `approval`, purchase rows `record`.
  */
 const PurchasePanel = ({
-    row, loadLines, loadTrack, loadMoves, onReconcile, products, uoms, fileSrc, admin, approver, mine, seesStock, mayPrint, methodsLabel, handlerLink, vendorLink, whoIs = (login) => login, from, onBack,
+    row, loadLines, loadTrack, loadMoves, onReconcile, products, uoms, fileSrc, admin, approver, mine, seesStock, mayPrint, methodsLabel, handlerLink, vendorLink, productLink, whoIs = (login) => login, from, onBack,
     busy, problem, onReceive, onPay, onReverse, onDelete, onPrint, onUpload, onRemoveWaybill,
     onApprove, onPost, onResend, onRemoveRequest, onClose,
 }) => {
@@ -252,7 +252,7 @@ const PurchasePanel = ({
                 <h3 className='pur-heading'>{approval || receipt ? 'Ordered' : 'Received'}{lines ? ` (${countOf(receivedLines, 'product', 'products')}, ${money(total)})` : ''}</h3>
                 <div className='ux-card'>
                     {failed ? <LoadFailed onRetry={load}>{failed}</LoadFailed> : !lines ? <Loading label='Loading the products' rows={4} /> : (
-                        <Lines lines={lines} products={products} uoms={uoms} admin={admin} atApproval={seesStock ? atApproval : null} showNow={seesStock && (!!approval || receipt)} />
+                        <Lines lines={lines} products={products} uoms={uoms} admin={admin} atApproval={seesStock ? atApproval : null} showNow={seesStock && (!!approval || receipt)} productLink={productLink} />
                     )}
                 </div>
 

@@ -757,6 +757,7 @@ const DocsPage = () => {
             <h3>Customer credit limits</h3>
             <p>A workspace admin turns on the customer funds check in Settings, Customer credit. It is off until turned on, and the Credit limits tab under Customers and Vendors shows whether it is on. While it is on, a sales order, a shipment or an invoice is refused when the customer has not paid in enough to cover it. What they have paid, less what they were invoiced, less what is promised to their other open sales orders, must cover the document, and the message says how much is missing. Quotes are not checked.</p>
             <p>A customer with a credit limit may go short by up to that amount, and what they already owe uses it up. Anyone with Customers and Vendors can ask for a limit, for one customer or several at once, or ask for credit to be turned off. Requests go up the ranks set on Settings, Approval Rules, Customers &amp; Vendors, and a limit changes only at the final approval. Approvers need the Approve customer credit limits permission on Team Access.</p>
+            <p>Someone who approves at the final rank sets a limit directly: their buttons say Set credit limits, Set a limit or Change the credit limit, the note is optional, and the limit applies as soon as they save. It is still kept with the other requests, approved by them. Everyone else sends a request. While the check is on, the Customers list has a Credit limit column, and each customer's panel shows their limit with a button to set it or ask for it.</p>
           </article>
         )
 

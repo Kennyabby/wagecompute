@@ -1,6 +1,18 @@
 // Small pieces every HRM page uses. The server decides what each person may
 // see and do (wageserver/UserModule/HRM); these only shape what it sends back.
 
+import { createContext, useContext } from 'react'
+
+// Opens a person's record on the Employees page, set by HRM.js for those who
+// may read employee records. Every "Name (staff no.)" in HRM goes through
+// Person, so a staff number anywhere opens that person, and Back returns.
+export const PersonOpener = createContext(null)
+export const Person = ({ id, name }) => {
+    const open = useContext(PersonOpener)
+    const text = name ? `${name} (${id})` : String(id || '')
+    return open && id ? <button type='button' className='ux-row-button' title='Open their employee record' onClick={() => open(id)}>{text}</button> : text
+}
+
 export const naira = (value) => {
     const number = Number(value)
     return Number.isFinite(number) ? `NGN ${number.toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '-'

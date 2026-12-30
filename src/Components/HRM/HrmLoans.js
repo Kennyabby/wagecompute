@@ -4,7 +4,7 @@ import { Button, Card, Dialog, Empty, Field, Loading, Notice, Paged, SlideOver, 
 import { useKept } from '../Shared/ui/place'
 import SheetExport from '../Shared/lists/SheetExport'
 import { asSheet } from './HrmAttendance'
-import { hasRole, holds, naira, showDay, todayInLagos } from './hrmShared'
+import { Person, hasRole, holds, naira, showDay, todayInLagos } from './hrmShared'
 
 // HRM loans and salary advances (plan 7.7, appendix N). The server works out
 // the total and the monthly amount and decides who may act at each stage
@@ -171,7 +171,7 @@ const LoanTable = ({ rows, label, onOpen, showName = true }) => (
                     <tbody>{page.map((loan) => (
                         <tr key={loan.id}>
                             <td><button type='button' className='ux-row-button' onClick={() => onOpen(loan)}>{loan.no}</button></td>
-                            {showName ? <td>{loan.name} ({loan.employeeId})</td> : null}
+                            {showName ? <td><Person id={loan.employeeId} name={loan.name} /></td> : null}
                             <td>{loan.typeLabel}</td><td className='is-number'>{naira(loan.amount)}</td><td className='is-number'>{naira(loan.instalment)}</td><td className='is-number'>{naira(loan.left)}</td>
                             <td>{statusTag(loan)}</td><td>{showDay(loan.createdAt)}</td>
                         </tr>

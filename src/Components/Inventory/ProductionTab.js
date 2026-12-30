@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { IoAdd } from 'react-icons/io5'
 import { Button, Card, Dialog, Empty, Field, LoadFailed, Loading, Notice, Paged, SearchBox, SlideOver, TableRoom, Tabs, Tag } from '../Shared/ui/kit'
 import useWho from './useWho'
@@ -142,7 +142,9 @@ const DamageForm = ({ snap, minDate, busy, problem, onSave, onClose, start, fina
 
 const ORDER_FILTERS = [['', 'Every order'], ['forme', 'Waiting for my approval'], ['requested', 'Waiting for approval'], ['draft', 'Drafts'], ['rejected', 'Turned down'], ['posted', 'Posted'], ['withdrawn', 'Withdrawn']]
 
-const ProductionTab = ({ snap, list, listFailed, reloadList, may, minDate, kept, act, busy, problem, setProblem, onMovements, damageStart }) => {
+// openRef: { kind: 'order' | 'note', ref, id } from a stock line, opened once
+// the list is in; onOpenRefDone(found) is told either way.
+const ProductionTab = ({ snap, list, listFailed, reloadList, may, minDate, kept, act, busy, problem, setProblem, onMovements, damageStart, openRef, onOpenRefDone }) => {
     const who = useWho()
     const me = useMe()
     const { prodView: view, setProdView: setView, prodQuery: query, setProdQuery: setQuery } = kept
@@ -153,6 +155,15 @@ const ProductionTab = ({ snap, list, listFailed, reloadList, may, minDate, kept,
     const [asking, setAsking] = useState('')
     const [filter, setFilter] = useState('')
     const ranks = list?.ranks || {}
+    useEffect(() => {
+        if (!openRef || !list) return
+        const order = openRef.kind === 'order' ? (list.orders || []).find((o) => o._id === openRef.id || o.orderNumber === openRef.ref) : null
+        const found = openRef.kind === 'note' ? (list.notes || []).find((n) => n.referenceNo === openRef.ref) : null
+        if (order) { setView('orders'); setFilter(''); setQuery(''); setOpenId(order._id) }
+        if (found) { setView('damage'); setFilter(''); setQuery(''); setNoteId(found._id) }
+        onOpenRefDone?.(!!(order || found))
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [openRef, list])
     const lower = (value) => String(value || '').trim().toLowerCase()
     const mine = (record) => lower(record?.createdBy) === lower(me) || may.admin
     const fits = (record, rank) => !filter || (filter === 'forme' ? canDecide(record, me, rank) : (record.status || 'posted') === filter)
