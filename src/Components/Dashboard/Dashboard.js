@@ -32,6 +32,9 @@ import FrontOffice from '../FrontOffice/FrontOffice'
 import Kitchen from '../Kitchen/Kitchen'
 import Controlled from '../Controlled/Controlled'
 import Forecourt from '../Forecourt/Forecourt'
+import LandedCost from '../LandedCost/LandedCost'
+import RecurringBilling from '../RecurringBilling/RecurringBilling'
+import DeliveryRuns from '../DeliveryRuns/DeliveryRuns'
 import { Button, Card, Loading, Paged } from '../Shared/ui/kit'
 import { getLedgerSetupStatus } from './moduleSetup'
 import SubscriptionBanner from './SubscriptionBanner'
@@ -216,6 +219,12 @@ const Dashboard = ()=>{
                 setView(guardPage(path, <Kitchen/>))
             }else if (path === 'forecourt' && may('forecourt')){
                 setView(guardPage(path, <Forecourt/>))
+            }else if (path === 'landed-cost' && may('landed-cost')){
+                setView(guardPage(path, <LandedCost/>))
+            }else if (path === 'recurring-billing' && may('recurring-billing')){
+                setView(guardPage(path, <RecurringBilling/>))
+            }else if (path === 'delivery-runs' && may('delivery-runs')){
+                setView(guardPage(path, <DeliveryRuns/>))
             }else if (path === 'controlled' && may('controlled')){
                 setView(guardPage(path, <Controlled/>))
             }else if (path === 'settings' && may('settings')){

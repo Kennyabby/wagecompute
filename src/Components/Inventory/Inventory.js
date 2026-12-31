@@ -12,6 +12,7 @@ import Overview from './Overview'
 import ProductsTab from './ProductsTab'
 import ProductPanel from './ProductPanel'
 import ProductForm from './ProductForm'
+import CorrectionsTab from './CorrectionsTab'
 import CostHistory from './CostHistory'
 import StockTab from './StockTab'
 import MovementsTab from './MovementsTab'
@@ -110,6 +111,9 @@ const Inventory = () => {
     const { asked: askedProduct, from, back, done } = useAskedFor('product')
     const { asked: askedTransfer, done: doneTransfer } = useAskedFor('transfer')
     const { asked: askedTab, done: doneTab } = useAskedFor('tab')
+    const { asked: askedRun } = useAskedFor('run')
+    // Kept from the first render: opening the asked tab clears the address.
+    const [runAsked] = useState(askedRun)
     const { asked: askedGl, done: doneGl } = useAskedFor('openGlSource')
     const { asked: askedGlDate } = useAskedFor('openGlDate')
     const { asked: askedGlHandler } = useAskedFor('openGlHandler')
@@ -317,6 +321,8 @@ const Inventory = () => {
     }
     const openReference = (line) => {
         const ref = line.referenceNo || ''
+        if (/^CC-/i.test(ref)) return inPage(() => { setTab('corrections'); setDocRef({ kind: 'correction', ref }) })
+        if (/^LC-/i.test(ref) && line.documentType === 'Landed Cost') return outside('landed-cost', 'Landed cost', { cost: ref })
         if (line.shipmentNo) return outside('business-partners', 'Customers and Vendors', { doc: line.shipmentNo })
         if (line.orderNumber && line.sessionId) return outside('pos', 'POS', { openGlSource: `Orders:${line.orderNumber}`, openGlDate: line.postingDate || '' })
         if (line.purchaseNo || line.purchaseRef) return outside('purchase', 'Purchase', { purchase: line.purchaseNo || line.purchaseRef })
@@ -445,6 +451,7 @@ const Inventory = () => {
         ...(seesTransfers ? [{ key: 'transfers', label: waiting ? `Transfer orders (${waiting} waiting${forYou(awaiting.transfers)})` : 'Transfer orders' }] : []),
         { key: 'production', label: (awaiting.production || 0) + (awaiting.damage || 0) ? `Production (${(awaiting.production || 0) + (awaiting.damage || 0)} for you)` : 'Production' },
         ...(seesReconciliation ? [{ key: 'reconcile', label: 'Reconciliation' }] : []),
+        { key: 'corrections', label: 'Cost corrections' },
         { key: 'units', label: 'Units and settings' },
     ]
     const keptState = {
@@ -486,6 +493,7 @@ const Inventory = () => {
             return <>{switcher}<TransfersTab draft={transferDraft} onDraftUsed={() => setTransferDraft(null)} snap={snap} me={me} may={may} minDate={minDate} kept={{ query: tQuery, setQuery: setTQuery, filter: tFilter, setFilter: setTFilter, sort: tSort, setSort: setTSort, openId: tOpen, setOpenId: setTOpen }} ask={ask} act={act} busy={saving} problem={problem} setProblem={setProblem} onMovements={showMovements} /></>
         }
         if (tab === 'production') return <ProductionTab key={damageStart ? 'damage' : 'orders'} snap={snap} list={list} listFailed={listFailed} reloadList={loadList} may={may} minDate={minDate} kept={keptState} act={act} busy={saving} problem={problem} setProblem={setProblem} onMovements={showMovements} damageStart={damageStart} openRef={docRef?.kind === 'order' || docRef?.kind === 'note' ? docRef : null} onOpenRefDone={refDone(docRef?.kind === 'note' ? 'damage note' : 'production order')} />
+        if (tab === 'corrections') return <CorrectionsTab ask={ask} linkTo={linkTo} openRun={docRef?.kind === 'correction' ? docRef.ref : runAsked} />
         if (tab === 'units') return <UnitsTab snap={snap} may={may} ask={ask} act={act} busy={saving} settingsLink={settingsLink} />
         return <Overview ask={ask} may={may} snap={snap} backlog={backlog} company={companyInfo} waiting={waiting} highlight={highlight} onHighlightDone={() => setHighlight(null)} places={snap.places || []} onOpenProduct={(id) => { setTab('products'); setOpenId(id) }} onOpenReference={openReference} onOpenTab={onOpenTab} onRestock={onRestock} />
     }
@@ -547,7 +555,7 @@ const Inventory = () => {
                     onClose={() => { setProblem(''); setBomFor(null) }}
                 />
             ) : null}
-            {costOf ? <CostHistory productId={costOf} ask={ask} mayFix={!!may.products} purchaseLink={purchaseLink} onChanged={load} onClose={() => setCostOf(null)} /> : null}
+            {costOf ? <CostHistory productId={costOf} ask={ask} mayFix={!!may.products} purchaseLink={purchaseLink} costLink={(no) => linkTo('landed-cost', { cost: no }, HERE)} onChanged={load} onClose={() => setCostOf(null)} /> : null}
             {asking === 'delete' && open ? (
                 <Dialog title={`Delete ${nameOf(open.name, open.i_d)}?`} onClose={() => setAsking('')} onSubmit={removeProduct} footer={<><Button onClick={() => setAsking('')}>Keep it</Button><Button variant='danger' type='submit' disabled={saving}>Delete the product</Button></>}>
                     {problem ? <Notice tone='warn' title='Not deleted'>{problem}</Notice> : <p>Only a product with no stock movements, purchases, orders or bill of materials can be deleted. This cannot be undone.</p>}

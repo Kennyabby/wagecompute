@@ -214,7 +214,7 @@ const ProductionTab = ({ snap, list, listFailed, reloadList, may, minDate, kept,
                                         <td className='is-number'>{qty(o.quantity)}</td>
                                         <td>{o.sourceLocation && o.sourceLocation !== o.outputLocation ? `${o.sourceLocation} to ${o.outputLocation}` : o.outputLocation}</td>
                                         <td><span className='ux-date'>{showDate(o.postingDate)}</span></td>
-                                        <td className='is-number'>{o.status === 'posted' ? money(Math.abs(o.cost || 0)) : '-'}</td>
+                                        <td className='is-number'>{o.status === 'posted' ? money(Math.abs(o.cost || 0) + (Number(o.costAdjusted) || 0)) : '-'}</td>
                                         <td><StatusTag status={o.status} />{canDecide(o, me, ranks.production) ? <Tag tone='warn'>Needs you</Tag> : null}<small className='inv-sub'>{who(o.approvedBy || o.requestedBy || o.createdBy)}</small></td>
                                     </tr>
                                 ))}</tbody>
@@ -266,7 +266,7 @@ const ProductionTab = ({ snap, list, listFailed, reloadList, may, minDate, kept,
                         <div><dt>{ORDER_TYPES[open.orderType]?.to}</dt><dd>{open.outputLocation}</dd></div>
                         <div><dt>Written by</dt><dd>{who(open.createdBy)}<small className='inv-sub'>{showWhen(open.createdAt)}</small></dd></div>
                         <ApprovalFacts record={open} who={who} />
-                        {open.status === 'posted' ? <div><dt>Cost</dt><dd>{money(Math.abs(open.cost || 0))}</dd></div> : null}
+                        {open.status === 'posted' ? <div><dt>Cost</dt><dd>{money(Math.abs(open.cost || 0) + (Number(open.costAdjusted) || 0))}{open.costAdjusted ? <small className='inv-sub'>{`${money(Math.abs(open.cost || 0))} when posted, corrected since for costs entered late`}</small> : null}</dd></div> : null}
                         <div><dt>Components</dt><dd>{open.fromBom ? `From the bill of materials${open.bomYields ? `, which makes ${qty(open.bomYields)} a batch` : ''}` : 'Listed on the order'}</dd></div>
                         {open.notes ? <div><dt>Notes</dt><dd>{open.notes}</dd></div> : null}
                     </dl>

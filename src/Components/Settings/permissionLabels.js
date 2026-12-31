@@ -29,6 +29,7 @@ const WORDS = {
     refund: 'refunds on returns',
     rateoverride: 'reservation rate changes',
     wetstock: 'wet stock variances',
+    bill_mismatch: 'vendor invoices that do not match',
     accomodation: 'accommodation',
 }
 
@@ -67,6 +68,13 @@ const NAMES = {
     manage_forecourt: 'Set up Forecourt: tanks, pumps, nozzles, fuel prices, fleet vehicles and corrected readings',
     record_meters: 'Open and close forecourt shifts with meter readings, record pump tests and ring up metered fuel',
     record_dips: 'Record tank dips and deliveries, and send wet stock for approval',
+    post_landed_cost: 'Add freight, duty and clearing to the cost of goods received, and reverse it',
+    match_vendor_invoice: 'Record vendor invoices against purchases, and reverse them',
+    manage_billing_schedules: 'Set up billing schedules, reminders and monthly statements',
+    run_billing: 'Bill customers from a schedule, and send statements and reminders',
+    plan_runs: 'Plan delivery runs and record stops for any driver',
+    drive_runs: 'Drive: see your own runs, record deliveries, proof and money collected',
+    close_runs: 'Close delivery runs: receive goods that came back and count the cash',
     sell_controlled: 'Sell controlled products at the till, with the prescription',
     manage_controlled: 'Mark controlled products and set register classes',
 }

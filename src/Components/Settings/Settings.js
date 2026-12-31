@@ -1793,6 +1793,10 @@ const Settings = () => {
         { title: 'Front office', keys: (enabledModules || []).includes('front-office') ? ['manage_reservations', 'check_in_out', 'run_night_audit', 'manage_housekeeping', 'override_rate', 'approve_rateoverride'] : [] },
         // Wastage uses Inventory's Adjustments permission and damage approvals.
         { title: 'Forecourt', keys: (enabledModules || []).includes('forecourt') ? ['manage_forecourt', 'record_meters', 'record_dips', 'approve_wetstock'] : [] },
+        { title: 'Landed cost', keys: (enabledModules || []).includes('landed-cost') ? ['post_landed_cost', 'match_vendor_invoice', 'approve_bill_mismatch'] : [] },
+        { title: 'Recurring billing', keys: (enabledModules || []).includes('recurring-billing') ? ['manage_billing_schedules', 'run_billing'] : [] },
+        // Drivers get Drive and nothing else: they see only their own runs.
+        { title: 'Delivery runs', keys: (enabledModules || []).includes('delivery-runs') ? ['plan_runs', 'drive_runs', 'close_runs'] : [] },
         // Sell controlled products is for till staff, who need no access to the page.
         { title: 'Controlled products', keys: (enabledModules || []).includes('controlled') ? ['sell_controlled', 'manage_controlled'] : [] },
         { title: 'Kitchen', keys: (enabledModules || []).includes('kitchen') ? ['kitchen_display', 'manage_recipes'] : [] },

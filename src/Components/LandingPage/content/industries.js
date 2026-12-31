@@ -158,7 +158,7 @@ export const INDUSTRIES = [
       { title: 'Cash variance with no owner', text: 'Session-based handling ties the opening float, the sales and the closing count to the attendant and the shift.' },
       { title: 'Volume dispensed versus volume sold', text: 'Recorded sales give you the figure to reconcile dispensed volume against, so a gap is measurable rather than suspected.' },
       { title: 'The shop and the pumps on separate systems', text: 'Forecourt and convenience sales run through the same POS, the same stock and the same ledger.' },
-      { title: 'Credit customers and fleet accounts', text: 'Fleet and account customers tracked as partners with credit limits and statements.' },
+      { title: 'Credit customers and fleet accounts', text: 'Fleet and account customers tracked as partners with credit limits. Recurring billing can email each one a monthly statement with every vehicle\u2019s fill-ups.' },
     ],
     capabilities: [
       'Shift sessions with declared float and closing count',

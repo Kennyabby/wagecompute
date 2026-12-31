@@ -5,7 +5,7 @@ import { BiSolidDashboard, BiMenu } from "react-icons/bi";
 import { BsTable } from "react-icons/bs";
 import { FaUsers, FaHotel, FaBoxes, FaHandshake, FaUserTie } from "react-icons/fa";
 import { SiPayloadcms } from "react-icons/si";
-import { MdInventory, MdClose, MdSubject, MdDeliveryDining, MdLogout, MdInsights, MdChevronLeft, MdChevronRight, MdPointOfSale, MdOutlineSpaceDashboard, MdPersonOutline, MdOutlineFactCheck, MdOutlineEventAvailable, MdOutlinePayments, MdOutlineAccountBalanceWallet, MdOutlineCalculate, MdOutlineListAlt, MdOutlineAdminPanelSettings, MdOutlineBadge, MdOutlineSchedule, MdOutlineReceiptLong, MdOutlineAccountBalance, MdOutlineDescription, MdOutlineHistory, MdOutlineSync, MdOutlineLink, MdOutlineBookmarks, MdOutlineSell, MdOutlineAssignmentReturn, MdOutlineHotel, MdOutlineSoupKitchen, MdOutlineMedication, MdOutlineLocalGasStation } from "react-icons/md";
+import { MdInventory, MdClose, MdSubject, MdDeliveryDining, MdLogout, MdInsights, MdChevronLeft, MdChevronRight, MdPointOfSale, MdOutlineSpaceDashboard, MdPersonOutline, MdOutlineFactCheck, MdOutlineEventAvailable, MdOutlinePayments, MdOutlineAccountBalanceWallet, MdOutlineCalculate, MdOutlineListAlt, MdOutlineAdminPanelSettings, MdOutlineBadge, MdOutlineSchedule, MdOutlineReceiptLong, MdOutlineAccountBalance, MdOutlineDescription, MdOutlineHistory, MdOutlineSync, MdOutlineLink, MdOutlineBookmarks, MdOutlineSell, MdOutlineAssignmentReturn, MdOutlineHotel, MdOutlineSoupKitchen, MdOutlineMedication, MdOutlineLocalGasStation, MdOutlinePriceCheck, MdOutlineEventRepeat, MdOutlineLocalShipping } from "react-icons/md";
 import { GiPayMoney, GiPlayerTime, GiBuyCard, GiExpense } from "react-icons/gi";
 import { RiSettings2Fill } from "react-icons/ri";
 import { TbReportMoney } from "react-icons/tb";
@@ -47,8 +47,8 @@ const BC_ICONS = {
 // the user may open is left out, heading included.
 const NAV_GROUPS = [
     ['', ['dashboard']],
-    ['Selling', ['pos', 'forecourt', 'kitchen', 'delivery', 'sales', 'front-office', 'accommodations', 'folios', 'price-lists', 'returns', 'controlled']],
-    ['Stock and spending', ['inventory', 'purchase', 'expenses', 'assets']],
+    ['Selling', ['pos', 'forecourt', 'kitchen', 'delivery', 'sales', 'front-office', 'accommodations', 'folios', 'price-lists', 'returns', 'controlled', 'recurring-billing', 'delivery-runs']],
+    ['Stock and spending', ['inventory', 'purchase', 'landed-cost', 'expenses', 'assets']],
     ['People', ['employees', 'departments', 'positions', 'attendance', 'payroll', 'hrm']],
     ['Accounts', ['journals', 'business-partners']],
     ['Business Central', ['business-central']],
@@ -489,6 +489,24 @@ const SideNav = () => {
             label: 'Forecourt',
             meta: 'Meters, tanks and fleet',
             icon: MdOutlineLocalGasStation,
+        },
+        hasModuleAccess('landed-cost') && {
+            name: 'landed-cost',
+            label: 'Landed cost',
+            meta: 'Freight, duty and vendor invoices',
+            icon: MdOutlinePriceCheck,
+        },
+        hasModuleAccess('recurring-billing') && {
+            name: 'recurring-billing',
+            label: 'Recurring billing',
+            meta: 'Schedules, statements and reminders',
+            icon: MdOutlineEventRepeat,
+        },
+        hasModuleAccess('delivery-runs') && {
+            name: 'delivery-runs',
+            label: 'Delivery runs',
+            meta: 'Drivers, stops and proof',
+            icon: MdOutlineLocalShipping,
         },
         hasModuleAccess('controlled') && {
             name: 'controlled',

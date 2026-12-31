@@ -367,8 +367,8 @@ export const PRODUCTS = [
     capabilities: [
       { title: 'Purchase orders with approval', text: 'Raise an order, route it for approval above a threshold, and send it with a document the supplier can work from.' },
       { title: 'Goods receipt against the order', text: 'Receive what actually arrived, including partial deliveries, with short and over deliveries recorded rather than quietly accepted.' },
-      { title: 'Three-way matching', text: 'Order, receipt and supplier invoice compared, so you are not paying for forty cartons when thirty-eight were delivered.' },
-      { title: 'Landed cost', text: 'Attribute freight, duty and handling to the goods they relate to, so item cost, and therefore margin, reflects reality.' },
+      { title: 'Three-way matching', text: 'Order, receipt and supplier invoice compared line by line, so you are not paying for forty cartons when thirty-eight were delivered. An invoice outside your tolerance is held until someone approves it. Part of the Landed cost module.' },
+      { title: 'Landed cost', text: 'Put freight, duty and handling on the goods they relate to, by value, quantity or weight. Goods already sold have their cost of sales corrected on the day they were sold. Part of the Landed cost module.' },
       { title: 'Payables and supplier balances', text: 'What you owe, to whom, and when it is due, kept in step with the ledger.' },
       { title: 'Stock and cost updated on receipt', text: 'Receiving goods raises the stock position and the inventory value at the same moment, with the matching ledger entries.' },
     ],
@@ -403,7 +403,7 @@ export const PRODUCTS = [
     capabilities: [
       { title: 'Dispatch straight from the order', text: 'An order becomes a delivery without rekeying, carrying the items, the address and the amount due.' },
       { title: 'Rider and vehicle assignment', text: 'Know who has which consignment, and see what is still out at any point in the day.' },
-      { title: 'Proof of delivery', text: 'Confirmation captured at the point of handover, so disputes are settled with a record instead of a recollection.' },
+      { title: 'Proof of delivery', text: 'The driver records who took the goods on their phone, with a signature or a photo. Part of the Delivery runs module.' },
       { title: 'Cash-on-delivery reconciliation', text: 'Compare what should have been collected against what was handed in, per rider, per run. The dedicated reconciliation review screen exists for exactly this.' },
       { title: 'Failed and partial deliveries', text: 'Record a refusal or a part-delivery properly, returning the right stock and adjusting the right receivable.' },
       { title: 'Stock stays accurate in transit', text: 'Goods out for delivery are visible as in-transit rather than silently missing from the warehouse position.' },

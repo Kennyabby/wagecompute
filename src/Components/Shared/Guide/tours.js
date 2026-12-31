@@ -30,7 +30,7 @@ export const AREA_NAMES = {
     departments: 'Departments', positions: 'Positions', attendance: 'Attendance', payroll: 'Payroll',
     hrm: 'HRM', inventory: 'Inventory', assets: 'Assets', sales: 'Sales',
     'business-partners': 'Customers & Vendors', pos: 'Point of Sale', delivery: 'Order Delivery',
-    accommodations: 'Accommodation', folios: 'Folios', 'price-lists': 'Price lists', returns: 'Returns', 'front-office': 'Hotel front office', kitchen: 'Kitchen', controlled: 'Controlled products', forecourt: 'Forecourt', purchase: 'Purchases', expenses: 'Expenses',
+    accommodations: 'Accommodation', folios: 'Folios', 'price-lists': 'Price lists', returns: 'Returns', 'front-office': 'Hotel front office', kitchen: 'Kitchen', controlled: 'Controlled products', forecourt: 'Forecourt', 'landed-cost': 'Landed cost', 'recurring-billing': 'Recurring billing', 'delivery-runs': 'Delivery runs', purchase: 'Purchases', expenses: 'Expenses',
     'business-central': 'Business Central', settings: 'Settings', setup: 'Getting set up',
     'hrm-me': 'My HR', 'hrm-employees': 'HRM Employees', 'hrm-lists': 'HR lists', 'hrm-attendance': 'HRM Attendance',
     'hrm-approvals': 'HRM Approvals', 'hrm-leave': 'Leave', 'hrm-payroll': 'HRM Payroll', 'hrm-loans': 'Loans',
@@ -506,6 +506,9 @@ export const TOURS = {
                 { target: heading('Charts and insights'), title: 'Charts and insights', body: 'Pick 7, 30 or 90 days. See stock value by day, place and category, best sellers, items that did not sell, running low, expiring and below zero.' },
                 { target: button('Count stock'), title: 'Count stock', body: 'Press Count stock to start a count. It opens Reconciliation.' },
             ]),
+            ...inTab('Cost corrections', [
+                { target: tab('Cost corrections'), title: 'Costs entered late', body: 'When a purchase, freight or a vendor invoice is entered late, the sales and production since then are corrected by themselves, each on its own day. Every correction is listed here with the records it covered. Nothing in a locked period changes.' },
+            ]),
             ...inTab('Units and settings', [
                 { target: tab('Units and settings'), title: 'Set this up first', body: 'Units and stock rules come before products.' },
                 { target: heading('Units of measure'), title: 'Units of measure', body: '1. Press Add a unit.\n2. Give it a code and name, such as CRT, Crate.\n3. If it holds a number of another unit, pick that unit and how many.\n4. Press Save the units.' },
@@ -806,6 +809,39 @@ export const TOURS = {
         ],
     },
 
+    'landed-cost': {
+        version: 1,
+        steps: [
+            { title: 'Landed cost', body: 'Freight, duty and clearing go on the goods they brought in, so you see what those goods really cost. Vendor invoices are checked here before they are paid.' },
+            { target: button('Add landed cost'), title: 'Add landed cost', body: '1. Press Add landed cost.\n2. Choose the bill, or enter a new one.\n3. Tick the purchases it belongs to.\n4. Choose to spread it by value, quantity or weight.\n5. Press Work it out and check each share, then post it.' },
+            { title: 'Goods already sold', body: 'The share of goods already sold or used goes to the cost of those sales, on the days they were made. Open a landed cost to see where it went.' },
+            { target: button('Record a vendor invoice'), title: 'Check a vendor invoice', body: 'Press Record a vendor invoice, choose the purchase and enter what the vendor charges. Each line is compared with the order and the receipt. One that does not match is held, and the purchase cannot be paid until an approver decides.' },
+            { target: tab('Settings'), title: 'What may differ', body: 'Set how far a quantity and a price may differ before an invoice is held.' },
+            guideButton,
+        ],
+    },
+    'recurring-billing': {
+        version: 1,
+        steps: [
+            { title: 'Recurring billing', body: 'Rent, fees and subscriptions invoiced every period, statements for customers, and reminders for late invoices.' },
+            { target: button('New schedule'), title: 'Set up a schedule', body: '1. Press New schedule.\n2. Name it and choose how often it bills.\n3. Enter what each customer pays.\n4. Choose the customers, with the day each one starts or stops.\n5. Tick Bill automatically if nobody should have to press a button.' },
+            { target: tab('Schedules'), title: 'Bill now', body: 'Open a schedule to see who is billed next and how much, then press Bill now. A customer is billed once for a period, however many times it is pressed.' },
+            { target: { text: 'Late invoices', within: '.mainview', kind: '[role=tab], .ux-tabs button' }, title: 'Late invoices', body: 'Every invoice past its due day, longest first. Send a reminder from here.' },
+            { target: tab('Statements'), title: 'Statements', body: 'Choose a customer and dates, then download the PDF or email it. Several customers can be emailed at once.' },
+            { target: tab('Reminders and statements'), title: 'Sent by themselves', body: 'Turn on automatic reminders and monthly statements, and choose the days.' },
+            guideButton,
+        ],
+    },
+    'delivery-runs': {
+        version: 1,
+        steps: [
+            { title: 'Delivery runs', body: 'One vehicle, one driver and what they take out. Drivers see their own runs here on their phone.' },
+            { target: button('Plan a run'), title: 'Plan a run', body: '1. Press Plan a run.\n2. Choose the day, driver and vehicle.\n3. Tick the shipments, or search a POS order by number.\n4. Put the stops in order and save.' },
+            { title: 'At each stop', body: 'The driver opens the run and presses Start the run. At each stop, press Record this stop, enter who took the goods, get a signature or a photo, and enter any money collected. If something comes back, say how many and why.' },
+            { title: 'Back at base', body: 'The driver presses I am back. Someone else presses Count and close, counts the cash and checks the goods that came back. Missing cash becomes a debt of the driver.' },
+            guideButton,
+        ],
+    },
     forecourt: {
         version: 1,
         steps: [

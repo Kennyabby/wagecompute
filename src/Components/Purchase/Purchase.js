@@ -387,7 +387,7 @@ const Purchase = () => {
         setEditing(null)
         await changed()
         costs(lines)
-        say(`Goods received on ${order.documentNo || 'the purchase'}, ${countOf(resp.count || lines.length, 'line', 'lines')}.`)
+        say(`Goods received on ${order.documentNo || 'the purchase'}, ${countOf(resp.count || lines.length, 'line', 'lines')}.${resp.correcting ? ' They were entered late, so the cost of anything sold or used since is being corrected. See Inventory, Cost corrections.' : ''}`)
         return ''
     }
     const save = (form) => during(() => {

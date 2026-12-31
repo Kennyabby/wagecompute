@@ -56,6 +56,9 @@ const sumOf = (row, keys) => round2(keys.reduce((sum, k) => sum + (Number(row?.[
 const signed = (n) => `${n > 0 ? '+' : ''}${qty(n)}`
 const pct = (part, whole) => (whole ? `${round2((part / whole) * 100)}%` : '-')
 
+// Other lines show their cost without a sign, since the quantity says which
+// way it went. A correction has no quantity, so its sign has to be shown.
+const costOf = (l) => (l.documentType === 'Cost Correction' || l.documentType === 'Landed Cost' ? l.totalCost : Math.abs(l.totalCost))
 const monthStart = () => `${today().slice(0, 8)}01`
 
 /** Per product, with each place under it, for one tile. */
@@ -250,7 +253,7 @@ const InventoryLedger = ({ ask, snap, may, backlog, company, waiting, highlight,
             { name: 'unitCost', heading: 'Unit cost', type: 'number' }, { name: 'unitSales', heading: 'Sales price', type: 'number' }, { name: 'totalCost', heading: 'Total cost', type: 'number' },
             { name: 'totalSales', heading: 'Total sales', type: 'number' }, { name: 'reference', heading: 'Reference' }, { name: 'by', heading: 'By' },
         ],
-        rows: lines.map((l) => ({ ...l, by: who(l.by), totalCost: Math.abs(l.totalCost), totalSales: Math.abs(l.totalSales), unitSales: l.unitSales ?? '' })),
+        rows: lines.map((l) => ({ ...l, by: who(l.by), totalCost: costOf(l), totalSales: Math.abs(l.totalSales), unitSales: l.unitSales ?? '' })),
     })
 
     // The lines as filtered and ordered on screen, on the shared PDF design.
@@ -262,7 +265,7 @@ const InventoryLedger = ({ ask, snap, may, backlog, company, waiting, highlight,
             const sign = (n) => (Number(n) > 0 ? `+${n}` : String(n ?? ''))
             const rows = lines.map((l) => ({
                 date: showDate(l.postingDate), label: l.label || '', documentNo: l.documentNo || '', product: nameOf(l.name, l.productId), location: l.location || '',
-                quantity: sign(l.baseQuantity), balance: String(l.balance ?? ''), unitCost: money(l.unitCost), totalCost: money(Math.abs(l.totalCost)), totalSales: l.totalSales ? money(Math.abs(l.totalSales)) : '', by: who(l.by),
+                quantity: sign(l.baseQuantity), balance: String(l.balance ?? ''), unitCost: money(l.unitCost), totalCost: money(costOf(l)), totalSales: l.totalSales ? money(Math.abs(l.totalSales)) : '', by: who(l.by),
             }))
             await generatePDF(rows, [
                 { name: 'Date', reference: 'date' }, { name: 'Type', reference: 'label' }, { name: 'Line', reference: 'documentNo' }, { name: 'Product', reference: 'product' }, { name: 'Place', reference: 'location' },

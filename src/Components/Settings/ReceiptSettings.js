@@ -127,7 +127,7 @@ const ReceiptSettings = ({ isAdmin }) => {
                 actions={isAdmin ? <Button variant='primary' onClick={save} disabled={busy || uploading || !changed}>{busy ? 'Saving...' : 'Save receipt designs'}</Button> : null}
             />
             {!isAdmin ? <Notice tone='warn' title='Admins only'>Only a workspace admin can change how receipts print. The preview shows the design in use.</Notice> : null}
-            {problem ? <Notice tone='error' title='Not done'>{problem}</Notice> : null}
+            {problem ? <Notice tone='bad' title='Not done'>{problem}</Notice> : null}
             {isAdmin && changed ? (
                 <Notice tone='warn' title='Not saved yet' action={<Button small variant='primary' onClick={save} disabled={busy || uploading}>{busy ? 'Saving...' : 'Save receipt designs'}</Button>}>
                     The tills still print the last saved designs. Press Save receipt designs to use these changes.

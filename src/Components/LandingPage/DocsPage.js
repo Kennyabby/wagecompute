@@ -67,10 +67,14 @@ const DocsPage = () => {
       topics: [
         { id: 'pos-ops', title: 'POS Operations' },
         { id: 'inventory', title: 'Inventory Management' },
+        { id: 'cost-corrections', title: 'Cost corrections' },
+        { id: 'landed-cost', title: 'Landed cost and invoice matching' },
         { id: 'production-orders', title: 'Production & Assembly' },
         { id: 'assets', title: 'Asset Management' },
         { id: 'sales-purchase', title: 'Sales & Purchases' },
+        { id: 'recurring-billing', title: 'Recurring billing and statements' },
         { id: 'logistics-expenses', title: 'Delivery & Expenses' },
+        { id: 'delivery-runs', title: 'Delivery runs' },
         { id: 'accommodation', title: 'Accommodation' },
         { id: 'folios', title: 'Folios' },
         { id: 'price-lists', title: 'Price lists and promotions' },
@@ -739,7 +743,167 @@ const DocsPage = () => {
 
             <div className="docs-note">
               <h4>Not yet</h4>
-              <p>Fleet statements are not sent by themselves each month; that comes with Recurring billing. The page needs a connection; the till keeps selling offline as before. Price changes are not scheduled ahead, because the meters have to be read at the change. Nothing new is sent to Business Central. Epsilon reads tanks, shifts, deliveries, wet stock and prices, within your own access, and never gives expected cash.</p>
+              <p>Fleet statements are sent by themselves each month from Recurring billing, where the workspace has it. The page needs a connection; the till keeps selling offline as before. Price changes are not scheduled ahead, because the meters have to be read at the change. Nothing new is sent to Business Central. Epsilon reads tanks, shifts, deliveries, wet stock and prices, within your own access, and never gives expected cash.</p>
+            </div>
+          </article>
+        )
+
+      case 'cost-corrections':
+        return (
+          <article className="docs-article">
+            <h1>Cost corrections</h1>
+            <p>When a purchase, a freight bill or a vendor invoice is entered late, the sales and production after it were booked at a cost that has turned out wrong. The system corrects every one of them by itself. This is part of Inventory, for every workspace, and shows under Inventory, Cost corrections.</p>
+
+            <div className="docs-step">
+              <h4><span className="docs-step-number">1</span> What starts a correction</h4>
+              <p>A purchase received with a date earlier than records already made for the same product, a purchase receipt reversed, landed cost posted or reversed, a vendor invoice that differs from the receipt, and till sales that arrive late from an offline till. Nobody has to notice it or start it.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">2</span> When it runs</h4>
+              <p>At once, when the late entry is saved. The instruction to correct is saved together with the entry, so if the server stops half way it continues when it is back, and nothing is posted twice.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">3</span> What it posts</h4>
+              <p>For each product and day it works out what the sales, production, recipe dishes, losses, stock counts and transfers would have cost with the late entry in place, and posts only the difference. Goods made from a corrected product carry the change on to what was made and to its own sales. Customer returns follow the sale they came from. Each correcting entry is dated on the day of the records it corrects, so the profit of that day and month is right. It has a cost and no quantity. The records themselves are never changed or deleted.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">4</span> Where it shows</h4>
+              <p>In stock value, cost of sales, cost of production, the inventory ledger, the general ledger, and the reports and dashboards that read them. A production order shows its corrected cost, with the cost when it was posted beside it.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">5</span> Locked periods</h4>
+              <p>A purchase dated in a locked period is refused, as before. Freight that arrives today for goods received in a locked period can be posted today: the share that belongs to locked months is posted on the freight&apos;s own date, and each entry names the day it belongs to, so audited months stay as they were signed off. A period cannot be locked while a correction inside it has not finished.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">6</span> If one stops</h4>
+              <p>It is marked Stopped, with the reason. A workspace admin opens it and presses Run it again.</p>
+            </div>
+
+            <h3>Who can do what</h3>
+            <p>Anyone with Inventory can see the corrections. Only a workspace admin can run one again. The records are written by the server alone: they cannot be read or changed through the general record routes, by anyone.</p>
+
+            <div className="docs-note">
+              <h4>Limits</h4>
+              <p>Late entries saved before this feature was released are not corrected by themselves. The cost price is the average of every purchase receipt, so a correction follows that average. A made product keeps the cost price typed on it for its next sales. A shortage already charged to a staff member keeps its amount, and the difference goes to the adjustment account. Freight typed as an ordinary expense, with no link to a purchase, stays an expense. Nothing is sent to Business Central.</p>
+            </div>
+          </article>
+        )
+
+      case 'landed-cost':
+        return (
+          <article className="docs-article">
+            <h1>Landed cost and invoice matching</h1>
+            <p>Landed cost puts freight, duty, clearing and handling on the goods they brought in, and checks each vendor invoice against the order and the receipt before it is paid. It needs Inventory, Purchases and Customers and Vendors. It is its own module, priced on its own in Central Admin. A workspace gets it when it is added to its modules, or when its trial started on or after 1 January 2027; workspaces made before that see no change until they add it.</p>
+
+            <div className="docs-step">
+              <h4><span className="docs-step-number">1</span> Add landed cost</h4>
+              <p>Press Add landed cost (post_landed_cost). Choose a vendor bill already recorded, or record a new one there. Choose the received purchases it belongs to, one or several, and how to spread it: by value, by quantity, or by weight, with the weight of one unit of each product. Press Work it out to see each product&apos;s share and how much belongs to goods already sold or used. Then press Post landed cost.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">2</span> What posting does</h4>
+              <p>The amount leaves the expense account of the bill and goes into stock, the product&apos;s average cost rises, and the share of goods already sold goes to cost of sales on the days they were sold. See Cost corrections. The vendor is still owed the bill. A bill can be spread in parts, never past its total.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">3</span> Reverse it</h4>
+              <p>Reverse takes the cost off the goods and back onto the bill, with a reason. A purchase with landed cost on it cannot have its receipt reversed until the landed cost is reversed.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">4</span> Vendor invoices</h4>
+              <p>Press Record a vendor invoice (match_vendor_invoice), choose the purchase, and enter the quantity and price on each line and any other charges. Check the invoice compares every line with what was ordered and received. One that matches is accepted, and the purchase owes the invoice total. A difference in price goes into the cost of the goods.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">5</span> One that does not match</h4>
+              <p>It needs an explanation, and is held. Nothing can be paid on that purchase until it is decided under Settings, Approval Rules, Landed cost, Vendor invoices that do not match (approve_bill_mismatch). Nobody approves their own below the final rank. Declined, the purchase still owes what was received, and the corrected invoice can be recorded.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">6</span> Settings</h4>
+              <p>A workspace admin sets how far a quantity and a price may differ, in percent, and the most a whole invoice may differ by. Pay a purchase only once its vendor invoice is recorded is off unless turned on.</p>
+            </div>
+
+            <h3>Who can do what</h3>
+            <p>Seeing the page, posting landed cost, recording vendor invoices and approving a mismatch are separate permissions, checked on the server each time and again at approval. Someone who only approves sees the held invoices and nothing else. Every route takes the workspace from the signed-in session.</p>
+
+            <div className="docs-note">
+              <h4>Limits</h4>
+              <p>The page needs a connection. An invoice is matched to one purchase. Nothing is sent to Business Central.</p>
+            </div>
+          </article>
+        )
+
+      case 'recurring-billing':
+        return (
+          <article className="docs-article">
+            <h1>Recurring billing and statements</h1>
+            <p>Recurring billing raises the same invoices every period, such as rent, school fees and subscriptions, and sends customer statements and reminders. It needs Customers and Vendors. It is its own module, priced on its own in Central Admin. A workspace gets it when it is added to its modules, or when its trial started on or after 1 January 2027; workspaces made before that see no change until they add it.</p>
+
+            <div className="docs-step">
+              <h4><span className="docs-step-number">1</span> A billing schedule</h4>
+              <p>Press New schedule (manage_billing_schedules). Give it a name, how often it bills (every week, month, 3 months, 6 months, year, or by term with your own dates), the day the first period starts, what each customer is billed, and the customers. Each customer can have a day they are billed from and until. Billing can start at most 31 days back.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">2</span> Part periods</h4>
+              <p>Someone who joins or leaves part way through a period pays for their days, unless Charge only the days in a part period is turned off.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">3</span> Billing</h4>
+              <p>Open the schedule to see who is billed next and how much. Bill now (run_billing) raises one invoice for each customer, posted that day. With Bill automatically on, invoices go out on their day by themselves. A customer is billed once for a period, whoever presses the button and however many times. One who cannot be billed, for example over their credit limit, is named with the reason, and is tried again next time.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">4</span> Change, pause or end</h4>
+              <p>A change applies from the next period. Once a schedule has billed, how often it bills and its first day stay as they are. Periods that pass while it is paused are billed when it resumes. Ending it needs a reason. Its invoices stay.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">5</span> Statements</h4>
+              <p>Under Statements choose a customer and dates: opening balance, every invoice, payment and credit note, closing balance, and how long the debt is owed. Download the PDF or email it. A fleet customer&apos;s statement also lists each fill-up by vehicle and driver. Several can be emailed at once.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">6</span> Reminders</h4>
+              <p>Late invoices lists what is past its due day. Send a reminder by hand, or turn on automatic reminders and choose the days, for example 1, 7 and 14 days late. Debts already older than the last of those days are not reminded when you turn it on. Last month&apos;s statements can also go out by themselves on a day you choose. A customer can be left out under Statements. Emails sent lists each email, who it went to and whether it was sent.</p>
+            </div>
+
+            <h3>Who can do what</h3>
+            <p>Seeing the page, setting up schedules and settings, and billing or emailing are separate permissions, checked on the server each time. Every route takes the workspace from the signed-in session. Each email is recorded before it is sent, so the same reminder cannot go out twice.</p>
+
+            <div className="docs-note">
+              <h4>Limits</h4>
+              <p>Automatic billing, reminders and statements run on the hosted service, after 7 in the morning, Lagos time. Card payments are not taken by themselves. Emailed statements are in the email itself; the PDF is downloaded from the page. Invoices go to the tax authority through E-invoicing in the same way as any other sales invoice.</p>
+            </div>
+          </article>
+        )
+
+      case 'delivery-runs':
+        return (
+          <article className="docs-article">
+            <h1>Delivery runs</h1>
+            <p>Delivery runs sends shipments and orders out with a driver and a vehicle, records proof at each stop, and counts the cash when the driver returns. It needs Inventory and Customers and Vendors. It is its own module, priced on its own in Central Admin. A workspace gets it when it is added to its modules, or when its trial started on or after 1 January 2027; workspaces made before that see no change until they add it.</p>
+
+            <div className="docs-step">
+              <h4><span className="docs-step-number">1</span> Plan a run</h4>
+              <p>Press Plan a run (plan_runs). Choose the day, the driver from Employees and the vehicle, then tick the sales shipments it takes. A POS order is found by its number once it is marked delivered from stock. Put the stops in order, and change the address or phone of any of them. A shipment is on one open run at a time. Run sheet downloads the list as a PDF.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">2</span> On the road</h4>
+              <p>The driver (drive_runs) opens the run on their phone, presses Start the run, and records each stop: everything delivered, some of it came back, or nothing delivered. A delivery needs the name of who took the goods and a signature, a photo, or both. Goods coming back need a reason. Money collected is recorded with how it was paid. When every stop is recorded, press I am back.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">3</span> Count and close</h4>
+              <p>Someone other than the driver (close_runs) counts the cash and ticks that they have the goods that came back. Closing puts those goods back into stock, lowers the order by them or gives a credit note where it was invoiced already, and records each payment on the customer&apos;s account.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">4</span> Cash short</h4>
+              <p>If less cash is counted than the driver recorded, the difference is shown, and once confirmed it becomes a debt of the driver, as a till shortage does.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">5</span> POS orders</h4>
+              <p>A POS order that nobody paid and nobody took is cancelled. One that is paid, or was part returned, is finished at the till or in Returns, and the closed run lists what is left to do there.</p>
+            </div>
+
+            <h3>Who can do what</h3>
+            <p>Planning, driving and closing are separate permissions, checked on the server each time. A driver sees only their own runs. Proof is kept with the run and cannot be deleted, not even by the driver who took it. Every route takes the workspace from the signed-in session.</p>
+
+            <div className="docs-note">
+              <h4>Limits</h4>
+              <p>Recording a stop needs a signal; if it is lost the form keeps what was typed, and Save can be pressed again without recording it twice. Runs are not planned by map or distance, and vehicles are not followed. Damaged goods go back into stock and are written off in Inventory. Nothing is sent to Business Central.</p>
             </div>
           </article>
         )

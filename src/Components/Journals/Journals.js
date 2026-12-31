@@ -60,10 +60,17 @@ const GL_SOURCE_ROUTE_MAP = {
     Vouchers: '/returns',
     // Deposits, refunds and kept fees on hotel reservations; the reservation opens.
     Reservations: '/front-office',
+    LandedCosts: '/landed-cost',
+    // A delivery run's shortage, charged to the driver.
+    DeliveryRuns: '/delivery-runs',
+    CostCorrections: '/inventory',
 }
 // Pages that take their own link instead of openGlSource.
 const GL_SOURCE_LINK = {
     Purchase: (row) => ({ purchase: String(row.sourceId || '') }),
+    LandedCosts: (row) => ({ cost: String(row.sourceId || '') }),
+    DeliveryRuns: (row) => ({ run: String(row.sourceId || '') }),
+    CostCorrections: (row) => ({ run: String(row.sourceId || '') }),
 }
 
 const ACCOUNTING_UI_CACHE_VERSION = 6
@@ -3421,6 +3428,8 @@ const Journals = () => {
                                 {(enabledModules || []).includes('returns') ? <option value='Returns'>Refunds on returns</option> : null}
                                 {(enabledModules || []).includes('returns') ? <option value='Vouchers'>Voucher sales</option> : null}
                                 {(enabledModules || []).includes('front-office') ? <option value='Reservations'>Reservation deposits and fees</option> : null}
+                                {(enabledModules || []).includes('landed-cost') ? <option value='LandedCosts'>Landed costs</option> : null}
+                                {(enabledModules || []).includes('delivery-runs') ? <option value='DeliveryRuns'>Delivery run shortages</option> : null}
                                 <option value='Employees'>Employee debt recovery</option>
                             </select>
                         </Field>

@@ -314,6 +314,8 @@
 .ux .ux-notice > div { flex: 1 1 260px; min-width: 0; }
 .ux .ux-notice strong { display: block; font-weight: 600; }
 .ux .ux-notice.is-warn { border-color: var(--color-warning-border); background: var(--color-warning-bg); }
+.ux .ux-notice.is-bad { border-color: var(--color-error-border); background: var(--color-error-bg); }
+.ux .ux-notice.is-good { border-color: var(--color-success-border); background: var(--color-success-bg); }
 .ux .ux-notice.is-plain { border-color: var(--ux-line); background: var(--gray-50); color: var(--ux-soft-ink); }
 
 /* ---- Tabs. On a phone they become one drop-down, so none is off screen ---- */

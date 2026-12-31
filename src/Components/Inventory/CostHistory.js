@@ -15,14 +15,15 @@ const Tip = ({ active, payload }) => {
         <div className='inv-tip'>
             <p>{showDate(row.day)}{row.purchaseNo ? `, ${row.purchaseNo}` : ''}</p>
             <div><i style={{ background: AVERAGE }} aria-hidden='true' /><strong>{money(row.after)}</strong><span>Average cost after it</span></div>
-            <div><i style={{ background: PAID }} aria-hidden='true' /><strong>{money(row.unitCost)}</strong><span>{row.kind === 'return' ? 'Each, taken back' : 'Paid each'}</span></div>
+            <div><i style={{ background: PAID }} aria-hidden='true' /><strong>{money(row.unitCost)}</strong><span>{row.kind === 'cost' ? 'Added on its own' : row.kind === 'return' ? 'Each, taken back' : 'Paid each'}</span></div>
         </div>
     )
 }
 
 /** One sentence on how a step moved the average. */
 const told = (step, unit) => {
-    const how = step.kind === 'return'
+    const how = step.kind === 'cost' ? `${money(Math.abs(step.cost))} ${step.cost < 0 ? 'taken off' : 'added'} by ${step.costNo || 'landed cost'}, with no goods`
+        : step.kind === 'return'
         ? `${qty(Math.abs(step.quantity), unit)} taken back at ${money(step.unitCost)} each`
         : `${qty(step.quantity, unit)} received at ${money(step.unitCost)} each`
     const total = `${qty(step.totalQty, unit)} bought in all for ${money(step.totalCost)}`
@@ -32,7 +33,7 @@ const told = (step, unit) => {
     return `${how}. ${total}, so the average is ${money(step.after)}, ${moved}.`
 }
 
-const CostHistory = ({ productId, ask, mayFix, purchaseLink, onChanged, onClose }) => {
+const CostHistory = ({ productId, ask, mayFix, purchaseLink, costLink, onChanged, onClose }) => {
     const who = useWho()
     const [data, setData] = useState(null)
     const [failed, setFailed] = useState('')
@@ -79,7 +80,7 @@ const CostHistory = ({ productId, ask, mayFix, purchaseLink, onChanged, onClose 
                 {problem ? <div className='ux-message'><Notice tone='warn' title='Not changed'>{problem}</Notice></div> : null}
                 <p className='inv-lead'>
                     The cost price is the average of every purchase receipt: everything paid for this product divided by everything received.
-                    A receipt that was taken back comes off both. Sales, transfers, counts and production use this cost but do not change it.
+                    Freight, duty and invoice differences posted in Landed cost are part of what was paid. A receipt that was taken back comes off both. Sales, transfers, counts and production use this cost but do not change it.
                 </p>
                 <div className='ux-stats is-headline'>
                     <Stat label='Cost price now' value={money(product.costPrice)} note={product.salesPrice > 0 ? `Sells for ${money(product.salesPrice)}, margin ${Math.round(((product.salesPrice - product.costPrice) / product.salesPrice) * 100)}%` : 'No sales price set'} />
@@ -128,13 +129,14 @@ const CostHistory = ({ productId, ask, mayFix, purchaseLink, onChanged, onClose 
                                 <tr key={`${s.day}-${s.purchaseNo}-${i}`}>
                                     <td><span className='ux-date'>{showDate(s.day)}</span></td>
                                     <td>
-                                        {s.kind === 'return' ? <Tag tone='warn'>Taken back</Tag> : <Tag>Received</Tag>}{' '}
+                                        {s.kind === 'cost' ? <Tag tone='good'>Landed cost</Tag> : s.kind === 'return' ? <Tag tone='warn'>Taken back</Tag> : <Tag>Received</Tag>}{' '}
+                                        {s.costNo ? <>{costLink?.(s.costNo) ? <button type='button' className='ux-row-button' onClick={costLink(s.costNo)}>{s.costNo}</button> : s.costNo}{' on '}</> : null}
                                         {s.purchaseNo && purchaseLink(s.purchaseNo) ? <button type='button' className='ux-row-button' onClick={purchaseLink(s.purchaseNo)}>{s.purchaseNo}</button> : s.purchaseNo || 'Purchase'}
                                         {s.vendor ? <small className='inv-sub'>from {nameOf(s.vendor, s.vendorNo)}</small> : null}
                                         {s.by ? <small className='inv-sub'>by {who(s.by)}{s.location ? `, into ${s.location}` : ''}</small> : null}
                                     </td>
-                                    <td className='is-number'>{qty(s.quantity, unit)}</td>
-                                    <td className='is-number'>{money(s.unitCost)}</td>
+                                    <td className='is-number'>{s.kind === 'cost' ? '-' : qty(s.quantity, unit)}</td>
+                                    <td className='is-number'>{s.kind === 'cost' ? '-' : money(s.unitCost)}</td>
                                     <td className='is-number'>{money(s.cost)}</td>
                                     <td className='is-number'>
                                         <strong>{s.after === null ? '-' : money(s.after)}</strong>
