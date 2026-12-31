@@ -38,6 +38,12 @@ import DeliveryRuns from '../DeliveryRuns/DeliveryRuns'
 import CostLines from '../CostLines/CostLines'
 import Budgets from '../Budgets/Budgets'
 import AssetCare from '../AssetCare/AssetCare'
+import Projects from '../Projects/Projects'
+import Sites from '../Sites/Sites'
+import Grants from '../Grants/Grants'
+import Fleet from '../Fleet/Fleet'
+import Farm from '../Farm/Farm'
+import Manufacturing from '../Manufacturing/Manufacturing'
 import { Button, Card, Loading, Paged } from '../Shared/ui/kit'
 import { getLedgerSetupStatus } from './moduleSetup'
 import SubscriptionBanner from './SubscriptionBanner'
@@ -235,6 +241,19 @@ const Dashboard = ()=>{
                 setView(guardPage(path, <Budgets/>))
             }else if (path === 'asset-care' && may('asset-care')){
                 setView(guardPage(path, <AssetCare/>))
+            }else if (path === 'projects' && may('projects')){
+                setView(guardPage(path, <Projects/>))
+            }else if (path === 'sites' && ['sites', 'approve_requisition'].some(may)){
+                // Someone who only approves requisitions sees those and nothing else.
+                setView(guardPage(path, <Sites/>))
+            }else if (path === 'grants' && ['grants', 'approve_grant_spend'].some(may)){
+                setView(guardPage(path, <Grants/>))
+            }else if (path === 'fleet' && may('fleet')){
+                setView(guardPage(path, <Fleet/>))
+            }else if (path === 'farm' && may('farm')){
+                setView(guardPage(path, <Farm/>))
+            }else if (path === 'manufacturing' && may('manufacturing')){
+                setView(guardPage(path, <Manufacturing/>))
             }else if (path === 'controlled' && may('controlled')){
                 setView(guardPage(path, <Controlled/>))
             }else if (path === 'settings' && may('settings')){

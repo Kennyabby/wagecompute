@@ -3424,6 +3424,15 @@ const Journals = () => {
                                 {(enabledModules || []).includes('front-office') ? <option value='Reservations'>Reservation deposits and fees</option> : null}
                                 {(enabledModules || []).includes('landed-cost') ? <option value='LandedCosts'>Landed costs</option> : null}
                                 {(enabledModules || []).includes('delivery-runs') ? <option value='DeliveryRuns'>Delivery run shortages</option> : null}
+                                {(enabledModules || []).includes('sites') ? <option value='SitePlant'>Plant charged to sites</option> : null}
+                                {(enabledModules || []).includes('grants') ? <option value='GrantReceipts'>Grant money received</option> : null}
+                                {(enabledModules || []).includes('grants') ? <option value='GrantReleases'>Grant money moved to income</option> : null}
+                                {(enabledModules || []).includes('grants') ? <option value='Distributions'>Cash given to beneficiaries</option> : null}
+                                {(enabledModules || []).includes('fleet') ? <option value='Trips'>Trips and drivers&rsquo; cash</option> : null}
+                                {(enabledModules || []).includes('fleet') ? <option value='FuelLogs'>Fuel logs</option> : null}
+                                {(enabledModules || []).includes('manufacturing') ? <option value='WorkOrders'>Work orders</option> : null}
+                                {(enabledModules || []).includes('farm') ? <option value='Cycles'>Farm cycles</option> : null}
+                                {(enabledModules || []).includes('farm') ? <option value='LivestockEvents'>Livestock register</option> : null}
                                 <option value='Employees'>Employee debt recovery</option>
                             </select>
                         </Field>

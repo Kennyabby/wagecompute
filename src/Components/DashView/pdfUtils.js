@@ -103,7 +103,7 @@ export async function exportSummaryMatrixToPDF({
  * and what they come to. facts and lines as drawFacts and autoTable take them;
  * total is left out on a paper that carries no amounts.
  */
-const saveDocument = async ({ title, letterhead, companyRecord, fetchServer, server, approval, documentNo, date, facts, head, numeric, body, empty, total, note }) => {
+const saveDocument = async ({ title, letterhead, companyRecord, fetchServer, server, approval, documentNo, date, facts, head, numeric, body, empty, total, less = [], note }) => {
   // The company profile as it is now, so the logo and signature are current.
   let profile = null;
   try {
@@ -126,7 +126,7 @@ const saveDocument = async ({ title, letterhead, companyRecord, fetchServer, ser
     startY: y,
   });
   y = doc.lastAutoTable.finalY + 5;
-  if (total !== undefined) y = drawTotals(doc, [['Grand total (Naira)', exact(total)]], y, { margin });
+  if (total !== undefined) y = drawTotals(doc, [...less, ['Grand total (Naira)', exact(total)]], y, { margin });
   if (note) write(note, margin, y - 8, { size: 11, bold: true, color: INK });
 
   if (y > doc.internal.pageSize.getHeight() - 48) { doc.addPage(); y = 14; }
@@ -274,6 +274,8 @@ export async function exportPartnerDocumentToPDF({ title, companyRecord = {}, do
       ]),
     empty: 'No lines on this document.',
     total: payment ? Number(doc.amount) || 0 : Number(doc.total) || 0,
+    // Retention held back and advances recovered on a site certificate.
+    less: !payment && doc.deductions?.length ? [['Before deductions', exact(doc.grossTotal)], ...doc.deductions.map((d) => [d.words || 'Held back', `-${exact(d.amount)}`])] : [],
     note: '',
   });
 }

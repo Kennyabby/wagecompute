@@ -140,6 +140,14 @@ const DocPanel = ({
                         </div>
                     </>
                 ) : null}
+                {doc.deductions?.length ? (
+                    <>
+                        <h3 className='bpx-heading'>From the work to what is due</h3>
+                        <dl className='ux-facts bpx-facts'>
+                            {[['Before deductions', doc.grossTotal], ...doc.deductions.map((d) => [d.words || 'Held back', -d.amount]), ['Due now', doc.total]].map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{money(value)}</dd></div>)}
+                        </dl>
+                    </>
+                ) : null}
                 {doc.notes ? <><h3 className='bpx-heading'>Notes</h3><p className='bpx-said'>{doc.notes}</p></> : null}
 
                 {kind === 'received' || kind === 'paid' ? (

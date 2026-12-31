@@ -49,3 +49,11 @@
 .ux .mp-tags .mp-tag { min-width: 150px; }
 .ux .mp-void td { color: var(--ux-muted); text-decoration: line-through; }
 .ux td > .mp-tag { min-width: 190px; }
+
+/* Rows of a form (Shared/moduleKit.js). --cols comes from the fields. */
+.ux .mp-rows { display: grid; grid-template-columns: var(--cols) 44px; gap: 10px; align-items: end; }
+.ux .mp-words { align-self: center; min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 760px) {
+    .ux .mp-rows { grid-template-columns: 1fr 1fr; padding-bottom: 12px; border-bottom: 1px solid var(--gray-200); }
+    .ux .mp-rows > :first-child, .ux .mp-rows > .mp-words { grid-column: 1 / -1; }
+}

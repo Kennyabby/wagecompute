@@ -377,6 +377,7 @@ export const INDUSTRIES = [
       'Fixed asset register with depreciation for plant and machinery',
       'Service plans by date or running hours, with Asset custody and maintenance',
       'Departmental payroll cost attribution',
+      'Versioned bills of materials, work orders, actual against standard cost and material planning, with Work orders and material planning',
     ],
     modules: ['inventory', 'purchase', 'assets', 'payroll', 'journals', 'reports'],
     facts: [
@@ -419,6 +420,7 @@ export const INDUSTRIES = [
       'Expense capture with approval thresholds',
       'Budgets by site and period, with Budgets and Cost lines',
       'P&L by site from the posted ledger, with Cost lines',
+      'Bills of quantities, requisitions, subcontracts, certificates and retention, with Construction sites',
     ],
     modules: ['expenses', 'purchase', 'assets', 'attendance', 'payroll', 'reports'],
     facts: [
@@ -461,6 +463,7 @@ export const INDUSTRIES = [
       'Failed and partial deliveries handled properly',
       'Fleet asset register with depreciation',
       'Vehicle handovers, odometer readings and service plans, with Asset custody and maintenance',
+      'Trips, waybills, drivers’ cash, fuel and profit by trip, with Fleet and haulage',
     ],
     modules: ['delivery', 'sales', 'inventory', 'assets', 'business-partners', 'reports'],
     facts: [
@@ -582,6 +585,7 @@ export const INDUSTRIES = [
     capabilities: [
       'Fund and grant attribution, with Cost lines',
       'Budgets by fund and grant period, with Budgets',
+      'Tranches, deferred income, distribution registers and donor reports, with Grants and distributions',
       'Approval thresholds with recorded decisions',
       'Full audit trail on every posted record',
       'Payroll with departmental cost attribution',

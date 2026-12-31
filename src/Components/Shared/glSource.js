@@ -37,13 +37,24 @@ export const GL_SOURCE_ROUTE_MAP = {
     // A delivery run's shortage, charged to the driver.
     DeliveryRuns: '/delivery-runs',
     CostCorrections: '/inventory',
+    SitePlant: '/sites',
+    GrantReceipts: '/grants',
+    Distributions: '/grants',
+    Trips: '/fleet',
+    FuelLogs: '/fleet',
+    WorkOrders: '/manufacturing',
+    Cycles: '/farm',
+    LivestockEvents: '/farm',
 }
+// These name one step of a record as id:step, and the page opens the record.
+const openById = (row) => ({ open: String(row.sourceId || '').split(':')[0] })
 // Pages that take their own link instead of openGlSource.
 const GL_SOURCE_LINK = {
     Purchase: (row) => ({ purchase: String(row.sourceId || '') }),
     LandedCosts: (row) => ({ cost: String(row.sourceId || '') }),
     DeliveryRuns: (row) => ({ run: String(row.sourceId || '') }),
     CostCorrections: (row) => ({ run: String(row.sourceId || '') }),
+    ...Object.fromEntries(['SitePlant', 'GrantReceipts', 'Distributions', 'Trips', 'FuelLogs', 'WorkOrders', 'Cycles', 'LivestockEvents'].map((name) => [name, openById])),
 }
 
 /** What to put in the address so that page opens the record of a ledger entry. */

@@ -19,6 +19,8 @@ export const APPROVAL_SECTIONS = {
     forecourt: ['wetstock'],
     'landed-cost': ['bill_mismatch'],
     budgets: ['budgets'],
+    sites: ['requisition'],
+    grants: ['grant_spend'],
 }
 
 export const MODULE_NAMES = {
@@ -37,6 +39,8 @@ export const MODULE_NAMES = {
     forecourt: 'Forecourt',
     'landed-cost': 'Landed cost',
     budgets: 'Budgets',
+    sites: 'Construction sites',
+    grants: 'Grants',
 }
 
 export const SECTION_NAMES = {
@@ -63,6 +67,8 @@ export const SECTION_NAMES = {
     wetstock: 'Wet stock variances',
     bill_mismatch: 'Vendor invoices that do not match',
     budgets: 'Budgets and requests to go over',
+    requisition: 'Requisitions from sites',
+    grant_spend: 'Spending over a grant budget',
 }
 
 const lower = (value) => String(value || '').trim().toLowerCase()

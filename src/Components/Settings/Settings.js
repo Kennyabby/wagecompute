@@ -1800,6 +1800,13 @@ const Settings = () => {
         { title: 'Cost lines', keys: (enabledModules || []).includes('cost-lines') ? ['manage_cost_lines'] : [] },
         { title: 'Budgets', keys: (enabledModules || []).includes('budgets') ? ['manage_budgets', 'approve_budgets'] : [] },
         { title: 'Asset custody and maintenance', keys: (enabledModules || []).includes('asset-care') ? ['assign_assets', 'manage_maintenance'] : [] },
+        // People see only the projects and sites they are on, unless they hold See every project.
+        { title: 'Projects and timesheets', keys: (enabledModules || []).includes('projects') ? ['manage_projects', 'log_time', 'approve_time', 'bill_projects', 'see_all_projects'] : [] },
+        { title: 'Construction sites', keys: (enabledModules || []).includes('sites') ? ['manage_sites', 'request_materials', 'record_site', 'approve_requisition'] : [] },
+        { title: 'Grants and distributions', keys: (enabledModules || []).includes('grants') ? ['manage_grants', 'run_distributions', 'approve_grant_spend'] : [] },
+        { title: 'Fleet and haulage', keys: (enabledModules || []).includes('fleet') ? ['manage_fleet', 'run_trips', 'log_fuel', 'bill_trips'] : [] },
+        { title: 'Farm', keys: (enabledModules || []).includes('farm') ? ['manage_farm', 'record_farm'] : [] },
+        { title: 'Work orders and material planning', keys: (enabledModules || []).includes('manufacturing') ? ['manage_boms', 'run_work_orders', 'pass_quality', 'plan_materials'] : [] },
         // Sell controlled products is for till staff, who need no access to the page.
         { title: 'Controlled products', keys: (enabledModules || []).includes('controlled') ? ['sell_controlled', 'manage_controlled'] : [] },
         { title: 'Kitchen', keys: (enabledModules || []).includes('kitchen') ? ['kitchen_display', 'manage_recipes'] : [] },

@@ -706,6 +706,8 @@ export const PRODUCTS = [
       { title: 'Ledger drill-down', text: 'Move from a COA balance to the ledger, to the individual entries, to the operational document that created them.' },
       { title: 'Multi-location, one ledger', text: 'Branch activity posts to the same chart of accounts, so consolidated figures and per-branch figures come from one place.' },
       { title: 'Cost lines', text: 'Tag entries with a project, site, fund or class, and read a profit and loss for each one. Part of the Cost lines module.' },
+      { title: 'Projects', text: 'Hours approved by a manager, billed by the hour, milestone or fixed fee, and a profit for each project. Part of the Projects and timesheets module.' },
+      { title: 'Grants', text: 'Money from donors held as deferred income until it is spent, with a donor report for any dates. Part of the Grants and distributions module.' },
       { title: 'Reversals, not deletions', text: 'A posted entry is corrected by a reversing entry, so history is never silently rewritten.' },
     ],
     outcomes: [

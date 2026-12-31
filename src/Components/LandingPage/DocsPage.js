@@ -74,6 +74,12 @@ const DocsPage = () => {
         { id: 'asset-care', title: 'Asset custody and maintenance' },
         { id: 'cost-lines', title: 'Cost lines' },
         { id: 'budgets', title: 'Budgets' },
+        { id: 'projects', title: 'Projects and timesheets' },
+        { id: 'sites', title: 'Construction sites' },
+        { id: 'grants', title: 'Grants and distributions' },
+        { id: 'fleet', title: 'Fleet and haulage' },
+        { id: 'farm', title: 'Farm' },
+        { id: 'manufacturing', title: 'Work orders and material planning' },
         { id: 'sales-purchase', title: 'Sales & Purchases' },
         { id: 'recurring-billing', title: 'Recurring billing and statements' },
         { id: 'logistics-expenses', title: 'Delivery & Expenses' },
@@ -1022,6 +1028,280 @@ const DocsPage = () => {
             <div className="docs-note">
               <h4>Limits</h4>
               <p>The page needs a connection. Staff hours are counted in the cost of the asset and post nothing, because Payroll already pays them. Nobody is emailed when a service is overdue. Nothing is sent to Business Central.</p>
+            </div>
+          </article>
+        )
+
+      case 'projects':
+        return (
+          <article className="docs-article">
+            <h1>Projects and timesheets</h1>
+            <p>Projects keeps each job with its people, tasks and milestones, the hours spent on it, what it cost and what was billed. It needs Cost lines and Customers and Vendors. It is its own module, priced on its own in Central Admin. A workspace gets it when it is added to its modules, or when its trial started on or after 1 January 2027; workspaces made before that see no change until they add it.</p>
+
+            <div className="docs-step">
+              <h4><span className="docs-step-number">1</span> Start a project</h4>
+              <p>Press New project (manage_projects). Enter its name, client, manager, dates, people, milestones and how it is billed: by the hour, by milestone, a fixed fee, or not billed. A cost line is made with it, so expenses, bills, purchases and stock issues can carry the project. A budget can be drafted for it and is then approved in Budgets.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">2</span> Move it along</h4>
+              <p>A project is proposed, active, on hold or closed. Hours go on active projects only. Open it to change its state, add tasks, or mark a milestone done.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">3</span> Log hours</h4>
+              <p>Press Log hours (log_time). Pick the day, project, task and hours, and whether the client is billed for them. Send them now, or keep them and press Send for approval later. Your sign-in has to be on your employee record. A day holds up to 24 hours.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">4</span> Approve hours</h4>
+              <p>Hours to approve lists what was sent on projects you manage (approve_time). Approve them, or send them back with a reason. Nobody approves their own hours. Each approved hour costs what the person earns in HRM or Payroll. Only totals are shown, never the pay of one person.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">5</span> Bill the client</h4>
+              <p>Set rates under Rate cards: one usual rate, and one for each role that differs. Open a project and press Bill it (bill_projects). Approved billable hours, finished milestones or part of the fixed fee go on one invoice in Customers and Vendors. The same hours are never billed twice.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">6</span> Reports</h4>
+              <p>Project profit, how busy people were, work not billed yet, and overdue milestones, each as PDF or Excel.</p>
+            </div>
+
+            <h3>Who can do what</h3>
+            <p>People see the projects they are on or manage. See every project (see_all_projects) opens the rest. Money shows to people who bill or see every project. The server applies all of this each time, and a project someone may not see answers as if it does not exist. Every route takes the workspace from the signed-in session.</p>
+
+            <div className="docs-note">
+              <h4>Limits</h4>
+              <p>The page needs a connection. The cost of hours is counted in the reports and posts nothing, because Payroll already pays those people. A posted invoice stays; put a mistake right with a journal. Nothing is sent to Business Central.</p>
+            </div>
+          </article>
+        )
+
+      case 'sites':
+        return (
+          <article className="docs-article">
+            <h1>Construction sites</h1>
+            <p>Construction sites runs the materials, crew, plant, subcontractors and certificates of each site, and compares cost with the bill of quantities. A site is a project with its own stock location. It needs Projects and timesheets, Inventory and Customers and Vendors. It is its own module, priced on its own in Central Admin. A workspace gets it when it is added to its modules, or when its trial started on or after 1 January 2027; workspaces made before that see no change until they add it.</p>
+
+            <div className="docs-step">
+              <h4><span className="docs-step-number">1</span> Start a site</h4>
+              <p>Press New site (manage_sites). Enter the client, dates and people, the stock location it keeps its materials in, and the retention the client holds. Then open it and write its bill of quantities by hand or by pasting rows from Excel.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">2</span> Materials</h4>
+              <p>Ask for materials (request_materials) sends a requisition to its approvers, set under Settings, Approval Rules. The server checks again at approval. Once approved, press Send materials (record_site) to move them from a store to the site. They become a cost of the site when you press Record materials used. What is left goes back with Send materials back. A purchase number can be put on a requisition for goods that had to be bought.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">3</span> Crew</h4>
+              <p>Record crew each day: who worked, how much of the day, and on which item. A person can be on two sites in one day, up to one day in all. At the end of the month press Send a month to payroll (manage_sites). The days go to Attendance for approval, and the pay is shared between sites by days. Where HRM keeps attendance, a file to import there is downloaded instead.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">4</span> Plant</h4>
+              <p>Record plant with the hours it worked and what the site is charged for an hour. The charge goes on the site and comes off your plant costs. A meter reading can be saved to Asset custody and maintenance.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">5</span> Subcontractors</h4>
+              <p>Add a subcontract with its rates, retention and advance terms. Pay an advance, Measure work and Release retention each post a vendor bill. A measure takes the total done to date, then takes off retention and the advance being recovered.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">6</span> Certificates</h4>
+              <p>Open a site and press Make a certificate. Enter the work certified to date. An invoice is posted to the client for what is new, less retention and advance, and both show on the printed invoice. Bill an advance and Bill the retention post their own invoices.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">7</span> Site diary</h4>
+              <p>Write the diary with the weather, visitors, what happened and photos. Photos cannot be deleted.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">8</span> Reports</h4>
+              <p>Profit of each site, retention and advances held and owed, and cost against every item of the bill of quantities.</p>
+            </div>
+
+            <h3>Who can do what</h3>
+            <p>People see the sites they are on, unless they hold See every project. Asking, recording, approving and managing are separate permissions, checked on the server each time. Costs show to manage_sites only. Every route takes the workspace from the signed-in session.</p>
+
+            <div className="docs-note">
+              <h4>Limits</h4>
+              <p>The page needs a connection. Crew have to be employees first. Work billed on a certificate cannot be taken out; the next certificate or a journal corrects it. Retention and advances sit with receivables and payables until accounts are chosen for them in Settings, Accounting Links. Nothing is sent to Business Central.</p>
+            </div>
+          </article>
+        )
+
+      case 'grants':
+        return (
+          <article className="docs-article">
+            <h1>Grants and distributions</h1>
+            <p>Grants and distributions keeps each grant with its donor, budget, money received and reports, and records what was given to the people it is for. It needs Cost lines, Budgets and Customers and Vendors. It is its own module, priced on its own in Central Admin. A workspace gets it when it is added to its modules, or when its trial started on or after 1 January 2027; workspaces made before that see no change until they add it.</p>
+
+            <div className="docs-step">
+              <h4><span className="docs-step-number">1</span> Add a grant</h4>
+              <p>Press New grant (manage_grants). Enter the donor, amount, dates, whether it may be spent on anything, its tranches, the dates reports are due, and its budget. A cost line of type Grant and a budget that stops overspending are made with it. The budget is approved in Budgets.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">2</span> Restricted accounts</h4>
+              <p>Press Restricted accounts to choose the expense accounts that always have to name a grant. An expense, bill, purchase or payroll that uses one without a grant is refused.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">3</span> Money received</h4>
+              <p>Press Record money received. On an unrestricted grant it is income at once. On a restricted grant it waits in deferred income and moves to income as the grant is spent, once a day or when you press Move it now.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">4</span> Going over</h4>
+              <p>Spending that goes over a grant needs a reason and waits under requests. People with approve_grant_spend approve or refuse it, in the order set in Approval Rules.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">5</span> Beneficiaries</h4>
+              <p>Register one, or Bring in a list pasted from Excel (run_distributions).</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">6</span> Distributions</h4>
+              <p>Press Record a distribution. Choose the grant, the programme, what was given from stock or in cash, and tick who received it. Goods leave stock at their cost on that day. The register downloads with a space for each signature. A wrong one is taken back with a reason and stays in the list.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">7</span> Donor report</h4>
+              <p>Open a grant and press Donor report. It shows spending against the budget, money received, where the money stands, assets bought and distributions for the dates you choose, as PDF or Excel. Mark each report as sent to clear it from the late list.</p>
+            </div>
+
+            <h3>Who can do what</h3>
+            <p>Managing grants, running distributions and approving spending are separate permissions, checked on the server each time and again at approval. Beneficiary records show only to people with this module, and Epsilon is never given their names. Every route takes the workspace from the signed-in session.</p>
+
+            <div className="docs-note">
+              <h4>Limits</h4>
+              <p>The page needs a connection. Amounts are in the currency of the workspace. A cash distribution is one total and does not pay each person. Deferred income sits with customer deposits until an account is chosen in Settings, Accounting Links. Nothing is sent to Business Central.</p>
+            </div>
+          </article>
+        )
+
+      case 'fleet':
+        return (
+          <article className="docs-article">
+            <h1>Fleet and haulage</h1>
+            <p>Fleet and haulage keeps vehicles, drivers and their papers, trips and the cash drivers carry, fuel, and what each trip earns. It needs Assets, Asset custody and maintenance, and Customers and Vendors. It is its own module, priced on its own in Central Admin. A workspace gets it when it is added to its modules, or when its trial started on or after 1 January 2027; workspaces made before that see no change until they add it.</p>
+
+            <div className="docs-step">
+              <h4><span className="docs-step-number">1</span> Vehicles and drivers</h4>
+              <p>Add a vehicle picks an asset and adds its plate number, capacity, tank and papers with the date each runs out. Add a driver picks an employee and adds the licence. An email goes to the people who manage the fleet before a paper runs out (manage_fleet sets how many days ahead).</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">2</span> Routes and rates</h4>
+              <p>Add a route with its distance, the allowance of the driver, and the rate: for a trip, a tonne or a kilometre. A client can have a rate of its own.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">3</span> Run a trip</h4>
+              <p>Press Plan a trip (run_trips) with the vehicle, driver, route, client, cargo and waybill. Then press It has left, and It is delivered with who received it, the odometer and photos of the signed waybill.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">4</span> The cash of the driver</h4>
+              <p>Give cash records an advance, which the driver owes until the trip is settled. Settle the cash enters what was spent and brought back. Any difference stays on the driver until it is paid back, or written off by someone with manage_fleet.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">5</span> Fuel</h4>
+              <p>Log fuel (log_fuel): from your own store, bought and paid for, on a vendor bill, or from the cash the driver carries. Kilometres to a litre are worked out between two full tanks. The odometer goes to Asset custody and maintenance.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">6</span> Bill haulage</h4>
+              <p>Bill one trip, or choose all the trips of a client in a period and press Bill haulage (bill_trips). One invoice is posted in Customers and Vendors. A trip is billed once.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">7</span> Reports</h4>
+              <p>Profit by trip, vehicle and route, kilometres to a litre, and cash differences by driver.</p>
+            </div>
+
+            <h3>Who can do what</h3>
+            <p>Managing, running trips, logging fuel and billing are separate permissions, checked on the server each time. What trips earn shows to manage_fleet and bill_trips only. Every route takes the workspace from the signed-in session.</p>
+
+            <div className="docs-note">
+              <h4>Limits</h4>
+              <p>The page needs a connection, and there is no live tracking. Repairs come from Asset custody and maintenance and count in the profit of a vehicle, never in one trip. Fuel from your own store is counted in litres, so its product has to be kept in litres. Nothing is sent to Business Central.</p>
+            </div>
+          </article>
+        )
+
+      case 'farm':
+        return (
+          <article className="docs-article">
+            <h1>Farm</h1>
+            <p>Farm keeps fields and pens, crop and livestock cycles that gather their cost, and harvests that go into stock at that cost. It needs Inventory and Cost lines. It is its own module, priced on its own in Central Admin. A workspace gets it when it is added to its modules, or when its trial started on or after 1 January 2027; workspaces made before that see no change until they add it.</p>
+
+            <div className="docs-step">
+              <h4><span className="docs-step-number">1</span> Fields and pens</h4>
+              <p>Press Add a field or pen (manage_farm). Enter its kind, hectares, and the stock location it uses.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">2</span> Start a cycle</h4>
+              <p>Press Start a cycle. Choose crop, livestock or fish, where it is, its dates, and what it produces with the quantity you expect. Where it produces more than one product, say what share of the cost each carries. A cost line is made with it.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">3</span> Record inputs and hours</h4>
+              <p>Record inputs (record_farm) takes seed, fertiliser, feed or medication out of stock and puts its cost on the cycle. Animals taken from stock join the batch. Record hours adds labour and machine time at the rates in Settings. Expenses and bills tagged with the cycle join its cost too.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">4</span> Harvest</h4>
+              <p>Press Record a harvest. The goods go into stock at what the cycle has cost for that much of the expected quantity. Tick the last harvest and it takes all the cost left for that product.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">5</span> Livestock register</h4>
+              <p>Record births, deaths, moves between batches and counts. Animals moved to another batch take their share of the cost. Deaths leave it with the rest of the batch, unless someone with manage_farm writes it off as a loss.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">6</span> Close a cycle</h4>
+              <p>Press Close when nothing more will come. Cost that no harvest carried goes to production variance. It can be opened again.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">7</span> Reports</h4>
+              <p>Cost by cycle, yield a hectare, and margin by product.</p>
+            </div>
+
+            <h3>Who can do what</h3>
+            <p>Recording and managing are separate permissions, checked on the server each time. Taking back a harvest or hours needs manage_farm. Every route takes the workspace from the signed-in session.</p>
+
+            <div className="docs-note">
+              <h4>Limits</h4>
+              <p>The page needs a connection. Animals are counted by batch. Hours go on the cycle against the account under Settings, Accounting Links, Work orders and farm cycles, because Payroll already posts the pay. A harvest cannot be taken back once it was sold. Nothing is sent to Business Central.</p>
+            </div>
+          </article>
+        )
+
+      case 'manufacturing':
+        return (
+          <article className="docs-article">
+            <h1>Work orders and material planning</h1>
+            <p>Work orders and material planning keeps versions of what goes into each product, runs work orders from materials to finished goods, and plans what to make and buy. It needs Inventory. It is its own module, priced on its own in Central Admin. A workspace gets it when it is added to its modules, or when its trial started on or after 1 January 2027; workspaces made before that see no change until they add it.</p>
+
+            <div className="docs-step">
+              <h4><span className="docs-step-number">1</span> Work centres and settings</h4>
+              <p>Press New work centre (manage_boms) and set what an hour of labour and of overhead costs there. Settings holds how many days ahead to plan, and whether output waits for a quality check and where.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">2</span> Bills of materials</h4>
+              <p>Press New bill of materials. List the materials for one batch with their waste, the hours and the expected scrap. A draft can change. Put it in use and it stays as it is; make a new version from it to change anything. Bring from Inventory copies the ones written there.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">3</span> Run a work order</h4>
+              <p>Press New work order (run_work_orders), then Release it, which fixes the version and the standard cost. Issue materials takes them from stock. Using more than planned needs a reason. Hours adds labour and overhead. Return materials puts back what was not used.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">4</span> Receive output</h4>
+              <p>Receive output can be done in parts. Enter the good ones and what was scrapped, with why. The goods go into stock at what they cost so far. Tick Nothing more is coming on the last one.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">5</span> Quality check</h4>
+              <p>Where the setting is on, output waits in its own location and cannot be sold. Someone with pass_quality passes it on to its location, or fails it, which writes it off as damaged.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">6</span> Close</h4>
+              <p>Press Close. The difference between what the order took in and what its output carried goes to production variance. Someone with manage_boms can open it again.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">7</span> Plan materials</h4>
+              <p>Press Plan materials (plan_materials). It compares open sales orders and restock levels with stock, purchases on the way and open work orders, through every level of the bills of materials. Make work orders from the plan, or enter the number of the purchase you raised for the rest.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">8</span> Reports</h4>
+              <p>Actual against standard cost, cost and yield by product, and scrap by reason, for work orders closed in the dates you choose.</p>
+            </div>
+
+            <h3>Who can do what</h3>
+            <p>Writing bills of materials, running work orders, passing quality and planning are separate permissions, checked on the server each time. Costs show to manage_boms and plan_materials only. Every route takes the workspace from the signed-in session.</p>
+
+            <div className="docs-note">
+              <h4>Limits</h4>
+              <p>The page needs a connection. Purchases are raised in Purchase. A bill of materials brought here is changed here from then on. Output that was sold cannot be taken back. Nothing is sent to Business Central.</p>
             </div>
           </article>
         )

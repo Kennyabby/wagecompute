@@ -5,7 +5,7 @@ import { BiSolidDashboard, BiMenu } from "react-icons/bi";
 import { BsTable } from "react-icons/bs";
 import { FaUsers, FaHotel, FaBoxes, FaHandshake, FaUserTie } from "react-icons/fa";
 import { SiPayloadcms } from "react-icons/si";
-import { MdInventory, MdClose, MdSubject, MdDeliveryDining, MdLogout, MdInsights, MdChevronLeft, MdChevronRight, MdPointOfSale, MdOutlineSpaceDashboard, MdPersonOutline, MdOutlineFactCheck, MdOutlineEventAvailable, MdOutlinePayments, MdOutlineAccountBalanceWallet, MdOutlineCalculate, MdOutlineListAlt, MdOutlineAdminPanelSettings, MdOutlineBadge, MdOutlineSchedule, MdOutlineReceiptLong, MdOutlineAccountBalance, MdOutlineDescription, MdOutlineHistory, MdOutlineSync, MdOutlineLink, MdOutlineBookmarks, MdOutlineSell, MdOutlineAssignmentReturn, MdOutlineHotel, MdOutlineSoupKitchen, MdOutlineMedication, MdOutlineLocalGasStation, MdOutlinePriceCheck, MdOutlineEventRepeat, MdOutlineLocalShipping, MdOutlineLabel, MdOutlineSavings, MdOutlineBuildCircle } from "react-icons/md";
+import { MdInventory, MdClose, MdSubject, MdDeliveryDining, MdLogout, MdInsights, MdChevronLeft, MdChevronRight, MdPointOfSale, MdOutlineSpaceDashboard, MdPersonOutline, MdOutlineFactCheck, MdOutlineEventAvailable, MdOutlinePayments, MdOutlineAccountBalanceWallet, MdOutlineCalculate, MdOutlineListAlt, MdOutlineAdminPanelSettings, MdOutlineBadge, MdOutlineSchedule, MdOutlineReceiptLong, MdOutlineAccountBalance, MdOutlineDescription, MdOutlineHistory, MdOutlineSync, MdOutlineLink, MdOutlineBookmarks, MdOutlineSell, MdOutlineAssignmentReturn, MdOutlineHotel, MdOutlineSoupKitchen, MdOutlineMedication, MdOutlineLocalGasStation, MdOutlinePriceCheck, MdOutlineEventRepeat, MdOutlineLocalShipping, MdOutlineLabel, MdOutlineSavings, MdOutlineBuildCircle, MdOutlineWorkOutline, MdOutlineConstruction, MdOutlineVolunteerActivism, MdOutlineFireTruck, MdOutlineAgriculture, MdOutlinePrecisionManufacturing } from "react-icons/md";
 import { GiPayMoney, GiPlayerTime, GiBuyCard, GiExpense } from "react-icons/gi";
 import { RiSettings2Fill } from "react-icons/ri";
 import { TbReportMoney } from "react-icons/tb";
@@ -48,6 +48,7 @@ const BC_ICONS = {
 const NAV_GROUPS = [
     ['', ['dashboard']],
     ['Selling', ['pos', 'forecourt', 'kitchen', 'delivery', 'sales', 'front-office', 'accommodations', 'folios', 'price-lists', 'returns', 'controlled', 'recurring-billing', 'delivery-runs']],
+    ['Projects and operations', ['projects', 'sites', 'manufacturing', 'farm', 'fleet', 'grants']],
     ['Stock and spending', ['inventory', 'purchase', 'landed-cost', 'expenses', 'assets', 'asset-care']],
     ['People', ['employees', 'departments', 'positions', 'attendance', 'payroll', 'hrm']],
     ['Accounts', ['journals', 'cost-lines', 'budgets', 'business-partners']],
@@ -526,6 +527,43 @@ const SideNav = () => {
             label: 'Asset custody and maintenance',
             meta: 'Who has it, meters and services',
             icon: MdOutlineBuildCircle,
+        },
+        hasModuleAccess('projects') && {
+            name: 'projects',
+            label: 'Projects',
+            meta: 'Tasks, hours and billing',
+            icon: MdOutlineWorkOutline,
+        },
+        // Someone who only approves requisitions, or grant spending, gets in for that.
+        (enabledModules || []).includes('sites') && ['sites', 'approve_requisition'].some(hasPermission) && {
+            name: 'sites',
+            label: 'Construction sites',
+            meta: 'Materials, crew, plant and certificates',
+            icon: MdOutlineConstruction,
+        },
+        (enabledModules || []).includes('grants') && ['grants', 'approve_grant_spend'].some(hasPermission) && {
+            name: 'grants',
+            label: 'Grants and distributions',
+            meta: 'Donors, funds and beneficiaries',
+            icon: MdOutlineVolunteerActivism,
+        },
+        hasModuleAccess('fleet') && {
+            name: 'fleet',
+            label: 'Fleet and haulage',
+            meta: 'Vehicles, trips and fuel',
+            icon: MdOutlineFireTruck,
+        },
+        hasModuleAccess('farm') && {
+            name: 'farm',
+            label: 'Farm',
+            meta: 'Cycles, harvests and livestock',
+            icon: MdOutlineAgriculture,
+        },
+        hasModuleAccess('manufacturing') && {
+            name: 'manufacturing',
+            label: 'Work orders',
+            meta: 'Bills of materials and planning',
+            icon: MdOutlinePrecisionManufacturing,
         },
         hasModuleAccess('controlled') && {
             name: 'controlled',

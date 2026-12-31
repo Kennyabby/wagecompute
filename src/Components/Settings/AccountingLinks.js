@@ -20,6 +20,12 @@ const GROUPS = [
     ['forecourt', 'Forecourt', 'Fuel gained or lost in the tanks, once its reconciliation is approved', [['varianceAccount', 'Wet Stock Variance']], 'forecourt'],
     ['returns', 'Returns, loyalty and vouchers', 'Refunds, what vouchers and points still owe, and the value of points given', [['refundAccount', 'Refunds'], ['voucherLiabilityAccount', 'Voucher Liability'], ['loyaltyAccount', 'Loyalty Points Given'], ['pointsLiabilityAccount', 'Loyalty Points Owed']], 'returns'],
     ['assets', 'Assets', 'Register, depreciation, and disposal links', [['fixedAssetAccount', 'Fixed Asset Account'], ['accumulatedDepreciationAccount', 'Accumulated Depreciation'], ['depreciationExpenseAccount', 'Depreciation Expense'], ['payableAccount', 'Asset Payable'], ['disposalGainAccount', 'Disposal Gain'], ['disposalLossAccount', 'Disposal Loss'], ['maintenanceAccount', 'Repairs and Maintenance, parts used']]],
+    ['projects', 'Projects', 'What clients are billed for hours, milestones and fixed fees', [['revenueAccount', 'Project Revenue']], 'projects'],
+    ['sites', 'Construction sites', 'Certificates, materials used, subcontracts and plant. Retention and advances sit with receivables and payables until they have accounts of their own', [['revenueAccount', 'Contract Revenue'], ['materialsAccount', 'Materials Used'], ['subcontractAccount', 'Subcontract Work'], ['plantHireAccount', 'Plant Charged to Sites'], ['plantRecoveryAccount', 'Plant Recovered'], ['retentionReceivableAccount', 'Retention Held by Clients'], ['retentionPayableAccount', 'Retention We Hold'], ['advanceReceivedAccount', 'Advances from Clients'], ['advancePaidAccount', 'Advances to Subcontractors']], 'sites'],
+    ['grants', 'Grants', 'Money received that is not spent yet, grant income, and what is given to beneficiaries', [['deferredIncomeAccount', 'Deferred Income'], ['incomeAccount', 'Grant Income'], ['distributionAccount', 'Distributions']], 'grants'],
+    ['fleet', 'Fleet', 'Haulage, fuel, costs on the road, and cash drivers carry', [['revenueAccount', 'Haulage Revenue'], ['fuelAccount', 'Fuel'], ['tripCostAccount', 'Trip Costs'], ['driverAdvanceAccount', 'Cash with Drivers']], 'fleet'],
+    ['making', 'Work orders and farm cycles', 'Labour and overhead put into goods come off these, because payroll and expenses posted them already', [['labourAccount', 'Labour Put into Goods'], ['overheadAccount', 'Overhead Put into Goods']], ['manufacturing', 'farm']],
+    ['farm', 'Farm', 'Animals that died and were written off', [['lossAccount', 'Livestock Losses']], 'farm'],
 ]
 
 // One row per payment method, sales point, category, room or space.
@@ -88,7 +94,7 @@ const AccountingLinks = ({ mappings, accounts, loading, saving, onRefresh, onSav
     // A group tied to a module (the fifth item) shows only where the
     // workspace has that module.
     const { enabledModules } = useContext(ContextProvider)
-    const groups = GROUPS.filter(([, , , , module]) => !module || (enabledModules || []).includes(module))
+    const groups = GROUPS.filter(([, , , , module]) => !module || [].concat(module).some((key) => (enabledModules || []).includes(key)))
     const modules = mappings?.modules || {}
     return (
         <>
