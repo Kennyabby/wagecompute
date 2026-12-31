@@ -28,6 +28,7 @@ const WORDS = {
     pricing: 'sales prices below the floor',
     refund: 'refunds on returns',
     rateoverride: 'reservation rate changes',
+    wetstock: 'wet stock variances',
     accomodation: 'accommodation',
 }
 
@@ -63,6 +64,9 @@ const NAMES = {
     override_rate: 'Ask for a rate other than the plan on a reservation',
     kitchen_display: 'Use the kitchen display: start, finish and serve tickets',
     manage_recipes: 'Set recipes and kitchen stations, and see dish costs',
+    manage_forecourt: 'Set up Forecourt: tanks, pumps, nozzles, fuel prices, fleet vehicles and corrected readings',
+    record_meters: 'Open and close forecourt shifts with meter readings, record pump tests and ring up metered fuel',
+    record_dips: 'Record tank dips and deliveries, and send wet stock for approval',
     sell_controlled: 'Sell controlled products at the till, with the prescription',
     manage_controlled: 'Mark controlled products and set register classes',
 }

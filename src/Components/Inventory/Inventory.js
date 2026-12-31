@@ -325,6 +325,7 @@ const Inventory = () => {
             return inPage(() => { const order = (snap.transfers || []).find((o) => o.transferNo === line.transferNo); setTab('transfers'); setTrView(order ? 'orders' : 'earlier'); if (order) setTOpen(order._id); else setDocRef({ kind: 'transfers', ref: line.transferNo, day: line.postingDate }) })
         }
         if (line.source === 'ProductionOrders' && (ref || line.productionOrderId)) return inPage(() => { setTab('production'); setDamageStart(null); setDocRef({ kind: 'order', ref, id: line.productionOrderId, day: line.postingDate }) })
+        if (line.source === 'WetStockRecons' && ref) return outside('forecourt', 'Forecourt', { recon: ref })
         if (line.source === 'DamageLossNotes' && ref) return inPage(() => { setTab('production'); setDamageStart(null); setDocRef({ kind: 'note', ref, day: line.postingDate }) })
         if (/^TRF-/i.test(ref)) {
             if (!seesTransfers) return tell('This line came from a transfer. You need access to transfer orders on Team Access to open it.')

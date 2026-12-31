@@ -26,6 +26,7 @@ export const MODULE_PAGES = [
     { key: 'returns', label: 'Returns', modules: ['returns'] },
     { key: 'front-office', label: 'Front office', modules: ['front-office'] },
     { key: 'kitchen', label: 'Kitchen', modules: ['kitchen'] },
+    { key: 'forecourt', label: 'Forecourt', modules: ['forecourt'] },
     { key: 'controlled', label: 'Controlled products', modules: ['controlled'] },
     { key: 'purchase', label: 'Purchases', modules: ['purchase'] },
     { key: 'expenses', label: 'Expenses', modules: ['expenses'] },

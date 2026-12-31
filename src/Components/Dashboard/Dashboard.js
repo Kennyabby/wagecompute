@@ -31,6 +31,7 @@ import Returns from '../Returns/Returns'
 import FrontOffice from '../FrontOffice/FrontOffice'
 import Kitchen from '../Kitchen/Kitchen'
 import Controlled from '../Controlled/Controlled'
+import Forecourt from '../Forecourt/Forecourt'
 import { Button, Card, Loading, Paged } from '../Shared/ui/kit'
 import { getLedgerSetupStatus } from './moduleSetup'
 import SubscriptionBanner from './SubscriptionBanner'
@@ -213,6 +214,8 @@ const Dashboard = ()=>{
                 setView(guardPage(path, <FrontOffice/>))
             }else if (path === 'kitchen' && may('kitchen')){
                 setView(guardPage(path, <Kitchen/>))
+            }else if (path === 'forecourt' && may('forecourt')){
+                setView(guardPage(path, <Forecourt/>))
             }else if (path === 'controlled' && may('controlled')){
                 setView(guardPage(path, <Controlled/>))
             }else if (path === 'settings' && may('settings')){

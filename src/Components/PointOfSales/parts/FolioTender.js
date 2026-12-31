@@ -1,6 +1,7 @@
 import { useContext, useEffect, useRef, useState } from 'react'
 import ContextProvider from '../../../Resources/ContextProvider'
 import { Button, Field, Notice } from '../../Shared/ui/kit'
+import useFleetVehicles from '../../Shared/useFleetVehicles'
 
 /**
  * Charge to folio, on the till's payment screen.
@@ -17,7 +18,11 @@ import { Button, Field, Notice } from '../../Shared/ui/kit'
  * The charge goes with the payment in the till's queue and is checked by
  * the server when it arrives, as any other.
  *
- * value: { folioNo, holderName, holderRef, available, amount } or null.
+ * A fleet account (Forecourt, Fleet) also asks which vehicle is filling up,
+ * and which of its drivers. A plate typed in the search finds its folio.
+ *
+ * value: { folioNo, holderName, holderRef, available, amount, needsVehicle,
+ * vehicleId, driver } or null.
  */
 const FolioTender = ({ wrh, remaining, value, onChange }) => {
     const { server, fetchServer, company, companyRecord } = useContext(ContextProvider)
@@ -28,6 +33,13 @@ const FolioTender = ({ wrh, remaining, value, onChange }) => {
     const [found, setFound] = useState(null)
     const [problem, setProblem] = useState('')
     const turn = useRef(0)
+    const fleet = useFleetVehicles()
+    // The folio of a plate, once enough of it is typed to mean one.
+    const wanted = (() => {
+        const typed = search.trim().toLowerCase()
+        const plates = typed.length > 2 ? fleet.filter((v) => v.plate.toLowerCase().includes(typed)) : []
+        return plates.length && plates.every((v) => v.folioNo === plates[0].folioNo) ? plates[0].folioNo : search
+    })()
     const money = (n) => `₦${Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 
     useEffect(() => {
@@ -39,7 +51,7 @@ const FolioTender = ({ wrh, remaining, value, onChange }) => {
                 let kept = null
                 try { kept = JSON.parse(window.localStorage.getItem(cacheKey) || 'null') } catch (e) { kept = null }
                 if (!kept?.folios) return false
-                const words = search.trim().toLowerCase()
+                const words = wanted.trim().toLowerCase()
                 setSaved(kept.at)
                 setProblem('')
                 setFound(kept.folios.filter((folio) => !words || [folio.folioNo, folio.holderName, folio.holderRef].some((v) => String(v || '').toLowerCase().includes(words))))
@@ -49,7 +61,7 @@ const FolioTender = ({ wrh, remaining, value, onChange }) => {
                 if (!fromSaved()) setProblem('Finding a folio needs a connection the first time at this till. Take another payment method, or try again once online.')
                 return
             }
-            const resp = await fetchServer('POST', { search, salesPoint: wrh }, 'folios/lookup', server)
+            const resp = await fetchServer('POST', { search: wanted, salesPoint: wrh }, 'folios/lookup', server)
             if (turn.current !== mine) return
             if (resp?.err || !resp?.ok) {
                 // A dropped connection falls back on the saved list; a refusal does not.
@@ -66,15 +78,20 @@ const FolioTender = ({ wrh, remaining, value, onChange }) => {
             }
         }, 250)
         return () => clearTimeout(wait)
-    }, [open, search, wrh]) // eslint-disable-line react-hooks/exhaustive-deps
+    }, [open, wanted, wrh]) // eslint-disable-line react-hooks/exhaustive-deps
 
     const pick = (folio) => {
         const room = folio.available === null ? remaining : Math.min(remaining, folio.available)
-        onChange({ ...folio, amount: room > 0 ? String(Math.round(room * 100) / 100) : '' })
+        const vehicles = fleet.filter((v) => v.folioNo === folio.folioNo)
+        const typed = search.trim().toLowerCase()
+        const plate = typed.length > 2 ? vehicles.find((v) => v.plate.toLowerCase().includes(typed)) : null
+        onChange({ ...folio, ...(vehicles.length ? { needsVehicle: true, vehicleId: plate?.vehicleId || '', needsDriver: !!plate?.drivers.length, driver: '' } : {}), amount: room > 0 ? String(Math.round(room * 100) / 100) : '' })
         setOpen(false)
     }
 
     if (value) {
+        const vehicles = value.needsVehicle ? fleet.filter((v) => v.folioNo === value.folioNo) : []
+        const vehicle = vehicles.find((v) => v.vehicleId === value.vehicleId)
         const over = value.available !== null && Number(value.amount) > value.available + 0.005
         return (
             <div className='till-folio'>
@@ -85,6 +102,22 @@ const FolioTender = ({ wrh, remaining, value, onChange }) => {
                 <Field label='Amount charged to the folio' hint={value.available === null ? 'This folio has no limit.' : `${money(value.available)} is left of its limit.`}>
                     <input type='number' inputMode='decimal' min='0' step='0.01' value={value.amount} onChange={(e) => onChange({ ...value, amount: e.target.value })} />
                 </Field>
+                {value.needsVehicle ? (
+                    <Field label='Vehicle'>
+                        <select value={value.vehicleId} onChange={(e) => onChange({ ...value, vehicleId: e.target.value, driver: '', needsDriver: !!vehicles.find((v) => v.vehicleId === e.target.value)?.drivers.length })}>
+                            <option value=''>Choose the vehicle</option>
+                            {vehicles.map((v) => <option key={v.vehicleId} value={v.vehicleId}>{v.plate}</option>)}
+                        </select>
+                    </Field>
+                ) : null}
+                {vehicle?.drivers.length ? (
+                    <Field label='Driver'>
+                        <select value={value.driver} onChange={(e) => onChange({ ...value, driver: e.target.value })}>
+                            <option value=''>Choose the driver</option>
+                            {vehicle.drivers.map((d) => <option key={d} value={d}>{d}</option>)}
+                        </select>
+                    </Field>
+                ) : null}
                 {over ? <Notice tone='bad'>That is more than is left on the folio's limit.</Notice> : null}
             </div>
         )

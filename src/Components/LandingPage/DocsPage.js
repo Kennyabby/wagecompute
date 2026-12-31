@@ -78,6 +78,7 @@ const DocsPage = () => {
         { id: 'front-office', title: 'Hotel front office' },
         { id: 'kitchen', title: 'Kitchen display and recipes' },
         { id: 'controlled', title: 'Controlled products' },
+        { id: 'forecourt', title: 'Forecourt' },
       ]
     }
   ]
@@ -694,6 +695,51 @@ const DocsPage = () => {
             <div className="docs-note">
               <h4>Not yet</h4>
               <p>Batches and expiry are not part of this module. Nothing new is sent to Business Central. Epsilon reads the register, within your own access.</p>
+            </div>
+          </article>
+        )
+
+      case 'forecourt':
+        return (
+          <article className="docs-article">
+            <h1>Forecourt</h1>
+            <p>Forecourt runs a fuel station: the meters of each nozzle, the dips of each tank, deliveries, prices, and what they say was sold. It is its own module, priced on its own in Central Admin, and needs POS and Inventory. A workspace gets it when it is added to its modules, or when its trial started on or after 1 January 2027; workspaces made before that see no change until they add it.</p>
+
+            <div className="docs-step">
+              <h4><span className="docs-step-number">1</span> Set it up</h4>
+              <p>On Setup (Set up Forecourt; manage_forecourt), add each tank with its fuel, the place in Inventory whose stock it holds, its capacity and its calibration table (one row a line, the dip then the litres; a dip between two rows is worked out from them). Use the place the till sells the fuel from, and a product whose stock unit is the litre. A tank with no table takes litres directly. Then add the pumps, then the nozzles, each with its pump, its tank and what its meter reads now. Once a tank has nozzles or dips its fuel and place stay as they are. Tanks, pumps and nozzles are stopped, never deleted. Set the meter is for one that was replaced or reset: it changes the reading and counts no litres.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">2</span> Shifts</h4>
+              <p>The attendant starts their usual POS session at the till. Then someone with record_meters presses Open a shift, picks the attendant and ticks their nozzles, with the reading of each. A nozzle is on one open shift at a time. If a meter moved since it was last read, only someone with Set up Forecourt can open the shift, with the reason. Pump tests are recorded on the shift as they happen, with the litres poured back, by someone other than the attendant (unless the attendant has Set up Forecourt). Close shift needs a reading for every nozzle. Litres sold are the difference of the readings less the tests, at the price of the moment. A meter that starts again from 0 is closed by ticking Rolled over, if its highest number is set. A closing reading typed wrongly can be corrected with a reason until the nozzle is read again, its tank is dipped or its fuel is rung up; the old reading stays in the history.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">3</span> Against the till</h4>
+              <p>A closed shift shows the litres by the meters beside the litres on the attendant&apos;s orders for that business day. Ring up the difference puts the missing litres on one completed cash order in the attendant&apos;s own session, at the prices they were sold at, and takes them out of stock at the tank&apos;s place. What the attendant owes then shows in the count when the session ends, with no second ledger. It is done once for a shift; if that order is cancelled at the till it can be done again. It needs the session still open and enough stock at the place. Expected cash is the value by the meters, less cards, transfers, vouchers, points, folios and fleet accounts, discounts and orders not paid. While the session is open it is shown only to people who may see open session sales, as at the till.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">4</span> Dips and deliveries</h4>
+              <p>Record a dip (record_dips) saves the level of a tank, and reads the meters selling from it at that moment. For a delivery, press Start a delivery and dip before unloading, then Second dip when it is done. Give the purchase number and the litres of it that went into this tank. The goods must be received in Purchase first; until then the delivery says Needs its purchase and can be linked later. One purchase can be split over several tanks, never past what it received. The delivery shows the litres by the dips, with what the nozzles sold meanwhile added back, and how much the purchase is short.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">5</span> Wet stock</h4>
+              <p>On Wet stock, press a tank to reconcile it up to its last dip: the opening dip, plus deliveries, less what the meters sold, against the closing dip. The next one starts where the last ended. The tolerance is a percentage of the litres sold with a least number of litres, both set under Setup; a variance outside it needs an explanation. Every variance goes to Settings, Approval Rules, Forecourt, Wet stock variances (approve_wetstock). Nobody approves their own below the final rank. At the final rank the variance goes into or out of stock at the tank&apos;s place on the day of the closing dip, and posts between inventory and the account chosen under Settings, Accounting Links, Forecourt (Inventory Adjustment unless changed). A closed accounting period refuses it. One turned down can be sent again.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">6</span> Prices</h4>
+              <p>Change a price (manage_forecourt) takes effect when it is saved. Every meter selling that fuel is read as part of the change, so litres before it stay at the old price and litres after it are at the new one. It becomes the selling price of the product, so the tills use it once they load prices again. Every change is kept with its date, readings and who made it.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">7</span> Fleet</h4>
+              <p>Fleet accounts are folios, so this part needs Folios. Open the customer a folio, then on Fleet (manage_forecourt) add its vehicles, with drivers and a limit a month for each. From then on every charge on that folio at the till names a vehicle, and a driver where it has any; the till finds the folio by its plate number too. The server checks the vehicle, the driver and what is left of the month&apos;s limit when the payment arrives, on top of the folio&apos;s own limit, and keeps a refused payment for review. A cancelled order gives its amount back. Statement of an account downloads the fills of the month, by vehicle and driver, as a PDF.</p>
+            </div>
+
+            <h3>Who can do what</h3>
+            <p>Each feature needs its own permission in Team Access, checked on the server each time: Forecourt to see the page; Set up Forecourt; record meter readings; record dips and deliveries; approve wet stock variances. Someone who only approves is sent the requests and nothing else. The till is sent only plates, drivers and folio numbers, and only for people with Charge to folio. Workspace admins and holders of all have every permission, as in every module. Every route takes the workspace from the signed-in session, and none of these records can be read or written through the general record routes.</p>
+
+            <div className="docs-note">
+              <h4>Not yet</h4>
+              <p>Fleet statements are not sent by themselves each month; that comes with Recurring billing. The page needs a connection; the till keeps selling offline as before. Price changes are not scheduled ahead, because the meters have to be read at the change. Nothing new is sent to Business Central. Epsilon reads tanks, shifts, deliveries, wet stock and prices, within your own access, and never gives expected cash.</p>
             </div>
           </article>
         )

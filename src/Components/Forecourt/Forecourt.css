@@ -1,0 +1,32 @@
+/* The Forecourt page. The rest comes from Shared/ui/kit.css. */
+
+.ux.fc { min-height: 100%; padding: 20px 24px 88px; background: var(--brand-bg-soft); }
+.ux .fc-inline { display: inline; width: auto; color: var(--brand-secondary); }
+.ux .fc-sub { display: block; color: var(--ux-muted); overflow-wrap: anywhere; }
+.ux .fc-actions { white-space: nowrap; text-align: right; }
+.ux .fc-actions .ux-btn + .ux-btn { margin-left: 6px; }
+.ux .fc-asked td { background: var(--color-warning-bg); }
+.ux .fc-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.ux .fc-pad { padding: 12px 16px; }
+.ux .fc-stats { margin: 0 16px 12px; }
+.ux .fc-section { display: grid; gap: 12px; margin-top: 24px; }
+.ux .fc-history { margin: 0; padding-left: 18px; }
+.ux .fc-history li { margin: 4px 0; overflow-wrap: anywhere; }
+
+.ux .fc-form { display: grid; gap: 14px; }
+.ux .fc-fieldset { display: grid; gap: 10px; margin: 0; padding: 12px; border: 1px solid var(--gray-200); border-radius: 8px; }
+.ux .fc-reading { display: grid; gap: 6px; }
+.ux .fc-facts { display: grid; margin: 0; }
+.ux .fc-facts > div { display: flex; justify-content: space-between; gap: 16px; padding: 8px 0; border-bottom: 1px solid var(--gray-200); }
+.ux .fc-facts dt { min-width: 0; overflow-wrap: anywhere; }
+.ux .fc-facts dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+
+/* The menu button sits over the top left corner at these widths. */
+@media (max-width: 1024px) {
+    .ux.fc { padding-top: 14px; }
+    .ux.fc > .ux-head .ux-head-text { min-height: 44px; padding-left: 56px; }
+}
+@media (max-width: 640px) {
+    .ux.fc { padding: 12px 12px 88px; }
+    .ux .fc-actions { text-align: left; white-space: normal; }
+}

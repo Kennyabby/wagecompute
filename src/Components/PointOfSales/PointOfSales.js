@@ -3582,7 +3582,7 @@ const PointOfSales = () => {
             receipts,
             salesPosts,
             status: 'completed',
-            ...(folioAmount > 0 ? { folioAsk: { folioNo: folioTender.folioNo, amount: folioAmount } } : {}),
+            ...(folioAmount > 0 ? { folioAsk: { folioNo: folioTender.folioNo, amount: folioAmount, ...(folioTender.vehicleId ? { vehicleId: folioTender.vehicleId, driver: folioTender.driver || '' } : {}) } } : {}),
             ...(voucherAmount > 0 ? { voucherAsk: { code: voucherTender.code, amount: voucherAmount } } : {}),
             ...(loyaltyTender ? { loyaltyAsk: { accountNo: loyaltyTender.accountNo, points: pointsUsed } } : {}),
         };
@@ -5383,6 +5383,10 @@ const PaymentModal = ({
         }
         if (folioTender && !(folioPart > 0)) {
             setProblem(`Enter the amount charged to folio ${folioTender.folioNo}, or remove it.`)
+            return
+        }
+        if (folioTender?.needsVehicle && (!folioTender.vehicleId || (folioTender.needsDriver && !folioTender.driver))) {
+            setProblem(`Folio ${folioTender.folioNo} is a fleet account. Choose the ${folioTender.vehicleId ? 'driver' : 'vehicle'}, or remove the folio.`)
             return
         }
         if (folioTender && folioTender.available !== null && folioPart > folioTender.available + 0.005) {

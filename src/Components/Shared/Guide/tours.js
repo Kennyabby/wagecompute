@@ -30,7 +30,7 @@ export const AREA_NAMES = {
     departments: 'Departments', positions: 'Positions', attendance: 'Attendance', payroll: 'Payroll',
     hrm: 'HRM', inventory: 'Inventory', assets: 'Assets', sales: 'Sales',
     'business-partners': 'Customers & Vendors', pos: 'Point of Sale', delivery: 'Order Delivery',
-    accommodations: 'Accommodation', folios: 'Folios', 'price-lists': 'Price lists', returns: 'Returns', 'front-office': 'Hotel front office', kitchen: 'Kitchen', controlled: 'Controlled products', purchase: 'Purchases', expenses: 'Expenses',
+    accommodations: 'Accommodation', folios: 'Folios', 'price-lists': 'Price lists', returns: 'Returns', 'front-office': 'Hotel front office', kitchen: 'Kitchen', controlled: 'Controlled products', forecourt: 'Forecourt', purchase: 'Purchases', expenses: 'Expenses',
     'business-central': 'Business Central', settings: 'Settings', setup: 'Getting set up',
     'hrm-me': 'My HR', 'hrm-employees': 'HRM Employees', 'hrm-lists': 'HR lists', 'hrm-attendance': 'HRM Attendance',
     'hrm-approvals': 'HRM Approvals', 'hrm-leave': 'Leave', 'hrm-payroll': 'HRM Payroll', 'hrm-loans': 'Loans',
@@ -675,6 +675,7 @@ export const TOURS = {
             { target: button('Take payment'), section: 'Order screen', title: 'Take payment', body: 'Press Take payment when the customer is ready to pay.' },
             { target: '[aria-label="Payment method"]', section: 'Payment', title: 'Paid by', body: 'Press each payment method the customer used and type its amount. One bill can be split across several methods.' },
             { target: button('Charge to folio'), section: 'Payment', rev: 2, title: 'Charge to folio', body: 'Where your workspace has Folios and you may charge them, press Charge to folio, find the guest, patient or tab by folio number, name or room, and pick it. Part or all of the bill goes on the folio and the rest can be paid any other way. A folio at its limit cannot be picked, and the server checks the folio again when you record the payment. Offline, it searches the folios this till last loaded, and the server checks the charge when the payment reaches it.' },
+            { title: 'Fleet accounts', body: 'Where your workspace has Forecourt, a folio with vehicles asks which vehicle is filling up, and which of its drivers. You can type the plate number in Find the folio. The server refuses a vehicle over its limit for the month and keeps the payment for review.' },
             { title: 'Controlled products', body: 'Where your workspace has Controlled products, adding a controlled product asks for the prescription number and prescriber, once per line, and both go on the controlled register. Without Sell controlled products the till refuses it, and the server refuses the order too.' },
             { title: 'Dishes made from a recipe', body: 'Where your workspace has Kitchen display and recipes, a dish with a recipe is not refused for having none of the dish in stock and shows no stock count. When the sale reaches the server, its ingredients are taken out instead.' },
             { target: button('Pay with a voucher'), section: 'Payment', title: 'Pay with a voucher', body: 'Where your workspace has Returns, loyalty and vouchers, press Pay with a voucher, type the code from the slip and press Check the voucher. What is left on it shows, and you can lower the amount it pays. The server takes it off the voucher when the payment is recorded.' },
@@ -801,6 +802,21 @@ export const TOURS = {
             { target: button('Change the rate', 'body'), section: 'A reservation', data: true, title: 'Change the rate', body: 'A rate different from the plan waits for the approvers in Settings, Approval Rules, Hotel front office. Nobody approves their own change.' },
             { target: button('Night audit'), title: 'Night audit', body: 'At the end of the business day press Night audit. It lists arrivals and departures still pending, posts each in-house night to the folios and moves the business day on.' },
             { target: button('Check out', 'body'), section: 'A reservation', data: true, title: 'Check out', body: 'Press Check out, split what is owed between the payments and, for a company booking, the company invoice, then press Settle and check out. Press Download the bill for the PDF.' },
+            guideButton,
+        ],
+    },
+
+    forecourt: {
+        version: 1,
+        steps: [
+            { title: 'Forecourt', body: 'The pumps by their meters, the tanks by their dips, and what the two say about each other. Attendants keep selling at the till as before.' },
+            { target: { text: '', within: '.mainview', kind: '[role=tablist]' }, title: 'The tabs', body: 'Shifts holds the meter readings of each attendant. Tanks and dips holds the levels and deliveries. Wet stock compares them. Prices keeps every price change. With Set up Forecourt you also see Fleet and Setup.' },
+            { title: 'Set it up in this order', body: '1. Add each tank with its fuel, its place in Inventory, how much it holds and its calibration table.\n2. Add the pumps.\n3. Add the nozzles with what each meter reads now.\n4. Record a first dip of each tank. Reconciliation starts from it.' },
+            { target: button('Open a shift'), title: 'Open a shift', body: 'The attendant starts their POS session at the till first. Then press Open a shift, pick them, tick their nozzles and check each reading. If a meter moved since it was last read, someone with Set up Forecourt opens the shift and says why.' },
+            { title: 'Close it and check the till', body: 'Press the shift number, record any pump test, then press Close shift and enter each reading. The shift then shows the litres the till did not ring up. Ring up the difference puts them on one cash order in the attendant\u2019s session, so they are in what the attendant counts at the end.' },
+            { title: 'Deliveries', body: 'On Tanks and dips, press Start a delivery and dip before unloading. Press Second dip when it is done, and give the purchase number and litres. The goods must be received in Purchase first; you can link the purchase later.' },
+            { title: 'Wet stock', body: 'On Wet stock, press a tank to compare its last dip with the opening dip, the deliveries and the meters. A variance outside the tolerance needs an explanation. Stock changes only when it is approved.' },
+            { title: 'Prices', body: 'On Prices, press Change a price. Every meter selling that fuel is read as the price changes, so the litres before it stay at the old price.' },
             guideButton,
         ],
     },
@@ -1033,7 +1049,7 @@ export const TOURS = {
                 { title: 'Change what someone may do', body: 'Open a person in the list to change their permissions, turn Epsilon on for them, or stop them signing in. Every change is kept in Change history.' },
             ]),
             ...inSection('Approval Rules', [
-                { target: heading('Approval Rules'), rev: 5, title: 'Approval Rules', body: 'Who approves what, per module: sales, accommodation, purchase, expenses, attendance, inventory and assets, folio line corrections where the workspace has Folios, Sales prices below the floor where it has Price lists, refunds on returns where it has Returns, loyalty and vouchers, and room rate changes where it has Hotel front office.' },
+                { target: heading('Approval Rules'), rev: 6, title: 'Approval Rules', body: 'Who approves what, per module: sales, accommodation, purchase, expenses, attendance, inventory and assets, folio line corrections where the workspace has Folios, Sales prices below the floor where it has Price lists, refunds on returns where it has Returns, loyalty and vouchers, room rate changes where it has Hotel front office, and wet stock variances where it has Forecourt.' },
                 { title: 'Set up approvals for a module', body: '1. Press the module.\n2. Add the approvers and give each a rank.\n3. Set the final rank: a record is fully approved once someone at that rank signs it.\n4. Choose which sections each approver covers, then save.' },
             ]),
             ...inSection('Two-step sign-in', [

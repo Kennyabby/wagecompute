@@ -55,3 +55,25 @@ describe('Charge to folio on the till', () => {
         expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ folioNo: 'FOL-000001' }))
     })
 })
+
+describe('Fleet accounts on the till', () => {
+    it('asks for the vehicle and its driver, and finds the folio by plate', async () => {
+        window.localStorage.clear()
+        const fetchServer = jest.fn(async (method, body, path) => (path === 'forecourt/fleet/till'
+            ? { ok: true, vehicles: [{ vehicleId: 'v1', plate: 'LAG 123', folioNo: 'FOL-9', drivers: ['Musa'] }] }
+            : { ok: true, folios: [{ folioNo: 'FOL-9', holderName: 'Haulage', holderRef: '', balance: 0, available: null }] }))
+        const onChange = jest.fn()
+        const draw = (value) => <ContextProvider.Provider value={{ fetchServer, server: 's', enabledModules: ['forecourt'] }}><FolioTender wrh='Bar' remaining={500} value={value} onChange={onChange} /></ContextProvider.Provider>
+        const { rerender } = render(draw(null))
+        await waitFor(() => expect(window.localStorage.getItem('fleet::')).toContain('LAG 123'))
+        fireEvent.click(screen.getByRole('button', { name: 'Charge to folio' }))
+        fireEvent.change(screen.getByLabelText('Find the folio'), { target: { value: 'lag 1' } })
+        await waitFor(() => expect(fetchServer).toHaveBeenCalledWith('POST', { search: 'FOL-9', salesPoint: 'Bar' }, 'folios/lookup', 's'))
+        fireEvent.click(await screen.findByRole('button', { name: /FOL-9/ }))
+        const picked = onChange.mock.calls[0][0]
+        expect(picked).toMatchObject({ needsVehicle: true, needsDriver: true, vehicleId: 'v1', driver: '' })
+        rerender(draw(picked))
+        fireEvent.change(screen.getByLabelText('Driver'), { target: { value: 'Musa' } })
+        expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ driver: 'Musa' }))
+    })
+})
