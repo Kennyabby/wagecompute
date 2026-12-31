@@ -1,4 +1,4 @@
-import { useContext, useEffect, useMemo, useState } from 'react'
+import { Fragment, useContext, useEffect, useMemo, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { IoChevronForward, IoDownloadOutline, IoOptionsOutline, IoReceiptOutline, IoRefresh } from 'react-icons/io5'
 import ContextProvider from '../../Resources/ContextProvider'
@@ -9,7 +9,11 @@ import { KINDS, MixBar, MonthlyChart, NetMissing, RankBars, TrendChart } from '.
 import { APPROVAL_PAGES } from '../Notifications/notificationRules'
 import { approvalsWaiting, changeOf, count, dayText, insightsFor, marginText, money, movedText, outcome, PERIODS, periodDates, pricedBelowCost, QUARTERS, rangeText, revenueOf, soldCost, totalOf, withNet } from './dashboardFigures'
 import useDashboard from './useDashboard'
+import { layoutOfCompany, leadWith } from '../Shared/industryLayout'
 import './DashView.css'
+
+const DASH_BLOCKS = ['trend', 'activity', 'operations', 'monthly', 'top', 'places']
+const DASH_CARDS = ['stock', 'pos', 'delivery']
 
 const plural = (n, one, many = `${one}s`) => `${count(n)} ${n === 1 ? one : many}`
 const when = (value) => {
@@ -289,6 +293,8 @@ const DashView = () => {
         ['POS', receiptCount((module) => module.split(' ').includes('POS'))],
     ]
 
+    const layout = layoutOfCompany(centralCompany)
+
     const select = (label, value, onChange, options) => (
         <Field label={label}>
             <select value={value} onChange={(event) => onChange(event.target.value)}>
@@ -297,6 +303,199 @@ const DashView = () => {
             </select>
         </Field>
     )
+
+    // The sections under the financial overview, by name, so a workspace
+    // with an industry sees its own first (Shared/industryLayout.js). The
+    // order below is the one every workspace without an industry has.
+    const cardsOf = {
+        stock: (
+            <Card title='Stock alerts' description='Items at or below their reorder level.' actions={orderButton} flush>
+                {dash.reorderLoad === 'loading' ? <Loading label='Checking stock' rows={3} />
+                    : dash.reorderLoad === 'denied' ? <Empty>Your access does not include stock alerts.</Empty>
+                        : dash.reorderLoad === 'failed' ? <LoadFailed onRetry={dash.retryReorder}>Stock levels could not be checked.</LoadFailed>
+                            : stock.length ? (
+                                <Paged rows={stock} label='locations with low stock' size={5}>{(shown) => (
+                                    <ul className='dash-attention'>
+                                        {shown.map(([place, rows]) => (
+                                            <li key={place}><button type='button' onClick={() => openStock(place)}><span>{place}</span><Tag tone='warn'>{plural(rows.length, 'item')}</Tag><IoChevronForward aria-hidden='true' /></button></li>
+                                        ))}
+                                    </ul>
+                                )}</Paged>
+                            ) : <Empty>No item is low on stock.</Empty>}
+                {belowCost.length ? (
+                    <ul className='dash-attention is-after'><li><button type='button' onClick={() => setPanel('prices')}><span>Priced below cost</span><Tag tone='warn'>{plural(belowCost.length, 'product')}</Tag><IoChevronForward aria-hidden='true' /></button></li></ul>
+                ) : null}
+            </Card>
+        ),
+        pos: (
+            <Card title='POS sessions' description={ready ? `${plural(figures.activeSessions.length, 'session')} open now` : ''} flush>
+                {!ready ? <Loading label='Loading sessions' rows={3} /> : (
+                    <>
+                        {figures.activeSessions.length ? (
+                            <Paged rows={figures.activeSessions} label='open sessions' size={5}>{(shown) => (
+                                <ul className='dash-sessions'>
+                                    {shown.map((session, index) => (
+                                        <li key={session._id || `${session.start}-${index}`}>
+                                            <strong>{session.wrh || 'No location'}</strong>
+                                            {overdue.includes(session) ? <Tag tone='warn'>Past closing</Tag> : <Tag tone='good'>Open</Tag>}
+                                            <span>{dash.employeeName(session.employee_id) || 'No cashier recorded'}</span>
+                                            <span>Started {when(session.start)}</span>
+                                        </li>
+                                    ))}
+                                </ul>
+                            )}</Paged>
+                        ) : <Empty>No POS session is open.</Empty>}
+                        {figures.lastSessions.length ? (
+                            <>
+                                <h4 className='dash-subhead'>Last session at each location</h4>
+                                <Paged rows={figures.lastSessions} label='locations' size={5}>{(shown) => (
+                                    <ul className='dash-sessions'>
+                                        {shown.map((session, index) => (
+                                            <li key={session._id || `${session.wrh}-${index}`}>
+                                                <strong>{session.wrh || 'No location'}</strong>
+                                                <span>{session.end ? `Ended ${when(session.end)}` : `Started ${when(session.start)}`}</span>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                )}</Paged>
+                            </>
+                        ) : null}
+                    </>
+                )}
+            </Card>
+        ),
+        delivery: (
+            <Card title='Delivery sessions' description='The most recent ones.' flush>
+                {!ready ? <Loading label='Loading sessions' rows={3} /> : figures.deliverySessions.length ? (
+                    <Paged rows={figures.deliverySessions} label='delivery sessions' size={5}>{(shown) => (
+                        <ul className='dash-sessions'>
+                            {shown.map((session, index) => (
+                                <li key={session._id || `${session.start}-${index}`}>
+                                    <strong>{dash.employeeName(session.employee_id) || `Delivery ${index + 1}`}</strong>
+                                    {session.active === true ? <Tag tone='good'>Active</Tag> : <Tag>Closed</Tag>}
+                                    <span>{session.wrh || 'No location'}</span>
+                                    <span>{session.end ? `Ended ${when(session.end)}` : `Started ${when(session.start)}`}</span>
+                                </li>
+                            ))}
+                        </ul>
+                    )}</Paged>
+                ) : <Empty>No recent delivery sessions.</Empty>}
+            </Card>
+        ),
+    }
+    const blocksOf = {
+        trend: (
+            <div className={`dash-two is-wide-first${trendView === 'table' ? ' is-stacked' : ''}`}>
+                <Card
+                    title='Daily trend'
+                    description='What came in, what it cost and what was left each day.'
+                    actions={<><ViewSwitch label='Daily trend as' value={trendView} onChange={setTrendView} />{downloads('days')}</>}
+                    flush={trendView === 'table' && series.length > 0}
+                >
+                    {!ready ? <Loading label='Loading the trend' rows={6} /> : !series.length ? <Empty>Nothing was recorded in this period.</Empty> : trendView === 'chart'
+                        ? <TrendChart series={series} />
+                        : <MoneyTable rows={series} first='Date' name={(row) => dayText(row.date)} label='days' resetKey={period} />}
+                </Card>
+                <Card title='Needs your attention' flush>
+                    {attention.length ? (
+                        <ul className='dash-attention'>
+                            {attention.map((item) => (
+                                <li key={item.key}>
+                                    {item.open ? <button type='button' onClick={item.open}><span>{item.text}</span><IoChevronForward aria-hidden='true' /></button> : <p>{item.text}</p>}
+                                </li>
+                            ))}
+                        </ul>
+                    ) : !ready || dash.reorderLoad === 'loading' ? <Loading label='Checking' rows={3} /> : <Empty>Nothing needs your attention in this period.</Empty>}
+                </Card>
+            </div>
+        ),
+        activity: (
+            <section aria-label='Activity'>
+                <div className='dash-section-head'><h3 className='ux-section'>Activity</h3></div>
+                <div className='ux-stats'>
+                    <Stat label='Product sales' value={money(kpis.salesAmount)} loading={!ready} change={change('salesAmount', 'up')} note={`${count(kpis.salesQty)} units`} rows={top(figures.topProductsBySales)} onOpen={opens('inventory')} />
+                    <Stat label='Accommodation' value={money(kpis.accommodationsAmount)} loading={!ready} change={change('accommodationsAmount', 'up')} onOpen={opens('accommodations')} />
+                    <Stat label='Rentals' value={money(kpis.rentalsAmount)} loading={!ready} change={change('rentalsAmount', 'up')} onOpen={opens('sales')} />
+                    <Stat label='Debts' value={money(kpis.debtTotal)} loading={!ready} change={change('debtTotal', 'down')} rows={[['Recovered', money(kpis.debtRecovered)], ['Remaining', money(owed)]]} onOpen={opens('sales')} />
+                    <Stat label='Inventory' value={`${count(kpis.inventoryQty)} units`} loading={!ready} rows={[['At cost', money(kpis.inventoryValue)], ['At selling price', money(kpis.inventorySales)]]} note='Stock on hand' onOpen={opens('inventory')} />
+                    <Stat label='Purchases' value={money(kpis.purchasesAmount)} loading={!ready} change={change('purchasesAmount')} note={`${count(kpis.purchasesQty)} units`} rows={top(figures.topPurchaseItems)} onOpen={opens('purchase')} />
+                    <Stat label='Expenses' value={money(kpis.expensesAmount)} loading={!ready} change={change('expensesAmount', 'down')} note={figures.topExpenseCategories.length ? 'Largest categories' : ''} rows={top(figures.topExpenseCategories)} onOpen={opens('expenses')} />
+                    <Stat
+                        label='Payment receipts'
+                        value={count(figures.receipts.length)}
+                        loading={!ready}
+                        rows={receiptKinds.map(([name, number]) => [name, count(number)])}
+                        onOpen={ready ? () => setPanel('receipts') : undefined}
+                        openLabel='View, filter and download payment receipts'
+                    />
+                </div>
+            </section>
+        ),
+        operations: (
+            <div className='dash-three'>
+                {leadWith(DASH_CARDS, layout?.dashboard?.cards).map((key) => <Fragment key={key}>{cardsOf[key]}</Fragment>)}
+            </div>
+        ),
+        monthly: (
+            <div className={`dash-two is-wide-first${monthView === 'table' ? ' is-stacked' : ''}`}>
+                <Card title={`Monthly performance, ${year}`} description={`What came in, what it cost and the stock bought each month, up to ${dayText(filters.toDate)}.`} actions={<><ViewSwitch label='Monthly performance as' value={monthView} onChange={setMonthView} />{downloads('months')}</>} flush={monthView === 'table' && monthlySeries.length > 0}>
+                    {!ready ? <Loading label='Loading the months' rows={6} /> : !monthlySeries.length ? <Empty>Nothing was recorded this year.</Empty> : monthView === 'chart'
+                        ? <MonthlyChart months={monthlySeries} year={year} />
+                        : <MoneyTable rows={monthlySeries} first='Month' name={(row) => row.month} label='months' resetKey={year} />}
+                </Card>
+                <Card title='Revenue mix'>{ready ? <MixBar mix={figures.revenueMix} /> : <Loading label='Loading the mix' rows={3} />}</Card>
+            </div>
+        ),
+        top: (
+            <div className='dash-three'>
+                <Card title='Top selling products'>
+                    <Tabs label='Rank products by' value={productsBy} onChange={setProductsBy} items={[{ key: 'amount', label: 'Sales amount' }, { key: 'quantity', label: 'Quantity' }]} />
+                    {!ready ? <Loading rows={5} /> : productsBy === 'amount'
+                        ? <RankBars rows={figures.productSales.slice(0, 10).map((row) => ({ name: row.name, value: row.totalAmount }))} empty='No product sales in this period.' />
+                        : <RankBars rows={figures.topProducts.map((row) => ({ name: dash.productName(row.pid), value: row.qty }))} format={count} empty='No product sales in this period.' />}
+                </Card>
+                <Card title='Top locations' description='By sales amount.'>
+                    {ready ? <RankBars rows={figures.topLocations.map((row) => ({ name: row.location, value: row.amount }))} empty='No sales by location in this period.' /> : <Loading rows={5} />}
+                </Card>
+                <Card title='Top employees'>
+                    <Tabs label='Rank employees by' value={staffBy} onChange={setStaffBy} items={[{ key: 'sales', label: 'Sales' }, { key: 'services', label: 'Accommodation and rentals' }]} />
+                    {!ready ? <Loading rows={5} /> : (
+                        <RankBars rows={(staffBy === 'sales' ? figures.topEmployeesSales : figures.topEmployeesServices).map((row) => ({ name: dash.employeeName(row.employeeId), value: row.amount }))} empty={staffBy === 'sales' ? 'No sales by employee in this period.' : 'No accommodation or rentals by employee in this period.'} />
+                    )}
+                </Card>
+            </div>
+        ),
+        places: (
+            <div className='dash-two'>
+                <Card title='Top products by location' className='dash-places' flush>
+                    <div className='dash-card-tabs'><Tabs label='Show' value={placesBy} onChange={setPlacesBy} items={[{ key: 'quantity', label: 'Quantity' }, { key: 'amount', label: 'Sales amount' }]} /></div>
+                    {!ready ? <Loading rows={5} /> : placed.length ? (
+                        <Paged rows={placed} label='products by location' size={10} resetKey={`${placesBy}|${period}`}>{(shown) => (
+                            <table className='ux-table'>
+                                <thead><tr><th>Product</th><th>Location</th><th className='is-num'>{placesBy === 'quantity' ? 'Quantity' : 'Amount'}</th></tr></thead>
+                                <tbody>
+                                    {shown.map((row, index) => (
+                                        <tr key={`${row.name}-${row.location}-${index}`}>
+                                            <td><strong>{row.name}</strong></td>
+                                            <td data-label='Location'>{row.location}</td>
+                                            <td data-label={placesBy === 'quantity' ? 'Quantity' : 'Amount'} className='is-num'>{placesBy === 'quantity' ? count(row.value) : money(row.value)}</td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        )}</Paged>
+                    ) : <Empty>No product sales in this period.</Empty>}
+                </Card>
+                <Card title='Insights'>
+                    {ready ? (
+                        <ul className='dash-insights'>
+                            {insights.map((item) => <li key={item.text} className={item.tone ? `is-${item.tone}` : ''}>{item.text}</li>)}
+                        </ul>
+                    ) : <Loading rows={6} />}
+                </Card>
+            </div>
+        ),
+    }
 
     return (
         <main className='ux dash'>
@@ -376,179 +575,7 @@ const DashView = () => {
                         </div>
                     </section>
 
-                    <div className={`dash-two is-wide-first${trendView === 'table' ? ' is-stacked' : ''}`}>
-                        <Card
-                            title='Daily trend'
-                            description='What came in, what it cost and what was left each day.'
-                            actions={<><ViewSwitch label='Daily trend as' value={trendView} onChange={setTrendView} />{downloads('days')}</>}
-                            flush={trendView === 'table' && series.length > 0}
-                        >
-                            {!ready ? <Loading label='Loading the trend' rows={6} /> : !series.length ? <Empty>Nothing was recorded in this period.</Empty> : trendView === 'chart'
-                                ? <TrendChart series={series} />
-                                : <MoneyTable rows={series} first='Date' name={(row) => dayText(row.date)} label='days' resetKey={period} />}
-                        </Card>
-                        <Card title='Needs your attention' flush>
-                            {attention.length ? (
-                                <ul className='dash-attention'>
-                                    {attention.map((item) => (
-                                        <li key={item.key}>
-                                            {item.open ? <button type='button' onClick={item.open}><span>{item.text}</span><IoChevronForward aria-hidden='true' /></button> : <p>{item.text}</p>}
-                                        </li>
-                                    ))}
-                                </ul>
-                            ) : !ready || dash.reorderLoad === 'loading' ? <Loading label='Checking' rows={3} /> : <Empty>Nothing needs your attention in this period.</Empty>}
-                        </Card>
-                    </div>
-
-                    <section aria-label='Activity'>
-                        <div className='dash-section-head'><h3 className='ux-section'>Activity</h3></div>
-                        <div className='ux-stats'>
-                            <Stat label='Product sales' value={money(kpis.salesAmount)} loading={!ready} change={change('salesAmount', 'up')} note={`${count(kpis.salesQty)} units`} rows={top(figures.topProductsBySales)} onOpen={opens('inventory')} />
-                            <Stat label='Accommodation' value={money(kpis.accommodationsAmount)} loading={!ready} change={change('accommodationsAmount', 'up')} onOpen={opens('accommodations')} />
-                            <Stat label='Rentals' value={money(kpis.rentalsAmount)} loading={!ready} change={change('rentalsAmount', 'up')} onOpen={opens('sales')} />
-                            <Stat label='Debts' value={money(kpis.debtTotal)} loading={!ready} change={change('debtTotal', 'down')} rows={[['Recovered', money(kpis.debtRecovered)], ['Remaining', money(owed)]]} onOpen={opens('sales')} />
-                            <Stat label='Inventory' value={`${count(kpis.inventoryQty)} units`} loading={!ready} rows={[['At cost', money(kpis.inventoryValue)], ['At selling price', money(kpis.inventorySales)]]} note='Stock on hand' onOpen={opens('inventory')} />
-                            <Stat label='Purchases' value={money(kpis.purchasesAmount)} loading={!ready} change={change('purchasesAmount')} note={`${count(kpis.purchasesQty)} units`} rows={top(figures.topPurchaseItems)} onOpen={opens('purchase')} />
-                            <Stat label='Expenses' value={money(kpis.expensesAmount)} loading={!ready} change={change('expensesAmount', 'down')} note={figures.topExpenseCategories.length ? 'Largest categories' : ''} rows={top(figures.topExpenseCategories)} onOpen={opens('expenses')} />
-                            <Stat
-                                label='Payment receipts'
-                                value={count(figures.receipts.length)}
-                                loading={!ready}
-                                rows={receiptKinds.map(([name, number]) => [name, count(number)])}
-                                onOpen={ready ? () => setPanel('receipts') : undefined}
-                                openLabel='View, filter and download payment receipts'
-                            />
-                        </div>
-                    </section>
-
-                    <div className='dash-three'>
-                        <Card title='Stock alerts' description='Items at or below their reorder level.' actions={orderButton} flush>
-                            {dash.reorderLoad === 'loading' ? <Loading label='Checking stock' rows={3} />
-                                : dash.reorderLoad === 'denied' ? <Empty>Your access does not include stock alerts.</Empty>
-                                    : dash.reorderLoad === 'failed' ? <LoadFailed onRetry={dash.retryReorder}>Stock levels could not be checked.</LoadFailed>
-                                        : stock.length ? (
-                                            <Paged rows={stock} label='locations with low stock' size={5}>{(shown) => (
-                                                <ul className='dash-attention'>
-                                                    {shown.map(([place, rows]) => (
-                                                        <li key={place}><button type='button' onClick={() => openStock(place)}><span>{place}</span><Tag tone='warn'>{plural(rows.length, 'item')}</Tag><IoChevronForward aria-hidden='true' /></button></li>
-                                                    ))}
-                                                </ul>
-                                            )}</Paged>
-                                        ) : <Empty>No item is low on stock.</Empty>}
-                            {belowCost.length ? (
-                                <ul className='dash-attention is-after'><li><button type='button' onClick={() => setPanel('prices')}><span>Priced below cost</span><Tag tone='warn'>{plural(belowCost.length, 'product')}</Tag><IoChevronForward aria-hidden='true' /></button></li></ul>
-                            ) : null}
-                        </Card>
-
-                        <Card title='POS sessions' description={ready ? `${plural(figures.activeSessions.length, 'session')} open now` : ''} flush>
-                            {!ready ? <Loading label='Loading sessions' rows={3} /> : (
-                                <>
-                                    {figures.activeSessions.length ? (
-                                        <Paged rows={figures.activeSessions} label='open sessions' size={5}>{(shown) => (
-                                            <ul className='dash-sessions'>
-                                                {shown.map((session, index) => (
-                                                    <li key={session._id || `${session.start}-${index}`}>
-                                                        <strong>{session.wrh || 'No location'}</strong>
-                                                        {overdue.includes(session) ? <Tag tone='warn'>Past closing</Tag> : <Tag tone='good'>Open</Tag>}
-                                                        <span>{dash.employeeName(session.employee_id) || 'No cashier recorded'}</span>
-                                                        <span>Started {when(session.start)}</span>
-                                                    </li>
-                                                ))}
-                                            </ul>
-                                        )}</Paged>
-                                    ) : <Empty>No POS session is open.</Empty>}
-                                    {figures.lastSessions.length ? (
-                                        <>
-                                            <h4 className='dash-subhead'>Last session at each location</h4>
-                                            <Paged rows={figures.lastSessions} label='locations' size={5}>{(shown) => (
-                                                <ul className='dash-sessions'>
-                                                    {shown.map((session, index) => (
-                                                        <li key={session._id || `${session.wrh}-${index}`}>
-                                                            <strong>{session.wrh || 'No location'}</strong>
-                                                            <span>{session.end ? `Ended ${when(session.end)}` : `Started ${when(session.start)}`}</span>
-                                                        </li>
-                                                    ))}
-                                                </ul>
-                                            )}</Paged>
-                                        </>
-                                    ) : null}
-                                </>
-                            )}
-                        </Card>
-
-                        <Card title='Delivery sessions' description='The most recent ones.' flush>
-                            {!ready ? <Loading label='Loading sessions' rows={3} /> : figures.deliverySessions.length ? (
-                                <Paged rows={figures.deliverySessions} label='delivery sessions' size={5}>{(shown) => (
-                                    <ul className='dash-sessions'>
-                                        {shown.map((session, index) => (
-                                            <li key={session._id || `${session.start}-${index}`}>
-                                                <strong>{dash.employeeName(session.employee_id) || `Delivery ${index + 1}`}</strong>
-                                                {session.active === true ? <Tag tone='good'>Active</Tag> : <Tag>Closed</Tag>}
-                                                <span>{session.wrh || 'No location'}</span>
-                                                <span>{session.end ? `Ended ${when(session.end)}` : `Started ${when(session.start)}`}</span>
-                                            </li>
-                                        ))}
-                                    </ul>
-                                )}</Paged>
-                            ) : <Empty>No recent delivery sessions.</Empty>}
-                        </Card>
-                    </div>
-
-                    <div className={`dash-two is-wide-first${monthView === 'table' ? ' is-stacked' : ''}`}>
-                        <Card title={`Monthly performance, ${year}`} description={`What came in, what it cost and the stock bought each month, up to ${dayText(filters.toDate)}.`} actions={<><ViewSwitch label='Monthly performance as' value={monthView} onChange={setMonthView} />{downloads('months')}</>} flush={monthView === 'table' && monthlySeries.length > 0}>
-                            {!ready ? <Loading label='Loading the months' rows={6} /> : !monthlySeries.length ? <Empty>Nothing was recorded this year.</Empty> : monthView === 'chart'
-                                ? <MonthlyChart months={monthlySeries} year={year} />
-                                : <MoneyTable rows={monthlySeries} first='Month' name={(row) => row.month} label='months' resetKey={year} />}
-                        </Card>
-                        <Card title='Revenue mix'>{ready ? <MixBar mix={figures.revenueMix} /> : <Loading label='Loading the mix' rows={3} />}</Card>
-                    </div>
-
-                    <div className='dash-three'>
-                        <Card title='Top selling products'>
-                            <Tabs label='Rank products by' value={productsBy} onChange={setProductsBy} items={[{ key: 'amount', label: 'Sales amount' }, { key: 'quantity', label: 'Quantity' }]} />
-                            {!ready ? <Loading rows={5} /> : productsBy === 'amount'
-                                ? <RankBars rows={figures.productSales.slice(0, 10).map((row) => ({ name: row.name, value: row.totalAmount }))} empty='No product sales in this period.' />
-                                : <RankBars rows={figures.topProducts.map((row) => ({ name: dash.productName(row.pid), value: row.qty }))} format={count} empty='No product sales in this period.' />}
-                        </Card>
-                        <Card title='Top locations' description='By sales amount.'>
-                            {ready ? <RankBars rows={figures.topLocations.map((row) => ({ name: row.location, value: row.amount }))} empty='No sales by location in this period.' /> : <Loading rows={5} />}
-                        </Card>
-                        <Card title='Top employees'>
-                            <Tabs label='Rank employees by' value={staffBy} onChange={setStaffBy} items={[{ key: 'sales', label: 'Sales' }, { key: 'services', label: 'Accommodation and rentals' }]} />
-                            {!ready ? <Loading rows={5} /> : (
-                                <RankBars rows={(staffBy === 'sales' ? figures.topEmployeesSales : figures.topEmployeesServices).map((row) => ({ name: dash.employeeName(row.employeeId), value: row.amount }))} empty={staffBy === 'sales' ? 'No sales by employee in this period.' : 'No accommodation or rentals by employee in this period.'} />
-                            )}
-                        </Card>
-                    </div>
-
-                    <div className='dash-two'>
-                        <Card title='Top products by location' className='dash-places' flush>
-                            <div className='dash-card-tabs'><Tabs label='Show' value={placesBy} onChange={setPlacesBy} items={[{ key: 'quantity', label: 'Quantity' }, { key: 'amount', label: 'Sales amount' }]} /></div>
-                            {!ready ? <Loading rows={5} /> : placed.length ? (
-                                <Paged rows={placed} label='products by location' size={10} resetKey={`${placesBy}|${period}`}>{(shown) => (
-                                    <table className='ux-table'>
-                                        <thead><tr><th>Product</th><th>Location</th><th className='is-num'>{placesBy === 'quantity' ? 'Quantity' : 'Amount'}</th></tr></thead>
-                                        <tbody>
-                                            {shown.map((row, index) => (
-                                                <tr key={`${row.name}-${row.location}-${index}`}>
-                                                    <td><strong>{row.name}</strong></td>
-                                                    <td data-label='Location'>{row.location}</td>
-                                                    <td data-label={placesBy === 'quantity' ? 'Quantity' : 'Amount'} className='is-num'>{placesBy === 'quantity' ? count(row.value) : money(row.value)}</td>
-                                                </tr>
-                                            ))}
-                                        </tbody>
-                                    </table>
-                                )}</Paged>
-                            ) : <Empty>No product sales in this period.</Empty>}
-                        </Card>
-                        <Card title='Insights'>
-                            {ready ? (
-                                <ul className='dash-insights'>
-                                    {insights.map((item) => <li key={item.text} className={item.tone ? `is-${item.tone}` : ''}>{item.text}</li>)}
-                                </ul>
-                            ) : <Loading rows={6} />}
-                        </Card>
-                    </div>
+                    {leadWith(DASH_BLOCKS, layout?.dashboard?.blocks).map((key) => <Fragment key={key}>{blocksOf[key]}</Fragment>)}
                 </div>
             )}
 

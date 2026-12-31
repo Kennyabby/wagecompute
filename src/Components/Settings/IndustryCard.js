@@ -36,7 +36,7 @@ const IndustryCard = ({ guide }) => {
     return (
         <Card
             title='Industry'
-            description='What the business does. It decides which modules are suggested and which Settings sections show. Nothing you already have is turned off or removed.'
+            description='What the business does. It decides which modules are suggested, which Settings sections show, the order of the side menu and the dashboard, and where people without their own default module start. Nothing you already have is turned off or removed.'
             footer={<Button variant='primary' onClick={save} disabled={!changed || state.busy}>{state.busy ? 'Saving...' : 'Save industry'}</Button>}
         >
             <div className='settings-industry'>
@@ -46,7 +46,7 @@ const IndustryCard = ({ guide }) => {
                         <div className='settings-fact'><dt>Modules it uses</dt><dd>{profile.suggestedNames.join(', ')}</dd></div>
                         {profile.categories.length ? <div className='settings-fact'><dt>Starter product categories</dt><dd>{profile.categories.join(', ')}</dd></div> : null}
                     </dl>
-                ) : <p className='ux-note'>Something else shows every Settings section, as before.</p>}
+                ) : <p className='ux-note'>Something else keeps the usual menu and dashboard order and shows every Settings section, as before.</p>}
                 {profile && changed ? (
                     <Check
                         label='Add the starter product categories this workspace does not have yet'

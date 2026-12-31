@@ -167,6 +167,7 @@ const DocsPage = () => {
 
             <h3>What the industry does</h3>
             <p>It adds starter product categories, such as Room for hotels, which Accommodation needs to find rooms, and sets the till to restaurant mode for restaurants and hotels. It also hides Settings sections the business has no use for, such as Receipts for a non-profit. A section stays while the workspace has bought a module it serves or has saved values in it.</p>
+            <p>The side menu lists the industry&apos;s modules first, and the dashboard shows the sections that industry looks at most, such as POS sessions and stock alerts first for a shop. Someone with no default module of their own starts on the industry&apos;s first page they can open, such as Accommodation for a hotel. A few modules take the industry&apos;s name for them: Folios are Guest folios for a hotel, House accounts for a restaurant, Student accounts for a school and Patient accounts for a clinic, and Customers &amp; Vendors are Clients &amp; Vendors for professional services. This only changes order and names; nobody sees a page they could not open before.</p>
             <p>It never turns a module on or off and never changes who can do what. Something else is a general workspace that sees every section, the same as every workspace made before industries.</p>
 
             <h3>Changing it later</h3>

@@ -6,6 +6,7 @@ import { useAskedFor, useKept, useModuleLink, withPlace } from '../Shared/ui/pla
 import useWho from '../Inventory/useWho'
 import { countOf, money } from '../Attendance/attendanceFields'
 import { generatePDF } from '../../utils/exportUtils'
+import { layoutOfCompany, wordFor } from '../Shared/industryLayout'
 import './Folios.css'
 
 /**
@@ -179,14 +180,16 @@ const Folios = () => {
         return ''
     }
 
-    if (!data && failed) return <main className='ux fol'><SectionHead title='Folios' /><Card><LoadFailed onRetry={load}>{failed}</LoadFailed></Card></main>
+    // A school calls these student accounts, a hotel guest folios (the industry's words).
+    const pageTitle = wordFor(layoutOfCompany(centralCompany), 'folios', 'Folios')
+    if (!data && failed) return <main className='ux fol'><SectionHead title={pageTitle} /><Card><LoadFailed onRetry={load}>{failed}</LoadFailed></Card></main>
 
     const opened = folio?.folio
     const panelOpen = !!openId
     return (
         <main className='ux fol'>
             <SectionHead
-                title='Folios'
+                title={pageTitle}
                 description='Open accounts for guests, patients, students, table tabs and companies. Charges collect on a folio until it is settled.'
                 actions={(
                     <>

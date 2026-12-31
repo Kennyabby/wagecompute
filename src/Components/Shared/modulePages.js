@@ -85,10 +85,13 @@ export const canOpenPath = (record, path) => (
 )
 
 /** The path to open at sign-in. Null when the record can open nothing. */
-export const homePathOf = (record, enabledModules) => {
+// `industryHome` is the workspace industry's own order (Shared/industryLayout.js);
+// it goes before FIRST_PAGES, and a workspace without an industry passes none.
+export const homePathOf = (record, enabledModules, industryHome) => {
     const chosen = landingPathOf(record, enabledModules)
     if (chosen) return chosen
     const keys = openablePages({ permissions: record?.permissions || [], admin: isAdminRecord(record) }, enabledModules).map((page) => page.key)
-    const first = FIRST_PAGES.find((key) => keys.includes(key)) || keys[0]
+    const order = Array.isArray(industryHome) && industryHome.length ? [...industryHome, ...FIRST_PAGES] : FIRST_PAGES
+    const first = order.find((key) => keys.includes(key)) || keys[0]
     return first ? `/${first}` : null
 }

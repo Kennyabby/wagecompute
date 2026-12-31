@@ -20,6 +20,7 @@ import { createBcApi } from '../BusinessCentral/bcApi'
 import { BC_TABS_EVENT, bcActiveTab, bcTabsFor, rememberedConnection } from '../BusinessCentral/bcTabs'
 import { MdOutlineExplore } from 'react-icons/md'
 import { useGuide } from '../Shared/Guide/GuideContext'
+import { layoutOfCompany, orderNavGroups, wordFor } from '../Shared/industryLayout'
 import '../Shared/ui/kit.css'
 import './SideNav.css'
 
@@ -564,7 +565,10 @@ const SideNav = () => {
         )
     }
 
-    const groups = NAV_GROUPS
+    // A workspace with an industry lists that industry's modules first and
+    // may call one by its own name; without one, NAV_GROUPS as it is.
+    const layout = layoutOfCompany(centralCompany)
+    const groups = orderNavGroups(NAV_GROUPS, layout?.nav)
         // 'hrm' stands for the single HRM entry or every HRM page, in HRM's own order.
         .map(([title, names]) => [title, names.flatMap((name) => (name === 'hrm' ? navItems.filter((item) => item.name === 'hrm' || item.name.startsWith('hrm-'))
             : name === 'business-central' ? navItems.filter((item) => item.name === 'business-central' || item.name.startsWith('bc-'))
@@ -626,7 +630,7 @@ const SideNav = () => {
                     {groups.map(([title, items]) => (
                         <div className='nav-group' key={title || 'top'}>
                             {title && !collapsed && <h2>{title}</h2>}
-                            <ul>{items.map(renderNavItem)}</ul>
+                            <ul>{items.map((item) => renderNavItem({ ...item, label: wordFor(layout, item.name, item.label) }))}</ul>
                         </div>
                     ))}
                 </nav>

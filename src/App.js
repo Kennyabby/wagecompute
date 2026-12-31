@@ -1380,7 +1380,7 @@ function App() {
           // Only someone standing on a page they may no longer open is moved:
           // the permission was taken away while they were on it.
           const here = window.location.pathname
-          const home = homePathOf(companyRecord, enabledModules)
+          const home = homePathOf(companyRecord, enabledModules, centralCompany?.industryGuide?.layout?.home)
           if (home && home !== here && isModulePath(here) && !canOpenPath(companyRecord, here)) {
             Navigate(safeAppPath(home))
           }
@@ -2491,7 +2491,10 @@ function App() {
       // is the same choice the redirect below makes, so the two always agree.
       // Everyone else gets the normal sign-in page after signing out. Both
       // pages call the same sign-in endpoint, so this flag only picks the screen.
-      const tillHome = ['/pos', '/delivery', '/accommodations'].includes(homePathOf(resp.record, enabledModules))
+      // resp.layout is the workspace industry's (null without one), sent with
+      // the profile so a first sign-in already knows where to start.
+      const industryHome = resp.layout?.home
+      const tillHome = ['/pos', '/delivery', '/accommodations'].includes(homePathOf(resp.record, enabledModules, industryHome))
       if (resp.record?.status !== 'admin' && tillHome) window.localStorage.setItem('lgt-vw', 'user')
       else window.localStorage.removeItem('lgt-vw')
       setCompanyRecord(resp.record)
@@ -2508,7 +2511,7 @@ function App() {
       }
       const needsHome = resp.record.status !== 'admin' && (fresh || (isModulePath(currPath) && !canOpenPath(resp.record, currPath)))
       const landing = needsHome
-        ? homePathOf(resp.record, enabledModules)
+        ? homePathOf(resp.record, enabledModules, industryHome)
         : (fresh ? landingPathOf(resp.record, enabledModules) : null)
       if (landing) currPath = landing.slice(1)
       setLoadedCurPath(currPath)

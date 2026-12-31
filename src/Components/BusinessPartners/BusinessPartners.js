@@ -18,6 +18,7 @@ import BillForm from './BillForm'
 import PaymentForm from './PaymentForm'
 import DocPanel from './DocPanel'
 import PartnerReports from './PartnerReports'
+import { layoutOfCompany, wordFor } from '../Shared/industryLayout'
 import CreditLimits from './CreditLimits'
 import CreditAskDialog from './CreditAskDialog'
 import { glRecordId } from '../../Resources/glLink'
@@ -465,7 +466,7 @@ const BusinessPartners = () => {
     return (
         <main className='ux bpx'>
             <SectionHead
-                title='Customers and Vendors'
+                title={wordFor(layoutOfCompany(centralCompany), 'business-partners', 'Customers & Vendors').replace(' & ', ' and ')}
                 description={snap ? `${countOf(all.customers.length, 'customer', 'customers')} owe ${money(owedToUs)}. We owe ${countOf(all.vendors.length, 'vendor', 'vendors')} ${money(owedByUs)}.` : 'Who we sell to and buy from, their documents, payments and balances.'}
                 actions={(
                     <>

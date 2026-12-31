@@ -1033,7 +1033,7 @@ export const TOURS = {
             ]),
             ...inSection('Company Profile', [
                 { target: heading('Company details'), title: 'Company profile', body: 'Name, contact details, logo and the signature used on documents and PDFs. Press Save Company Profile.' },
-                { target: heading('Industry'), title: 'Industry', body: 'What the business does. It decides which modules are suggested and which Settings sections show, and can add starter product categories you do not have yet. Nothing you already have is turned off or removed. Pick one and press Save industry.' },
+                { target: heading('Industry'), rev: 2, title: 'Industry', body: 'What the business does. It decides which modules are suggested and which Settings sections show, and can add starter product categories you do not have yet. It also puts that industry\'s modules first in the side menu and on the dashboard, picks the first page for people with no default module of their own, and may rename a module, such as Folios to Student accounts for a school. Nothing you already have is turned off or removed. Pick one and press Save industry.' },
                 { target: heading('Report Addresses'), title: 'Report addresses', body: 'Email addresses that receive reports. Add Address, then Save Report Addresses.' },
             ]),
             ...inSection('Billing & Plan', [
