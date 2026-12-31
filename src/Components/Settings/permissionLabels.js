@@ -61,6 +61,8 @@ const NAMES = {
     run_night_audit: 'Run night audit and mark no-shows',
     manage_housekeeping: 'Set room states, give tasks, record lost property and charge the minibar',
     override_rate: 'Ask for a rate other than the plan on a reservation',
+    kitchen_display: 'Use the kitchen display: start, finish and serve tickets',
+    manage_recipes: 'Set recipes and kitchen stations, and see dish costs',
 }
 
 // Set for a sales point by name: pos_bar1, delivery_bar1, override_bar1.

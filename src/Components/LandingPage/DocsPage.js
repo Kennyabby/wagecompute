@@ -76,6 +76,7 @@ const DocsPage = () => {
         { id: 'price-lists', title: 'Price lists and promotions' },
         { id: 'returns', title: 'Returns, loyalty and vouchers' },
         { id: 'front-office', title: 'Hotel front office' },
+        { id: 'kitchen', title: 'Kitchen display and recipes' },
       ]
     }
   ]
@@ -626,6 +627,43 @@ const DocsPage = () => {
             <div className="docs-note">
               <h4>Not yet</h4>
               <p>Front office needs a connection; it does not work offline. Nothing new is sent to Business Central. Epsilon answers about reservations, who is in house, arrivals, departures and room states, within your own access.</p>
+            </div>
+          </article>
+        )
+
+      case 'kitchen':
+        return (
+          <article className="docs-article">
+            <h1>Kitchen display and recipes</h1>
+            <p>Kitchen display and recipes shows the till&apos;s orders by station, keeps recipes for dishes with what each costs, and records wastage. It is its own module, priced on its own in Central Admin, and needs POS and Inventory. A workspace gets it when it is added to its modules, or when its trial started on or after 1 January 2027; workspaces made before that see no change until they add it. The till, its printed slips and its offline queue work as before.</p>
+
+            <div className="docs-step">
+              <h4><span className="docs-step-number">1</span> The display</h4>
+              <p>Display (Team Access: Kitchen to watch; Use the kitchen display, kitchen_display, to move tickets) shows the orders of the last 18 hours that are not cancelled. A ticket is one order&apos;s dishes for one station, with the table or sales point, the order number, who took it and how long it has been in its state. Start cooking, Ready and Served move it on. A ticket waiting 20 minutes or more is outlined in red. Dishes added to an order after its ticket was moved bring it back to New, marked Added to since. The display refreshes every 15 seconds. With more than one station, each screen can show one station.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">2</span> Stations</h4>
+              <p>Stations (Set recipes and kitchen stations; manage_recipes) names each station, such as Kitchen, Grill or Bar, and the product categories it makes. Until stations are set, one Kitchen station shows the categories the kitchen store sells, the same split the kitchen slip uses.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">3</span> Recipes</h4>
+              <p>Recipes (manage_recipes) list what one portion of a dish uses. When a dish with a recipe leaves stock through the till or Delivery, the server first makes that many portions from the ingredients at the place it leaves from, then the sale takes the dish out as before. The sale is costed at what the ingredients cost, so cost of sales and food cost are real. If an ingredient is short, the sale stays on the till and is sent again by itself once the stock is there. A resent sale never takes ingredients twice. The till no longer refuses a dish with a recipe for having no stock of the dish itself. Portion cost, price and food cost percentage show from today&apos;s average costs. A recipe cannot use itself, a service, or a product with its own recipe; make that in Inventory, Production, and use it from stock. Change keeps the recipe it replaced, and Stop using turns a recipe off, after which sales take the dish itself out as before. Nothing is deleted.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">4</span> Wastage</h4>
+              <p>Wastage (Inventory&apos;s Adjustments or Write production orders permission) records food spoiled, dropped or sent back: what was wasted, how much, from where and why. A dish with a recipe is written off as its ingredients. It is sent to Inventory as a damage and loss note whose notes start with Kitchen wastage, and it waits for the approvers in Settings, Approval Rules, Inventory, damage and loss, as every write-off does.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">5</span> The ledger</h4>
+              <p>Making portions at the moment of sale posts as production does: ingredients out of inventory and the dish in, through work in progress, which clears. The sale then posts its cost of sales at the recipe cost. Wastage posts as a damage and loss note when it is approved.</p>
+            </div>
+
+            <h3>Who can do what</h3>
+            <p>Each feature needs its own permission in Team Access, checked on the server each time: Kitchen to see the display; Use the kitchen display to move tickets; Set recipes and kitchen stations to see and change recipes, costs and stations. Wastage needs Inventory&apos;s permission and approvals. A till may read only which dishes have a recipe. Workspace admins and holders of all have every permission, as in every module. Every route takes the workspace from the signed-in session, and recipes, tickets and stations cannot be read or written through the general record routes.</p>
+
+            <div className="docs-note">
+              <h4>Not yet</h4>
+              <p>The display and recipes need a connection; the till keeps working offline and its sales are made from their recipes when they reach the server. Nothing new is sent to Business Central. Epsilon answers which tickets are open and, for people who set recipes, what each dish costs.</p>
             </div>
           </article>
         )

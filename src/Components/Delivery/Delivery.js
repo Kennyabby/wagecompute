@@ -15,6 +15,7 @@ import './Delivery.css';
 import SessionNotice from '../Shared/SessionNotice/SessionNotice'
 import { namesFrom, orderLines, sessionLines, humanise } from '../../Resources/sessionNotices'
 import TransactionReports from '../Shared/TransactionReports/TransactionReports';
+import useRecipeDishes from '../Shared/useRecipeDishes';
 import {
     loadDeliverySnapshot,
     saveDeliverySnapshot,
@@ -52,6 +53,7 @@ const Delivery = () => {
         deliverySessions, allDeliverySessions, setAllDeliverySessions, setDeliverySessions,
         mergeAndPersistOrders, mergeAndPersistSessions, fetchSessionsByRange, fetchOrdersByRange,
     } = useContext(ContextProvider);
+    const recipeDishes = useRecipeDishes()
 
     // Core States
     const [loading, setLoading] = useState(false);
@@ -1568,7 +1570,8 @@ const Delivery = () => {
 
         const insufficientProducts = [];
         for (const entry of itemsToDeplete) {
-            const product = products.find((p) => p.i_d === entry.i_d);
+            // A dish made from a recipe is checked by its ingredients on the server.
+            const product = recipeDishes.has(entry.i_d) ? null : products.find((p) => p.i_d === entry.i_d);
             if (product) {
                 let countBaseQuantity = 0;
                 const { quantity } =

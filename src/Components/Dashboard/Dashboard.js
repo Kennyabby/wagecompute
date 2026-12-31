@@ -29,6 +29,7 @@ import Folios from '../Folios/Folios'
 import PriceLists from '../PriceLists/PriceLists'
 import Returns from '../Returns/Returns'
 import FrontOffice from '../FrontOffice/FrontOffice'
+import Kitchen from '../Kitchen/Kitchen'
 import { Button, Card, Loading, Paged } from '../Shared/ui/kit'
 import { getLedgerSetupStatus } from './moduleSetup'
 import SubscriptionBanner from './SubscriptionBanner'
@@ -209,6 +210,8 @@ const Dashboard = ()=>{
                 setView(guardPage(path, <Returns/>))
             }else if (path === 'front-office' && may('front-office')){
                 setView(guardPage(path, <FrontOffice/>))
+            }else if (path === 'kitchen' && may('kitchen')){
+                setView(guardPage(path, <Kitchen/>))
             }else if (path === 'settings' && may('settings')){
                 setView(<Settings/>)
             }else{

@@ -38,6 +38,7 @@ import Ticket from './parts/Ticket';
 import OrderFacts, { SyncBadge } from './parts/OrderFacts';
 import usePendingSync from './parts/usePendingSync';
 import QtyPad from './parts/QtyPad';
+import useRecipeDishes from '../Shared/useRecipeDishes';
 import FolioTender from './parts/FolioTender';
 import VoucherTender from './parts/VoucherTender';
 import { useModuleLink } from '../Shared/ui/place';
@@ -344,6 +345,7 @@ const PointOfSales = () => {
     const [priceBook, setPriceBook] = useState({ active: false })
     const [priceEdit, setPriceEdit] = useState(null)
     const [wrhCategories, setWrhCategories] = useState({})
+    const recipeDishes = useRecipeDishes()
     // =========================================
     // 2. Effects and Data Loading
     // =========================================
@@ -2512,7 +2514,7 @@ const PointOfSales = () => {
 
         const insufficientProducts = [];
         for (const entry of itemsToDeplete) {
-            const product = products.find((p) => p.i_d === entry.i_d);
+            const product = recipeDishes.has(entry.i_d) ? null : products.find((p) => p.i_d === entry.i_d);
             if (product) {
                 // console.log(product, product.locationStock)
                 let countBaseQuantity = 0;
@@ -2531,7 +2533,7 @@ const PointOfSales = () => {
         const kitchenInsufficientProducts = [];
         if (curPosSettings?.automateKitchenDelivery){
             for (const entry of kitchenItemsToDeplete) {
-                const product = products.find((p) => p.i_d === entry.i_d);
+                const product = recipeDishes.has(entry.i_d) ? null : products.find((p) => p.i_d === entry.i_d);
                 if (product) {
                     // console.log(product, product.locationStock)
                     let countBaseQuantity = 0;
@@ -4420,7 +4422,7 @@ const PointOfSales = () => {
     // Stock is shown only where this place keeps stock of the category. The
     // kitchen cooks to order, so a count there would only mislead.
     const stockOf = (product) => {
-        if (wrh === 'kitchen' || !wrhCategories[wrh]?.includes(product.category)) return null
+        if (wrh === 'kitchen' || recipeDishes.has(product.i_d) || !wrhCategories[wrh]?.includes(product.category)) return null
         // No stock movement at this place yet means none here, so the badge
         // says None left instead of showing nothing.
         const left = Number(product.locationStock?.[wrh]?.quantity)

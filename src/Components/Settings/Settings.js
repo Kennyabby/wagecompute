@@ -1791,6 +1791,8 @@ const Settings = () => {
         { title: 'Price lists', keys: (enabledModules || []).includes('price-lists') ? ['manage_price_lists', 'manage_promotions', 'override_price', 'approve_pricing'] : [] },
         { title: 'Returns', keys: (enabledModules || []).includes('returns') ? ['process_return', 'approve_refund', 'issue_voucher', 'manage_loyalty'] : [] },
         { title: 'Front office', keys: (enabledModules || []).includes('front-office') ? ['manage_reservations', 'check_in_out', 'run_night_audit', 'manage_housekeeping', 'override_rate', 'approve_rateoverride'] : [] },
+        // Wastage uses Inventory's Adjustments permission and damage approvals.
+        { title: 'Kitchen', keys: (enabledModules || []).includes('kitchen') ? ['kitchen_display', 'manage_recipes'] : [] },
         { title: 'System Security', keys: editDeletePermissions },
         { title: 'POS Management', keys: posAdminPermissions },
         { title: 'Inventory Logistics', keys: stockTransferPermissions },
