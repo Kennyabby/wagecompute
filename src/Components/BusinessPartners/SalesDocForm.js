@@ -87,7 +87,14 @@ const SalesDocForm = ({
             if (!current || !resp?.ok || !resp.active) { if (current) setQuoted({ active: false, byLine: [] }); return }
             const byLine = resp.prices || []
             setQuoted({ active: true, byLine })
-            setLines((was) => was.map((line, at) => (line.autoPrice && byLine[at] && byLine[at].productId === line.productId ? { ...line, unitPrice: String(byLine[at].price) } : line)))
+            setLines((was) => was.map((line, at) => {
+                if (!(line.autoPrice && byLine[at] && byLine[at].productId === line.productId)) return line
+                // A promotion's discount fills the line's discount, unless
+                // someone typed their own there.
+                const promo = Number(byLine[at].promoDiscount || 0)
+                const ownDiscount = !line.autoDiscount && Number(line.discount) > 0
+                return { ...line, unitPrice: String(byLine[at].price), ...(ownDiscount ? {} : { discount: promo > 0 ? String(promo) : '', autoDiscount: promo > 0 }) }
+            }))
         }, 350)
         return () => { current = false; clearTimeout(timer) }
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -211,7 +218,7 @@ const SalesDocForm = ({
                                         const floor = Number(listed.floor || 0)
                                         return <span className={`bpx-list-price${under ? ' is-under' : ''}`}>{`${listed.listNo ? `List ${money(listed.price)}, ${listed.listNo}` : `Price ${money(listed.price)}`}${under ? (floor > 0 && price < floor - 0.005 ? '. Below the floor' : '. Below the list') : ''}`}</span>
                                     })()}</td>
-                                    <td><input disabled={locked} className='ux-input bpx-num' type='number' min='0' step='any' inputMode='decimal' aria-label={`Discount, line ${index + 1}`} value={twoDp(line.discount)} onChange={(event) => setLine(index, { discount: event.target.value })} /></td>
+                                    <td><input disabled={locked} className='ux-input bpx-num' type='number' min='0' step='any' inputMode='decimal' aria-label={`Discount, line ${index + 1}`} value={twoDp(line.discount)} onChange={(event) => setLine(index, { discount: event.target.value, autoDiscount: false })} />{line.autoDiscount && listOf(index)?.promoNo && !fromOrder ? <span className='bpx-list-price'>{`Promotion ${listOf(index).promoNo}`}</span> : null}</td>
                                     <td><input disabled={locked} className='ux-input bpx-num' type='number' min='0' step='any' inputMode='decimal' aria-label={`Tax, line ${index + 1}`} value={twoDp(line.tax)} onChange={(event) => setLine(index, { tax: event.target.value })} /></td>
                                     <td>
                                         <select disabled={locked} className='bpx-account' aria-label={`Income account, line ${index + 1}`} value={line.account} onChange={(event) => setLine(index, { account: event.target.value })}>

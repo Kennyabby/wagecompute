@@ -628,7 +628,7 @@ const DocsPage = () => {
             </div>
             <div className="docs-step">
               <h4><span className="docs-step-number">2</span> Run promotions</h4>
-              <p>Promotions are for the till: buy and get (buy a number of one product, get a number of the same or another product free or at a percentage off), a percentage off one product category, or a timed price for one product. Each can run between dates, on chosen days, between two times on five-minute steps (a window can run past midnight) and at chosen sales points (none ticked means every till). A line gets the single best promotion. End it stops a promotion and Run again restarts it.</p>
+              <p>Promotions run at the till, on Sales documents or both, as ticked under Runs on (promotions made before that run at the till only): buy and get (buy a number of one product, get a number of the same or another product free or at a percentage off), a percentage off one product category, or a timed price for one product. Each can run between dates, on chosen days, between two times on five-minute steps (a window can run past midnight) and at chosen sales points (none ticked means every till, and on Sales documents every place a line is sold from). A line gets the single best promotion. End it stops a promotion and Run again restarts it.</p>
             </div>
             <div className="docs-step">
               <h4><span className="docs-step-number">3</span> At the till</h4>
@@ -636,7 +636,7 @@ const DocsPage = () => {
             </div>
             <div className="docs-step">
               <h4><span className="docs-step-number">4</span> On Sales documents</h4>
-              <p>On a Sales quote, order or invoice, a product takes the customer&apos;s list price (customer, then group, then the line&apos;s sales point) until someone types a price, and the list price shows under the unit price. In a workspace with Price lists, a price below the list price (or below the product&apos;s own price when no list fits) needs Override prices. Below the floor, an invoice is refused, and a quote or order is saved waiting for pricing approval in Settings, Approval Rules, Price lists, Sales prices below the floor. Why the lower price goes to the approvers. A waiting or turned-down order cannot be shipped or invoiced. Someone at the final rank who saves it has it approved at once, and an order made from an approved quote at the same prices needs no second approval. The Pricing approvals tab lists the requests, and the request number on a document opens it.</p>
+              <p>On a Sales quote, order or invoice, a product takes the customer&apos;s list price (customer, then group, then the line&apos;s sales point) until someone types a price, and the list price shows under the unit price. A promotion that runs on Sales documents fills the line discount and names itself under it, worked out on the list price at the document date; that discount needs no Override prices, and a discount typed by hand stays as typed. In a workspace with Price lists, a price below the list price (or below the product&apos;s own price when no list fits) needs Override prices. Below the floor, an invoice is refused, and a quote or order is saved waiting for pricing approval in Settings, Approval Rules, Price lists, Sales prices below the floor. Why the lower price goes to the approvers. A waiting or turned-down order cannot be shipped or invoiced. Someone at the final rank who saves it has it approved at once, and an order made from an approved quote at the same prices needs no second approval. The Pricing approvals tab lists the requests, and the request number on a document opens it.</p>
             </div>
 
             <h3>Who can do what</h3>
@@ -644,7 +644,7 @@ const DocsPage = () => {
 
             <div className="docs-note">
               <h4>Not yet</h4>
-              <p>Promotions are not used on Sales documents, nothing new is sent to Business Central, and Epsilon has no price list tools.</p>
+              <p>Nothing new is sent to Business Central, and Epsilon has no price list tools.</p>
             </div>
           </article>
         )

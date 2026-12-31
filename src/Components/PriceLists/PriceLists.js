@@ -33,7 +33,7 @@ const DOC_WORDS = { quote: 'Quote', order: 'Sales order' }
 const when = (ms) => (ms ? new Date(ms).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : '')
 const datesOf = (record) => (record.startsOn || record.endsOn ? `${record.startsOn || 'Now'} to ${record.endsOn || 'no end'}` : 'Always')
 const EMPTY_LIST = { name: '', scope: 'salesPoint', channels: ['pos'], customerIds: [], groupIds: [], salesPoints: [], startsOn: '', endsOn: '', notes: '', lines: [] }
-const EMPTY_PROMO = { name: '', kind: 'category_percent', salesPoints: [], startsOn: '', endsOn: '', days: [], fromTime: '', toTime: '', productId: '', price: '', category: '', percent: '', buyProductId: '', buyQty: '1', getProductId: '', getQty: '1', getPercent: '100' }
+const EMPTY_PROMO = { name: '', kind: 'category_percent', channels: ['pos'], salesPoints: [], startsOn: '', endsOn: '', days: [], fromTime: '', toTime: '', productId: '', price: '', category: '', percent: '', buyProductId: '', buyQty: '1', getProductId: '', getQty: '1', getPercent: '100' }
 
 export const promoText = (promo) => {
     if (promo.kind === 'timed_price') return `${promo.productName || promo.productId} at ${money(promo.price)}`
@@ -243,21 +243,22 @@ const PriceLists = () => {
                             <Paged rows={promotions} label='Promotions' size={20} resetKey={query}>{(page) => (
                                 <TableRoom>
                                     <table className='ux-table'>
-                                        <thead><tr><th>Promotion</th><th>Name</th><th>What</th><th>Sales points</th><th>When</th><th>Changed</th><th>State</th><th><span className='prl-sr'>Actions</span></th></tr></thead>
+                                        <thead><tr><th>Promotion</th><th>Name</th><th>What</th><th>Runs on</th><th>Sales points</th><th>When</th><th>Changed</th><th>State</th><th><span className='prl-sr'>Actions</span></th></tr></thead>
                                         <tbody>
                                             {page.map((p) => (
                                                 <tr key={p._id}>
                                                     <td className='ux-id'>{p.promoNo}</td>
                                                     <td>{p.name}</td>
                                                     <td>{KIND_WORDS[p.kind]}<small className='prl-sub'>{promoText(p)}</small></td>
-                                                    <td>{(p.salesPoints || []).length ? p.salesPoints.join(', ') : 'Every till'}</td>
+                                                    <td>{(p.channels?.length ? p.channels : ['pos']).map((c) => CHANNEL_WORDS[c]).join(', ')}</td>
+                                                    <td>{(p.salesPoints || []).length ? p.salesPoints.join(', ') : 'Every sales point'}</td>
                                                     <td>{promoWhen(p)}</td>
                                                     <td>{who(p.updatedBy || p.createdBy)}<small className='prl-sub'>{when(p.updatedAt || p.createdAt)}</small></td>
                                                     <td><Tag tone={p.status === 'active' ? 'good' : ''}>{p.status === 'active' ? 'Running' : 'Ended'}</Tag></td>
                                                     <td className='is-end'>
                                                         {may.managePromotions ? (
                                                             <span className='prl-actions'>
-                                                                <Button small disabled={busy} onClick={() => { setProblem(''); setPromoForm({ ...EMPTY_PROMO, ...p, price: String(p.price ?? ''), percent: String(p.percent ?? ''), buyQty: String(p.buyQty ?? 1), getQty: String(p.getQty ?? 1), getPercent: String(p.getPercent ?? 100), promoId: p._id }) }}>Change</Button>
+                                                                <Button small disabled={busy} onClick={() => { setProblem(''); setPromoForm({ ...EMPTY_PROMO, ...p, channels: p.channels?.length ? p.channels : ['pos'], price: String(p.price ?? ''), percent: String(p.percent ?? ''), buyQty: String(p.buyQty ?? 1), getQty: String(p.getQty ?? 1), getPercent: String(p.getPercent ?? 100), promoId: p._id }) }}>Change</Button>
                                                                 <Button small variant='quiet' disabled={busy} onClick={() => act('price-lists/promotion/end', { promoId: p._id, end: p.status === 'active' })}>{p.status === 'active' ? 'End it' : 'Run again'}</Button>
                                                             </span>
                                                         ) : null}
@@ -506,6 +507,7 @@ export const PromoForm = ({ initial, data, busy, problem, onClose, onSave }) => 
         ...(values.promoId ? { promoId: values.promoId } : {}),
         name: values.name,
         kind: values.kind,
+        channels: values.channels,
         salesPoints: values.salesPoints,
         startsOn: values.startsOn,
         endsOn: values.endsOn,
@@ -566,8 +568,11 @@ export const PromoForm = ({ initial, data, busy, problem, onClose, onSave }) => 
                 <Field label='Days' hint='None ticked means every day.' wide>
                     <Ticks options={DAY_WORDS.map((d, i) => [i, d])} chosen={values.days} onChange={(days) => setValues((v) => ({ ...v, days }))} />
                 </Field>
-                <Field label='Sales points' hint='None ticked means every till.' wide>
+                <Field label='Sales points' hint='None ticked means every till, and every place a Sales document line is sold from.' wide>
                     <Ticks options={(data?.salesPoints || []).map((name) => [name, name])} chosen={values.salesPoints} onChange={(salesPoints) => setValues((v) => ({ ...v, salesPoints }))} empty='No sales locations are set up in Settings, General Config, Warehouses.' />
+                </Field>
+                <Field label='Runs on' hint='On Sales documents the discount goes on the line, worked out at the document date.' wide>
+                    <Ticks options={Object.entries(CHANNEL_WORDS)} chosen={values.channels} onChange={(channels) => setValues((v) => ({ ...v, channels }))} />
                 </Field>
             </div>
         </Dialog>
