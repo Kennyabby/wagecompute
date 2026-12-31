@@ -1,0 +1,29 @@
+/* The Returns page. The rest comes from Shared/ui/kit.css. */
+
+.ux.ret { min-height: 100%; padding: 20px 24px 88px; background: var(--brand-bg-soft); }
+.ux.ret .ux-stats { margin-bottom: 16px; }
+.ux .ret-sub { display: block; color: var(--ux-muted); font-size: var(--ux-label, 12px); }
+.ux .ret-bad { color: var(--ux-warn-ink, #9a3412); }
+.ux .ret-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.ux .ret-actions { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+/* An order number opens the order at the till, so it reads as a link. */
+.ux .ret-inline { display: inline; width: auto; color: var(--brand-secondary); }
+.ux .ret-panel-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.ux .ret-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px 20px; margin: 0 0 20px; }
+.ux .ret-facts dt { font-size: var(--ux-label, 12px); color: var(--ux-muted); }
+.ux .ret-facts dd { margin: 2px 0 0; overflow-wrap: anywhere; }
+.ux .ret-history { margin: 0; padding-left: 18px; color: var(--ux-muted); }
+.ux .ret-history li { margin: 4px 0; }
+.ux .ret-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px 16px; margin: 16px 0; }
+.ux .ret-pay { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); align-items: end; gap: 12px 16px; margin-bottom: 12px; }
+.ux .ret-qty { width: 100%; min-width: 80px; max-width: 120px; }
+.ux .ret-tick { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; }
+.ux .ret-code { font-family: ui-monospace, Menlo, Consolas, monospace; white-space: nowrap; }
+/* The code is read out to the customer, so it is big and spaced. */
+.ux .ret-big-code { margin: 12px 0; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 28px; letter-spacing: 2px; text-align: center; }
+.ux .ret-settings { display: grid; gap: 28px; padding: 20px; }
+
+@media (max-width: 640px) {
+    .ux.ret { padding: 14px 12px 88px; }
+    .ux .ret-big-code { font-size: 22px; }
+}

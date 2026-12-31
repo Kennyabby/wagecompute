@@ -27,6 +27,7 @@ import BusinessPartners from '../BusinessPartners/BusinessPartners'
 import BusinessCentral from '../BusinessCentral/BusinessCentral'
 import Folios from '../Folios/Folios'
 import PriceLists from '../PriceLists/PriceLists'
+import Returns from '../Returns/Returns'
 import { Button, Card, Loading, Paged } from '../Shared/ui/kit'
 import { getLedgerSetupStatus } from './moduleSetup'
 import SubscriptionBanner from './SubscriptionBanner'
@@ -203,6 +204,8 @@ const Dashboard = ()=>{
                 setView(guardPage(path, <Folios/>))
             }else if (path === 'price-lists' && may('price-lists')){
                 setView(guardPage(path, <PriceLists/>))
+            }else if (path === 'returns' && may('returns')){
+                setView(guardPage(path, <Returns/>))
             }else if (path === 'settings' && may('settings')){
                 setView(<Settings/>)
             }else{

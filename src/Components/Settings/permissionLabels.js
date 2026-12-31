@@ -26,6 +26,7 @@ const WORDS = {
     postcredit: 'customer credit limits',
     correctfolio: 'folio line corrections',
     pricing: 'sales prices below the floor',
+    refund: 'refunds on returns',
     accomodation: 'accommodation',
 }
 
@@ -51,6 +52,9 @@ const NAMES = {
     manage_price_lists: 'Create and change price lists and customer groups',
     manage_promotions: 'Create, change and end promotions',
     override_price: 'Sell below the list price (never below the floor at the till)',
+    process_return: 'Make returns and refunds against till receipts',
+    issue_voucher: 'Sell gift vouchers',
+    manage_loyalty: 'Set the loyalty rules and change loyalty accounts',
 }
 
 // Set for a sales point by name: pos_bar1, delivery_bar1, override_bar1.

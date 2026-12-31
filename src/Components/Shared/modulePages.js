@@ -23,6 +23,7 @@ export const MODULE_PAGES = [
     { key: 'accommodations', label: 'Accommodation', modules: ['accommodations'] },
     { key: 'folios', label: 'Folios', modules: ['folios'] },
     { key: 'price-lists', label: 'Price lists', modules: ['price-lists'] },
+    { key: 'returns', label: 'Returns', modules: ['returns'] },
     { key: 'purchase', label: 'Purchases', modules: ['purchase'] },
     { key: 'expenses', label: 'Expenses', modules: ['expenses'] },
     { key: 'business-central', label: 'Business Central', modules: ['business-central'] },

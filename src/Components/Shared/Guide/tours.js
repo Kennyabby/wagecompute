@@ -30,7 +30,7 @@ export const AREA_NAMES = {
     departments: 'Departments', positions: 'Positions', attendance: 'Attendance', payroll: 'Payroll',
     hrm: 'HRM', inventory: 'Inventory', assets: 'Assets', sales: 'Sales',
     'business-partners': 'Customers & Vendors', pos: 'Point of Sale', delivery: 'Order Delivery',
-    accommodations: 'Accommodation', folios: 'Folios', 'price-lists': 'Price lists', purchase: 'Purchases', expenses: 'Expenses',
+    accommodations: 'Accommodation', folios: 'Folios', 'price-lists': 'Price lists', returns: 'Returns', purchase: 'Purchases', expenses: 'Expenses',
     'business-central': 'Business Central', settings: 'Settings', setup: 'Getting set up',
     'hrm-me': 'My HR', 'hrm-employees': 'HRM Employees', 'hrm-lists': 'HR lists', 'hrm-attendance': 'HRM Attendance',
     'hrm-approvals': 'HRM Approvals', 'hrm-leave': 'Leave', 'hrm-payroll': 'HRM Payroll', 'hrm-loans': 'Loans',
@@ -675,6 +675,9 @@ export const TOURS = {
             { target: button('Take payment'), section: 'Order screen', title: 'Take payment', body: 'Press Take payment when the customer is ready to pay.' },
             { target: '[aria-label="Payment method"]', section: 'Payment', title: 'Paid by', body: 'Press each payment method the customer used and type its amount. One bill can be split across several methods.' },
             { target: button('Charge to folio'), section: 'Payment', title: 'Charge to folio', body: 'Where your workspace has Folios and you may charge them, press Charge to folio, find the guest, patient or tab by folio number, name or room, and pick it. Part or all of the bill goes on the folio and the rest can be paid any other way. A folio at its limit cannot be picked, and the server checks the folio again when you record the payment.' },
+            { target: button('Pay with a voucher'), section: 'Payment', title: 'Pay with a voucher', body: 'Where your workspace has Returns, loyalty and vouchers, press Pay with a voucher, type the code from the slip and press Check the voucher. What is left on it shows, and you can lower the amount it pays. The server takes it off the voucher when the payment is recorded.' },
+            { target: button('Loyalty customer'), section: 'Payment', title: 'Loyalty points', body: 'Press Loyalty customer and type the customer\'s phone number. A new customer joins with their name. The sale earns points, and you can type points they have to pay part of the bill.' },
+            { target: button('Return items', 'body'), section: 'Order screen', data: true, title: 'Return items', body: 'In All orders, a paid order shows Return items for people who make returns. It opens Returns with the order filled in.' },
             { target: { text: 'Change price', within: 'body', kind: 'button', whole: true }, section: 'Order screen', data: true, title: 'Change price', body: 'With Override prices, press Change price under an order line and type the new price for one unit. It cannot go below the floor on the price list, and a changed line gets no promotion. Lines priced from a price list or promotion say so under their name.' },
             { target: '[aria-label="Cash handed over"]', section: 'Payment', title: 'Cash handed over', body: 'For cash, type what the customer handed over and the change to give back is shown.' },
             { target: button('Record payment', 'body'), section: 'Payment', title: 'Record the payment', body: 'Check the amounts, then press Record payment. Back to the amounts lets you fix them first; Cancel payment leaves the order unpaid.' },
@@ -764,6 +767,20 @@ export const TOURS = {
             { target: button('Change the list', 'body'), section: 'A price list', title: 'Change a list', body: 'Open a list and press Change the list to change its prices. A line taken off is kept on record.' },
             { target: button('Price list PDF', 'body'), section: 'A price list', title: 'Price list PDF', body: 'Press Price list PDF to download the prices.' },
             { target: button('Approve', 'body'), section: 'Pricing approvals', data: true, title: 'Decide a price', body: 'Press Approve or Turn down. The document number opens the quote or order. Nobody approves their own request.' },
+            guideButton,
+        ],
+    },
+
+    returns: {
+        version: 1,
+        steps: [
+            { title: 'Returns', body: 'Goods brought back against a till receipt, refunds, gift vouchers and loyalty points. The server works out every amount from the order. Nothing is deleted.' },
+            { target: button('New return'), title: 'Make a return', body: '1. Press New return and type the order number from the receipt.\n2. Type the quantity coming back per product, and pick Back to stock or Damaged.\n3. Say why it came back, pick how the money goes back, and save. A refund above the amount in Settings waits for approval.' },
+            { target: button('Sell a voucher'), title: 'Sell a voucher', body: 'Press Sell a voucher, type its value and how it was paid, and save. Give the customer the code, or press Voucher slip PDF to print it. Whoever has the code can spend it at the till.' },
+            { target: { text: '', within: '.mainview', kind: '[role=tablist]' }, title: 'Returns, vouchers, loyalty and settings', body: 'Vouchers lists what each voucher still holds. Loyalty lists customers and their points. Settings sets the loyalty rules and the refund amount that needs approval.' },
+            { target: button('Approve', 'body'), section: 'A return', data: true, title: 'Decide a refund', body: 'Press Approve or Turn down. Approved at the final rank, the goods come back and the refund posts at once. Nobody approves their own return.' },
+            { target: button('Finish', 'body'), section: 'A return', data: true, title: 'Finish a return', body: 'If an approved return could not finish, the reason shows on it. Put that right and press Finish.' },
+            { target: button('Return note PDF', 'body'), section: 'A return', data: true, title: 'Return note PDF', body: 'Press Return note PDF to download the return. The order number opens the order at the till.' },
             guideButton,
         ],
     },
@@ -969,7 +986,7 @@ export const TOURS = {
                 { title: 'Change what someone may do', body: 'Open a person in the list to change their permissions, turn Epsilon on for them, or stop them signing in. Every change is kept in Change history.' },
             ]),
             ...inSection('Approval Rules', [
-                { target: heading('Approval Rules'), rev: 3, title: 'Approval Rules', body: 'Who approves what, per module: sales, accommodation, purchase, expenses, attendance, inventory and assets, folio line corrections where the workspace has Folios, and Sales prices below the floor where it has Price lists.' },
+                { target: heading('Approval Rules'), rev: 4, title: 'Approval Rules', body: 'Who approves what, per module: sales, accommodation, purchase, expenses, attendance, inventory and assets, folio line corrections where the workspace has Folios, Sales prices below the floor where it has Price lists, and refunds on returns where it has Returns, loyalty and vouchers.' },
                 { title: 'Set up approvals for a module', body: '1. Press the module.\n2. Add the approvers and give each a rank.\n3. Set the final rank: a record is fully approved once someone at that rank signs it.\n4. Choose which sections each approver covers, then save.' },
             ]),
             ...inSection('Two-step sign-in', [

@@ -74,6 +74,7 @@ const DocsPage = () => {
         { id: 'accommodation', title: 'Accommodation' },
         { id: 'folios', title: 'Folios' },
         { id: 'price-lists', title: 'Price lists and promotions' },
+        { id: 'returns', title: 'Returns, loyalty and vouchers' },
       ]
     }
   ]
@@ -582,6 +583,39 @@ const DocsPage = () => {
           </article>
         )
 
+      case 'returns':
+        return (
+          <article className="docs-article">
+            <h1>Returns, loyalty and vouchers</h1>
+            <p>Returns, loyalty and vouchers covers goods brought back against a till receipt, refunds, gift vouchers and loyalty points. A return number looks like RET-000001, a voucher VCH-000001 and a loyalty account LOY-000001. It is its own module, priced on its own in Central Admin, and works with POS. A workspace gets it when it is added to its modules, or when its trial started on or after 31 December 2026; workspaces made before that see no change until they add it.</p>
+
+            <div className="docs-step">
+              <h4><span className="docs-step-number">1</span> Make a return</h4>
+              <p>New return on the Returns page, or Return items on a paid order in the till&apos;s All orders, starts from the order number on the receipt. Only paid orders can have returns. Each product shows what was sold and what can still come back: what was delivered, less what earlier returns took. Enter the quantity per product, whether it goes back to stock or is written off as damaged, and why it came back. The server works out the refund from the price on the order, after any promotion, and never lets refunds come to more than the order. Refund by a method the order was paid with (anything but cash needs a reference), or as store credit, which is a voucher with its own code. A refund above the amount set in Returns, Settings waits for approval in Settings, Approval Rules, Returns, Refunds on returns, and the approvers get an email. 0 means every refund waits. Someone at the final rank has theirs approved at once. Once approved, the goods go back to the sales point they left or onto a damage line, the store credit is issued, points the order earned on the refunded part come off the customer&apos;s account, and the refund posts. A paid order with returns cannot be cancelled. Return note PDF downloads the return, and the order number opens the order at the till.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">2</span> The ledger</h4>
+              <p>Ledger, set in Settings, Accounting Links, Returns: goods back to stock reverse the sale and its cost as a sales return does, and damaged goods go to damage and loss. The refund debits Refunds (product sales by default) and credits the payment method&apos;s account, or Voucher Liability for store credit. Selling a voucher debits each payment account and credits Voucher Liability (customer deposits by default). A till payment by voucher debits Voucher Liability, and by points debits Loyalty Points Paid (product sales by default). Nothing is deleted. A voucher whose posting failed shows Post to ledger, and a return that could not finish shows Finish.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">3</span> Gift vouchers</h4>
+              <p>Sell a voucher: the value, an optional name, phone and expiry date, and how it was paid, split across methods if needed. The code shows once and Voucher slip PDF prints it. Whoever has the code can spend it, so only people who sell vouchers see whole codes; others see the last four characters. At the till, Pay with a voucher takes the code, shows what is left on it and pays part or all of the bill. The server takes the amount off the voucher when the payment arrives, so one voucher cannot be spent twice. Cancelling a paid order gives the voucher back.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">4</span> Loyalty points</h4>
+              <p>Turn loyalty on in Returns, Settings and set what is spent for one point and what one point is worth when paying, which cannot be more than what is spent to earn it. At the till, Loyalty customer finds the customer by phone number, or has them join with their name. The sale earns points on what was not paid by voucher or points, and the customer can pay with points they have. A return takes back points earned on the refunded part, and a cancelled order takes back what it earned and gives back what it used. The Loyalty tab lists the customers; Change edits a name or phone number, or closes an account.</p>
+            </div>
+
+            <h3>Who can do what</h3>
+            <p>Each feature needs its own permission in Team Access, checked on the server each time: Returns to see the page; Make returns and refunds against till receipts; Sell gift vouchers; Set the loyalty rules and change loyalty accounts; and a place on Approval Rules to decide refunds. The refund amount that needs approval is set by admins and those who configure approvals. Anyone at the till can take a voucher or points, as they can take cash. Workspace admins and holders of all have every permission, as in every module. Every route takes the workspace from the signed-in session, and returns, vouchers and loyalty accounts cannot be read or written through the general record routes. The till sends only the code or the points to use; the server works out every amount.</p>
+
+            <div className="docs-note">
+              <h4>Not yet</h4>
+              <p>Cash refunds are not counted in the till session&apos;s expected cash. Vouchers are sold on the Returns page, not at the till. Points cannot be changed by hand, and points not yet used are not carried as a liability: they come off sales when they are used. Vouchers and points need a connection at the till. Nothing new is sent to Business Central, and Epsilon has no returns tools.</p>
+            </div>
+          </article>
+        )
+
       case 'price-lists':
         return (
           <article className="docs-article">
@@ -606,7 +640,7 @@ const DocsPage = () => {
             </div>
 
             <h3>Who can do what</h3>
-            <p>each feature needs its own permission in Team Access, checked on the server each time: Price lists to see the page; Create and change price lists; Create, change and end promotions; Override prices; and a place on Approval Rules to decide pricing requests. Only people who set lists or may override prices see floors. Workspace admins and holders of all have every permission, as in every module. Every route takes the workspace from the signed-in session, and lists, lines, promotions, groups and requests cannot be read or written through the general record routes. Nothing is deleted.</p>
+            <p>Each feature needs its own permission in Team Access, checked on the server each time: Price lists to see the page; Create and change price lists; Create, change and end promotions; Override prices; and a place on Approval Rules to decide pricing requests. Only people who set lists or may override prices see floors. Workspace admins and holders of all have every permission, as in every module. Every route takes the workspace from the signed-in session, and lists, lines, promotions, groups and requests cannot be read or written through the general record routes. Nothing is deleted.</p>
 
             <div className="docs-note">
               <h4>Not yet</h4>

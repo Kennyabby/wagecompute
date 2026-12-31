@@ -55,6 +55,9 @@ const GL_SOURCE_ROUTE_MAP = {
     Purchase: '/purchase',
     // Folio charges, settlements and corrections; the folio opens on its line.
     FolioLines: '/folios',
+    // Refunds on returns and voucher sales; the return or voucher opens.
+    Returns: '/returns',
+    Vouchers: '/returns',
 }
 // Pages that take their own link instead of openGlSource.
 const GL_SOURCE_LINK = {
@@ -2456,7 +2459,7 @@ const Journals = () => {
     const balanced = Math.abs(allTotals.net) < 0.01
     const figure = (value) => (balancesWaiting ? '...' : money(value))
 
-    const sourceModule = { '/pos': 'POS', '/accommodations': 'Accommodation', '/sales': 'Sales', '/expenses': 'Expenses', '/assets': 'Assets', '/business-partners': 'Customers and Vendors', '/inventory': 'Inventory', '/delivery': 'Delivery', '/purchase': 'Purchase', '/folios': 'Folios' }
+    const sourceModule = { '/pos': 'POS', '/accommodations': 'Accommodation', '/sales': 'Sales', '/expenses': 'Expenses', '/assets': 'Assets', '/business-partners': 'Customers and Vendors', '/inventory': 'Inventory', '/delivery': 'Delivery', '/purchase': 'Purchase', '/folios': 'Folios', '/returns': 'Returns' }
     const sourceRoute = (row) => {
         // The button shows even without access to the module, so pressing it
         // can say why the record will not open (handleGoToSource).
@@ -3413,6 +3416,8 @@ const Journals = () => {
                                 <option value='VendorPayments'>Vendor payments</option>
                                 <option value='POSSessions'>POS session shortages</option>
                                 {(enabledModules || []).includes('folios') ? <option value='FolioLines'>Folios</option> : null}
+                                {(enabledModules || []).includes('returns') ? <option value='Returns'>Refunds on returns</option> : null}
+                                {(enabledModules || []).includes('returns') ? <option value='Vouchers'>Voucher sales</option> : null}
                                 <option value='Employees'>Employee debt recovery</option>
                             </select>
                         </Field>

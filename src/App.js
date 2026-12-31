@@ -568,13 +568,13 @@ function App() {
   // This whole path only became reachable once a suspended tenant could log
   // in at all, so the gap was latent until now.
   const pathList = ['', 'login', 'profile', 'dashboard', 'license-expired', 'renew',
-    'employees', 'departments', 'positions', 'attendance', 'payroll', 'hrm', 'pos', 'delivery', 'sales', 'business-partners', 'inventory', 'assets', 'accommodations', 'purchase', 'expenses', 'reports', 'journals', 'business-central', 'folios', 'price-lists', 'settings', 'test']
+    'employees', 'departments', 'positions', 'attendance', 'payroll', 'hrm', 'pos', 'delivery', 'sales', 'business-partners', 'inventory', 'assets', 'accommodations', 'purchase', 'expenses', 'reports', 'journals', 'business-central', 'folios', 'price-lists', 'returns', 'settings', 'test']
   const dashList = ['dashboard',
-    'employees', 'departments', 'positions', 'attendance', 'payroll', 'hrm', 'pos', 'delivery', 'sales', 'business-partners', 'inventory', 'assets', 'accommodations', 'purchase', 'expenses', 'reports', 'journals', 'business-central', 'folios', 'price-lists', 'settings']
+    'employees', 'departments', 'positions', 'attendance', 'payroll', 'hrm', 'pos', 'delivery', 'sales', 'business-partners', 'inventory', 'assets', 'accommodations', 'purchase', 'expenses', 'reports', 'journals', 'business-central', 'folios', 'price-lists', 'returns', 'settings']
   // Modules that shipped after workspaces already existed, with the day each
   // one shipped. Mirrors `since` in wageserver moduleCatalog.js: a workspace
   // from before that day gets one only when it is added to its modules.
-  const LATE_MODULES = { folios: Date.UTC(2026, 11, 30), 'price-lists': Date.UTC(2026, 11, 30) }
+  const LATE_MODULES = { folios: Date.UTC(2026, 11, 30), 'price-lists': Date.UTC(2026, 11, 30), returns: Date.UTC(2026, 11, 31) }
   // Must mirror the free-tier keys in wageserver/UserModule/Billing/moduleCatalog.js
   // exactly, these are always available regardless of what a tenant purchased.
   const FREE_TIER_MODULE_KEYS = ['dashboard', 'settings', 'employees', 'departments', 'positions', 'attendance']

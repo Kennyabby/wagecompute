@@ -553,6 +553,7 @@
 .ux .till-folio-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .ux .till-folio-head small { display: block; color: var(--ux-muted); }
 .ux .till-folio-list { display: grid; gap: 6px; max-height: 220px; margin: 0; padding: 0; overflow: auto; list-style: none; }
+.ux .till-tender-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .ux .till-folio-pick { display: grid; width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid var(--ux-line-strong); border-radius: 10px; background: #fff; color: var(--ux-ink); text-align: left; font: inherit; cursor: pointer; }
 .ux .till-folio-pick:hover:not(:disabled) { border-color: var(--brand-secondary); }
 .ux .till-folio-pick:disabled { opacity: 0.5; cursor: not-allowed; }

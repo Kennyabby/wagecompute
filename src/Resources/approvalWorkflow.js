@@ -14,6 +14,7 @@ export const APPROVAL_SECTIONS = {
     customers: ['postcredit'],
     folios: ['correctfolio'],
     'price-lists': ['pricing'],
+    returns: ['refund'],
 }
 
 export const MODULE_NAMES = {
@@ -27,6 +28,7 @@ export const MODULE_NAMES = {
     customers: 'Customers & Vendors',
     folios: 'Folios',
     'price-lists': 'Price lists',
+    returns: 'Returns',
 }
 
 export const SECTION_NAMES = {
@@ -48,6 +50,7 @@ export const SECTION_NAMES = {
     postcredit: 'Customer credit limits',
     correctfolio: 'Correct folio lines',
     pricing: 'Sales prices below the floor',
+    refund: 'Refunds on returns',
 }
 
 const lower = (value) => String(value || '').trim().toLowerCase()

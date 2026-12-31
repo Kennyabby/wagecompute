@@ -39,10 +39,13 @@ import OrderFacts, { SyncBadge } from './parts/OrderFacts';
 import usePendingSync from './parts/usePendingSync';
 import QtyPad from './parts/QtyPad';
 import FolioTender from './parts/FolioTender';
+import VoucherTender from './parts/VoucherTender';
+import { useModuleLink } from '../Shared/ui/place';
+import LoyaltyTender from './parts/LoyaltyTender';
 import engine from '../../Resources/pricingEngine';
 import SessionBanner, { dayClockText, runningFor } from './parts/SessionBanner';
 import { Button, Card, Dialog, Empty, Field, Loading, Notice, Paged, SearchBox, SectionHead, SlideOver, Stat, Tabs, Tag } from '../Shared/ui/kit';
-import { IoAdd, IoArrowBack, IoCardOutline, IoCashOutline, IoCheckmarkCircle, IoChevronBack, IoChevronForward, IoDocumentTextOutline, IoListOutline, IoPlayCircleOutline, IoPrintOutline, IoReceiptOutline, IoSearch, IoStopCircleOutline, IoSyncOutline } from 'react-icons/io5';
+import { IoAdd, IoArrowBack, IoCardOutline, IoCashOutline, IoCheckmarkCircle, IoChevronBack, IoChevronForward, IoDocumentTextOutline, IoGiftOutline, IoListOutline, IoStarOutline, IoPlayCircleOutline, IoPrintOutline, IoReceiptOutline, IoSearch, IoStopCircleOutline, IoSyncOutline } from 'react-icons/io5';
 
 // The Most sold chip shares the category filter, under a code no real category can have.
 const MOST_SOLD = '__most_sold__';
@@ -304,6 +307,11 @@ const PointOfSales = () => {
     const [paymentDetails, setPaymentDetails] = useState(defaultPaymentDetails);
     // Part of the payment put on a folio (parts/FolioTender.js), or null.
     const [folioTender, setFolioTender] = useState(null);
+    // Parts paid with a voucher or loyalty points (parts/VoucherTender.js,
+    // parts/LoyaltyTender.js), or null. The loyalty one also names the
+    // customer who earns points on the sale.
+    const [voucherTender, setVoucherTender] = useState(null);
+    const [loyaltyTender, setLoyaltyTender] = useState(null);
 
 
     // Settings States
@@ -3507,6 +3515,11 @@ const PointOfSales = () => {
         // the folio has taken it (wageserver POS/posOps.js).
         const folioAmount = folioTender ? Math.round(Number(folioTender.amount || 0) * 100) / 100 : 0;
         totalPayment += folioAmount;
+        // Voucher and points parts work the same way: only the ask travels,
+        // and the server takes them off the voucher or account itself.
+        const voucherAmount = voucherTender ? Math.round(Number(voucherTender.amount || 0) * 100) / 100 : 0;
+        const pointsUsed = loyaltyTender ? Math.floor(Number(loyaltyTender.use || 0)) : 0;
+        totalPayment += voucherAmount + (loyaltyTender ? Math.round(pointsUsed * loyaltyTender.pointValue * 100) / 100 : 0);
 
         if (totalPayment < currentOrder.totalSales) {
             setAlertState('error');
@@ -3530,6 +3543,8 @@ const PointOfSales = () => {
             salesPosts,
             status: 'completed',
             ...(folioAmount > 0 ? { folioAsk: { folioNo: folioTender.folioNo, amount: folioAmount } } : {}),
+            ...(voucherAmount > 0 ? { voucherAsk: { code: voucherTender.code, amount: voucherAmount } } : {}),
+            ...(loyaltyTender ? { loyaltyAsk: { accountNo: loyaltyTender.accountNo, points: pointsUsed } } : {}),
         };
 
         const newOrder = {
@@ -5201,6 +5216,10 @@ const PointOfSales = () => {
                             companyRecord={companyRecord}
                             folioTender={folioTender}
                             setFolioTender={setFolioTender}
+                            voucherTender={voucherTender}
+                            setVoucherTender={setVoucherTender}
+                            loyaltyTender={loyaltyTender}
+                            setLoyaltyTender={setLoyaltyTender}
                         />}
                 </main>
             }
@@ -5218,6 +5237,7 @@ const PaymentModal = ({
     paymentDetails, setPaymentDetails, wrhCategories,
     setShowPaymentModal, handlePayment, allPaymentReceipts,
     payPoints, paymentReceipts, folioTender, setFolioTender,
+    voucherTender, setVoucherTender, loyaltyTender, setLoyaltyTender,
 }) => {
     const { enabledModules } = useContext(ContextProvider)
     // Charge to folio shows where the workspace has Folios and this person
@@ -5225,6 +5245,14 @@ const PaymentModal = ({
     const mayFolio = (enabledModules || []).includes('folios')
         && (companyRecord?.status === 'admin' || (companyRecord?.permissions || []).some((p) => p === 'all' || p === 'charge_folio'))
     const folioPart = folioTender ? Number(folioTender.amount || 0) : 0
+    // Vouchers and loyalty show where the workspace has Returns, loyalty and
+    // vouchers. Any till user may take them; the server checks the module,
+    // the balance and the points again.
+    const mayReturns = (enabledModules || []).includes('returns')
+    const voucherPart = voucherTender ? Number(voucherTender.amount || 0) : 0
+    const pointsUse = loyaltyTender ? Math.floor(Number(loyaltyTender.use || 0)) : 0
+    const pointsPart = loyaltyTender ? Math.round(pointsUse * loyaltyTender.pointValue * 100) / 100 : 0
+    const otherPart = folioPart + voucherPart + pointsPart
     const [paymentSum, setPaymentSum] = useState(0)
     const [cashAmount, setCashAmount] = useState(0)
     const [loading, setLoading] = useState(false)
@@ -5239,8 +5267,8 @@ const PaymentModal = ({
         Object.keys(paymentDetails).forEach((payPoint) => {
             paymentAmount += Number(paymentDetails[payPoint].amount || 0)
         })
-        setPaymentSum(paymentAmount + folioPart)
-    }, [paymentDetails, folioPart])
+        setPaymentSum(paymentAmount + otherPart)
+    }, [paymentDetails, otherPart])
 
     const confirmReceiptsAvailable = (receipts) => {
         let voidReceipts = []
@@ -5290,8 +5318,28 @@ const PaymentModal = ({
             setProblem(`Folio ${folioTender.folioNo} has only ${money(folioTender.available)} left of its limit. Charge less to it and take the rest another way.`)
             return
         }
+        if (voucherTender && !(voucherPart > 0)) {
+            setProblem(`Enter the amount paid from voucher ${voucherTender.voucherNo}, or remove it.`)
+            return
+        }
+        if (voucherTender && voucherPart > voucherTender.balance + 0.005) {
+            setProblem(`Voucher ${voucherTender.voucherNo} has only ${money(voucherTender.balance)} on it. Take less from it and the rest another way.`)
+            return
+        }
+        if (loyaltyTender && pointsUse > loyaltyTender.points) {
+            setProblem(`${loyaltyTender.name} has only ${loyaltyTender.points} points. Use fewer.`)
+            return
+        }
+        if (loyaltyTender && Number(loyaltyTender.use || 0) < 0) {
+            setProblem('The points to use cannot be below zero.')
+            return
+        }
         if (folioPart > Number(currentOrder.totalSales) + 0.005) {
             setProblem('The folio charge is more than the order total. Lower it.')
+            return
+        }
+        if (otherPart > Number(currentOrder.totalSales) + 0.005) {
+            setProblem('The folio, voucher and points together come to more than the order total. Lower one of them.')
             return
         }
         if (Number(currentOrder.totalSales) > paymentSum) {
@@ -5390,6 +5438,8 @@ const PaymentModal = ({
     const close = () => {
         setPaymentDetails({ ...payPoints })
         setFolioTender(null)
+        setVoucherTender(null)
+        setLoyaltyTender(null)
         setShowPaymentModal(false)
     }
 
@@ -5398,6 +5448,8 @@ const PaymentModal = ({
         await handlePayment()
         setPaymentDetails(defaultPaymentDetails)
         setFolioTender(null)
+        setVoucherTender(null)
+        setLoyaltyTender(null)
         setLoading(false)
     }
     const cashIn = Number(paymentDetails['cash']?.amount) > 0
@@ -5471,6 +5523,20 @@ const PaymentModal = ({
                                     <span className='till-method-icon'><IoCardOutline /></span>
                                     <span>{`FOLIO ${folioTender.folioNo}`}<small>{folioTender.holderName}</small></span>
                                     <strong>{money(folioPart)}</strong>
+                                </li>
+                            ) : null}
+                            {voucherPart > 0 ? (
+                                <li>
+                                    <span className='till-method-icon'><IoGiftOutline /></span>
+                                    <span>{`VOUCHER ${voucherTender.voucherNo}`}<small>{`${money(voucherTender.balance - voucherPart)} left on it after this`}</small></span>
+                                    <strong>{money(voucherPart)}</strong>
+                                </li>
+                            ) : null}
+                            {loyaltyTender ? (
+                                <li>
+                                    <span className='till-method-icon'><IoStarOutline /></span>
+                                    <span>{`POINTS, ${loyaltyTender.name} (${loyaltyTender.accountNo})`}<small>{pointsUse > 0 ? `${pointsUse} points used. The sale earns points on the rest.` : 'No points used. The sale earns points.'}</small></span>
+                                    <strong>{money(pointsPart)}</strong>
                                 </li>
                             ) : null}
                         </ul>
@@ -5551,6 +5617,8 @@ const PaymentModal = ({
                             </Field>
                         )}
                         {mayFolio ? <FolioTender wrh={wrh} remaining={Math.max(0, due - (paymentSum - folioPart))} value={folioTender} onChange={(next) => { setProblem(''); setFolioTender(next) }} /> : null}
+                        {mayReturns ? <VoucherTender remaining={Math.max(0, due - (paymentSum - voucherPart))} value={voucherTender} onChange={(next) => { setProblem(''); setVoucherTender(next) }} /> : null}
+                        {mayReturns ? <LoyaltyTender remaining={Math.max(0, due - (paymentSum - pointsPart))} value={loyaltyTender} onChange={(next) => { setProblem(''); setLoyaltyTender(next) }} /> : null}
                         <div className={`till-balance is-${balance.tone}`} aria-live='polite'>
                             <span>{balance.tone === 'paid' ? <IoCheckmarkCircle aria-hidden='true' /> : null}{balance.label}</span>
                             {balance.tone === 'paid' ? null : <strong>{money(balance.value)}</strong>}
@@ -5578,6 +5646,9 @@ const OrdersModal = ({
     curSession,
     employees,
 }) => {
+    // Return items opens Returns on this order, for those who may make
+    // returns; the server checks process_return again.
+    const linkTo = useModuleLink()
     const {
         companyRecord,
         setAlert,
@@ -5855,6 +5926,12 @@ const OrdersModal = ({
                                             </Button>
                                         )
                                     }
+                                    {order.status === 'completed' && (companyRecord?.status === 'admin' || (companyRecord?.permissions || []).some((p) => p === 'all' || p === 'process_return'))
+                                        ? (() => {
+                                            const go = linkTo('returns', { order: order.orderNumber }, 'POS')
+                                            return go ? <Button small onClick={go}>Return items</Button> : null
+                                        })()
+                                        : null}
                                 </div>
                             </div>
                         )
