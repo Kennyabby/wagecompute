@@ -220,7 +220,7 @@ const Hero = ({ navigate }) => {
             <Button variant='secondary' size='lg' to='/contact' navigate={navigate}>Request a demo</Button>
           </div>
           <ul className='hp-ticks'>
-            <li>Every module unlocked during the trial</li>
+            <li>Your industry&apos;s modules open during the trial</li>
             <li>Unlimited users on every plan</li>
             <li>{capital(inWords(FREE_COUNT))} core modules free permanently</li>
           </ul>
@@ -352,7 +352,7 @@ const LandingPage = () => {
               <div><dt>{MODULE_COUNT}</dt><dd>Modules across operations, people and accounting</dd></div>
               <div><dt>Unlimited</dt><dd>Users on every workspace, on every plan</dd></div>
               <div><dt>{FREE_COUNT}</dt><dd>Core modules free permanently</dd></div>
-              <div><dt>{TRIAL_DAYS} days</dt><dd>Free trial with every module unlocked</dd></div>
+              <div><dt>{TRIAL_DAYS} days</dt><dd>Free trial with the modules for your industry</dd></div>
             </dl>
             <div className='hp-sectors'>
               <span>Set up for</span>
@@ -651,7 +651,7 @@ const LandingPage = () => {
         <section className='hp-cta ds-on-deep' aria-labelledby='hp-cta'>
           <div className='hp-wrap'>
             <p className='hp-eyebrow'>Get started</p>
-            <h2 className='hp-h2' id='hp-cta'>Start with every module unlocked for {inWords(TRIAL_DAYS)} days</h2>
+            <h2 className='hp-h2' id='hp-cta'>Start with the modules for your industry, free for {inWords(TRIAL_DAYS)} days</h2>
             <p className='hp-lede'>
               No card required to begin. Choose which modules to keep before your first payment,
               and add more at any time. A higher price applies from your next renewal, not the day

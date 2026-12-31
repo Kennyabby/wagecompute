@@ -5,11 +5,14 @@ import ContextProvider from '../../Resources/ContextProvider'
 import { generateExcel, generatePDF } from '../../utils/exportUtils'
 import { Button, Card, Empty, Field, Loading, LoadFailed, Notice, Paged, SectionHead, SlideOver, Stat, Switch, Tabs, Tag } from '../Shared/ui/kit'
 import PaymentReceiptsModal, { useReopenReceipts } from './PaymentReceiptsModal'
-import { KINDS, MixBar, MonthlyChart, NetMissing, RankBars, TrendChart } from './charts'
+import { KINDS, kindsIn, MixBar, MonthlyChart, NetMissing, RankBars, TrendChart } from './charts'
 import { APPROVAL_PAGES } from '../Notifications/notificationRules'
-import { approvalsWaiting, changeOf, count, dayText, insightsFor, marginText, money, movedText, outcome, PERIODS, periodDates, pricedBelowCost, QUARTERS, rangeText, revenueOf, soldCost, totalOf, withNet } from './dashboardFigures'
+import { approvalsWaiting, changeOf, count, dayText, insightsFor, marginText, money, movedText, outcome, PERIODS, periodDates, pricedBelowCost, QUARTERS, rangeText, revenueOf, revenueParts, soldCost, totalOf, withNet } from './dashboardFigures'
 import useDashboard from './useDashboard'
-import { layoutOfCompany, leadWith } from '../Shared/industryLayout'
+import { fitsIndustry } from '../Shared/industryFit'
+import { wordsOf } from '../Shared/industryWords'
+import { MODULE_PAGES } from '../Shared/modulePages'
+import { layoutOfCompany, leadWith, wordFor } from '../Shared/industryLayout'
 import './DashView.css'
 
 const DASH_BLOCKS = ['trend', 'activity', 'operations', 'monthly', 'top', 'places']
@@ -33,16 +36,17 @@ const ViewSwitch = ({ label, value, onChange }) => (
 
 // What came in, what it cost, what is left. Purchases come after the net total
 // because they are not part of it.
-const [BEFORE_NET, AFTER_NET] = [['sales', 'accommodations', 'rentals', 'cogs', 'adjustments', 'expenses'], ['purchases']]
+const [BEFORE_NET, AFTER_NET] = [['sales', 'accommodations', 'rentals', 'other', 'cogs', 'adjustments', 'expenses'], ['purchases']]
     .map((keys) => keys.map((key) => KINDS.find((kind) => kind.key === key)))
 const MONEY_KEYS = KINDS.map((kind) => kind.key)
+const beforeNet = (rows) => BEFORE_NET.filter((kind) => kindsIn(rows).includes(kind))
 const amount = (value) => (value === null || value === undefined ? 'Not known yet' : money(value))
 const costOf = (figures) => soldCost(figures.cogs, figures.stockAdjustments)
 const tone = (value) => (value > 0 ? 'is-good' : value < 0 ? 'is-bad' : '')
 
-const MoneyCells = ({ row }) => (
+const MoneyCells = ({ row, kinds }) => (
     <>
-        {BEFORE_NET.map((kind) => <td key={kind.key} data-label={kind.label} className='is-num'>{row[kind.key] === undefined && row.net !== null ? '-' : amount(row[kind.key])}</td>)}
+        {kinds.map((kind) => <td key={kind.key} data-label={kind.label} className='is-num'>{row[kind.key] === undefined && row.net !== null ? '-' : amount(row[kind.key])}</td>)}
         <td data-label='Net total' className='is-num'>
             <span className='dash-net-cell'>
                 <strong>{amount(row.net)}</strong>
@@ -62,8 +66,10 @@ const PAID_LINES = [['sales', 'POS sales', true], ['recovered', 'Staff debts pai
 const OWED_LINES = [['staffDebt', 'Staff debts from POS sessions', true], ['orders', 'Unpaid POS orders, not charged to staff'], ['accommodations', 'Accommodation', true], ['rentals', 'Rentals']]
 const sumLines = (side) => Object.values(side || {}).reduce((sum, value) => sum + Number(value || 0), 0)
 
+const sumOther = (rows) => rows.reduce((sum, row) => sum + Number(row.amount || 0), 0)
+
 /** Total revenue, and how much of it has been paid. */
-const RevenueTile = ({ revenue, split, loading, change }) => {
+const RevenueTile = ({ revenue, parts, split, other, byIndustry, loading, change }) => {
     const sides = split ? [['Paid', 'paid', split.paid, PAID_LINES], ['Yet to be paid', 'owed', split.owed, OWED_LINES]] : []
     const part = (value) => (revenue > 0 ? `${((value / revenue) * 100).toFixed(1)}%` : '')
     return (
@@ -73,16 +79,22 @@ const RevenueTile = ({ revenue, split, loading, change }) => {
                 <>
                     <strong className='ux-stat-value'>{money(revenue)}</strong>
                     {change ? <span className={`ux-stat-change${change.tone ? ` is-${change.tone}` : ''}`} title={change.title}>{change.text}</span> : null}
-                    <span className='ux-note'>Sales, accommodation and rentals</span>
+                    <span className='ux-note'>{parts[0].toUpperCase() + parts.slice(1)}</span>
                     {split ? (
                         <div className='dash-paid'>
-                            {revenue > 0 ? <div className='dash-paid-bar' aria-hidden='true'><i style={{ width: part(Math.max(0, sumLines(split.paid))) }} /></div> : null}
+                            {revenue > 0 ? <div className='dash-paid-bar' aria-hidden='true'><i style={{ width: part(Math.max(0, sumLines(split.paid))) }} />{other.length ? <i className='is-other' style={{ width: part(Math.max(0, sumOther(other))) }} /> : null}</div> : null}
                             {sides.map(([title, key, side, lines]) => (
                                 <section key={key} className={`is-${key}`} aria-label={title}>
                                     <h4><span>{title}</span><strong>{money(sumLines(side))}</strong><em>{part(sumLines(side))}</em></h4>
-                                    <dl>{lines.filter(([line, , always]) => always || Number(side[line])).map(([line, label]) => <div key={line}><dt>{label}</dt><dd>{money(side[line])}</dd></div>)}</dl>
+                                    <dl>{lines.filter(([line, , always]) => (always && !byIndustry) || Number(side[line])).map(([line, label]) => <div key={line}><dt>{label}</dt><dd>{money(side[line])}</dd></div>)}</dl>
                                 </section>
                             ))}
+                            {other.length ? (
+                                <section className='is-other' aria-label='Invoices and accounts'>
+                                    <h4><span>Invoices and accounts</span><strong>{money(sumOther(other))}</strong><em>{part(sumOther(other))}</em></h4>
+                                    <dl>{other.map((row) => <div key={row.name}><dt>{row.name}</dt><dd>{money(row.amount)}</dd></div>)}</dl>
+                                </section>
+                            ) : null}
                         </div>
                     ) : null}
                 </>
@@ -94,24 +106,25 @@ const RevenueTile = ({ revenue, split, loading, change }) => {
 /** The figures behind a chart, by day or by month, with a total. */
 const MoneyTable = ({ rows, first, name, label, resetKey }) => {
     const missing = rows.filter((row) => row.net === null).length
+    const kinds = beforeNet(rows)
     return (
         <>
             <Paged rows={rows} label={label} size={10} resetKey={resetKey}>{(shown) => (
                 <table className='ux-table'>
                     <thead><tr>
                         <th>{first}</th>
-                        {BEFORE_NET.map((kind) => <th key={kind.key} className='is-num'>{kind.label}</th>)}
+                        {kinds.map((kind) => <th key={kind.key} className='is-num'>{kind.label}</th>)}
                         <th className='is-num'>Net total</th><th className='is-num'>Margin</th><th className='is-num'>Margin change</th>
                         {AFTER_NET.map((kind) => <th key={kind.key} className='is-num'>{kind.label}</th>)}
                     </tr></thead>
                     <tbody>
-                        {shown.map((row, index) => <tr key={`${name(row)}-${index}`}><td className='dash-when'><strong>{name(row)}</strong></td><MoneyCells row={row} /></tr>)}
-                        <tr className='is-total'><td className='dash-when'><strong>Total, all {label}</strong></td><MoneyCells row={totalOf(rows, MONEY_KEYS)} /></tr>
+                        {shown.map((row, index) => <tr key={`${name(row)}-${index}`}><td className='dash-when'><strong>{name(row)}</strong></td><MoneyCells row={row} kinds={kinds} /></tr>)}
+                        <tr className='is-total'><td className='dash-when'><strong>Total, all {label}</strong></td><MoneyCells row={totalOf(rows, MONEY_KEYS)} kinds={kinds} /></tr>
                     </tbody>
                 </table>
             )}</Paged>
             <div className='dash-table-note'>
-                <p>Net total is sales, accommodation and rentals less cost of goods sold, stock adjustments and expenses. Stock adjustments are stock counts, write-offs and production variances: stock taken off is a cost, and stock added shows as a minus and raises the net total. Margin is the net total as a share of that revenue, and its change is measured from the {first === 'Date' ? 'day' : 'month'} before. Purchases are stock bought: they count as a cost once the stock is sold.</p>
+                <p>Net total is {kinds.some((kind) => kind.key === 'other') ? `${kinds.filter((kind) => ['sales', 'accommodations', 'rentals'].includes(kind.key)).map((kind) => `${kind.label.toLowerCase()}, `).join('')}invoices and accounts` : 'sales, accommodation and rentals'} less cost of goods sold, stock adjustments and expenses. Stock adjustments are stock counts, write-offs and production variances: stock taken off is a cost, and stock added shows as a minus and raises the net total. Margin is the net total as a share of that revenue, and its change is measured from the {first === 'Date' ? 'day' : 'month'} before. Purchases are stock bought: they count as a cost once the stock is sold.</p>
                 {missing ? <NetMissing count={missing} of={rows.length} by={first === 'Date' ? 'date' : 'month'} /> : null}
             </div>
         </>
@@ -244,7 +257,7 @@ const DashView = () => {
                 const inMoney = (item) => ({ name: `${item.label} (NGN)`, reference: item.key, numeric: true })
                 const byMonth = what === 'months'
                 const columns = [
-                    byMonth ? { name: 'Month', reference: 'month' } : { name: 'Date', reference: 'date' }, ...BEFORE_NET.map(inMoney), { name: 'Net total (NGN)', reference: 'net', numeric: true }, { name: 'Result', reference: 'result' },
+                    byMonth ? { name: 'Month', reference: 'month' } : { name: 'Date', reference: 'date' }, ...beforeNet(byMonth ? monthlySeries : series).map(inMoney), { name: 'Net total (NGN)', reference: 'net', numeric: true }, { name: 'Result', reference: 'result' },
                     { name: 'Margin (%)', reference: 'margin', numeric: true }, { name: 'Margin change (points)', reference: 'moved', numeric: true }, ...AFTER_NET.map(inMoney),
                 ]
                 const from = byMonth ? monthlySeries : series
@@ -255,9 +268,10 @@ const DashView = () => {
                 const line = (section, item, amount, quantity = '') => ({ section, item, quantity, amount })
                 const rows = [
                     line('Overview', 'Total revenue', revenue),
+                    ...figures.otherRevenue.map((row) => line('Invoices and accounts', row.name, row.amount)),
                     ...(figures.revenuePaid ? [line('Revenue paid', 'All paid', sumLines(figures.revenuePaid.paid)), ...PAID_LINES.map(([key, label]) => line('Revenue paid', label, figures.revenuePaid.paid[key])), line('Revenue yet to be paid', 'All yet to be paid', sumLines(figures.revenuePaid.owed)), ...OWED_LINES.map(([key, label]) => line('Revenue yet to be paid', label, figures.revenuePaid.owed[key]))] : []),
                     line('Overview', 'Cost of goods sold', costOf(kpis)), line('Overview', 'Stock adjustments', kpis.stockAdjustments), line('Overview', 'Gross profit', kpis.grossProfit), line('Overview', 'Expenses', kpis.expensesAmount), line('Overview', 'Net profit', kpis.netProfit),
-                    line('Activity', 'Product sales', kpis.salesAmount, kpis.salesQty), line('Activity', 'Accommodation', kpis.accommodationsAmount), line('Activity', 'Rentals', kpis.rentalsAmount), line('Activity', 'Debts', kpis.debtTotal), line('Activity', 'Debts recovered', kpis.debtRecovered), line('Activity', 'Purchases', kpis.purchasesAmount, kpis.purchasesQty),
+                    line('Activity', 'Product sales', kpis.salesAmount, kpis.salesQty), ...(shows('accommodations', kpis.accommodationsAmount) ? [line('Activity', 'Accommodation', kpis.accommodationsAmount)] : []), ...(shows('rentals', kpis.rentalsAmount) ? [line('Activity', 'Rentals', kpis.rentalsAmount)] : []), line('Activity', 'Debts', kpis.debtTotal), line('Activity', 'Debts recovered', kpis.debtRecovered), line('Activity', 'Purchases', kpis.purchasesAmount, kpis.purchasesQty),
                     line('Inventory', 'Stock on hand at cost', kpis.inventoryValue, kpis.inventoryQty), line('Inventory', 'Stock on hand at selling price', kpis.inventorySales, kpis.inventoryQty),
                     ...figures.topExpenseCategories.map((row) => line('Top expenses', row.name, row.amount)),
                     ...figures.productSales.map((row) => line('Top products by sales amount', row.name, row.totalAmount)),
@@ -288,12 +302,17 @@ const DashView = () => {
     const receiptCount = (test) => figures.receipts.filter((receipt) => test(String(receipt.paymentModule || ''))).length
     const receiptKinds = [
         ['Recovery', receiptCount((module) => module === 'recovery')],
-        ['Accommodation', receiptCount((module) => module === 'accommodation')],
-        ['Rentals', receiptCount((module) => module === 'rental')],
-        ['POS', receiptCount((module) => module.split(' ').includes('POS'))],
+        ['Accommodation', receiptCount((module) => module === 'accommodation'), 'accommodations'],
+        ['Rentals', receiptCount((module) => module === 'rental'), 'rentals'],
+        ['POS', receiptCount((module) => module.split(' ').includes('POS')), 'pos'],
     ]
 
     const layout = layoutOfCompany(centralCompany)
+    // A tile for a module outside the industry shows only when it has money on it.
+    const fit = fitsIndustry(centralCompany, enabledModules)
+    const shows = (name, value) => fit.part(`dash:${name}`) || Number(value || 0) !== 0
+
+    const servicesName = [['Accommodation', shows('accommodations', kpis.accommodationsAmount)], ['Rentals', shows('rentals', kpis.rentalsAmount)]].filter(([, on]) => on).map(([name], index) => (index ? name.toLowerCase() : name)).join(' and ')
 
     const select = (label, value, onChange, options) => (
         <Field label={label}>
@@ -307,6 +326,34 @@ const DashView = () => {
     // The sections under the financial overview, by name, so a workspace
     // with an industry sees its own first (Shared/industryLayout.js). The
     // order below is the one every workspace without an industry has.
+    // Tills come with some modules a clinic or a school has. Theirs stay out of
+    // the way until something is sold on one.
+    const showsTill = (value) => (fit.chosen && !(layout?.nav || []).includes('pos') ? Number(value || 0) !== 0 : true)
+
+    // The industry's own figures, one card for each of its modules.
+    const words = wordsOf(centralCompany)
+    const own = dash.industryCards
+    const figureText = ({ kind, value }) => (kind === 'money' ? money(value) : kind === 'text' ? value : count(value))
+    const industrySection = !words || (own && !own.failed && !own.cards.length) ? null : (
+        <section className='dash-own' aria-label='Your business'>
+            <div className='dash-section-head'><h3 className='ux-section'>{own?.name || 'Your business'}</h3></div>
+            {!own ? <Card><Loading label='Loading your figures' rows={3} /></Card> : own.failed ? <Card><LoadFailed onRetry={dash.retryIndustry}>These figures could not be loaded.</LoadFailed></Card> : (
+                <div className='ux-stats'>
+                    {own.cards.map(({ module, lines: [first, ...rest] }) => (
+                        <Stat
+                            key={module}
+                            label={wordFor(layout, module, MODULE_PAGES.find((page) => page.key === module)?.label || module)}
+                            value={figureText(first)}
+                            note={first.label}
+                            rows={rest.map((line) => [line.label, figureText(line)])}
+                            onOpen={opens(module)}
+                        />
+                    ))}
+                </div>
+            )}
+        </section>
+    )
+
     const cardsOf = {
         stock: (
             <Card title='Stock alerts' description='Items at or below their reorder level.' actions={orderButton} flush>
@@ -413,10 +460,11 @@ const DashView = () => {
             <section aria-label='Activity'>
                 <div className='dash-section-head'><h3 className='ux-section'>Activity</h3></div>
                 <div className='ux-stats'>
-                    <Stat label='Product sales' value={money(kpis.salesAmount)} loading={!ready} change={change('salesAmount', 'up')} note={`${count(kpis.salesQty)} units`} rows={top(figures.topProductsBySales)} onOpen={opens('inventory')} />
-                    <Stat label='Accommodation' value={money(kpis.accommodationsAmount)} loading={!ready} change={change('accommodationsAmount', 'up')} onOpen={opens('accommodations')} />
-                    <Stat label='Rentals' value={money(kpis.rentalsAmount)} loading={!ready} change={change('rentalsAmount', 'up')} onOpen={opens('sales')} />
-                    <Stat label='Debts' value={money(kpis.debtTotal)} loading={!ready} change={change('debtTotal', 'down')} rows={[['Recovered', money(kpis.debtRecovered)], ['Remaining', money(owed)]]} onOpen={opens('sales')} />
+                    {showsTill(kpis.salesAmount) ? <Stat label='Product sales' value={money(kpis.salesAmount)} loading={!ready} change={change('salesAmount', 'up')} note={`${count(kpis.salesQty)} units`} rows={top(figures.topProductsBySales)} onOpen={opens('inventory')} /> : null}
+                    {kpis.otherRevenueAmount === undefined ? null : <Stat label='Invoices and accounts' value={money(kpis.otherRevenueAmount)} loading={!ready} change={change('otherRevenueAmount', 'up')} rows={figures.otherRevenue.slice(0, 3).map((row) => [row.name, money(row.amount)])} onOpen={opens('sales') || opens('business-partners')} />}
+                    {shows('accommodations', kpis.accommodationsAmount) ? <Stat label='Accommodation' value={money(kpis.accommodationsAmount)} loading={!ready} change={change('accommodationsAmount', 'up')} onOpen={opens('accommodations')} /> : null}
+                    {shows('rentals', kpis.rentalsAmount) ? <Stat label='Rentals' value={money(kpis.rentalsAmount)} loading={!ready} change={change('rentalsAmount', 'up')} onOpen={opens('sales')} /> : null}
+                    {showsTill(kpis.debtTotal) ? <Stat label='Debts' value={money(kpis.debtTotal)} loading={!ready} change={change('debtTotal', 'down')} rows={[['Recovered', money(kpis.debtRecovered)], ['Remaining', money(owed)]]} onOpen={opens('sales')} /> : null}
                     <Stat label='Inventory' value={`${count(kpis.inventoryQty)} units`} loading={!ready} rows={[['At cost', money(kpis.inventoryValue)], ['At selling price', money(kpis.inventorySales)]]} note='Stock on hand' onOpen={opens('inventory')} />
                     <Stat label='Purchases' value={money(kpis.purchasesAmount)} loading={!ready} change={change('purchasesAmount')} note={`${count(kpis.purchasesQty)} units`} rows={top(figures.topPurchaseItems)} onOpen={opens('purchase')} />
                     <Stat label='Expenses' value={money(kpis.expensesAmount)} loading={!ready} change={change('expensesAmount', 'down')} note={figures.topExpenseCategories.length ? 'Largest categories' : ''} rows={top(figures.topExpenseCategories)} onOpen={opens('expenses')} />
@@ -424,7 +472,7 @@ const DashView = () => {
                         label='Payment receipts'
                         value={count(figures.receipts.length)}
                         loading={!ready}
-                        rows={receiptKinds.map(([name, number]) => [name, count(number)])}
+                        rows={receiptKinds.filter(([, number, part]) => !part || shows(part, number)).map(([name, number]) => [name, count(number)])}
                         onOpen={ready ? () => setPanel('receipts') : undefined}
                         openLabel='View, filter and download payment receipts'
                     />
@@ -433,7 +481,7 @@ const DashView = () => {
         ),
         operations: (
             <div className='dash-three'>
-                {leadWith(DASH_CARDS, layout?.dashboard?.cards).map((key) => <Fragment key={key}>{cardsOf[key]}</Fragment>)}
+                {leadWith(DASH_CARDS, layout?.dashboard?.cards).filter((key) => fit.part(`dash:${key}`) && (key !== 'pos' || showsTill(kpis.salesAmount))).map((key) => <Fragment key={key}>{cardsOf[key]}</Fragment>)}
             </div>
         ),
         monthly: (
@@ -448,21 +496,21 @@ const DashView = () => {
         ),
         top: (
             <div className='dash-three'>
-                <Card title='Top selling products'>
+                <Card title={words?.top || 'Top selling products'}>
                     <Tabs label='Rank products by' value={productsBy} onChange={setProductsBy} items={[{ key: 'amount', label: 'Sales amount' }, { key: 'quantity', label: 'Quantity' }]} />
                     {!ready ? <Loading rows={5} /> : productsBy === 'amount'
                         ? <RankBars rows={figures.productSales.slice(0, 10).map((row) => ({ name: row.name, value: row.totalAmount }))} empty='No product sales in this period.' />
                         : <RankBars rows={figures.topProducts.map((row) => ({ name: dash.productName(row.pid), value: row.qty }))} format={count} empty='No product sales in this period.' />}
                 </Card>
-                <Card title='Top locations' description='By sales amount.'>
+                {words && ready && !figures.topLocations.length ? null : <Card title='Top locations' description='By sales amount.'>
                     {ready ? <RankBars rows={figures.topLocations.map((row) => ({ name: row.location, value: row.amount }))} empty='No sales by location in this period.' /> : <Loading rows={5} />}
-                </Card>
-                <Card title='Top employees'>
-                    <Tabs label='Rank employees by' value={staffBy} onChange={setStaffBy} items={[{ key: 'sales', label: 'Sales' }, { key: 'services', label: 'Accommodation and rentals' }]} />
+                </Card>}
+                {words && ready && !figures.topEmployeesSales.length && !figures.topEmployeesServices.length ? null : <Card title='Top employees'>
+                    {servicesName && <Tabs label='Rank employees by' value={staffBy} onChange={setStaffBy} items={[{ key: 'sales', label: 'Sales' }, { key: 'services', label: servicesName }]} />}
                     {!ready ? <Loading rows={5} /> : (
-                        <RankBars rows={(staffBy === 'sales' ? figures.topEmployeesSales : figures.topEmployeesServices).map((row) => ({ name: dash.employeeName(row.employeeId), value: row.amount }))} empty={staffBy === 'sales' ? 'No sales by employee in this period.' : 'No accommodation or rentals by employee in this period.'} />
+                        <RankBars rows={(staffBy === 'sales' ? figures.topEmployeesSales : figures.topEmployeesServices).map((row) => ({ name: dash.employeeName(row.employeeId), value: row.amount }))} empty={staffBy === 'sales' ? 'No sales by employee in this period.' : `No ${servicesName.toLowerCase().replace(' and ', ' or ')} by employee in this period.`} />
                     )}
-                </Card>
+                </Card>}
             </div>
         ),
         places: (
@@ -566,7 +614,7 @@ const DashView = () => {
                             <div className='ux-actions'>{downloads('summary')}</div>
                         </div>
                         <div className='ux-stats is-headline dash-headline'>
-                            <RevenueTile revenue={revenue} split={figures.revenuePaid} loading={!ready} change={change('', 'up', revenueOf)} />
+                            <RevenueTile revenue={revenue} parts={revenueParts(kpis)} other={figures.otherRevenue} byIndustry={kpis.otherRevenueAmount !== undefined} split={figures.revenuePaid} loading={!ready} change={change('', 'up', revenueOf)} />
                             <Stat label='Cost of goods sold' value={money(costOf(kpis))} loading={!ready} change={change('', '', costOf)} note={share(costOf(kpis))} onOpen={opens('inventory')} />
                             <Stat label='Stock adjustments' value={kpis.stockAdjustments === undefined ? '-' : money(kpis.stockAdjustments)} loading={!ready} change={kpis.stockAdjustments === undefined ? null : change('stockAdjustments')} note={kpis.stockAdjustments === undefined ? 'Counted in cost of goods sold' : kpis.stockAdjustments < 0 ? 'Stock added, so it raises profit' : 'Counts, write-offs and variances'} onOpen={opens('inventory')} />
                             <Stat label='Gross profit' value={money(kpis.grossProfit)} loading={!ready} tone={Number(kpis.grossProfit || 0) < 0 ? 'bad' : ''} change={change('grossProfit', 'up')} note={share(kpis.grossProfit)} />
@@ -575,6 +623,7 @@ const DashView = () => {
                         </div>
                     </section>
 
+                    {industrySection}
                     {leadWith(DASH_BLOCKS, layout?.dashboard?.blocks).map((key) => <Fragment key={key}>{blocksOf[key]}</Fragment>)}
                 </div>
             )}

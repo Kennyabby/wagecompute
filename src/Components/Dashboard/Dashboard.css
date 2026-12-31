@@ -60,3 +60,25 @@
     .dashboard::before { content: ''; position: fixed; top: 0; left: 0; right: 0; height: 64px; z-index: 2998; background: var(--brand-bg-soft, #f6faf7); border-bottom: 1px solid var(--ux-line, #e2e8e4); }
     .dashboard > .mainview .ux > .ux-head .ux-head-text { min-height: 0; padding-left: 0; }
 }
+
+/* The line above every page of the demo workspace and its samples. */
+.ux.demo-bar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 10px; padding: 7px 20px; background: #fff; border-bottom: 1px solid var(--ux-line); }
+.demo-bar-icon { flex: none; font-size: 18px; color: var(--ux-muted); }
+.demo-bar-text { display: flex; flex-wrap: wrap; gap: 0 8px; min-width: 0; flex: 1; font-size: var(--ux-label); }
+.demo-bar-text span { color: var(--ux-muted); }
+.demo-bar-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.demo-dialog .ux-dialog-body { display: grid; gap: 16px; align-content: start; }
+.demo-group h3 { margin: 4px 0 10px; }
+.demo-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+.demo-row { display: flex; flex-direction: column; gap: 8px; padding: 14px; border: 1px solid var(--ux-line); border-radius: 10px; }
+.demo-row.is-here { border-color: var(--brand-secondary); }
+.demo-row-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.demo-row-head h4 { margin: 0; font-size: 15px; font-weight: 600; }
+.demo-row p { margin: 0; font-size: var(--ux-label); }
+.demo-row-shows, .demo-row-problems ul { margin: 0; padding-left: 18px; font-size: var(--ux-label); color: var(--ux-muted); }
+.demo-row-problems { font-size: var(--ux-label); overflow-wrap: anywhere; }
+.demo-row-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; padding-top: 4px; }
+@media (max-width: 760px) {
+    .ux.demo-bar { flex-wrap: wrap; padding: 7px 16px 7px 64px; }
+    .demo-bar-icon { display: none; }
+}

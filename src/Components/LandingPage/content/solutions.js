@@ -18,7 +18,7 @@ export const BY_SIZE = [
     image: 'shopkeeper',
     lede: 'You do not need an ERP programme. You need the till, the stock and the books to stop disagreeing, without hiring anyone to maintain it.',
     points: [
-      'Start on the free trial with every module unlocked, then keep only what you use',
+      'Start on the free trial with the modules for your industry, then keep only what you use',
       'Core apps stay free forever: Dashboard, Employees, Departments, Positions, Attendance and Settings',
       'Unlimited users on every plan, so putting the whole team on it costs nothing extra',
       'Runs in a browser; no server to buy, no IT contractor to retain',

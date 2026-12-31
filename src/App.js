@@ -372,7 +372,9 @@ function App() {
   }, [])
   const [saleNextFrom, setSaleNextFrom] = useState(null)
   const [saleFrom, setSaleFrom] = useState(new Date(new Date().getFullYear(), new Date().getMonth(), 2).toISOString().slice(0, 10))
-  const [saleTo, setSaleTo] = useState(new Date(Date.now()).toISOString().slice(0, 10))
+  // The viewer's own day. toISOString gives yesterday until 1am in Lagos, which on
+  // the 1st of a month put the end date before the start date.
+  const [saleTo, setSaleTo] = useState(new Date().toLocaleDateString('en-CA'))
 
   const [isLive, setIsLive] = useState(false)
   const [liveErrorMessages, setLiveErrorMessages] = useState('Loading...')
@@ -611,7 +613,12 @@ function App() {
     ? [...dashList.filter((key) => !BASIC_HR_KEYS.includes(key)), ...HRM_FREE_KEYS]
     : dashList.filter((key) => key !== 'hrm')
   const trialStarted = Number(centralCompany?.trialStartsAt) || 0
-  const enabledModules = isTrialFullAccess
+  // A trial begun with an industry has that industry's modules and no others
+  // (wageserver moduleCatalog.js trialModulesFor).
+  const trialModules = Array.isArray(centralCompany?.trialModules) ? [...FREE_TIER_MODULE_KEYS, ...centralCompany.trialModules, ...(Array.isArray(centralCompany.enabledModules) ? centralCompany.enabledModules : []), 'epsilon', ...(onHrm ? [...HRM_FREE_KEYS, 'hrm'] : [])] : null
+  const enabledModules = isTrialFullAccess && trialModules
+    ? fullAccessModules.filter((key) => trialModules.includes(key))
+    : isTrialFullAccess
     ? fullAccessModules.filter((key) => !LATE_MODULES[key] || (trialStarted && trialStarted >= LATE_MODULES[key]))
     : !tenantEnabledModules
     ? fullAccessModules.filter((key) => !LATE_MODULES[key])

@@ -430,7 +430,7 @@ const TenantSetup = ({ mode = 'initial' }) => {
                             <input name='state' value={createFields.state} onChange={handleCreateFieldChange} />
                         </Field>
                     </div>
-                    <IndustrySelect value={createFields.industry} onChange={(value, event) => handleCreateFieldChange(event)} hint='Adds starter product categories and the right till mode. It can be changed later in Settings.' />
+                    <IndustrySelect value={createFields.industry} onChange={(value, event) => handleCreateFieldChange(event)} hint='The trial opens the modules this business needs, with a dashboard, menu and settings to match. Other modules can be added in Settings, Billing.' />
                     <div className='sign-row is-buttons'>
                         <Button variant='primary' type='submit' disabled={busy}>{busy ? 'Creating...' : 'Create workspace'}</Button>
                         <Button onClick={() => setStage('picker')}>Cancel</Button>

@@ -269,8 +269,8 @@ const ProductDetailPage = () => {
 
       <CTABanner
         eyebrow="Get started"
-        title={`Try ${product.name} with everything else unlocked`}
-        text="The free trial opens every module for fourteen days, so you can see how this one behaves alongside the rest before deciding what to keep."
+        title={`Try ${product.name} alongside the rest`}
+        text="The free trial opens the modules for your industry for fourteen days. If this one is not among them, add it in Settings, Billing."
       >
         <Button variant="primary" size="lg" to="/signup" navigate={navigate}>Start a free trial</Button>
         <Button variant="secondary" size="lg" to="/pricing" navigate={navigate}>Build your plan</Button>

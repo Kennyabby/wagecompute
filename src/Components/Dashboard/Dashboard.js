@@ -49,6 +49,7 @@ import Clinic from '../Clinic/Clinic'
 import { Button, Card, Loading, Paged } from '../Shared/ui/kit'
 import { getLedgerSetupStatus } from './moduleSetup'
 import SubscriptionBanner from './SubscriptionBanner'
+import DemoSwitcher from './DemoSwitcher'
 import { GuideProvider, useGuide } from '../Shared/Guide/GuideContext'
 
 const SetupCheckingBlock = ({ title }) => (
@@ -275,6 +276,7 @@ const Dashboard = ()=>{
             <div className='dashboard'>
                 <SideNav/>  
                 <div className='mainview'>
+                    <DemoSwitcher />
                     {showSubscriptionBanner && (
                         <SubscriptionBanner
                             state={subscriptionState}

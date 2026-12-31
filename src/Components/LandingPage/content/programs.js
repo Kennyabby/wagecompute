@@ -28,7 +28,7 @@ export const SERVICE_TRACKS = [
       'Spreadsheet templates for item catalogue, opening stock and rooms',
       'Help centre with searchable articles and a direct enquiry form',
       'Monthly live implementation webinar with open Q&A',
-      '14-day free trial with every module unlocked',
+      '14-day free trial with the modules for your industry',
     ],
     cta: { label: 'Start a free trial', to: '/signup' },
   },

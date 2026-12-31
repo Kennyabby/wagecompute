@@ -11,6 +11,7 @@ import { RiSettings2Fill } from "react-icons/ri";
 import { TbReportMoney } from "react-icons/tb";
 import { CgArrangeBack } from "react-icons/cg";
 import OfflineSyncModal, { mayUseOfflineSync } from '../Offline Sync/OfflineSyncModal';
+import { fitsIndustry } from '../Shared/industryFit';
 import { loadPendingChanges } from '../../Resources/offlineDb';
 import applogo from '../../Resources/assets/images/enterprisecompute.png'
 import NotificationCentre, { NotificationBell } from '../Notifications/NotificationCentre'
@@ -227,6 +228,7 @@ const SideNav = () => {
     // delivery) and for full admins, so nobody else gets the entry, the
     // count, or the polling behind it.
     const offlineAllowed = mayUseOfflineSync(companyRecord, enabledModules)
+        && fitsIndustry(centralCompany, enabledModules).part('config:offlineSyncLock')
     const refreshOfflinePendingCount = async () => {
         try {
             if (offlineAllowed && company && companyRecord?.emailid) {

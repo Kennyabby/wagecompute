@@ -380,7 +380,7 @@ const Signup = () => {
         logo={applogo}
         onLogo={() => Navigate('/')}
         statement="Start with a 14-day free trial."
-        note="No card is needed to start. Every module is open during the trial."
+        note="No card is needed to start. The modules for your industry are open during the trial."
       >
         <div>
           <p className="sign-note">Step {stage} of 3</p>
@@ -482,7 +482,7 @@ const Signup = () => {
                   </Field>
                 </div>
 
-                <IndustrySelect value={industry} onChange={pickIndustry} hint="Adds starter product categories, the right till mode, and shows the Settings your business needs. You can change it later in Settings." />
+                <IndustrySelect value={industry} onChange={pickIndustry} hint="The trial opens the modules this business needs, with a dashboard, menu and settings to match. Other modules can be added in Settings, Billing." />
 
                 <fieldset className="sign-choice">
                   <legend>People and pay</legend>

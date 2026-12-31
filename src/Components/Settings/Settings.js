@@ -1,7 +1,11 @@
 import { useEffect, useState, useContext, useRef } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import ContextProvider from '../../Resources/ContextProvider'
-import { IoBusiness, IoCard, IoCheckmarkDone, IoCube, IoInformationCircle, IoWallet, IoLink, IoOptions, IoPeople, IoPricetags, IoReceipt, IoRefresh, IoServer, IoShieldCheckmark, IoTime, IoTrash } from 'react-icons/io5'
+import { fitsIndustry } from '../Shared/industryFit'
+import { settingsNote, setupOf } from '../Shared/industryWords'
+import { leadWith } from '../Shared/industryLayout'
+import IndustrySetup from './IndustrySetup'
+import { IoBriefcase, IoBusiness, IoCard, IoCheckmarkDone, IoCube, IoInformationCircle, IoWallet, IoLink, IoOptions, IoPeople, IoPricetags, IoReceipt, IoRefresh, IoServer, IoShieldCheckmark, IoTime, IoTrash } from 'react-icons/io5'
 import { Button, Card, ConfirmPassword, Dialog, Empty, Field, Notice, Paged, SectionHead, Tabs, Toast } from '../Shared/ui/kit'
 import AccountingLinks from './AccountingLinks'
 import ApprovalRules from './ApprovalRules'
@@ -1818,6 +1822,27 @@ const Settings = () => {
         { title: 'Inventory Logistics', keys: stockTransferPermissions },
         { title: 'Data Handling', keys: importExportPermissions },
     ]
+    // What the form shows. Permissions for modules outside the industry are
+    // left out, unless this login holds one: it must stay there to be taken
+    // away. permissionGroups itself stays whole, because unticking a box on an
+    // admin spells out everything from it.
+    const fit = fitsIndustry(centralCompany, enabledModules)
+    // Rooms and rented space, only where the industry has them or this payment
+    // method is already set for them.
+    const onlyFor = { accommodationSales: 'link:accommodations', rentalSales: 'link:rentals' }
+    const paymentModulesShown = PAYMENT_METHOD_MODULES.filter(({ value }) => !onlyFor[value] || fit.part(onlyFor[value]) || (curPropSet?.modules || []).includes(value))
+    const mixedGroups = ['Operational Posting', 'Approval Authority', 'System Security', 'Data Handling', 'POS Management', 'Inventory Logistics']
+    const groupNeeds = { 'Sales Channels': 'dash:pos', 'Delivery Control': 'dash:delivery', 'POS Management': 'dash:pos' }
+    const held = (key) => (loginDetails.permissions || []).includes(key)
+    // The industry's own modules lead, straight after which pages may be opened.
+    const groupModules = { Folios: 'folios', 'Price lists': 'price-lists', Returns: 'returns', 'Front office': 'front-office', Forecourt: 'forecourt', 'Landed cost': 'landed-cost', 'Recurring billing': 'recurring-billing', 'Delivery runs': 'delivery-runs', 'Cost lines': 'cost-lines', Budgets: 'budgets', 'Asset custody and maintenance': 'asset-care', 'Projects and timesheets': 'projects', 'Construction sites': 'sites', 'Grants and distributions': 'grants', 'Fleet and haulage': 'fleet', Farm: 'farm', 'Work orders and material planning': 'manufacturing', School: 'school', Clinic: 'clinic', 'Controlled products': 'controlled', Kitchen: 'kitchen' }
+    const nav = centralCompany?.industryGuide?.layout?.nav || []
+    const ownGroups = nav.map((key) => Object.keys(groupModules).find((title) => groupModules[title] === key)).filter(Boolean)
+    const inOrder = () => leadWith(permissionGroups.map((group) => group.title), ['Module Access', ...ownGroups]).map((title) => permissionGroups.find((group) => group.title === title))
+    const shownPermissions = !fit.chosen ? permissionGroups : inOrder().map((group) => ({
+        ...group,
+        keys: group.keys.filter((key) => held(key) || (fit.part(groupNeeds[group.title]) && (!mixedGroups.includes(group.title) || fit.permission(key)))),
+    }))
     const salesPoints = wrhs.filter(soldFrom).map((wrh) => wrh.name)
 
     // The two slide-over panels. Closing one with changes not saved asks
@@ -1923,6 +1948,7 @@ const Settings = () => {
 
     const desktop = !!window.electronAPI?.isElectron
     const hiddenSections = centralCompany?.industryGuide?.hiddenSections || []
+    const industryName = (centralCompany?.industryGuide?.profiles || []).find((profile) => profile.key === centralCompany?.industryGuide?.industry)?.name || 'Industry'
     const navigation = [
         ['People and access', [
             ['employees', 'Team Access', IoPeople, true],
@@ -1931,6 +1957,7 @@ const Settings = () => {
             ['history', 'Change history', IoTime, isTenantAdmin && !desktop],
         ]],
         ['Business set-up', [
+            ['industry', `${industryName} set-up`, IoBriefcase, setupOf(centralCompany, enabledModules || []).length > 0 && !workspacePaused],
             ['general', 'General Config', IoOptions, !workspacePaused],
             ['accounting', 'Accounting Links', IoLink, !workspacePaused],
             ['payroll', 'Payroll Labels', IoPricetags, !workspacePaused],
@@ -1948,6 +1975,8 @@ const Settings = () => {
     // server (Billing/industryProfiles.js). Empty for a workspace without an
     // industry, so it sees every section as before.
     ].map(([title, views]) => [title, views.filter(([key, , , shown]) => shown && !hiddenSections.includes(key))]).filter(([, views]) => views.length)
+
+    const note = settingsNote(centralCompany, currentView, currentSetting?.name)
 
     const renderView = () => {
         switch (currentView) {
@@ -2021,6 +2050,7 @@ const Settings = () => {
                 return (
                     <ApprovalRules
                         config={approvalConfig}
+                        centralCompany={centralCompany}
                         enabledModules={enabledModules}
                         canEdit={canConfigureApprovals}
                         onSaveModule={saveApprovalModule}
@@ -2030,6 +2060,8 @@ const Settings = () => {
                         onOpenTeam={() => setCurrentView('employees')}
                     />
                 )
+            case 'industry':
+                return <IndustrySetup name={industryName} />
             case 'stock':
                 return <StockControlSettings isAdmin={isTenantAdmin} />
             case 'receipts':
@@ -2068,6 +2100,8 @@ const Settings = () => {
                 return (
                     <GeneralConfig
                         groups={settingGroups}
+                        centralCompany={centralCompany}
+                        enabledModules={enabledModules}
                         setting={currentSetting}
                         onSetting={handleSettingSelect}
                         panelOpen={panel === 'item'}
@@ -2088,7 +2122,7 @@ const Settings = () => {
                         posModes={posSettings}
                         accounts={postingAccounts}
                         sessionPeriods={sessionPeriods}
-                        paymentModules={PAYMENT_METHOD_MODULES}
+                        paymentModules={paymentModulesShown}
                         chosenCategories={selectedCategories}
                         setChosenCategories={setSelectedCategories}
                         chosenMethods={selectedPaymentMethods}
@@ -2194,6 +2228,7 @@ const Settings = () => {
                         </Notice>
                     </div>
                 )}
+                {note ? <p className='settings-industry-note'><IoBriefcase aria-hidden='true' /> {note}</p> : null}
                 {renderView()}
             </main>
 
@@ -2207,7 +2242,7 @@ const Settings = () => {
                     onField={handleLoginDetailsChange}
                     onPermission={handlePermissionsChange}
                     landingChoices={landingChoices}
-                    groups={permissionGroups}
+                    groups={shownPermissions}
                     locations={salesPoints}
                     backlogHours={backlogHours}
                     seats={epsilonSeatInfo}

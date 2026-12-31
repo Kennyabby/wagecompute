@@ -216,9 +216,9 @@ const PricingPage = () => {
       name: 'Free trial',
       priceLabel: 'NGN 0',
       period: `for ${liveTrialDays} days`,
-      desc: 'Every module unlocked while you set up and test the workspace.',
+      desc: 'The modules for your industry, open while you set up and test the workspace.',
       features: [
-        `${liveTrialDays} days of every module in the catalogue`,
+        `${liveTrialDays} days of the modules for your industry`,
         'Unlimited users in the same workspace',
         'Core apps, accounting, approvals, dashboard and offline sync',
         'Choose which modules to keep before your first payment',
@@ -273,7 +273,7 @@ const PricingPage = () => {
     },
     {
       q: 'Can I start with a free trial first?',
-      a: `Yes. New tenants get a ${liveTrialDays}-day free trial with every module unlocked, so you can test the full platform before deciding what to keep. The platform shows a warning banner as the trial approaches its end, and you choose your modules the first time you pay.`,
+      a: `Yes. New tenants get a ${liveTrialDays}-day free trial of the modules for the industry you pick when you sign up, or the general set if you pick none. Any other module with a price can be added in Settings, Billing. The platform shows a warning banner as the trial approaches its end, and you choose your modules the first time you pay.`,
     },
     {
       q: 'How is billing handled?',
@@ -288,7 +288,7 @@ const PricingPage = () => {
   const comparison = [
     { feature: 'Users', free: 'Unlimited', standard: 'Unlimited', enterprise: 'Custom' },
     { feature: 'Core apps', free: 'Included', standard: 'Always free', enterprise: 'Always free' },
-    { feature: 'Operational and accounting modules', free: 'All unlocked during the trial', standard: 'Pay per module chosen', enterprise: 'All modules plus bespoke scope' },
+    { feature: 'Operational and accounting modules', free: 'Your industry\'s modules during the trial', standard: 'Pay per module chosen', enterprise: 'All modules plus bespoke scope' },
     { feature: 'Trial and billing', free: `${liveTrialDays}-day trial`, standard: 'Monthly, or up to 12 months ahead', enterprise: 'Custom quote' },
     { feature: 'Dashboard summaries', free: 'Live', standard: 'Live', enterprise: 'Live, with a tailored rollout' },
     { feature: 'Offline support', free: 'Included', standard: 'Included', enterprise: 'Included' },
@@ -621,7 +621,7 @@ const PricingPage = () => {
   return (
     <PageShell
       title='Pricing | Enterprise Compute'
-      description='Per-module pricing with unlimited users on every plan. Six core modules free permanently, a 14-day trial with everything unlocked, and a calculator that shows the exact checkout amount.'
+      description='Per-module pricing with unlimited users on every plan. Six core modules free permanently, a 14-day trial of the modules for your industry, and a calculator that shows the exact checkout amount.'
       breadcrumbs={[{ name: 'Home', to: '/' }, { name: 'Pricing' }]}
       subnavTitle='Pricing'
       sections={PRICING_SECTIONS}
@@ -646,8 +646,8 @@ const PricingPage = () => {
             </div>
             <ol className='pp-steps' aria-label='How paying works'>
               <li>
-                <strong>Try everything for {liveTrialDays} days</strong>
-                <span>Every module unlocked. No card needed to begin.</span>
+                <strong>Try it for {liveTrialDays} days</strong>
+                <span>The modules for your industry are open. No card needed to begin.</span>
               </li>
               <li>
                 <strong>Choose what to keep</strong>
@@ -728,7 +728,7 @@ const PricingPage = () => {
                 )}
                 {selectedPlan === 'standard' ? renderPicker() : (
                   <div className='pp-trial'>
-                    <h3 className='hp-h4'>Every module is unlocked during the trial</h3>
+                    <h3 className='hp-h4'>The trial opens the modules for your industry</h3>
                     <p className='hp-body'>
                       Set up the workspace, invite your team, test your own workflows and confirm the fit before any payment.
                       Warning banners appear before the trial ends, and you can move to a paid plan at any time before the
@@ -911,7 +911,7 @@ const PricingPage = () => {
             <p className='hp-eyebrow'>Get started</p>
             <h2 className='hp-h2' id='pp-cta'>Ready to roll out the platform?</h2>
             <p className='hp-lede'>
-              Start with the free trial and every module unlocked, or go straight to the Standard plan when your team is
+              Start with a free trial of the modules for your industry, or go straight to the Standard plan when your team is
               ready for production billing.
             </p>
             <div className='hp-actions'>

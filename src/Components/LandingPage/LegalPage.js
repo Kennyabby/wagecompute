@@ -154,7 +154,7 @@ const LegalPage = ({ type = 'privacy' }) => {
 
           <h3>3. Subscription, trial and billing</h3>
           <h4>Free trial</h4>
-          <p>New Workspaces receive a free trial period, stated at signup, during which every Module in the catalogue is unlocked. No payment is required to begin, and the Service displays warnings as the trial approaches its end.</p>
+          <p>New Workspaces receive a free trial period, stated at signup, during which the Modules for the industry chosen at signup are unlocked, or the general set of Modules where no industry is chosen. Other Modules may be added at their listed price. The Modules open in a trial that began before 1 January 2027 are not changed by this. No payment is required to begin, and the Service displays warnings as the trial approaches its end.</p>
           <h4>Per-module pricing</h4>
           <p>Charges are based on which Modules your Workspace has enabled, not on the number of users. Core Modules remain free on every plan. The current price of each Module is published on the pricing page and is also shown in your Workspace before any charge is taken.</p>
           <h4>Adding and removing modules</h4>

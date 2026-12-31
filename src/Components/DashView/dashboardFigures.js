@@ -81,7 +81,13 @@ export const changeOf = (now, before) => {
     return b === 0 ? null : Math.round(((a - b) / Math.abs(b)) * 1000) / 10
 }
 
-export const revenueOf = (kpis = {}) => Number(kpis.salesAmount || 0) + Number(kpis.accommodationsAmount || 0) + Number(kpis.rentalsAmount || 0)
+export const revenueOf = (kpis = {}) => Number(kpis.salesAmount || 0) + Number(kpis.accommodationsAmount || 0) + Number(kpis.rentalsAmount || 0) + Number(kpis.otherRevenueAmount || 0)
+/** What the revenue is made of, in words. Only a workspace with an industry is sent the last part. */
+export const revenueParts = (kpis = {}) => {
+    if (kpis.otherRevenueAmount === undefined) return 'sales, accommodation and rentals'
+    const parts = [['salesAmount', 'sales'], ['accommodationsAmount', 'accommodation'], ['rentalsAmount', 'rentals']].filter(([key]) => Number(kpis[key] || 0)).map(([, word]) => word)
+    return [...parts, 'invoices and accounts'].join(', ')
+}
 
 /** Products priced below what they cost, biggest gap first. */
 export const pricedBelowCost = (catalog = [], products = []) => {
@@ -106,7 +112,8 @@ export const approvalsWaiting = (approvals = [], record = {}) => {
 
 const withRevenue = (row) => {
     const [sales, accommodations, rentals] = [Number(row.sales || 0), Number(row.accommodations || 0), Number(row.rentals || 0)]
-    return { date: row.date, sales, accommodations, rentals, expenses: Number(row.expenses || 0), revenue: sales + accommodations + rentals }
+    const other = Number(row.other || 0)
+    return { date: row.date, sales, accommodations, rentals, ...(row.other === undefined ? {} : { other }), expenses: Number(row.expenses || 0), revenue: sales + accommodations + rentals + other }
 }
 const longDay = (iso) => dayText(iso, { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' })
 const isWeekend = (iso) => [0, 6].includes(read(iso).getDay())
@@ -135,7 +142,7 @@ export const soldCost = (cost, adjustments) => Math.round((Number(cost || 0) - N
 export const withNet = (rows = []) => {
     let last = null
     return rows.map((row) => {
-        const revenue = Number(row.sales || 0) + Number(row.accommodations || 0) + Number(row.rentals || 0)
+        const revenue = Number(row.sales || 0) + Number(row.accommodations || 0) + Number(row.rentals || 0) + Number(row.other || 0)
         const known = row.cogs !== undefined && row.cogs !== null
         const net = known ? Math.round((revenue - Number(row.cogs) - Number(row.expenses || 0)) * 100) / 100 : null
         const margin = known ? percentOf(net, revenue) : null
@@ -172,7 +179,7 @@ export const insightsFor = ({ kpis = {}, series = [], monthlySeries = [], produc
     const revenue = revenueOf(kpis)
     const days = series.filter((row) => row.date && !Number.isNaN(read(row.date).getTime())).map(withRevenue)
 
-    say(`Revenue from sales, accommodation and rentals is ${money(revenue)}. Cost of goods sold is ${money(soldCost(kpis.cogs, kpis.stockAdjustments))}${Number(kpis.stockAdjustments || 0) ? ` and stock adjustments come to ${money(kpis.stockAdjustments)}` : ''}, which leaves a gross profit of ${money(kpis.grossProfit)}. After expenses of ${money(kpis.expensesAmount)}, net profit is ${money(kpis.netProfit)}.`)
+    say(`Revenue from ${revenueParts(kpis)} is ${money(revenue)}. Cost of goods sold is ${money(soldCost(kpis.cogs, kpis.stockAdjustments))}${Number(kpis.stockAdjustments || 0) ? ` and stock adjustments come to ${money(kpis.stockAdjustments)}` : ''}, which leaves a gross profit of ${money(kpis.grossProfit)}. After expenses of ${money(kpis.expensesAmount)}, net profit is ${money(kpis.netProfit)}.`)
     if (revenue > 0) say(`Gross margin is ${((Number(kpis.grossProfit || 0) / revenue) * 100).toFixed(1)}% and net margin is ${((Number(kpis.netProfit || 0) / revenue) * 100).toFixed(1)}%.`)
     if (productSales[0]?.totalAmount > 0) say(`Top product by sales amount: ${productSales[0].name} (${money(productSales[0].totalAmount)}).`)
 

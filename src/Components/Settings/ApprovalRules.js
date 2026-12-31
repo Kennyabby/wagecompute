@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { IoAdd, IoChevronForward, IoCreateOutline, IoTrash } from 'react-icons/io5'
 import { Button, Check, Dialog, Empty, Field, Notice, SectionHead, SlideOver, Switch, Tag } from '../Shared/ui/kit'
+import { fitsIndustry } from '../Shared/industryFit'
+import { layoutOfCompany, leadWith } from '../Shared/industryLayout'
 import { APPROVAL_SECTIONS, MODULE_NAMES, SECTION_NAMES, hasWorkflow, sectionsHeld, sectionsOf } from '../../Resources/approvalWorkflow'
 import { twoDp } from '../../Resources/twoDp'
 
@@ -119,7 +121,7 @@ const Chip = ({ id, name, note = '' }) => <span className='settings-wf-chip'>{na
 // the workspace has the module, or already saved rules for it.
 const ONLY_WITH_MODULE = ['folios', 'price-lists', 'returns', 'front-office', 'forecourt', 'landed-cost', 'budgets', 'sites', 'grants', 'school']
 
-const ApprovalRules = ({ config, canEdit, profiles = [], employees = [], focus = null, onSaveModule, onOpenTeam, enabledModules = null }) => {
+const ApprovalRules = ({ config, canEdit, profiles = [], employees = [], focus = null, onSaveModule, onOpenTeam, enabledModules = null, centralCompany = null }) => {
     const { nameOf, label } = useMemo(() => namesFrom(employees), [employees])
     const [openKey, setOpenKey] = useState('')
     const [draft, setDraft] = useState(null) // the module being edited, a copy until saved
@@ -133,8 +135,12 @@ const ApprovalRules = ({ config, canEdit, profiles = [], employees = [], focus =
         const saved = config.modules || {}
         const keys = [...new Set([...Object.keys(APPROVAL_SECTIONS), ...Object.keys(saved)])]
             .filter((key) => !ONLY_WITH_MODULE.includes(key) || saved[key] || !enabledModules || enabledModules.includes(key))
-        return keys.map((key) => [key, saved[key] || { type: 'rank', finalLevel: 1, approverIds: {} }])
-    }, [config, enabledModules])
+            .filter((key) => fitsIndustry(centralCompany, enabledModules).approval(key) || realApprovers(saved[key]).length > 0)
+        // Approvals name three modules differently from the menu.
+        const named = { accommodations: 'accommodation', expenses: 'expense', 'business-partners': 'customers' }
+        const nav = (layoutOfCompany(centralCompany)?.nav || []).map((key) => named[key] || key)
+        return leadWith(keys, nav).map((key) => [key, saved[key] || { type: 'rank', finalLevel: 1, approverIds: {} }])
+    }, [config, enabledModules, centralCompany])
     const savedOf = (key) => (modules.find(([k]) => k === key) || [])[1]
 
     const startEdit = (key) => {

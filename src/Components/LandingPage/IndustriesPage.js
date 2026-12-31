@@ -200,7 +200,7 @@ const IndustriesPage = () => {
       <CTABanner
         eyebrow="Get started"
         title="See it running against your own data"
-        text={`Start a free trial with all ${MODULE_COUNT} modules unlocked, or book a walkthrough with someone who knows your sector.`}
+        text={`Start a free trial with the modules for your industry switched on, or book a walkthrough with someone who knows your sector.`}
       >
         <Button variant="primary" size="lg" to="/signup" navigate={navigate}>Start a free trial</Button>
         <Button variant="secondary" size="lg" to="/contact" navigate={navigate}>Request a demo</Button>

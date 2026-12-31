@@ -138,9 +138,13 @@
 .ux .billing-module:has(input:checked) { border-color: var(--brand-secondary); background: #eef6f1; }
 .ux .billing-module input { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--brand-secondary); }
 .ux .billing-module svg { flex: none; font-size: 16px; color: var(--brand-secondary); }
-.ux .billing-module > span:nth-of-type(1) { flex: 1; min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
+.ux .billing-module > span:nth-of-type(1) { flex: 1; min-width: min-content; font-weight: 500; overflow-wrap: break-word; }
 .ux .billing-module > span:last-child { font-size: var(--ux-note); color: var(--ux-muted); white-space: nowrap; }
-.ux .billing-modules-picker { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: 8px; }
+.ux .billing-modules-picker { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(270px, 100%), 1fr)); gap: 8px; }
+.ux .billing-modules-group + .billing-modules-group { margin-top: 20px; }
+.ux .billing-modules-group h4 { margin: 0 0 8px; font-size: var(--ux-label); font-weight: 600; }
+.ux .billing-modules-group > p { margin: -4px 0 10px; font-size: var(--ux-note); color: var(--ux-muted); }
+.ux .billing-module small { display: block; font-size: var(--ux-note); font-weight: 400; color: var(--ux-muted); }
 .ux .module-needed-note { font-size: var(--ux-note); }
 
 /* The months and module pickers are shared with the renewal page. */
@@ -395,3 +399,11 @@ input:checked + .slider:before {
   .ux .hrm-switch-facts { grid-template-columns: 1fr; gap: 2px; }
   .ux .hrm-switch-facts dd { margin-bottom: 8px; }
 }
+
+/* What a section means for the workspace's industry. */
+.ux .settings-industry-note { display: flex; align-items: center; gap: 8px; margin: 0 0 14px; padding: 10px 14px; border-radius: 8px; background: var(--ux-tint, #eef5f1); font-size: var(--ux-label); color: var(--ux-soft-ink); }
+.ux .settings-industry-note svg { flex: none; color: var(--brand-secondary); }
+.ux .settings-setup { margin: 0; padding: 0; list-style: none; }
+.ux .settings-setup li { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 20px; }
+.ux .settings-setup li + li { border-top: 1px solid var(--ux-line); }
+.ux .settings-setup div { display: grid; gap: 3px; min-width: 0; }

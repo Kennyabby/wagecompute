@@ -187,7 +187,10 @@ const DocsPage = () => {
             <h3>What the industry does</h3>
             <p>It adds starter product categories, such as Room for hotels, which Accommodation needs to find rooms, and sets the till to restaurant mode for restaurants and hotels. It also hides Settings sections the business has no use for, such as Receipts for a non-profit. A section stays while the workspace has bought a module it serves or has saved values in it.</p>
             <p>The side menu lists the industry&apos;s modules first, and the dashboard shows the sections that industry looks at most, such as POS sessions and stock alerts first for a shop. Someone with no default module of their own starts on the industry&apos;s first page they can open, such as Accommodation for a hotel. A few modules take the industry&apos;s name for them: Folios are Guest folios for a hotel, House accounts for a restaurant, Student accounts for a school and Patient accounts for a clinic, and Customers &amp; Vendors are Clients &amp; Vendors for professional services. This only changes order and names; nobody sees a page they could not open before.</p>
-            <p>It never turns a module on or off and never changes who can do what. Something else is a general workspace that sees every section, the same as every workspace made before industries.</p>
+            <p>Settings follows the industry too. A section named after it, such as Healthcare set-up, lists what each module needs before staff use it and opens the right page. Accounting Links, General Config, Approval Rules and the permissions in Team Access show the parts the workspace&apos;s modules use, its own first. A link still missing, a rule somebody is on and a permission somebody holds always show, whatever they belong to.</p>
+            <p>The dashboard has a section of figures for the industry, such as patients and beds for a clinic or litres and pump shifts for a filling station. Each card needs its module and the person&apos;s permission for it. Rentals, on the dashboard and in Sales, is for restaurants and hotels, and shows elsewhere only when a rental has been posted.</p>
+            <p>A free trial opens the modules of the industry picked at registration, or the general set for Something else. Trials that began before this keep the modules they had. A workspace can add any other module that has a price in Settings, Billing, whatever its industry. The list there puts its own industry&apos;s modules first, then those for any business, then those made for particular industries with whose they are. Adding one never changes the modules it already has.</p>
+            <p>Changing the industry later never turns a module on or off and never changes who can do what. Something else is a general workspace that sees every section and the usual dashboard, the same as every workspace made before industries.</p>
 
             <h3>Changing it later</h3>
             <p>A workspace admin chooses or changes the industry in Settings, Company Profile, Industry. The card shows the modules that industry uses and its starter categories, and can add the categories the workspace does not have yet. Existing categories, the till mode, modules and permissions stay as they are. Every change is listed in Settings, Change history.</p>
@@ -568,7 +571,7 @@ const DocsPage = () => {
           <article className="docs-article">
             <h1>Folios (open accounts)</h1>
             <p>A folio is an open account for a guest, patient, student, table tab or company. Charges collect on it until it is settled. Its number looks like FOL-000001.</p>
-            <p>Folios is its own module, priced on its own in Central Admin. A workspace gets it when it is added to its modules, or when its trial started on or after 30 December 2026. Workspaces made before that see no change until they add it.</p>
+            <p>Folios is its own module, priced on its own in Central Admin. A workspace gets it when it is added to its modules, or for the length of a free trial when its industry uses it; every other workspace sees no change until it is added.</p>
 
             <div className="docs-step">
               <h4><span className="docs-step-number">1</span> Open a folio</h4>
@@ -607,7 +610,7 @@ const DocsPage = () => {
         return (
           <article className="docs-article">
             <h1>Hotel front office</h1>
-            <p>Hotel front office runs reservations, check-in and check-out, night audit, housekeeping and hotel figures on top of Accommodation and Folios. A reservation number looks like RES-000001, a group GRP-000001 and a housekeeping task HK-000001. It is its own module, priced on its own in Central Admin, and needs Accommodation and Folios. A workspace gets it when it is added to its modules, or when its trial started on or after 31 December 2026; workspaces made before that see no change until they add it. Bookings made in Accommodation keep working as they do, and their rooms show as taken on the room board, so no room is sold twice.</p>
+            <p>Hotel front office runs reservations, check-in and check-out, night audit, housekeeping and hotel figures on top of Accommodation and Folios. A reservation number looks like RES-000001, a group GRP-000001 and a housekeeping task HK-000001. It is its own module, priced on its own in Central Admin, and needs Accommodation and Folios. A workspace gets it when it is added to its modules, or for the length of a free trial when its industry uses it; every other workspace sees no change until it is added. Bookings made in Accommodation keep working as they do, and their rooms show as taken on the room board, so no room is sold twice.</p>
 
             <div className="docs-step">
               <h4><span className="docs-step-number">1</span> Setup</h4>
@@ -652,7 +655,7 @@ const DocsPage = () => {
         return (
           <article className="docs-article">
             <h1>Kitchen display and recipes</h1>
-            <p>Kitchen display and recipes shows the till&apos;s orders by station, keeps recipes for dishes with what each costs, and records wastage. It is its own module, priced on its own in Central Admin, and needs POS and Inventory. A workspace gets it when it is added to its modules, or when its trial started on or after 1 January 2027; workspaces made before that see no change until they add it. The till, its printed slips and its offline queue work as before.</p>
+            <p>Kitchen display and recipes shows the till&apos;s orders by station, keeps recipes for dishes with what each costs, and records wastage. It is its own module, priced on its own in Central Admin, and needs POS and Inventory. A workspace gets it when it is added to its modules, or for the length of a free trial when its industry uses it; every other workspace sees no change until it is added. The till, its printed slips and its offline queue work as before.</p>
 
             <div className="docs-step">
               <h4><span className="docs-step-number">1</span> The display</h4>
@@ -689,7 +692,7 @@ const DocsPage = () => {
         return (
           <article className="docs-article">
             <h1>Controlled products</h1>
-            <p>Controlled products marks the products that are sold only with a prescription, asks for it at the till, and keeps the controlled register. It is its own module, priced on its own in Central Admin, and needs POS and Inventory. A workspace gets it when it is added to its modules, or when its trial started on or after 1 January 2027; workspaces made before that see no change until they add it. Products that are not marked sell as before.</p>
+            <p>Controlled products marks the products that are sold only with a prescription, asks for it at the till, and keeps the controlled register. It is its own module, priced on its own in Central Admin, and needs POS and Inventory. A workspace gets it when it is added to its modules, or for the length of a free trial when its industry uses it; every other workspace sees no change until it is added. Products that are not marked sell as before.</p>
 
             <div className="docs-step">
               <h4><span className="docs-step-number">1</span> Classes and marks</h4>
@@ -718,7 +721,7 @@ const DocsPage = () => {
         return (
           <article className="docs-article">
             <h1>Forecourt</h1>
-            <p>Forecourt runs a fuel station: the meters of each nozzle, the dips of each tank, deliveries, prices, and what they say was sold. It is its own module, priced on its own in Central Admin, and needs POS and Inventory. A workspace gets it when it is added to its modules, or when its trial started on or after 1 January 2027; workspaces made before that see no change until they add it.</p>
+            <p>Forecourt runs a fuel station: the meters of each nozzle, the dips of each tank, deliveries, prices, and what they say was sold. It is its own module, priced on its own in Central Admin, and needs POS and Inventory. A workspace gets it when it is added to its modules, or for the length of a free trial when its industry uses it; every other workspace sees no change until it is added.</p>
 
             <div className="docs-step">
               <h4><span className="docs-step-number">1</span> Set it up</h4>
@@ -804,7 +807,7 @@ const DocsPage = () => {
         return (
           <article className="docs-article">
             <h1>Landed cost and invoice matching</h1>
-            <p>Landed cost puts freight, duty, clearing and handling on the goods they brought in, and checks each vendor invoice against the order and the receipt before it is paid. It needs Inventory, Purchases and Customers and Vendors. It is its own module, priced on its own in Central Admin. A workspace gets it when it is added to its modules, or when its trial started on or after 1 January 2027; workspaces made before that see no change until they add it.</p>
+            <p>Landed cost puts freight, duty, clearing and handling on the goods they brought in, and checks each vendor invoice against the order and the receipt before it is paid. It needs Inventory, Purchases and Customers and Vendors. It is its own module, priced on its own in Central Admin. A workspace gets it when it is added to its modules, or for the length of a free trial when its industry uses it; every other workspace sees no change until it is added.</p>
 
             <div className="docs-step">
               <h4><span className="docs-step-number">1</span> Add landed cost</h4>
@@ -845,7 +848,7 @@ const DocsPage = () => {
         return (
           <article className="docs-article">
             <h1>Recurring billing and statements</h1>
-            <p>Recurring billing raises the same invoices every period, such as rent, school fees and subscriptions, and sends customer statements and reminders. It needs Customers and Vendors. It is its own module, priced on its own in Central Admin. A workspace gets it when it is added to its modules, or when its trial started on or after 1 January 2027; workspaces made before that see no change until they add it.</p>
+            <p>Recurring billing raises the same invoices every period, such as rent, school fees and subscriptions, and sends customer statements and reminders. It needs Customers and Vendors. It is its own module, priced on its own in Central Admin. A workspace gets it when it is added to its modules, or for the length of a free trial when its industry uses it; every other workspace sees no change until it is added.</p>
 
             <div className="docs-step">
               <h4><span className="docs-step-number">1</span> A billing schedule</h4>
@@ -886,7 +889,7 @@ const DocsPage = () => {
         return (
           <article className="docs-article">
             <h1>Delivery runs</h1>
-            <p>Delivery runs sends shipments and orders out with a driver and a vehicle, records proof at each stop, and counts the cash when the driver returns. It needs Inventory and Customers and Vendors. It is its own module, priced on its own in Central Admin. A workspace gets it when it is added to its modules, or when its trial started on or after 1 January 2027; workspaces made before that see no change until they add it.</p>
+            <p>Delivery runs sends shipments and orders out with a driver and a vehicle, records proof at each stop, and counts the cash when the driver returns. It needs Inventory and Customers and Vendors. It is its own module, priced on its own in Central Admin. A workspace gets it when it is added to its modules, or for the length of a free trial when its industry uses it; every other workspace sees no change until it is added.</p>
 
             <div className="docs-step">
               <h4><span className="docs-step-number">1</span> Plan a run</h4>
@@ -923,7 +926,7 @@ const DocsPage = () => {
         return (
           <article className="docs-article">
             <h1>Cost lines</h1>
-            <p>Cost lines are labels that follow money: a project, a site, a fund, a grant, a class or a ward. It needs Journals. It is its own module, priced on its own in Central Admin. A workspace gets it when it is added to its modules, or when its trial started on or after 1 January 2027; workspaces made before that see no change until they add it.</p>
+            <p>Cost lines are labels that follow money: a project, a site, a fund, a grant, a class or a ward. It needs Journals. It is its own module, priced on its own in Central Admin. A workspace gets it when it is added to its modules, or for the length of a free trial when its industry uses it; every other workspace sees no change until it is added.</p>
 
             <div className="docs-step">
               <h4><span className="docs-step-number">1</span> Types and values</h4>
@@ -960,7 +963,7 @@ const DocsPage = () => {
         return (
           <article className="docs-article">
             <h1>Budgets</h1>
-            <p>Budgets sets what may be spent on each account, and compares it with what was spent and what is on order. It needs Journals. It is its own module, priced on its own in Central Admin. A workspace gets it when it is added to its modules, or when its trial started on or after 1 January 2027; workspaces made before that see no change until they add it.</p>
+            <p>Budgets sets what may be spent on each account, and compares it with what was spent and what is on order. It needs Journals. It is its own module, priced on its own in Central Admin. A workspace gets it when it is added to its modules, or for the length of a free trial when its industry uses it; every other workspace sees no change until it is added.</p>
 
             <div className="docs-step">
               <h4><span className="docs-step-number">1</span> Write a budget</h4>
@@ -997,7 +1000,7 @@ const DocsPage = () => {
         return (
           <article className="docs-article">
             <h1>Asset custody and maintenance</h1>
-            <p>Asset custody and maintenance records who has each asset, what its meter reads, and when it has to be serviced. It needs Assets. It is its own module, priced on its own in Central Admin. A workspace gets it when it is added to its modules, or when its trial started on or after 1 January 2027; workspaces made before that see no change until they add it.</p>
+            <p>Asset custody and maintenance records who has each asset, what its meter reads, and when it has to be serviced. It needs Assets. It is its own module, priced on its own in Central Admin. A workspace gets it when it is added to its modules, or for the length of a free trial when its industry uses it; every other workspace sees no change until it is added.</p>
 
             <div className="docs-step">
               <h4><span className="docs-step-number">1</span> Hand over an asset</h4>
@@ -1038,7 +1041,7 @@ const DocsPage = () => {
         return (
           <article className="docs-article">
             <h1>Projects and timesheets</h1>
-            <p>Projects keeps each job with its people, tasks and milestones, the hours spent on it, what it cost and what was billed. It needs Cost lines and Customers and Vendors. It is its own module, priced on its own in Central Admin. A workspace gets it when it is added to its modules, or when its trial started on or after 1 January 2027; workspaces made before that see no change until they add it.</p>
+            <p>Projects keeps each job with its people, tasks and milestones, the hours spent on it, what it cost and what was billed. It needs Cost lines and Customers and Vendors. It is its own module, priced on its own in Central Admin. A workspace gets it when it is added to its modules, or for the length of a free trial when its industry uses it; every other workspace sees no change until it is added.</p>
 
             <div className="docs-step">
               <h4><span className="docs-step-number">1</span> Start a project</h4>
@@ -1079,7 +1082,7 @@ const DocsPage = () => {
         return (
           <article className="docs-article">
             <h1>Construction sites</h1>
-            <p>Construction sites runs the materials, crew, plant, subcontractors and certificates of each site, and compares cost with the bill of quantities. A site is a project with its own stock location. It needs Projects and timesheets, Inventory and Customers and Vendors. It is its own module, priced on its own in Central Admin. A workspace gets it when it is added to its modules, or when its trial started on or after 1 January 2027; workspaces made before that see no change until they add it.</p>
+            <p>Construction sites runs the materials, crew, plant, subcontractors and certificates of each site, and compares cost with the bill of quantities. A site is a project with its own stock location. It needs Projects and timesheets, Inventory and Customers and Vendors. It is its own module, priced on its own in Central Admin. A workspace gets it when it is added to its modules, or for the length of a free trial when its industry uses it; every other workspace sees no change until it is added.</p>
 
             <div className="docs-step">
               <h4><span className="docs-step-number">1</span> Start a site</h4>
@@ -1128,7 +1131,7 @@ const DocsPage = () => {
         return (
           <article className="docs-article">
             <h1>Grants and distributions</h1>
-            <p>Grants and distributions keeps each grant with its donor, budget, money received and reports, and records what was given to the people it is for. It needs Cost lines, Budgets and Customers and Vendors. It is its own module, priced on its own in Central Admin. A workspace gets it when it is added to its modules, or when its trial started on or after 1 January 2027; workspaces made before that see no change until they add it.</p>
+            <p>Grants and distributions keeps each grant with its donor, budget, money received and reports, and records what was given to the people it is for. It needs Cost lines, Budgets and Customers and Vendors. It is its own module, priced on its own in Central Admin. A workspace gets it when it is added to its modules, or for the length of a free trial when its industry uses it; every other workspace sees no change until it is added.</p>
 
             <div className="docs-step">
               <h4><span className="docs-step-number">1</span> Add a grant</h4>
@@ -1173,7 +1176,7 @@ const DocsPage = () => {
         return (
           <article className="docs-article">
             <h1>Fleet and haulage</h1>
-            <p>Fleet and haulage keeps vehicles, drivers and their papers, trips and the cash drivers carry, fuel, and what each trip earns. It needs Assets, Asset custody and maintenance, and Customers and Vendors. It is its own module, priced on its own in Central Admin. A workspace gets it when it is added to its modules, or when its trial started on or after 1 January 2027; workspaces made before that see no change until they add it.</p>
+            <p>Fleet and haulage keeps vehicles, drivers and their papers, trips and the cash drivers carry, fuel, and what each trip earns. It needs Assets, Asset custody and maintenance, and Customers and Vendors. It is its own module, priced on its own in Central Admin. A workspace gets it when it is added to its modules, or for the length of a free trial when its industry uses it; every other workspace sees no change until it is added.</p>
 
             <div className="docs-step">
               <h4><span className="docs-step-number">1</span> Vehicles and drivers</h4>
@@ -1218,7 +1221,7 @@ const DocsPage = () => {
         return (
           <article className="docs-article">
             <h1>Farm</h1>
-            <p>Farm keeps fields and pens, crop and livestock cycles that gather their cost, and harvests that go into stock at that cost. It needs Inventory and Cost lines. It is its own module, priced on its own in Central Admin. A workspace gets it when it is added to its modules, or when its trial started on or after 1 January 2027; workspaces made before that see no change until they add it.</p>
+            <p>Farm keeps fields and pens, crop and livestock cycles that gather their cost, and harvests that go into stock at that cost. It needs Inventory and Cost lines. It is its own module, priced on its own in Central Admin. A workspace gets it when it is added to its modules, or for the length of a free trial when its industry uses it; every other workspace sees no change until it is added.</p>
 
             <div className="docs-step">
               <h4><span className="docs-step-number">1</span> Fields and pens</h4>
@@ -1263,7 +1266,7 @@ const DocsPage = () => {
         return (
           <article className="docs-article">
             <h1>Work orders and material planning</h1>
-            <p>Work orders and material planning keeps versions of what goes into each product, runs work orders from materials to finished goods, and plans what to make and buy. It needs Inventory. It is its own module, priced on its own in Central Admin. A workspace gets it when it is added to its modules, or when its trial started on or after 1 January 2027; workspaces made before that see no change until they add it.</p>
+            <p>Work orders and material planning keeps versions of what goes into each product, runs work orders from materials to finished goods, and plans what to make and buy. It needs Inventory. It is its own module, priced on its own in Central Admin. A workspace gets it when it is added to its modules, or for the length of a free trial when its industry uses it; every other workspace sees no change until it is added.</p>
 
             <div className="docs-step">
               <h4><span className="docs-step-number">1</span> Work centres and settings</h4>
@@ -1312,7 +1315,7 @@ const DocsPage = () => {
         return (
           <article className="docs-article">
             <h1>School</h1>
-            <p>School keeps students and their guardians, terms and classes, fees, attendance, marks and report cards. It needs Customers and Vendors and Recurring billing. It is its own module, priced on its own in Central Admin. A workspace gets it when it is added to its modules, or when its trial started on or after 2 January 2027; workspaces made before that see no change until they add it.</p>
+            <p>School keeps students and their guardians, terms and classes, fees, attendance, marks and report cards. It needs Customers and Vendors and Recurring billing. It is its own module, priced on its own in Central Admin. A workspace gets it when it is added to its modules, or for the length of a free trial when its industry uses it; every other workspace sees no change until it is added.</p>
 
             <div className="docs-step">
               <h4><span className="docs-step-number">1</span> Set it up</h4>
@@ -1361,7 +1364,7 @@ const DocsPage = () => {
         return (
           <article className="docs-article">
             <h1>Clinic</h1>
-            <p>Clinic runs patients, appointments, visits, the pharmacy, laboratory and imaging, wards, billing and claims to health schemes. It needs Folios, Inventory and Customers and Vendors. It is its own module, priced on its own in Central Admin. A workspace gets it when it is added to its modules, or when its trial started on or after 2 January 2027; workspaces made before that see no change until they add it.</p>
+            <p>Clinic runs patients, appointments, visits, the pharmacy, laboratory and imaging, wards, billing and claims to health schemes. It needs Folios, Inventory and Customers and Vendors. It is its own module, priced on its own in Central Admin. A workspace gets it when it is added to its modules, or for the length of a free trial when its industry uses it; every other workspace sees no change until it is added.</p>
 
             <div className="docs-step">
               <h4><span className="docs-step-number">1</span> Set it up</h4>
@@ -1418,7 +1421,7 @@ const DocsPage = () => {
         return (
           <article className="docs-article">
             <h1>Returns, loyalty and vouchers</h1>
-            <p>Returns, loyalty and vouchers covers goods brought back against a till receipt, refunds, gift vouchers and loyalty points. A return number looks like RET-000001, a voucher VCH-000001 and a loyalty account LOY-000001. It is its own module, priced on its own in Central Admin, and works with POS. A workspace gets it when it is added to its modules, or when its trial started on or after 31 December 2026; workspaces made before that see no change until they add it.</p>
+            <p>Returns, loyalty and vouchers covers goods brought back against a till receipt, refunds, gift vouchers and loyalty points. A return number looks like RET-000001, a voucher VCH-000001 and a loyalty account LOY-000001. It is its own module, priced on its own in Central Admin, and works with POS. A workspace gets it when it is added to its modules, or for the length of a free trial when its industry uses it; every other workspace sees no change until it is added.</p>
 
             <div className="docs-step">
               <h4><span className="docs-step-number">1</span> Make a return</h4>
@@ -1451,7 +1454,7 @@ const DocsPage = () => {
         return (
           <article className="docs-article">
             <h1>Price lists and promotions</h1>
-            <p>Price lists set the price of products for chosen customers, customer groups or sales points, on the till, on Sales documents or both. Promotions run at the till. A list number looks like PL-000001, a promotion PRM-000001 and a pricing request PRQ-000001. Price lists is its own module, priced on its own in Central Admin. A workspace gets it when it is added to its modules, or when its trial started on or after 30 December 2026; workspaces made before that see no change until they add it.</p>
+            <p>Price lists set the price of products for chosen customers, customer groups or sales points, on the till, on Sales documents or both. Promotions run at the till. A list number looks like PL-000001, a promotion PRM-000001 and a pricing request PRQ-000001. Price lists is its own module, priced on its own in Central Admin. A workspace gets it when it is added to its modules, or for the length of a free trial when its industry uses it; every other workspace sees no change until it is added.</p>
 
             <div className="docs-step">
               <h4><span className="docs-step-number">1</span> Make a price list</h4>

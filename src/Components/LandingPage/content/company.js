@@ -16,7 +16,7 @@ import { MODULE_COUNT, FREE_COUNT } from './counts'
 export const COMPANY_FACTS = [
   { value: String(MODULE_COUNT), label: 'Modules across operations, people and accounting' },
   { value: 'Unlimited', label: 'Users on every workspace, on every plan' },
-  { value: '14', suffix: 'days', label: 'Free trial with every module unlocked' },
+  { value: '14', suffix: 'days', label: 'Free trial of your industry\'s modules' },
   { value: String(FREE_COUNT), label: 'Core modules free permanently, on every plan' },
 ]
 

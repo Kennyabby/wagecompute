@@ -1,5 +1,7 @@
 import { useContext, useState } from 'react'
 import ContextProvider from '../../Resources/ContextProvider'
+import { fitsIndustry } from '../Shared/industryFit'
+import { layoutOfCompany, leadWith } from '../Shared/industryLayout'
 import { Button, Card, Empty, Field, Loading, Notice, Paged, SectionHead, Tag } from '../Shared/ui/kit'
 
 // Which G/L accounts each part of the business posts to. The fields are
@@ -39,6 +41,9 @@ const LISTS = [
     ['Accommodation Rooms', 'accommodations', 'roomMappings', 'revenueAccount'],
     ['Rental Spaces', 'rentals', 'spaceMappings', 'revenueAccount'],
 ]
+
+// Modules whose links go by another name here.
+const LINKS_OF = { 'front-office': ['frontOffice'], pos: ['orders'], delivery: ['orders'], sales: ['corporateSales', 'sales'], 'business-partners': ['corporateSales', 'vendors'], manufacturing: ['making'], farm: ['farm', 'making'], purchase: ['purchase', 'vendors'] }
 
 export const AccountOptions = ({ accounts }) => (
     <>
@@ -95,8 +100,14 @@ const LinkList = ({ title, rows, field, accounts, onChange }) => {
 const AccountingLinks = ({ mappings, accounts, loading, saving, onRefresh, onSave, onField, onListField, onPaymentMethod }) => {
     // A group tied to a module (the fifth item) shows only where the
     // workspace has that module.
-    const { enabledModules } = useContext(ContextProvider)
-    const groups = GROUPS.filter(([, , , , module]) => !module || [].concat(module).some((key) => (enabledModules || []).includes(key)))
+    const { enabledModules, centralCompany } = useContext(ContextProvider)
+    const fit = fitsIndustry(centralCompany, enabledModules)
+    const nav = layoutOfCompany(centralCompany)?.nav || []
+    // The industry's own links come first.
+    const order = leadWith(GROUPS.map(([key]) => key), nav.flatMap((key) => LINKS_OF[key] || [key]))
+    const groups = order.map((key) => GROUPS.find((group) => group[0] === key)).filter(([, , , , module]) => !module || [].concat(module).some((key) => (enabledModules || []).includes(key)))
+        // A link still missing is shown wherever it is, so it can be fixed.
+        .filter(([key, , , fields]) => fit.part(`link:${key}`) || (!!mappings && fields.some(([field]) => !mappings.modules?.[key]?.[field])))
     const modules = mappings?.modules || {}
     return (
         <>
@@ -139,6 +150,7 @@ const AccountingLinks = ({ mappings, accounts, loading, saving, onRefresh, onSav
                     ))}
                     {LISTS.map(([title, module, list, field]) => {
                         const rows = (list ? modules[module]?.[list] : modules[module]) || []
+                        if (list && !fit.part(`link:${module}`) && rows.every((row) => row[field])) return null
                         return (
                             <LinkList
                                 key={title}

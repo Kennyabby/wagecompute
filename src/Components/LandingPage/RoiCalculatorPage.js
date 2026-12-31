@@ -341,7 +341,7 @@ const RoiCalculatorPage = () => {
       <CTABanner
         eyebrow="Get started"
         title="Or skip the model and just try it"
-        text="Fourteen days with every module unlocked costs nothing and produces better evidence than any calculator."
+        text="Fourteen days with the modules for your industry costs nothing and produces better evidence than any calculator."
       >
         <Button variant="primary" size="lg" to="/signup" navigate={navigate}>Start a free trial</Button>
         <Button variant="secondary" size="lg" to="/contact" navigate={navigate}>Talk it through with us</Button>

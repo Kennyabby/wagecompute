@@ -179,7 +179,7 @@ const WhyPage = () => {
       <CTABanner
         eyebrow="Get started"
         title="The cheapest way to settle this is to try it"
-        text="Fourteen days, every module unlocked, your own catalogue and stock loaded from the templates. Run it in parallel with whatever you use now."
+        text="Fourteen days, the modules for your industry, your own catalogue and stock loaded from the templates. Run it in parallel with whatever you use now."
       >
         <Button variant="primary" size="lg" to="/signup" navigate={navigate}>Start a free trial</Button>
         <Button variant="secondary" size="lg" to="/contact" navigate={navigate}>Request a demo</Button>

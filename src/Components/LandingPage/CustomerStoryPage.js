@@ -148,7 +148,7 @@ const CustomerStoryPage = () => {
         id="modules"
         eyebrow="Modules used"
         title="The configuration behind it"
-        subtitle="Every module here is available on the free trial, so you can assemble the same configuration before paying for anything."
+        subtitle="Pick the same industry when you sign up and the free trial starts with the modules that business usually needs."
         rail
         split
         footer={(
@@ -202,7 +202,7 @@ const CustomerStoryPage = () => {
       <CTABanner
         eyebrow="Get started"
         title="Run the same test on your own figures"
-        text="Fourteen days, every module unlocked, your own catalogue and stock loaded from the templates."
+        text="Fourteen days, the modules for your industry, your own catalogue and stock loaded from the templates."
       >
         <Button variant="primary" size="lg" to="/signup" navigate={navigate}>Start a free trial</Button>
         <Button variant="secondary" size="lg" to="/contact" navigate={navigate}>Request a demo</Button>

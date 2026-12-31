@@ -262,7 +262,7 @@ const ProductsPage = () => {
 
       <CTABanner
         eyebrow="Try it"
-        title="Every module unlocked for fourteen days"
+        title="The modules for your industry, free for fourteen days"
         text="Set the workspace up, load your data from the templates, put the team on it, and decide what to keep before the first payment."
       >
         <Button variant="primary" size="lg" to="/signup" navigate={navigate}>Start a free trial</Button>

@@ -216,7 +216,7 @@ const CustomersPage = () => {
       <CTABanner
         eyebrow="Get started"
         title="See whether the same thing happens to your figures"
-        text="Fourteen days with every module unlocked. Load your own catalogue and stock from the templates and find out."
+        text="Fourteen days with the modules for your industry switched on. Load your own catalogue and stock from the templates and find out."
       >
         <Button variant="primary" size="lg" to="/signup" navigate={navigate}>Start a free trial</Button>
         <Button variant="secondary" size="lg" to="/contact" navigate={navigate}>Request a demo</Button>

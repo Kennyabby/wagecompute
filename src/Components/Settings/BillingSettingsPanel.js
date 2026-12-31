@@ -7,6 +7,7 @@ import MonthsPicker from '../Shared/Billing/MonthsPicker'
 import InvoiceViewer from '../Shared/Billing/InvoiceViewer'
 import RenewalModulesPicker, { renewalMonthlyNaira } from '../Shared/Billing/RenewalModulesPicker'
 import { toggleModuleSelection, neededByNote, replacedBy } from '../../Resources/moduleSelection'
+import { groupModules } from '../Shared/moduleGroups'
 import HrmSwitchCard from './HrmSwitchCard'
 
 const BILLING_SNAPSHOT_CACHE_KEY = 'billingSettingsSnapshot'
@@ -220,7 +221,7 @@ const BillingSettingsPanel = () => {
   // (see EpsilonBillingCard, rendered separately on this same billing view),
   // not a flat per-tenant module like everything else here.
   // A workspace on HRM cannot take basic Payroll back, so it is not offered.
-  const onHrm = ordered.some((key) => moduleCatalog.find((m) => m.key === key)?.variant === 'advanced')
+  const onHrm = centralCompany?.hrFamily === 'advanced' || ordered.some((key) => moduleCatalog.find((m) => m.key === key)?.variant === 'advanced')
   const addableModules = moduleCatalog.filter((app) => app.tier === 'standard' && app.key !== 'epsilon' && !ordered.includes(app.key) && !(onHrm && app.family === 'hr' && app.variant === 'basic'))
   const currentMonthlyNaira = moduleCatalog
     // Epsilon excluded here too, its real per-seat cost (seats × price) is
@@ -614,23 +615,31 @@ const BillingSettingsPanel = () => {
         ) : null}
       >
         {addableModules.length ? (
-          <div className='billing-modules-picker'>
-            {addableModules.map((app) => {
+          <>
+            {groupModules(addableModules, { industry: centralCompany?.industryGuide?.industry, profiles: centralCompany?.industryGuide?.profiles }).map(({ title, about, rows }) => (
+              <section key={title} className='billing-modules-group' aria-label={title}>
+                <h4>{title}</h4>
+                {about && <p>{about}</p>}
+                <div className='billing-modules-picker'>
+            {rows.map(({ app, note: madeFor }) => {
               const Icon = MODULE_ICONS[app.key]
               const note = neededByNote(moduleCatalog, selectedNewModules, app.key)
               return (
                 <label key={app.key} className='billing-module'>
                   <input type='checkbox' checked={selectedNewModules.includes(app.key)} disabled={!!note} title={note} onChange={() => toggleNewModule(app.key)} />
                   {Icon && <Icon aria-hidden='true' />}
-                  <span>{app.name}{note && <small className='module-needed-note'>{note}</small>}</span>
+                  <span>{app.name}{madeFor && <small>{madeFor}</small>}{note && <small className='module-needed-note'>{note}</small>}</span>
                   <span>{formatMoney(modulePricing[app.key])}/mo</span>
                 </label>
               )
             })}
+                </div>
+              </section>
+            ))}
             {selectedNewModules.includes('hrm') && (
               <p className='ux-muted'>HRM replaces basic Payroll. Basic Payroll keeps working until you press Move to HRM above, and your pay slips, attendance and employee records all move over with nothing lost.</p>
             )}
-          </div>
+          </>
         ) : pending(catalogLoad, 'modules', <Empty>Every available module is already enabled for this workspace.</Empty>)}
       </Card>
 

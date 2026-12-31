@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { IoAdd, IoChevronForward } from 'react-icons/io5'
+import { fitsIndustry } from '../Shared/industryFit'
 import { Button, Card, Check, Dialog, Empty, Field, Paged, SearchBox, SectionHead, SlideOver, Switch, Tabs, Tag } from '../Shared/ui/kit'
 import { AccountOptions } from './AccountingLinks'
 import OfflineSyncPassword from './OfflineSyncPassword'
@@ -63,9 +64,10 @@ const orDash = (value) => (value === undefined || value === null || value === ''
 const flip = (value) => (values) => (values.includes(value) ? values.filter((entry) => entry !== value) : [...values, value])
 
 const GeneralConfig = (props) => {
-    const { groups, setting, onSetting, item, panelOpen, onNew, onOpen } = props
+    const { groups, setting, onSetting, item, panelOpen, onNew, onOpen, centralCompany, enabledModules } = props
+    const fit = fitsIndustry(centralCompany, enabledModules)
     const [query, setQuery] = useState('')
-    const tabs = [...groups, ...SINGLES]
+    const tabs = [...groups, ...SINGLES].filter((tab) => fit.part(`config:${tab.name}`))
     const list = listOf(setting)
     const isSingle = SINGLES.some((single) => single.name === setting?.name)
     const all = Array.isArray(setting?.[setting?.prop]) ? setting[setting.prop] : []

@@ -14,14 +14,24 @@ export const KINDS = [
     { key: 'purchases', label: 'Purchases', color: '#2a78d6' },
     { key: 'accommodations', label: 'Accommodation', color: '#4a3aa7', dash: '7 4' },
     { key: 'rentals', label: 'Rentals', color: '#c08a00', dash: '2 4' },
+    // Sent only to a workspace with an industry (wageserver Summaries/otherRevenue.js).
+    { key: 'other', label: 'Invoices and accounts', color: '#1b3a4b', dash: '10 3' },
 ]
+/**
+ * The kinds these rows hold. Only a workspace with an industry is sent the
+ * last one, and there a kind of income it never had is left out as well.
+ */
+export const kindsIn = (rows = []) => {
+    if (!rows.some((row) => row.other !== undefined)) return KINDS.filter(({ key }) => key !== 'other')
+    return KINDS.filter(({ key }) => !['sales', 'accommodations', 'rentals'].includes(key) || rows.some((row) => Number(row[key] || 0)))
+}
 const AXIS = { fontSize: 12, fill: '#5d6c63' }
 const LINE = '#e3e9e5'
 
 /** A legend whose entries switch their series on and off. */
-const Legend = ({ off, onToggle, line }) => (
+const Legend = ({ kinds, off, onToggle, line }) => (
     <div className='dash-legend' role='group' aria-label='Show or hide'>
-        {KINDS.map(({ key, label, color, dash }) => (
+        {kinds.map(({ key, label, color, dash }) => (
             <button key={key} type='button' aria-pressed={!off.includes(key)} onClick={() => onToggle(key)}>
                 {line
                     ? <svg width='20' height='8' aria-hidden='true'><line x1='0' y1='4' x2='20' y2='4' stroke={color} strokeWidth='2.5' strokeDasharray={dash} /></svg>
@@ -108,7 +118,7 @@ export const TrendChart = ({ series }) => {
     const tick = (date) => dayText(date, series.length > 92 ? { month: 'short', year: '2-digit' } : { day: 'numeric', month: 'short' })
     return (
         <>
-            <Legend off={off} onToggle={toggle} line />
+            <Legend kinds={kindsIn(series)} off={off} onToggle={toggle} line />
             <div className='dash-chart' role='img' aria-label='Line chart of money in and out by day. The table view holds the same figures.'>
                 <ResponsiveContainer width='100%' height='100%'>
                     <LineChart data={series} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
@@ -116,7 +126,7 @@ export const TrendChart = ({ series }) => {
                         <XAxis dataKey='date' tick={AXIS} tickFormatter={tick} tickLine={false} axisLine={{ stroke: LINE }} minTickGap={24} />
                         <YAxis width={58} tick={AXIS} tickFormatter={shortMoney} tickLine={false} axisLine={false} />
                         <Tooltip content={<ChartTip title={title} />} cursor={{ stroke: '#8a9990' }} />
-                        {KINDS.filter(({ key }) => !off.includes(key)).map(({ key, label, color, dash }) => (
+                        {kindsIn(series).filter(({ key }) => !off.includes(key)).map(({ key, label, color, dash }) => (
                             <Line key={key} type='linear' dataKey={key} name={label} stroke={color} strokeWidth={2} strokeDasharray={dash} dot={series.length < 3 ? { r: 4, fill: color } : false} activeDot={{ r: 4 }} isAnimationActive={false} />
                         ))}
                     </LineChart>
@@ -130,12 +140,12 @@ export const TrendChart = ({ series }) => {
 // Three bars a month: what came in, what it cost, and stock bought. Purchases
 // stand alone because the part of them that was sold is already in the cost of
 // goods sold.
-const STACK = { sales: 'in', accommodations: 'in', rentals: 'in', cogs: 'cost', adjustments: 'cost', expenses: 'cost', purchases: 'stock' }
+const STACK = { sales: 'in', accommodations: 'in', rentals: 'in', other: 'in', cogs: 'cost', adjustments: 'cost', expenses: 'cost', purchases: 'stock' }
 export const MonthlyChart = ({ months, year }) => {
     const [off, toggle] = useSeries()
     return (
         <>
-            <Legend off={off} onToggle={toggle} />
+            <Legend kinds={kindsIn(months)} off={off} onToggle={toggle} />
             <div className='dash-chart' role='img' aria-label={`Bar chart of money in and out for each month of ${year}. The table view holds the same figures.`}>
                 <ResponsiveContainer width='100%' height='100%'>
                     <BarChart data={months} margin={{ top: 8, right: 12, left: 0, bottom: 0 }} barGap={2} barCategoryGap='18%' stackOffset='sign'>
@@ -143,7 +153,7 @@ export const MonthlyChart = ({ months, year }) => {
                         <XAxis dataKey='month' tick={AXIS} tickLine={false} axisLine={{ stroke: LINE }} interval='preserveStartEnd' minTickGap={4} />
                         <YAxis width={58} tick={AXIS} tickFormatter={shortMoney} tickLine={false} axisLine={false} />
                         <Tooltip content={<ChartTip title={(month) => `${month} ${year}`} />} cursor={{ fill: 'rgba(23, 56, 41, 0.05)' }} />
-                        {KINDS.filter(({ key }) => !off.includes(key)).map(({ key, label, color }) => (
+                        {kindsIn(months).filter(({ key }) => !off.includes(key)).map(({ key, label, color }) => (
                             <Bar key={key} dataKey={key} name={label} stackId={STACK[key]} fill={color} stroke='#fff' strokeWidth={1} maxBarSize={22} isAnimationActive={false} />
                         ))}
                     </BarChart>
@@ -171,9 +181,10 @@ export const RankBars = ({ rows, format = money, empty }) => {
     )
 }
 
-const MIX_KEYS = { Sales: 'sales', Accommodation: 'accommodations', Rentals: 'rentals' }
+const MIX_KEYS = { Sales: 'sales', Accommodation: 'accommodations', Rentals: 'rentals', 'Invoices and accounts': 'other' }
 export const MixBar = ({ mix }) => {
-    const rows = mix.map((part) => ({ ...part, value: Number(part.value || 0), color: KINDS.find((kind) => kind.key === MIX_KEYS[part.name])?.color || '#8a9990' }))
+    // Same as kindsIn: with an industry, only the income it has.
+    const rows = mix.filter((part) => Number(part.value || 0) || !mix.some((one) => MIX_KEYS[one.name] === 'other')).map((part) => ({ ...part, value: Number(part.value || 0), color: KINDS.find((kind) => kind.key === MIX_KEYS[part.name])?.color || '#8a9990' }))
     const total = rows.reduce((sum, part) => sum + Math.max(part.value, 0), 0)
     if (!total) return <Empty>No revenue in this period.</Empty>
     return (

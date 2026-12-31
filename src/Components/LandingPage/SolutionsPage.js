@@ -180,7 +180,7 @@ const SolutionsPage = () => {
       <CTABanner
         eyebrow="Get started"
         title="Try it against your own numbers"
-        text="Every module is unlocked for fourteen days. Load your catalogue from the templates, put the team on it, and see whether the figures hold."
+        text="The modules for your industry are open for fourteen days. Load your catalogue from the templates, put the team on it, and see whether the figures hold."
       >
         <Button variant="primary" size="lg" to="/signup" navigate={navigate}>Start a free trial</Button>
         <Button variant="secondary" size="lg" to="/pricing" navigate={navigate}>Build your plan</Button>

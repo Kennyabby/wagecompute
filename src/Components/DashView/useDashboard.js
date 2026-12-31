@@ -28,7 +28,7 @@ const useDashboard = () => {
     const {
         fetchServer, server, company, companyRecord, products, saleFrom, saleTo, employees,
         getSessionEnd, salesSessions, lastActiveSessions, sessionManagerRequired,
-        setAlert, setAlertState, setAlertTimeout, allowBacklogs, getSessionStart,
+        setAlert, setAlertState, setAlertTimeout, allowBacklogs, getSessionStart, centralCompany,
     } = useContext(ContextProvider)
     const viewer = companyRecord?.emailid
     const usual = periodDates('month')
@@ -118,6 +118,24 @@ const useDashboard = () => {
             if (isCurrent()) setLoading(false)
         }
     }
+
+    // The industry's own section. A workspace without an industry asks nothing.
+    const industry = centralCompany?.industryGuide?.industry
+    const [industryCards, setIndustryCards] = useState(null)
+    const industryAsked = useRef('')
+    const loadIndustry = async () => {
+        if (!industry || industry === 'general' || !company || !server) return
+        const dates = `${fromDate}|${toDate}`
+        industryAsked.current = dates
+        const resp = await fetchServer('POST', { fromDate, toDate, today: periodDates('today').to, tzOffset: new Date().getTimezoneOffset() }, 'dashboard/industry', server)
+        // An answer for dates no longer chosen is dropped.
+        if (industryAsked.current !== dates) return
+        setIndustryCards({ name: resp?.name || '', cards: Array.isArray(resp?.cards) ? resp.cards : [], failed: !resp?.ok })
+    }
+    useEffect(() => {
+        loadIndustry()
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [industry, fromDate, toDate, company, server])
 
     useEffect(() => {
         load()
@@ -273,6 +291,7 @@ const useDashboard = () => {
         return {
             kpis: snapshot?.kpis || {},
             revenuePaid: snapshot?.revenuePaid || null,
+            otherRevenue: pick('otherRevenue'),
             series: pick('series'),
             monthlySeries: monthsThrough(pick('monthlySeries'), fromDate, toDate),
             revenueMix: pick('revenueMix'),
@@ -301,7 +320,8 @@ const useDashboard = () => {
         figures, loading, error, updatedAt,
         ready: !!snapshot,
         current: !!snapshot && shownKey === summaryKey,
-        refresh: () => { load(true); loadReorder({ force: true }) },
+        refresh: () => { load(true); loadReorder({ force: true }); loadIndustry() },
+        industryCards, retryIndustry: loadIndustry,
         retry: () => load(),
         reorder, reorderLoad,
         retryReorder: () => { setReorderLoad('loading'); loadReorder({ force: true }) },

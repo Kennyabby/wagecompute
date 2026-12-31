@@ -6,6 +6,7 @@ import { useState, useEffect, useContext, useRef, useMemo } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom';
 import useOpenApproval from '../../Resources/useOpenApproval'
 import { glMissingText, glRecordId } from '../../Resources/glLink'
+import { fitsIndustry } from '../Shared/industryFit'
 import WaitingApprovals from '../Shared/ui/WaitingApprovals'
 import ContextProvider from '../../Resources/ContextProvider'
 import ApprovalBox from '../../Resources/ApprovalBox/ApprovalBox';
@@ -3572,7 +3573,10 @@ const Sales = () => {
     const creditLeft = round2((employees.find((person) => person.i_d === recoveryEmployeeId)?.staffCredits || [])
         .reduce((sum, credit) => sum + Number(credit.amount || 0) - Number(credit.used || 0), 0))
 
-    const tabKeys = ['sales', 'rentals', 'recovery', ...(mayDocs ? ['documents'] : []), 'reports']
+    // A tab outside the industry stays while it holds records, so nothing
+    // posted before is out of reach.
+    const fit = fitsIndustry(centralCompany, enabledModules)
+    const tabKeys = ['sales', ...(fit.part('sales:rentals') || rentals?.length || salesOpts === 'rentals' ? ['rentals'] : []), ...(fit.part('sales:recovery') || sales?.length || salesOpts === 'recovery' ? ['recovery'] : []), ...(mayDocs ? ['documents'] : []), 'reports']
     const changeView = (key) => {
         setView(key)
         if (['sales', 'rentals', 'recovery'].includes(key) && key !== salesOpts) {
