@@ -11,11 +11,21 @@ import { drawFacts, drawHeading, drawSection, drawSignature, drawTotals, fileNam
  * the last rows are sums. sums: [label, value], the last one strongest.
  * Answers false when the person stopped at the question of which address.
  */
-export const printPaper = async ({ title, no = '', lines = [], company, facts = [], tables = [], sums = [], notes = [], signatures = [], wide = false }) => {
+export const printPaper = (paper) => printPapers([paper], paper)
+
+/** Several papers in one file, such as the report cards of a class. Each starts on a page of its own. */
+export const printPapers = async (papers, { title, no = '', company, wide = false }) => {
     const head = await letterheadFor(company, {}, title)
     if (!head) return false
     const doc = new jsPDF({ orientation: wide ? 'landscape' : 'portrait' })
     const logo = await loadPdfImage(head.logoUrl)
+    papers.forEach((paper, at) => { if (at) doc.addPage(); draw(doc, head, logo, paper) })
+    numberPages(doc, [head.name, title, no].filter(Boolean).join(', '))
+    doc.save(`${fileName(`${title} ${no}`)}.pdf`)
+    return true
+}
+
+const draw = (doc, head, logo, { title, no = '', lines = [], facts = [], tables = [], sums = [], notes = [], signatures = [] }) => {
     const write = penFor(doc)
     const margin = 12
     const width = doc.internal.pageSize.getWidth()
@@ -35,7 +45,4 @@ export const printPaper = async ({ title, no = '', lines = [], company, facts = 
         const each = (width - margin * 2 - 8 * (signatures.length - 1)) / signatures.length
         signatures.forEach((label, i) => drawSignature(doc, margin + i * (each + 8), y + 18, each, label))
     }
-    numberPages(doc, [head.name, title, no].filter(Boolean).join(', '))
-    doc.save(`${fileName(`${title} ${no}`)}.pdf`)
-    return true
 }

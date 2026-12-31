@@ -117,7 +117,7 @@ const Chip = ({ id, name, note = '' }) => <span className='settings-wf-chip'>{na
 
 // Modules that only some workspaces have. Their approvals are listed where
 // the workspace has the module, or already saved rules for it.
-const ONLY_WITH_MODULE = ['folios', 'price-lists', 'returns', 'front-office', 'forecourt', 'landed-cost', 'budgets', 'sites', 'grants']
+const ONLY_WITH_MODULE = ['folios', 'price-lists', 'returns', 'front-office', 'forecourt', 'landed-cost', 'budgets', 'sites', 'grants', 'school']
 
 const ApprovalRules = ({ config, canEdit, profiles = [], employees = [], focus = null, onSaveModule, onOpenTeam, enabledModules = null }) => {
     const { nameOf, label } = useMemo(() => namesFrom(employees), [employees])

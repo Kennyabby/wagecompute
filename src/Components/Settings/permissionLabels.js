@@ -33,6 +33,7 @@ const WORDS = {
     budgets: 'budgets and requests to go over them',
     requisition: 'requisitions from sites',
     grant_spend: 'spending over a grant budget',
+    discounts: 'school discounts and scholarships',
     accomodation: 'accommodation',
 }
 
@@ -105,6 +106,18 @@ const NAMES = {
     run_work_orders: 'Plan and run work orders: issue materials, record hours, receive output',
     pass_quality: 'Pass or fail output that waits for its quality check',
     plan_materials: 'Plan materials, and see what products cost to make',
+    manage_students: 'Register students and guardians, set up terms and classes, and promote',
+    manage_fees: 'Set school fees, bill classes, take payments and ask for discounts',
+    record_grades: 'Mark attendance and enter marks for the classes and subjects you teach',
+    approve_discounts: 'Approve school discounts and scholarships',
+    register_patients: 'Register patients, book appointments, check patients in and take payments',
+    clinical_notes: 'Open clinical records, and write vital signs, notes and diagnoses',
+    prescribe: 'Open clinical records and prescribe',
+    dispense: 'Open prescriptions and dispense them from stock',
+    lab_results: 'Open test requests and enter results',
+    admit_discharge: 'Admit, move and discharge patients',
+    manage_claims: 'Bill visits, keep schemes, and make and follow claims',
+    manage_clinic: 'Set up services, beds and clinic settings, take back charges, and review who opened records',
     sell_controlled: 'Sell controlled products at the till, with the prescription',
     manage_controlled: 'Mark controlled products and set register classes',
 }

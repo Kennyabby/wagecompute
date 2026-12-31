@@ -5,7 +5,7 @@ import { BiSolidDashboard, BiMenu } from "react-icons/bi";
 import { BsTable } from "react-icons/bs";
 import { FaUsers, FaHotel, FaBoxes, FaHandshake, FaUserTie } from "react-icons/fa";
 import { SiPayloadcms } from "react-icons/si";
-import { MdInventory, MdClose, MdSubject, MdDeliveryDining, MdLogout, MdInsights, MdChevronLeft, MdChevronRight, MdPointOfSale, MdOutlineSpaceDashboard, MdPersonOutline, MdOutlineFactCheck, MdOutlineEventAvailable, MdOutlinePayments, MdOutlineAccountBalanceWallet, MdOutlineCalculate, MdOutlineListAlt, MdOutlineAdminPanelSettings, MdOutlineBadge, MdOutlineSchedule, MdOutlineReceiptLong, MdOutlineAccountBalance, MdOutlineDescription, MdOutlineHistory, MdOutlineSync, MdOutlineLink, MdOutlineBookmarks, MdOutlineSell, MdOutlineAssignmentReturn, MdOutlineHotel, MdOutlineSoupKitchen, MdOutlineMedication, MdOutlineLocalGasStation, MdOutlinePriceCheck, MdOutlineEventRepeat, MdOutlineLocalShipping, MdOutlineLabel, MdOutlineSavings, MdOutlineBuildCircle, MdOutlineWorkOutline, MdOutlineConstruction, MdOutlineVolunteerActivism, MdOutlineFireTruck, MdOutlineAgriculture, MdOutlinePrecisionManufacturing } from "react-icons/md";
+import { MdInventory, MdClose, MdSubject, MdDeliveryDining, MdLogout, MdInsights, MdChevronLeft, MdChevronRight, MdPointOfSale, MdOutlineSpaceDashboard, MdPersonOutline, MdOutlineFactCheck, MdOutlineEventAvailable, MdOutlinePayments, MdOutlineAccountBalanceWallet, MdOutlineCalculate, MdOutlineListAlt, MdOutlineAdminPanelSettings, MdOutlineBadge, MdOutlineSchedule, MdOutlineReceiptLong, MdOutlineAccountBalance, MdOutlineDescription, MdOutlineHistory, MdOutlineSync, MdOutlineLink, MdOutlineBookmarks, MdOutlineSell, MdOutlineAssignmentReturn, MdOutlineHotel, MdOutlineSoupKitchen, MdOutlineMedication, MdOutlineLocalGasStation, MdOutlinePriceCheck, MdOutlineEventRepeat, MdOutlineLocalShipping, MdOutlineLabel, MdOutlineSavings, MdOutlineBuildCircle, MdOutlineWorkOutline, MdOutlineConstruction, MdOutlineVolunteerActivism, MdOutlineFireTruck, MdOutlineAgriculture, MdOutlinePrecisionManufacturing, MdOutlineSchool, MdOutlineLocalHospital } from "react-icons/md";
 import { GiPayMoney, GiPlayerTime, GiBuyCard, GiExpense } from "react-icons/gi";
 import { RiSettings2Fill } from "react-icons/ri";
 import { TbReportMoney } from "react-icons/tb";
@@ -48,7 +48,7 @@ const BC_ICONS = {
 const NAV_GROUPS = [
     ['', ['dashboard']],
     ['Selling', ['pos', 'forecourt', 'kitchen', 'delivery', 'sales', 'front-office', 'accommodations', 'folios', 'price-lists', 'returns', 'controlled', 'recurring-billing', 'delivery-runs']],
-    ['Projects and operations', ['projects', 'sites', 'manufacturing', 'farm', 'fleet', 'grants']],
+    ['Projects and operations', ['projects', 'sites', 'manufacturing', 'farm', 'fleet', 'grants', 'school', 'clinic']],
     ['Stock and spending', ['inventory', 'purchase', 'landed-cost', 'expenses', 'assets', 'asset-care']],
     ['People', ['employees', 'departments', 'positions', 'attendance', 'payroll', 'hrm']],
     ['Accounts', ['journals', 'cost-lines', 'budgets', 'business-partners']],
@@ -564,6 +564,18 @@ const SideNav = () => {
             label: 'Work orders',
             meta: 'Bills of materials and planning',
             icon: MdOutlinePrecisionManufacturing,
+        },
+        (enabledModules || []).includes('school') && ['school', 'approve_discounts'].some(hasPermission) && {
+            name: 'school',
+            label: 'School',
+            meta: 'Students, fees, marks and report cards',
+            icon: MdOutlineSchool,
+        },
+        hasModuleAccess('clinic') && {
+            name: 'clinic',
+            label: 'Clinic',
+            meta: 'Patients, visits, pharmacy and claims',
+            icon: MdOutlineLocalHospital,
         },
         hasModuleAccess('controlled') && {
             name: 'controlled',

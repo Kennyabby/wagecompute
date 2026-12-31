@@ -1807,6 +1807,9 @@ const Settings = () => {
         { title: 'Fleet and haulage', keys: (enabledModules || []).includes('fleet') ? ['manage_fleet', 'run_trips', 'log_fuel', 'bill_trips'] : [] },
         { title: 'Farm', keys: (enabledModules || []).includes('farm') ? ['manage_farm', 'record_farm'] : [] },
         { title: 'Work orders and material planning', keys: (enabledModules || []).includes('manufacturing') ? ['manage_boms', 'run_work_orders', 'pass_quality', 'plan_materials'] : [] },
+        { title: 'School', keys: (enabledModules || []).includes('school') ? ['manage_students', 'manage_fees', 'record_grades', 'approve_discounts'] : [] },
+        // Clinical ones open health records, and every opening is logged.
+        { title: 'Clinic', keys: (enabledModules || []).includes('clinic') ? ['register_patients', 'clinical_notes', 'prescribe', 'dispense', 'lab_results', 'admit_discharge', 'manage_claims', 'manage_clinic'] : [] },
         // Sell controlled products is for till staff, who need no access to the page.
         { title: 'Controlled products', keys: (enabledModules || []).includes('controlled') ? ['sell_controlled', 'manage_controlled'] : [] },
         { title: 'Kitchen', keys: (enabledModules || []).includes('kitchen') ? ['kitchen_display', 'manage_recipes'] : [] },

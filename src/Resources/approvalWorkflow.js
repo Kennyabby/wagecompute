@@ -21,6 +21,7 @@ export const APPROVAL_SECTIONS = {
     budgets: ['budgets'],
     sites: ['requisition'],
     grants: ['grant_spend'],
+    school: ['discounts'],
 }
 
 export const MODULE_NAMES = {
@@ -41,6 +42,7 @@ export const MODULE_NAMES = {
     budgets: 'Budgets',
     sites: 'Construction sites',
     grants: 'Grants',
+    school: 'School',
 }
 
 export const SECTION_NAMES = {
@@ -69,6 +71,7 @@ export const SECTION_NAMES = {
     budgets: 'Budgets and requests to go over',
     requisition: 'Requisitions from sites',
     grant_spend: 'Spending over a grant budget',
+    discounts: 'School discounts and scholarships',
 }
 
 const lower = (value) => String(value || '').trim().toLowerCase()

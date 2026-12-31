@@ -44,6 +44,8 @@ import Grants from '../Grants/Grants'
 import Fleet from '../Fleet/Fleet'
 import Farm from '../Farm/Farm'
 import Manufacturing from '../Manufacturing/Manufacturing'
+import School from '../School/School'
+import Clinic from '../Clinic/Clinic'
 import { Button, Card, Loading, Paged } from '../Shared/ui/kit'
 import { getLedgerSetupStatus } from './moduleSetup'
 import SubscriptionBanner from './SubscriptionBanner'
@@ -254,6 +256,11 @@ const Dashboard = ()=>{
                 setView(guardPage(path, <Farm/>))
             }else if (path === 'manufacturing' && may('manufacturing')){
                 setView(guardPage(path, <Manufacturing/>))
+            }else if (path === 'school' && ['school', 'approve_discounts'].some(may)){
+                // Someone who only approves discounts sees those and nothing else.
+                setView(guardPage(path, <School/>))
+            }else if (path === 'clinic' && may('clinic')){
+                setView(guardPage(path, <Clinic/>))
             }else if (path === 'controlled' && may('controlled')){
                 setView(guardPage(path, <Controlled/>))
             }else if (path === 'settings' && may('settings')){

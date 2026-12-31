@@ -26,6 +26,8 @@ const GROUPS = [
     ['fleet', 'Fleet', 'Haulage, fuel, costs on the road, and cash drivers carry', [['revenueAccount', 'Haulage Revenue'], ['fuelAccount', 'Fuel'], ['tripCostAccount', 'Trip Costs'], ['driverAdvanceAccount', 'Cash with Drivers']], 'fleet'],
     ['making', 'Work orders and farm cycles', 'Labour and overhead put into goods come off these, because payroll and expenses posted them already', [['labourAccount', 'Labour Put into Goods'], ['overheadAccount', 'Overhead Put into Goods']], ['manufacturing', 'farm']],
     ['farm', 'Farm', 'Animals that died and were written off', [['lossAccount', 'Livestock Losses']], 'farm'],
+    ['school', 'School', 'What guardians and sponsors are billed for', [['feesAccount', 'School Fees']], 'school'],
+    ['clinic', 'Clinic', 'What patients and schemes are billed for, the cost of drugs and consumables, and claims a scheme refused', [['servicesAccount', 'Clinic Services'], ['drugsAccount', 'Drug Sales'], ['bedsAccount', 'Bed Charges'], ['drugsCostAccount', 'Cost of Drugs'], ['consumablesAccount', 'Consumables Used'], ['refusedAccount', 'Refused Claims']], 'clinic'],
 ]
 
 // One row per payment method, sales point, category, room or space.

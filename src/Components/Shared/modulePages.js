@@ -39,6 +39,8 @@ export const MODULE_PAGES = [
     { key: 'fleet', label: 'Fleet and haulage', modules: ['fleet'] },
     { key: 'farm', label: 'Farm', modules: ['farm'] },
     { key: 'manufacturing', label: 'Work orders and material planning', modules: ['manufacturing'] },
+    { key: 'school', label: 'School', modules: ['school'] },
+    { key: 'clinic', label: 'Clinic', modules: ['clinic'] },
     { key: 'controlled', label: 'Controlled products', modules: ['controlled'] },
     { key: 'purchase', label: 'Purchases', modules: ['purchase'] },
     { key: 'expenses', label: 'Expenses', modules: ['expenses'] },

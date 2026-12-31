@@ -80,6 +80,8 @@ const DocsPage = () => {
         { id: 'fleet', title: 'Fleet and haulage' },
         { id: 'farm', title: 'Farm' },
         { id: 'manufacturing', title: 'Work orders and material planning' },
+        { id: 'school', title: 'School' },
+        { id: 'clinic', title: 'Clinic' },
         { id: 'sales-purchase', title: 'Sales & Purchases' },
         { id: 'recurring-billing', title: 'Recurring billing and statements' },
         { id: 'logistics-expenses', title: 'Delivery & Expenses' },
@@ -1302,6 +1304,112 @@ const DocsPage = () => {
             <div className="docs-note">
               <h4>Limits</h4>
               <p>The page needs a connection. Purchases are raised in Purchase. A bill of materials brought here is changed here from then on. Output that was sold cannot be taken back. Nothing is sent to Business Central.</p>
+            </div>
+          </article>
+        )
+
+      case 'school':
+        return (
+          <article className="docs-article">
+            <h1>School</h1>
+            <p>School keeps students and their guardians, terms and classes, fees, attendance, marks and report cards. It needs Customers and Vendors and Recurring billing. It is its own module, priced on its own in Central Admin. A workspace gets it when it is added to its modules, or when its trial started on or after 2 January 2027; workspaces made before that see no change until they add it.</p>
+
+            <div className="docs-step">
+              <h4><span className="docs-step-number">1</span> Set it up</h4>
+              <p>Everything is under Classes and terms (manage_students). Settings holds the tests and exams with their marks, the grade bands and the pass mark. Add the terms of the session with their dates, then the classes and arms with their subjects and who teaches each one.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">2</span> Students and guardians</h4>
+              <p>Add a guardian, then press New application for the student (manage_students). An application is offered a place or turned down, then the student is enrolled. A guardian becomes a customer in Customers and Vendors, so bills, payments and statements are theirs. A sponsor can pay part of the fees. A student who leaves is marked as left; the record stays.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">3</span> Fees</h4>
+              <p>Press Set fees for the classes and term (manage_fees), with extras that only some students take. Then press Bill a class, check the list and post it. Charge a student covers anything else, such as an excursion. Each guardian gets one invoice for each student. Billing the class again only bills students who joined since.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">4</span> Discounts and scholarships</h4>
+              <p>Ask for a percentage or an amount, for one term or all of them, with a reason (manage_fees). Someone with approve_discounts decides, and it goes through Settings, Approval Rules. The server checks again at approval. One approved after billing can be taken off the bill already posted.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">5</span> Payments</h4>
+              <p>Press Take a payment and choose the guardian. It settles the oldest bill first unless you name one, and a receipt is made in Customers and Vendors. Statements, reminders and the overdue list of Recurring billing work on school bills too. A bill posted by mistake is reversed with a reason and stays on the list.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">6</span> Attendance and marks</h4>
+              <p>In Class work, teachers with record_grades mark attendance and enter marks for the classes and subjects they teach. A day or a term that has not started cannot be filled in. Marks lock when the report cards are made.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">7</span> Report cards and promotion</h4>
+              <p>Make the report cards of a class when all marks are in, and print one or the whole class in one file. Reopening them needs a reason. At the end of the session, press Promote on a class to move students up, let some repeat, or mark the last class as graduated. The next session has to be set up first.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">8</span> Reports</h4>
+              <p>Fee collection by class and term, who still owes, discounts given, attendance and results, each as PDF or Excel. Fees show in the profit and loss, and a budget can be compared with them in Budgets.</p>
+            </div>
+
+            <h3>Who can do what</h3>
+            <p>Students, fees, marks and approving discounts are separate permissions, checked on the server each time. A teacher sees only the classes they teach, and no fees. Someone who only approves discounts sees only those. Every route takes the workspace from the signed-in session.</p>
+
+            <div className="docs-note">
+              <h4>Limits</h4>
+              <p>The page needs a connection. Posted bills and payments are not deleted; they are reversed. Guardians have no sign-in of their own. Nothing is sent to Business Central.</p>
+            </div>
+          </article>
+        )
+
+      case 'clinic':
+        return (
+          <article className="docs-article">
+            <h1>Clinic</h1>
+            <p>Clinic runs patients, appointments, visits, the pharmacy, laboratory and imaging, wards, billing and claims to health schemes. It needs Folios, Inventory and Customers and Vendors. It is its own module, priced on its own in Central Admin. A workspace gets it when it is added to its modules, or when its trial started on or after 2 January 2027; workspaces made before that see no change until they add it.</p>
+
+            <div className="docs-step">
+              <h4><span className="docs-step-number">1</span> Set it up</h4>
+              <p>Under Services and schemes, add what you charge for with its department and price, and the wards and beds under Wards (manage_clinic). Settings holds the consent wording and how many years a record stays in use. Add health schemes with their agreed prices, what the patient pays, and what is not covered (manage_claims). Drugs are priced in Inventory.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">2</span> Register and book</h4>
+              <p>Register a patient with their next of kin, who pays, and their consent (register_patients). The wording they agreed to is kept with its version. Book appointments with a day, a time and who they will see.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">3</span> A visit</h4>
+              <p>Check a patient in, and the consultation goes on a folio. Tests, drugs, procedures and nights in bed are added to it as they happen.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">4</span> The clinical record</h4>
+              <p>People with clinical_notes or prescribe open it from the patient or the visit. It holds allergies, vital signs, notes, diagnoses, prescriptions and tests. Nothing is erased. A correction needs a reason and the first entry stays, marked.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">5</span> Pharmacy</h4>
+              <p>Open a prescription and press Dispense (dispense). It can be given in parts. The drugs leave the stock location you choose and go on the bill. Controlled drugs need the controlled products permission and go in that register. Drugs that come back return to stock and come off the bill.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">6</span> Laboratory and imaging</h4>
+              <p>Open a request and enter the finding, the measurements and pictures (lab_results). Correcting a result keeps the earlier one. A test that was not done is cancelled and comes off the bill.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">7</span> Wards</h4>
+              <p>Admit a patient to a free bed, move or discharge them (admit_discharge). Nights are charged at the price of each bed. A bed holds one patient at a time.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">8</span> Bill and claim</h4>
+              <p>Bill the visit when it is over. The patient owes their part, and an invoice goes to the company or scheme for the rest. Put the billed visits of a scheme on one claim (manage_claims), print it and mark it sent. Record what they refused, which is written off or goes to the patient, and what they paid.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">9</span> Consumables</h4>
+              <p>Record gloves, syringes and other things a department used up. The cost goes on that department.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">10</span> Reports</h4>
+              <p>Revenue by department, payer and service, claims outstanding, consumables by department, visits and bed use, each as PDF or Excel.</p>
+            </div>
+
+            <h3>Who can do what</h3>
+            <p>Health records open only to people given a clinical permission. Reception, billing and managers see visits and charges, and never notes, diagnoses or results. Every opening and printing of a record is logged with who and when, and nobody can change that log. Someone with manage_clinic reviews it each month under Who opened records. A record past its years in use needs a reason to open. A claim lists services and never a diagnosis. Workspace admins hold every permission, so give the admin role with care. Every route takes the workspace from the signed-in session.</p>
+
+            <div className="docs-note">
+              <h4>Limits</h4>
+              <p>The page needs a connection, and health records are never kept on the device. Posted charges are taken back with a reason and stay on the list. Patients have no sign-in of their own. Claims are printed and sent by you. Nothing is sent to Business Central.</p>
             </div>
           </article>
         )
