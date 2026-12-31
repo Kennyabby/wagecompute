@@ -30,6 +30,7 @@ const WORDS = {
     rateoverride: 'reservation rate changes',
     wetstock: 'wet stock variances',
     bill_mismatch: 'vendor invoices that do not match',
+    budgets: 'budgets and requests to go over them',
     accomodation: 'accommodation',
 }
 
@@ -75,6 +76,11 @@ const NAMES = {
     plan_runs: 'Plan delivery runs and record stops for any driver',
     drive_runs: 'Drive: see your own runs, record deliveries, proof and money collected',
     close_runs: 'Close delivery runs: receive goods that came back and count the cash',
+    manage_cost_lines: 'Create, change and close cost lines, and split pay between them',
+    manage_budgets: 'Write and revise budgets, and send them for approval',
+    approve_budgets: 'Approve budgets and requests to go over them',
+    assign_assets: 'Hand assets over, take them back and record meter readings',
+    manage_maintenance: 'Set service plans, run work orders and record meter readings',
     sell_controlled: 'Sell controlled products at the till, with the prescription',
     manage_controlled: 'Mark controlled products and set register classes',
 }

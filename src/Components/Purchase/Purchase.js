@@ -16,6 +16,7 @@ import { showDate } from '../Employees/employeeFields'
 import { exportPurchaseDocumentToPDF } from '../DashView/pdfUtils'
 import PurchaseReport from './PurchaseReport/PurchaseReport'
 import PurchaseForm from './PurchaseForm'
+import useBudgetCheck from '../Shared/budgetCheck'
 import PurchasePanel from './PurchasePanel'
 import PurchasePayment from './PurchasePayment'
 import {
@@ -78,6 +79,7 @@ const Purchase = () => {
     const { asked, from, back, done } = useAskedFor('purchase')
     const { asked: restock, done: doneRestock } = useAskedFor('restock')
     const linkTo = useModuleLink()
+    const { guard, budgetDialog } = useBudgetCheck()
 
     useEffect(() => {
         storePath('purchase')
@@ -351,10 +353,10 @@ const Purchase = () => {
     }
     const send = async ({ fields, lines, date }, previous) => {
         const createdAt = Date.now()
-        const resp = await requestApproval(company, MODULE, SECTION, {
-            data: { purchaseFields: fields, validEntries: lines }, createdAt, postingDate: date, isApproval: true, handlerId: email,
+        const resp = await guard((extra) => requestApproval(company, MODULE, SECTION, {
+            data: { purchaseFields: fields, validEntries: lines, ...extra }, createdAt, postingDate: date, isApproval: true, handlerId: email,
             messages: previous ? [...(Array.isArray(previous.messages) ? previous.messages : []), { message: previous.message, createdAt: Date.now() }] : [],
-        })
+        }), `Purchase of ${money(fields.purchaseAmount)}`)
         if (!resp?.completed) return resp?.mess || 'The request could not be sent. Please try again.'
         if (previous) await removeApproval(company, MODULE, SECTION, { createdAt: previous.createdAt, postingDate: previous.postingDate })
         setEditing(null)
@@ -366,10 +368,10 @@ const Purchase = () => {
     }
     const record_ = async ({ fields, lines, date }, previous) => {
         const createdAt = Date.now()
-        const resp = await ask('createDoc', {
+        const resp = await guard((extra) => ask('createDoc', {
             database: company, collection: 'Purchase',
-            update: { ...fields, stage: 'receipt', data: { purchaseFields: fields, validEntries: lines }, postingDate: date, productsRef: createdAt, createdAt },
-        })
+            update: { ...fields, stage: 'receipt', data: { purchaseFields: fields, validEntries: lines }, postingDate: date, productsRef: createdAt, createdAt, ...extra },
+        }), `Purchase of ${money(fields.purchaseAmount)}`)
         if (resp?.err) return resp.mess || 'The purchase could not be recorded. Nothing was saved. Please try again.'
         if (previous) await removeApproval(company, MODULE, SECTION, { createdAt: previous.createdAt, postingDate: previous.postingDate })
         setEditing(null)
@@ -760,6 +762,7 @@ const Purchase = () => {
                     onClose={close}
                 />
             ) : null}
+            {budgetDialog}
             {editing ? (
                 <PurchaseForm
                     mode={editing.mode}

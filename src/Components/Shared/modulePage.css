@@ -43,3 +43,9 @@
     .ux .mp-line > :first-child { grid-column: 1 / -1; }
     .ux .mp-stop .ux-btn, .ux .mp-tall .ux-btn { min-height: 44px; }
 }
+
+/* Cost line drop-downs inside a table line, one under the other. */
+.ux .mp-tags { display: grid; gap: 6px; }
+.ux .mp-tags .mp-tag { min-width: 150px; }
+.ux .mp-void td { color: var(--ux-muted); text-decoration: line-through; }
+.ux td > .mp-tag { min-width: 190px; }

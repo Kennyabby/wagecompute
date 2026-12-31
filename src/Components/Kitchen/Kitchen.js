@@ -5,6 +5,7 @@ import { Button, Card, Dialog, Empty, Field, LoadFailed, Loading, Notice, Paged,
 import { useKept, withPlace } from '../Shared/ui/place'
 import useWho from '../Inventory/useWho'
 import { money } from '../Attendance/attendanceFields'
+import { CostLinePicker, useCostLines } from '../Shared/costLines'
 import './Kitchen.css'
 
 // What a ticket can move to next, and the words on its button.
@@ -287,7 +288,7 @@ const Forms = ({ form, setForm, products, byId, places, categories, busy, proble
         if (!resp?.ok) { setProblem(resp?.mess || 'The wastage could not be worked out.'); return }
         const what = resp.recipe ? `${quantity} x ${nameOf(product)}, by its recipe` : `${quantity} x ${nameOf(product)}`
         await save('inventory/postDamage', {
-            note: { location: form.location, reason: form.reason, postingDate: today(), notes: `Kitchen wastage: ${what}.${form.notes ? ` ${form.notes}` : ''}`.slice(0, 1000), lines: resp.lines.map((l) => ({ productId: l.productId, quantity: l.quantity })) },
+            note: { location: form.location, reason: form.reason, postingDate: today(), notes: `Kitchen wastage: ${what}.${form.notes ? ` ${form.notes}` : ''}`.slice(0, 1000), ...(form.costLines?.length ? { costLines: form.costLines } : {}), lines: resp.lines.map((l) => ({ productId: l.productId, quantity: l.quantity })) },
         }, onDone)
     }
     return shell('Record wastage', 'Send the write-off', send, (
@@ -306,8 +307,11 @@ const Forms = ({ form, setForm, products, byId, places, categories, busy, proble
                 <select value={form.reason} onChange={set('reason')}>{REASONS.map((r) => <option key={r} value={r}>{r}</option>)}</select>
             </Field>
             <Field label='Notes' wide hint={form.reason === 'Other' ? 'Say what happened.' : 'Optional.'}><input value={form.notes} maxLength={800} onChange={set('notes')} required={form.reason === 'Other'} /></Field>
+            <WastageCostLines value={form.costLines} onChange={(costLines) => setForm({ ...form, costLines })} />
         </>
     ), 'inventory/postDamage')
 }
+
+const WastageCostLines = (picker) => <CostLinePicker costs={useCostLines()} {...picker} />
 
 export default withPlace(Kitchen)

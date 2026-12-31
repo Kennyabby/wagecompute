@@ -19,7 +19,7 @@ const GROUPS = [
     ['frontOffice', 'Front office', 'Room nights, the tax and service charge on them, deposits held before arrival, and cancellation and no-show fees', [['roomRevenueAccount', 'Room Revenue'], ['taxAccount', 'Tax on Rooms'], ['serviceChargeAccount', 'Service Charge'], ['depositAccount', 'Reservation Deposits'], ['feeAccount', 'Cancellation and No-show Fees']], 'front-office'],
     ['forecourt', 'Forecourt', 'Fuel gained or lost in the tanks, once its reconciliation is approved', [['varianceAccount', 'Wet Stock Variance']], 'forecourt'],
     ['returns', 'Returns, loyalty and vouchers', 'Refunds, what vouchers and points still owe, and the value of points given', [['refundAccount', 'Refunds'], ['voucherLiabilityAccount', 'Voucher Liability'], ['loyaltyAccount', 'Loyalty Points Given'], ['pointsLiabilityAccount', 'Loyalty Points Owed']], 'returns'],
-    ['assets', 'Assets', 'Register, depreciation, and disposal links', [['fixedAssetAccount', 'Fixed Asset Account'], ['accumulatedDepreciationAccount', 'Accumulated Depreciation'], ['depreciationExpenseAccount', 'Depreciation Expense'], ['payableAccount', 'Asset Payable'], ['disposalGainAccount', 'Disposal Gain'], ['disposalLossAccount', 'Disposal Loss']]],
+    ['assets', 'Assets', 'Register, depreciation, and disposal links', [['fixedAssetAccount', 'Fixed Asset Account'], ['accumulatedDepreciationAccount', 'Accumulated Depreciation'], ['depreciationExpenseAccount', 'Depreciation Expense'], ['payableAccount', 'Asset Payable'], ['disposalGainAccount', 'Disposal Gain'], ['disposalLossAccount', 'Disposal Loss'], ['maintenanceAccount', 'Repairs and Maintenance, parts used']]],
 ]
 
 // One row per payment method, sales point, category, room or space.

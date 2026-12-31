@@ -7,6 +7,7 @@ import useWho from '../Inventory/useWho'
 import { countOf, money } from '../Attendance/attendanceFields'
 import { generatePDF } from '../../utils/exportUtils'
 import { layoutOfCompany, wordFor } from '../Shared/industryLayout'
+import { CostLinePicker, CostLineWords, useCostLines } from '../Shared/costLines'
 import './Folios.css'
 
 /**
@@ -330,6 +331,7 @@ const Folios = () => {
                                                     <td>
                                                         <strong>{TYPE_WORDS[line.type] || line.type}</strong> {line.description}
                                                         {line.payments.length ? <small className='fol-sub'>{line.payments.map((p) => `${p.payPoint.toUpperCase()} ${money(p.amount)}${p.receipt ? `, receipt ${p.receipt}` : ''}`).join('; ')}</small> : null}
+                                                        {line.costLines?.length ? <small className='fol-sub'><CostLineWords ids={line.costLines} /></small> : null}
                                                         {line.reason ? <small className='fol-sub'>{`Reason: ${line.reason}`}</small> : null}
                                                         {line.corrected ? <Tag>Corrected</Tag> : null}
                                                     </td>
@@ -441,18 +443,20 @@ const FolioForm = ({ form, data, busy, problem, onClose, onSave }) => {
 }
 
 const ActionDialog = ({ action, setAction, folio, data, busy, problem, onClose, onSend }) => {
+    const costs = useCostLines()
     const set = (key) => (e) => setAction((a) => ({ ...a, [key]: e.target.value }))
     const footer = (label, run) => <><Button onClick={onClose}>Cancel</Button><Button type='submit' variant='primary' disabled={busy} onClick={(e) => { e.preventDefault(); run() }}>{label}</Button></>
     const errorBox = problem ? <Notice tone='warn' title='Not done'><span role='alert'>{problem}</span></Notice> : null
 
     if (action.kind === 'charge') {
-        const run = () => onSend('folios/charge', { folioId: folio._id, amount: Number(action.amount), description: action.description, postingDate: action.postingDate, key: action.key })
+        const run = () => onSend('folios/charge', { folioId: folio._id, amount: Number(action.amount), description: action.description, postingDate: action.postingDate, key: action.key, ...(action.costLines?.length ? { costLines: action.costLines } : {}) })
         return (
             <Dialog title={`Charge folio ${folio.folioNo}`} onClose={onClose} onSubmit={run} footer={footer('Charge it', run)}>
                 {errorBox}
                 <Field label='Amount'><input type='number' min='0.01' step='0.01' value={action.amount} onChange={set('amount')} required /></Field>
                 <Field label='What it is for'><input value={action.description} maxLength={200} onChange={set('description')} required /></Field>
                 <Field label='Charge date' hint='Before yesterday needs backlog access.'><input type='date' value={action.postingDate} onChange={set('postingDate')} /></Field>
+                <CostLinePicker costs={costs} value={action.costLines} onChange={(costLines) => setAction((a) => ({ ...a, costLines }))} disabled={busy} />
                 <p className='ux-note'>{folio.creditLimit > 0 ? `${money(folio.available)} is left of the ${money(folio.creditLimit)} limit.` : 'This folio has no limit.'}</p>
             </Dialog>
         )

@@ -6,6 +6,7 @@ import StockTrail from './StockTrail'
 import { ApprovalFacts, ApprovalNotices, DecideDialog, StatusTag, canDecide, isFinalRank, useMe } from './approvalBits'
 import Lines, { emptyLine, filledLines, linesProblem } from './Lines'
 import { ORDER_TYPES, countOf, matches, money, nameOf, qty, round4, showDate, showWhen, today } from './inventoryFields'
+import { CostLinePicker, CostLineWords, useCostLines } from '../Shared/costLines'
 import { twoDp } from '../../Resources/twoDp'
 
 const DAMAGE_REASONS = ['Damaged', 'Expired', 'Theft or missing', 'Breakage', 'Quality rejection', 'Other']
@@ -119,18 +120,20 @@ const DamageForm = ({ snap, minDate, busy, problem, onSave, onClose, start, fina
     const byId = new Map(goods.map((p) => [p.i_d, p]))
     const [form, setForm] = useState({ location: start?.location || '', postingDate: today(), reason: start?.reason || '', notes: '', lines: start?.lines || [emptyLine()] })
     const set = (name) => (event) => setForm((was) => ({ ...was, [name]: event.target.value }))
+    const costs = useCostLines()
     const over = filledLines(form.lines).find((l) => l.quantity > (byId.get(l.productId)?.onHand?.[form.location] || 0))
     const value = filledLines(form.lines).reduce((sum, l) => sum + l.quantity * (Number(byId.get(l.productId)?.costPrice) || 0), 0)
     const wrong = !form.location ? 'Choose the place.' : !form.reason ? 'Choose why it is written off.' : form.reason === 'Other' && !form.notes.trim() ? 'Say what happened in the notes.' : over ? `${byId.get(over.productId)?.name} has only ${qty(byId.get(over.productId)?.onHand?.[form.location] || 0)} at ${form.location}.` : linesProblem(form.lines)
     return (
         <SlideOver wide title='Write off damage or loss' subtitle={finalRank ? 'You approve at the final rank, so the stock comes off and its cost is posted as a loss now.' : 'Sent for approval. The stock comes off, and its cost is posted as a loss, once it is fully approved.'} onClose={onClose}
-            footer={<><Button onClick={onClose}>Cancel</Button><span className='ux-push' /><Button variant='danger' onClick={() => { if (!wrong && !busy) onSave({ location: form.location, postingDate: form.postingDate, reason: form.reason, notes: form.notes, lines: filledLines(form.lines).map(({ productId, quantity }) => ({ productId, quantity })) }) }} disabled={busy || !!wrong}>{busy ? 'Sending...' : finalRank ? `Approve and write off ${money(value)}` : `Send ${money(value)} for approval`}</Button></>}>
+            footer={<><Button onClick={onClose}>Cancel</Button><span className='ux-push' /><Button variant='danger' onClick={() => { if (!wrong && !busy) onSave({ location: form.location, postingDate: form.postingDate, reason: form.reason, notes: form.notes, ...(form.costLines?.length ? { costLines: form.costLines } : {}), lines: filledLines(form.lines).map(({ productId, quantity }) => ({ productId, quantity })) }) }} disabled={busy || !!wrong}>{busy ? 'Sending...' : finalRank ? `Approve and write off ${money(value)}` : `Send ${money(value)} for approval`}</Button></>}>
             {problem ? <div className='ux-message'><Notice tone='warn' title='Not sent'>{problem}</Notice></div> : null}
             <div className='inv-fields'>
                 <Field label='Place'><select value={form.location} onChange={set('location')}><option value=''>Choose a place</option>{places.map((p) => <option key={p} value={p}>{p}</option>)}</select></Field>
                 <Field label='Why'><select value={form.reason} onChange={set('reason')}><option value=''>Choose a reason</option>{DAMAGE_REASONS.map((r) => <option key={r} value={r}>{r}</option>)}</select></Field>
                 <Field label='Date' hint={minDate ? 'Without backlog access only today can be used.' : 'Up to today.'}><input type='date' value={form.postingDate} min={minDate || undefined} max={today()} onChange={set('postingDate')} /></Field>
                 <Field label='Notes' wide><input value={form.notes} maxLength={1000} onChange={set('notes')} /></Field>
+                <CostLinePicker costs={costs} value={form.costLines} onChange={(costLines) => setForm((was) => ({ ...was, costLines }))} disabled={busy} />
             </div>
             <h3 className='ux-section inv-gap'>What is written off</h3>
             <Lines lines={form.lines} products={goods} onChange={(lines) => setForm((was) => ({ ...was, lines }))} stockAt={(line) => (line.productId && form.location ? byId.get(line.productId)?.onHand?.[form.location] || 0 : null)} unitOf={(id) => byId.get(id)?.salesUom || ''} quantityLabel='Write off'
@@ -299,6 +302,7 @@ const ProductionTab = ({ snap, list, listFailed, reloadList, may, minDate, kept,
                         <div><dt>Place</dt><dd>{note.location}</dd></div>
                         <div><dt>Why</dt><dd>{note.reason}</dd></div>
                         {note.notes ? <div><dt>Notes</dt><dd>{note.notes}</dd></div> : null}
+                        {note.costLines?.length ? <div><dt>Cost lines</dt><dd><CostLineWords ids={note.costLines} /></dd></div> : null}
                         <div><dt>{note.status === 'posted' ? 'Value written off' : 'Value at today’s cost'}</dt><dd>{money(Math.abs(note.value || 0))}</dd></div>
                         <div><dt>Written by</dt><dd>{who(note.createdBy)}<small className='inv-sub'>{showWhen(note.createdAt)}</small></dd></div>
                         <ApprovalFacts record={note} who={who} />

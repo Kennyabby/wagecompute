@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Button, Field, Notice, SlideOver, TableRoom } from '../Shared/ui/kit'
 import { DOCS, blankLine, formLine, inUse, lineAmount, linesTotal, money, nameOf, today, usedLines } from './partnerFields'
+import { CostLinePicker, useCostLines } from '../Shared/costLines'
 import { twoDp } from '../../Resources/twoDp'
 
 const KINDS = ['quote', 'order', 'invoice']
@@ -41,6 +42,7 @@ const SalesDocForm = ({
     // productId -> { price, listNo, floor } for this customer, date and quantity.
     const [quoted, setQuoted] = useState({ active: false, byLine: [] })
     const [tried, setTried] = useState(false)
+    const costs = useCostLines()
     // A customer added from this form is chosen on it straight away.
     useEffect(() => { if (madeId) setCustomerId(madeId) }, [madeId])
 
@@ -131,6 +133,7 @@ const SalesDocForm = ({
                 discount: Number(line.discount) || 0,
                 tax: Number(line.tax) || 0,
                 ...(line.account ? { revenueAccount: Number(line.account) } : {}),
+                ...(line.costLines.length ? { costLines: line.costLines } : {}),
             })),
         })
     }
@@ -186,7 +189,7 @@ const SalesDocForm = ({
             <div className='ux-card bpx-rows'>
                 <TableRoom>
                     <table className='ux-table bpx-grid'>
-                        <thead><tr><th>#</th><th>Product</th><th>Sold from</th><th>Description</th><th>Quantity</th><th>Unit price</th><th>Discount</th><th>Tax</th><th>Income account</th><th className='is-number'>Amount</th><th aria-label='Remove' /></tr></thead>
+                        <thead><tr><th>#</th><th>Product</th><th>Sold from</th><th>Description</th><th>Quantity</th><th>Unit price</th><th>Discount</th><th>Tax</th><th>Income account</th>{costs.on ? <th>Cost lines</th> : null}<th className='is-number'>Amount</th><th aria-label='Remove' /></tr></thead>
                         <tbody>{lines.map((line, index) => {
                             const wrong = tried && filled.includes(line) ? lineProblem(line) : ''
                             const product = byId.get(line.productId)
@@ -226,16 +229,17 @@ const SalesDocForm = ({
                                             {accounts.map((account) => <option key={account['g/l code']} value={String(account['g/l code'])}>{account['g/l code']} {account.name}</option>)}
                                         </select>
                                     </td>
+                                    {costs.on ? <td><CostLinePicker cell costs={costs} value={line.costLines} onChange={(costLines) => setLine(index, { costLines })} disabled={locked} label={`line ${index + 1}`} /></td> : null}
                                     <td className='is-number'>{money(lineAmount(line))}</td>
                                     <td>{lines.length > 1 && !fromOrder ? <Button variant='quiet' small disabled={busy} onClick={() => setLines((was) => was.filter((_, at) => at !== index))}>Remove</Button> : null}</td>
                                 </tr>,
-                                wrong ? <tr key={`${index}-wrong`} className='bpx-row-problem'><td colSpan={11}><p className='bpx-error' role='alert'>Line {index + 1}: {wrong}</p></td></tr> : null,
+                                wrong ? <tr key={`${index}-wrong`} className='bpx-row-problem'><td colSpan={costs.on ? 12 : 11}><p className='bpx-error' role='alert'>Line {index + 1}: {wrong}</p></td></tr> : null,
                             ]
                         })}</tbody>
                     </table>
                 </TableRoom>
             </div>
-            {!fromOrder ? <div className='bpx-more'><Button small disabled={busy || lines.length >= 200} onClick={() => setLines((was) => [...was, blankLine()])}>Add a line</Button></div> : null}
+            {!fromOrder ? <div className='bpx-more'><Button small disabled={busy || lines.length >= 200} onClick={() => setLines((was) => [...was, { ...blankLine(), costLines: was[was.length - 1]?.costLines || [] }])}>Add a line</Button></div> : null}
 
             {belowList && !fromOrder ? (
                 <div className='ux-message'>

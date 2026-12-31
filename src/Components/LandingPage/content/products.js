@@ -705,6 +705,7 @@ export const PRODUCTS = [
       { title: 'Incremental period closings', text: 'Closing a period stores a snapshot, so the next period’s figures are computed forward from it rather than recomputing the whole history every time.' },
       { title: 'Ledger drill-down', text: 'Move from a COA balance to the ledger, to the individual entries, to the operational document that created them.' },
       { title: 'Multi-location, one ledger', text: 'Branch activity posts to the same chart of accounts, so consolidated figures and per-branch figures come from one place.' },
+      { title: 'Cost lines', text: 'Tag entries with a project, site, fund or class, and read a profit and loss for each one. Part of the Cost lines module.' },
       { title: 'Reversals, not deletions', text: 'A posted entry is corrected by a reversing entry, so history is never silently rewritten.' },
     ],
     outcomes: [
@@ -778,6 +779,7 @@ export const PRODUCTS = [
       { title: 'Approval thresholds', text: 'Spend above a limit routes to an approver, with the decision and the approver recorded.' },
       { title: 'Department and branch attribution', text: 'Costs carry where they were incurred, so you can see what each part of the business actually consumes.' },
       { title: 'Recurring costs', text: 'Rent, subscriptions and standing charges recorded on a schedule rather than remembered each month.' },
+      { title: 'Checked against a budget', text: 'Set an amount for each account and period. Spending that goes over it is reported, warned about, or held for approval. Part of the Budgets module.' },
       { title: 'Straight into the P&L', text: 'Every approved expense posts to its mapped account immediately and appears in the period’s figures.' },
     ],
     outcomes: [
@@ -810,8 +812,8 @@ export const PRODUCTS = [
     capabilities: [
       { title: 'Asset register', text: 'Every significant item the business owns, with cost, acquisition date, supplier and identifying details.' },
       { title: 'Depreciation', text: 'Scheduled depreciation posted to the ledger over the asset’s useful life, so the balance sheet reflects current carrying value.' },
-      { title: 'Location and custody', text: 'Where each asset is and who is responsible for it, which is how you find out something has gone missing before the audit does.' },
-      { title: 'Maintenance history', text: 'Servicing and repair recorded against the asset, so total cost of ownership is visible rather than scattered across expense lines.' },
+      { title: 'Location and custody', text: 'Where each asset is and who is responsible for it. With the Asset custody and maintenance module, every handover keeps its condition, a signature and a photo.' },
+      { title: 'Maintenance', text: 'Service plans by date or meter, an overdue list, and work orders with parts, staff hours and bills, so you see what each asset costs to keep. Part of the Asset custody and maintenance module.' },
       { title: 'Disposal and write-off', text: 'Sell or retire an asset with the gain or loss calculated and posted correctly.' },
       { title: 'Capital versus revenue', text: 'Keeps capital expenditure out of the P&L and in the balance sheet, where it belongs.' },
     ],

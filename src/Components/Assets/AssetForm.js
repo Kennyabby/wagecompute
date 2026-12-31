@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Button, Field, Notice, SlideOver, Stat } from '../Shared/ui/kit'
 import { METHODS, money, monthlyOf, round2, today } from './assetFields'
+import { CostLineFields, useCostLines } from '../Shared/costLines'
 import { twoDp } from '../../Resources/twoDp'
 
 const FIRST = {
@@ -19,6 +20,8 @@ const AssetForm = ({ start = null, groups, vendors, employees, places, methods, 
         const kept = start ? Object.fromEntries(Object.keys(FIRST).map((key) => [key, start[key] === undefined || start[key] === null ? FIRST[key] : String(start[key])])) : {}
         return { ...FIRST, purchaseDate: today(), postingDate: today(), ...kept }
     })
+    const costs = useCostLines()
+    const [costLines, setCostLines] = useState(() => start?.costLines || [])
     const [tried, setTried] = useState(false)
     const set = (name) => (event) => {
         const { value } = event.target
@@ -73,9 +76,9 @@ const AssetForm = ({ start = null, groups, vendors, employees, places, methods, 
     const submit = () => {
         setTried(true)
         if (!ready || busy) return
-        onSave({ ...fields, _id: start?._id, acquisitionCost: cost, residualValue: fields.residualValue === '' ? '' : residual, paidAmount: paid, usefulLifeMonths: life, annualDepreciationRate: rate })
+        onSave({ ...fields, ...(costs.on || costLines.length ? { costLines } : {}), _id: start?._id, acquisitionCost: cost, residualValue: fields.residualValue === '' ? '' : residual, paidAmount: paid, usefulLifeMonths: life, annualDepreciationRate: rate })
     }
-    const addVendor = onAddVendor ? () => onAddVendor({ ...fields, _id: start?._id }) : undefined
+    const addVendor = onAddVendor ? () => onAddVendor({ ...fields, costLines, _id: start?._id }) : undefined
 
     return (
         <SlideOver
@@ -145,6 +148,8 @@ const AssetForm = ({ start = null, groups, vendors, employees, places, methods, 
             </div>
             {cost > 0 && paid < cost ? <p className='ux-note ast-note'>{money(owed)} will be owed to {vendor ? vendor.name : 'the vendor'} once it is posted.</p> : null}
             {cost > 0 && paid !== cost ? <div className='ast-more'><Button small onClick={() => setFields((was) => ({ ...was, paidAmount: String(cost) }))}>{`Paid in full, ${money(cost)}`}</Button></div> : null}
+
+            <CostLineFields costs={costs} value={costLines} onChange={setCostLines} disabled={busy} note='Its depreciation follows these too.' />
 
             <h3 className='ast-heading'>Depreciation</h3>
             <div className='ast-fields'>

@@ -1797,6 +1797,9 @@ const Settings = () => {
         { title: 'Recurring billing', keys: (enabledModules || []).includes('recurring-billing') ? ['manage_billing_schedules', 'run_billing'] : [] },
         // Drivers get Drive and nothing else: they see only their own runs.
         { title: 'Delivery runs', keys: (enabledModules || []).includes('delivery-runs') ? ['plan_runs', 'drive_runs', 'close_runs'] : [] },
+        { title: 'Cost lines', keys: (enabledModules || []).includes('cost-lines') ? ['manage_cost_lines'] : [] },
+        { title: 'Budgets', keys: (enabledModules || []).includes('budgets') ? ['manage_budgets', 'approve_budgets'] : [] },
+        { title: 'Asset custody and maintenance', keys: (enabledModules || []).includes('asset-care') ? ['assign_assets', 'manage_maintenance'] : [] },
         // Sell controlled products is for till staff, who need no access to the page.
         { title: 'Controlled products', keys: (enabledModules || []).includes('controlled') ? ['sell_controlled', 'manage_controlled'] : [] },
         { title: 'Kitchen', keys: (enabledModules || []).includes('kitchen') ? ['kitchen_display', 'manage_recipes'] : [] },

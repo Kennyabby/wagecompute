@@ -18,6 +18,7 @@ export const APPROVAL_SECTIONS = {
     'front-office': ['rateoverride'],
     forecourt: ['wetstock'],
     'landed-cost': ['bill_mismatch'],
+    budgets: ['budgets'],
 }
 
 export const MODULE_NAMES = {
@@ -35,6 +36,7 @@ export const MODULE_NAMES = {
     'front-office': 'Front office',
     forecourt: 'Forecourt',
     'landed-cost': 'Landed cost',
+    budgets: 'Budgets',
 }
 
 export const SECTION_NAMES = {
@@ -60,6 +62,7 @@ export const SECTION_NAMES = {
     rateoverride: 'Rate overrides',
     wetstock: 'Wet stock variances',
     bill_mismatch: 'Vendor invoices that do not match',
+    budgets: 'Budgets and requests to go over',
 }
 
 const lower = (value) => String(value || '').trim().toLowerCase()

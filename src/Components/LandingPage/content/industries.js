@@ -375,6 +375,7 @@ export const INDUSTRIES = [
       'Item cost recorded at each goods receipt',
       'Purchase orders with approval, receiving and reversal',
       'Fixed asset register with depreciation for plant and machinery',
+      'Service plans by date or running hours, with Asset custody and maintenance',
       'Departmental payroll cost attribution',
     ],
     modules: ['inventory', 'purchase', 'assets', 'payroll', 'journals', 'reports'],
@@ -416,7 +417,8 @@ export const INDUSTRIES = [
       'Plant and equipment asset register with serial numbers and depreciation',
       'Attendance and payroll for variable site crews',
       'Expense capture with approval thresholds',
-      'P&L by site from the posted ledger',
+      'Budgets by site and period, with Budgets and Cost lines',
+      'P&L by site from the posted ledger, with Cost lines',
     ],
     modules: ['expenses', 'purchase', 'assets', 'attendance', 'payroll', 'reports'],
     facts: [
@@ -458,6 +460,7 @@ export const INDUSTRIES = [
       'Cash-on-delivery reconciliation per rider session',
       'Failed and partial deliveries handled properly',
       'Fleet asset register with depreciation',
+      'Vehicle handovers, odometer readings and service plans, with Asset custody and maintenance',
     ],
     modules: ['delivery', 'sales', 'inventory', 'assets', 'business-partners', 'reports'],
     facts: [
@@ -577,7 +580,8 @@ export const INDUSTRIES = [
       { title: 'Assets bought with grant money untracked', text: 'Asset register with location and depreciation.' },
     ],
     capabilities: [
-      'Fund attribution through departments',
+      'Fund and grant attribution, with Cost lines',
+      'Budgets by fund and grant period, with Budgets',
       'Approval thresholds with recorded decisions',
       'Full audit trail on every posted record',
       'Payroll with departmental cost attribution',

@@ -1,5 +1,6 @@
 import { IoArrowBack } from 'react-icons/io5'
 import { Button, Empty, Notice, Paged, SlideOver, Stat, Tag } from '../Shared/ui/kit'
+import { CostLineWords } from '../Shared/costLines'
 import { showDate } from '../Employees/employeeFields'
 import { inUse, methodLabel, money, nameOf, plannedMonths, round2, stateOf } from './assetFields'
 
@@ -40,6 +41,7 @@ const AssetPanel = ({
         ['Paid when bought', round2(asset.paidAmount) > 0 ? `${money(asset.paidAmount)} from ${asset.paymentMethod || '-'}` : 'Nothing'],
         ['Paid since', round2(asset.paidLater) > 0 ? `${money(asset.paidLater)}${asset.lastPaid ? `, last on ${showDate(asset.lastPaid)}` : ''}` : '-'],
         ['Next depreciation', using ? (asset.nextDepreciationDate ? showDate(asset.nextDepreciationDate) : 'None, it is written down') : '-'],
+        ...(asset.costLines?.length ? [['Cost lines', <CostLineWords ids={asset.costLines} />]] : []),
         ...(asset.description ? [['Description', asset.description]] : []),
     ]
 

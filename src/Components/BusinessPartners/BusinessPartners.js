@@ -15,6 +15,7 @@ import PartnerForm from './PartnerForm'
 import PartnerPanel from './PartnerPanel'
 import SalesDocForm from './SalesDocForm'
 import BillForm from './BillForm'
+import useBudgetCheck from '../Shared/budgetCheck'
 import PaymentForm from './PaymentForm'
 import DocPanel from './DocPanel'
 import PartnerReports from './PartnerReports'
@@ -326,8 +327,9 @@ const BusinessPartners = () => {
         openFrom(`${type}:${resp.record._id}`)
         return ''
     })
+    const { guard, budgetDialog } = useBudgetCheck()
     const saveBill = (bill) => during(async () => {
-        const resp = await ask('business-partners/upsertVendorBill', { bill })
+        const resp = await guard((extra) => ask('business-partners/upsertVendorBill', { bill: { ...bill, ...extra } }), `Bill ${bill.vendorInvoiceNo || ''}`.trim())
         if (resp?.err || !resp?.ok) return resp?.mess || 'The bill could not be posted. Check the connection and try again.'
         say(resp.mess || 'Bill posted.')
         setEditing(null)
@@ -694,6 +696,7 @@ const BusinessPartners = () => {
                     onClose={() => { setProblem(''); setEditing(null) }}
                 />
             ) : null}
+            {budgetDialog}
             {editing?.form === 'bill' ? (
                 <BillForm
                     vendors={data.vendors}

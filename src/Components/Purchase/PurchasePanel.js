@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { IoArrowBack } from 'react-icons/io5'
 import { Button, Dialog, Empty, LoadFailed, Loading, Notice, Paged, Picture, SlideOver, Stat, Tag } from '../Shared/ui/kit'
 import { showDate } from '../Employees/employeeFields'
+import { CostLineWords } from '../Shared/costLines'
+import { OverBudget } from '../Shared/budgetCheck'
 import PurchaseMoves from './PurchaseMoves'
 import { GOODS, PAYMENTS, countOf, figure, inUnit, keyOf, money, round2, salesValueOf, stageOf, stateOf, stockNow, sumOf } from './purchaseFields'
 
@@ -245,8 +247,10 @@ const PurchasePanel = ({
                     </div>
                 ) : null}
 
+                {approval ? <OverBudget words={fields.overBudget || approval.data?.overBudget} /> : null}
+
                 <dl className='ux-facts pur-facts'>
-                    {facts.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}
+                    {[...facts, ...((record || fields).costLines?.length ? [['Cost lines', <CostLineWords ids={(record || fields).costLines} />]] : [])].map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}
                 </dl>
 
                 <h3 className='pur-heading'>{approval || receipt ? 'Ordered' : 'Received'}{lines ? ` (${countOf(receivedLines, 'product', 'products')}, ${money(total)})` : ''}</h3>

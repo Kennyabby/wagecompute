@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Button, Field, Notice, SlideOver, Stat } from '../Shared/ui/kit'
 import { blankLeg, blankLine, lineAmount, linesTotal, money, round2, today } from './expenseFields'
+import { CostLineFields, useCostLines } from '../Shared/costLines'
 import { twoDp } from '../../Resources/twoDp'
 
 const FIRST = { expensesDepartment: '', vendorId: '', expensesHandler: '', expenseCategory: '' }
@@ -23,6 +24,8 @@ const ExpenseForm = ({
         return kept.length ? kept.map((leg) => ({ payPoint: leg.payPoint || '', amount: String(leg.amount ?? '') })) : [{ ...blankLeg(), payPoint: methods.length === 1 ? methods[0].name : '' }]
     })
     const [date, setDate] = useState(() => (start?.date && start.date <= today() && (!minDate || start.date >= minDate) ? start.date : today()))
+    const costs = useCostLines()
+    const [costLines, setCostLines] = useState(() => source?.costLines || [])
     const [tried, setTried] = useState(false)
 
     const set = (name) => (event) => setFields((was) => ({ ...was, [name]: event.target.value }))
@@ -66,6 +69,7 @@ const ExpenseForm = ({
                 expensesDescription: kept.map((line) => line.description).join(', '),
                 expensesBank: payments[0].payPoint,
                 paymentMethods: payments,
+                ...(costLines.length ? { costLines } : {}),
             },
             date,
         })
@@ -76,7 +80,7 @@ const ExpenseForm = ({
     // A request sent before payees were vendors names them by typing only.
     const typed = !fields.vendorId && source?.expensesVendor ? source.expensesVendor : ''
     // What is filled in so far, kept while a new vendor is added elsewhere.
-    const addVendor = onAddVendor ? () => onAddVendor({ fields: { ...fields, expenseLines: lines, paymentMethods: legs, expensesVendor: typed }, date }) : undefined
+    const addVendor = onAddVendor ? () => onAddVendor({ fields: { ...fields, expenseLines: lines, paymentMethods: legs, expensesVendor: typed, costLines }, date }) : undefined
     const activeEmployees = employees.filter((person) => !person.dismissalDate || String(person.i_d) === String(fields.expensesHandler))
     const lastLeg = legs.length - 1
     const othersPaid = round2(legs.slice(0, lastLeg).reduce((sum, leg) => sum + (Number(leg.amount) || 0), 0))
@@ -146,6 +150,8 @@ const ExpenseForm = ({
                     {onAddAccount && accounts.length ? <Button small onClick={onAddAccount}>Add an expense account</Button> : null}
                 </div>
             ) : null}
+
+            <CostLineFields costs={costs} value={costLines} onChange={setCostLines} disabled={busy} account={accounts.find((entry) => entry.name === fields.expenseCategory)?.['g/l code']} />
 
             <h3 className='exp-heading'>What it was for</h3>
             <div className='ux-card exp-lines-card'>

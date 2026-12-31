@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { Button, Card, Check, Dialog, Empty, Field, Notice, Paged, SearchBox, Tag } from '../Shared/ui/kit'
 import { downloadList, readListFile } from '../Shared/lists/listSheets'
 import { countOf, matches, money, nameOf, qty, round2, round4, showDate, today } from './inventoryFields'
+import { CostLinePicker, useCostLines } from '../Shared/costLines'
 import { twoDp } from '../../Resources/twoDp'
 
 const REASONS = ['Stock count', 'Found stock', 'Correction', 'Expired', 'Other']
@@ -23,6 +24,8 @@ const CountsTab = ({ snap, may, minDate, kept, act, busy, problem, setProblem, o
     const [date, setDate] = useState(today())
     const [reason, setReason] = useState('Stock count')
     const [notes, setNotes] = useState('')
+    const costs = useCostLines()
+    const [costLines, setCostLines] = useState([])
     const [figures, setFigures] = useState({})
     const [query, setQuery] = useState('')
     const [onlyHere, setOnlyHere] = useState(false)
@@ -76,7 +79,7 @@ const CountsTab = ({ snap, may, minDate, kept, act, busy, problem, setProblem, o
     }
 
     if (!may.count) return <Empty title='Stock counts need the Adjustments permission'>Ask a workspace admin to tick Adjustments for you in Settings, Team Access. Closing counts for POS places are done under Reconcile stock.</Empty>
-    const post = () => act('inventory/postAdjustment', { mode, location: place, postingDate: date, reason, notes, lines: entered.map((r) => (mode === 'count' ? { productId: r.key, counted: Number(r.raw) } : { productId: r.key, change: Number(r.raw) })) }, 'The count could not be sent.', (resp) => { setConfirming(false); setFigures({}); setNotes(''); if (resp?.requested && onSent) onSent() })
+    const post = () => act('inventory/postAdjustment', { mode, location: place, postingDate: date, reason, notes, ...(costLines.length ? { costLines } : {}), lines: entered.map((r) => (mode === 'count' ? { productId: r.key, counted: Number(r.raw) } : { productId: r.key, change: Number(r.raw) })) }, 'The count could not be sent.', (resp) => { setConfirming(false); setFigures({}); setNotes(''); if (resp?.requested && onSent) onSent() })
 
     return (
         <>
@@ -93,6 +96,7 @@ const CountsTab = ({ snap, may, minDate, kept, act, busy, problem, setProblem, o
                     <Field label='Reason'><select value={reason} onChange={(event) => setReason(event.target.value)}>{REASONS.map((r) => <option key={r} value={r}>{r}</option>)}</select></Field>
                     <Field label='Category'><select value={category} onChange={(event) => setCategory(event.target.value)}><option value=''>Every category</option>{(snap.categories || []).filter((c) => (c.type || 'goods') === 'goods').map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}</select></Field>
                     <Field label='Notes' wide><input value={notes} maxLength={500} onChange={(event) => setNotes(event.target.value)} placeholder='Who counted, anything found' /></Field>
+                    <CostLinePicker costs={costs} value={costLines} onChange={setCostLines} disabled={busy} />
                 </div>
             </Card>
             {place ? (

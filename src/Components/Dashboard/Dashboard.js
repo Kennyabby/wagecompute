@@ -35,6 +35,9 @@ import Forecourt from '../Forecourt/Forecourt'
 import LandedCost from '../LandedCost/LandedCost'
 import RecurringBilling from '../RecurringBilling/RecurringBilling'
 import DeliveryRuns from '../DeliveryRuns/DeliveryRuns'
+import CostLines from '../CostLines/CostLines'
+import Budgets from '../Budgets/Budgets'
+import AssetCare from '../AssetCare/AssetCare'
 import { Button, Card, Loading, Paged } from '../Shared/ui/kit'
 import { getLedgerSetupStatus } from './moduleSetup'
 import SubscriptionBanner from './SubscriptionBanner'
@@ -225,6 +228,13 @@ const Dashboard = ()=>{
                 setView(guardPage(path, <RecurringBilling/>))
             }else if (path === 'delivery-runs' && may('delivery-runs')){
                 setView(guardPage(path, <DeliveryRuns/>))
+            }else if (path === 'cost-lines' && may('cost-lines')){
+                setView(guardPage(path, <CostLines/>))
+            }else if (path === 'budgets' && ['budgets', 'reports', 'manage_budgets', 'approve_budgets'].some(may)){
+                // Budgets are read with Reports, and an approver needs no page of their own.
+                setView(guardPage(path, <Budgets/>))
+            }else if (path === 'asset-care' && may('asset-care')){
+                setView(guardPage(path, <AssetCare/>))
             }else if (path === 'controlled' && may('controlled')){
                 setView(guardPage(path, <Controlled/>))
             }else if (path === 'settings' && may('settings')){

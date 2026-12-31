@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { IoArrowBack } from 'react-icons/io5'
 import { Button, Dialog, Empty, Field, Notice, Paged, SlideOver, Tag } from '../Shared/ui/kit'
+import { CostLineWords } from '../Shared/costLines'
+import { OverBudget } from '../Shared/budgetCheck'
 import { showDate } from '../Employees/employeeFields'
 import { KINDS, legsOf, lineAmount, linesOf, linesTotal, money, stateOf } from './expenseFields'
 
@@ -84,6 +86,7 @@ const ExpensePanel = ({
         ['Paid from', paidFrom],
     ]
 
+    if (!salary && fields.costLines?.length) facts.push(['Cost lines', <CostLineWords ids={fields.costLines} />])
     const linesSum = linesTotal(lines)
     const offBy = lines.length && Math.abs(linesSum - row.amount) >= 0.01
 
@@ -126,6 +129,8 @@ const ExpensePanel = ({
                 {autoFailed ? <div className='ux-message'><Notice tone='warn' title='It was approved, and could not be posted on its own' action={mine || approver ? <Button small disabled={busy} onClick={onPost}>Post expense</Button> : null}>{approval.autoPost.error}</Notice></div> : null}
                 {approval && state.key === 'approved' && !autoFailed ? <div className='ux-message'><Notice tone='good' title='Approved'>{mine || approver ? 'Post it to record the expense and book its payment. The figures are the ones approved, shown below.' : 'The person who sent it, or an approver, posts it.'}</Notice></div> : null}
                 {salary ? <div className='ux-message'><Notice title='Not an expense record'>This is the pay on the attendance posts for {row.month}, after bonuses, adjustments, penalties, shortages and debts. It changes when those posts change, so it cannot be changed or deleted here.</Notice></div> : null}
+
+                {approval ? <OverBudget words={fields.overBudget} /> : null}
 
                 <dl className='ux-facts exp-facts'>
                     {facts.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}

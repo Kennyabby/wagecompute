@@ -23,6 +23,8 @@ export const GL_EXPORT_COLUMNS = [
     { name: 'Reversed', reference: 'reversedLabel' },
 ];
 
+const columnsFor = (rows) => (rows?.[0]?.costLineWords ? GL_EXPORT_COLUMNS.flatMap((c) => (c.reference === 'debit' ? [{ name: 'Cost Lines', reference: 'costLineWords' }, c] : [c])) : GL_EXPORT_COLUMNS);
+
 const toExportRow = (row = {}) => ({
     ...row,
     reversedLabel: row.reversedAt ? 'Yes' : 'No',
@@ -30,7 +32,7 @@ const toExportRow = (row = {}) => ({
 
 export const exportGlToExcel = async (rows, companyInfo, dateRange, filtersSummary = {}, reportTitle = 'General Ledger') => {
     const exportRows = (rows || []).map(toExportRow);
-    return generateExcel(exportRows, GL_EXPORT_COLUMNS, companyInfo, dateRange, reportTitle, filtersSummary);
+    return generateExcel(exportRows, columnsFor(rows), companyInfo, dateRange, reportTitle, filtersSummary);
 };
 
 export const exportGlToPDF = async (rows, baseInfo, dateRange, filtersSummary = {}, reportTitle = 'General Ledger') => {
@@ -40,6 +42,6 @@ export const exportGlToPDF = async (rows, baseInfo, dateRange, filtersSummary = 
     const sum = (key) => exportRows.reduce((total, row) => total + (Number(row[key]) || 0), 0);
     return generatePDF(
         [...exportRows.map(blankZero), { postingDate: 'Total', debit: sum('debit'), credit: sum('credit') }],
-        GL_EXPORT_COLUMNS, baseInfo || {}, dateRange, reportTitle, filtersSummary, { totalsRow: true },
+        columnsFor(rows), baseInfo || {}, dateRange, reportTitle, filtersSummary, { totalsRow: true },
     );
 };

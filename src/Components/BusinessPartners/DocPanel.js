@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { IoArrowBack } from 'react-icons/io5'
 import { Button, Dialog, Field, Notice, Picture, SlideOver, Stat, Tag } from '../Shared/ui/kit'
+import { useCostLines } from '../Shared/costLines'
 import { showDate } from '../Employees/employeeFields'
 import { DOCS, hasProducts, money, nameOf, today } from './partnerFields'
 import { twoDp } from '../../Resources/twoDp'
@@ -17,6 +18,7 @@ const DocPanel = ({
 }) => {
     const { kind, doc } = row
     const [asking, setAsking] = useState('')
+    const costs = useCostLines()
     const [shipDate, setShipDate] = useState(today())
     const sales = SALES.includes(kind) || kind === 'received'
     const partnerName = sales ? nameOf(doc.customerName, doc.customerNo) : nameOf(doc.vendorName, doc.vendorNo)
@@ -123,7 +125,7 @@ const DocPanel = ({
                                     <tbody>
                                         {doc.lines.map((line, index) => (
                                             <tr key={index}>
-                                                <td data-label='Description'>{line.description || line.productName}{line.productId ? <span className='ux-note bpx-sub'>{nameOf(line.productName, line.productId)}</span> : null}</td>
+                                                <td data-label='Description'>{line.description || line.productName}{line.productId ? <span className='ux-note bpx-sub'>{nameOf(line.productName, line.productId)}</span> : null}{line.costLines?.length && costs.on ? <span className='ux-note bpx-sub'>{costs.words(line.costLines)}</span> : null}</td>
                                                 <td data-label='Sold from'>{line.location || '-'}</td>
                                                 <td data-label='Qty' className='is-number'>{twoDp(line.quantity)}</td>
                                                 <td data-label='Unit price' className='is-number'>{money(line.unitPrice)}</td>

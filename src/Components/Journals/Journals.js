@@ -2,7 +2,7 @@ import './Journals.css'
 import { useState, useContext, useEffect, useMemo, useRef } from 'react'
 import { useLocation } from 'react-router-dom'
 import ContextProvider from '../../Resources/ContextProvider'
-import { IoAdd, IoAnalyticsOutline, IoArrowUndoOutline, IoChevronDown, IoChevronForward, IoCloudUploadOutline, IoCreateOutline, IoDocumentTextOutline, IoDownloadOutline, IoFunnelOutline, IoLibraryOutline, IoLinkOutline, IoOpenOutline, IoRefresh, IoTrashOutline } from 'react-icons/io5'
+import { IoArrowBack, IoAdd, IoAnalyticsOutline, IoArrowUndoOutline, IoChevronDown, IoChevronForward, IoCloudUploadOutline, IoCreateOutline, IoDocumentTextOutline, IoDownloadOutline, IoFunnelOutline, IoLibraryOutline, IoLinkOutline, IoOpenOutline, IoRefresh, IoTrashOutline } from 'react-icons/io5'
 import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
 import { loadPdfImage } from '../../utils/pdfLogo'
@@ -14,64 +14,20 @@ import * as XLSX from 'xlsx'
 import { getAppCache, setAppCache } from '../../Resources/offlineDb'
 import { generateOperationId, checkPostingOperationStatus, usePostingOperationProgress } from '../../Resources/postingOperations'
 import { Button, Card, Dialog, Empty, Field, LoadFailed, Loading, Notice, Paged, Pager, SearchBox, SectionHead, SlideOver, Stat, TableRoom, Tabs, Tag } from '../Shared/ui/kit'
-import { useKept, useModuleLink, withPlace } from '../Shared/ui/place'
+import { useAskedFor, useKept, useModuleLink, withPlace } from '../Shared/ui/place'
 import { SortHeading } from '../Shared/lists/sorting'
 import { twoDp } from '../../Resources/twoDp'
 import { canSeeBacklog, currentDayWindow } from '../../Resources/viewWindow'
+import { CostLinePicker, useCostLines } from '../Shared/costLines'
+import { GL_SOURCE_ROUTE_MAP, glSourceParams } from '../Shared/glSource'
 import { usePrefill } from '../Shared/Guide/prefill'
 import './JournalsPage.css'
 
 const round2 = (value) => Math.round((Number(value || 0) + Number.EPSILON) * 100) / 100
 
 const JOURNAL_IMPORT_HEADERS = ['Posting Group', 'Posting Date', 'Reference', 'Notes', 'Account Code', 'Debit', 'Credit']
-
-// Where each real GL sourceCollection value can be browsed today, see the
-// GL-table navigation-tier research this feature was built from. A module
-// with no working id-keyed detail view at all (Employees debt-recovery) is
-// intentionally left unmapped: landing on that module's page without
-// anything to highlight isn't useful, so those show full detail inline in
-// the GL row's own details panel instead.
-const GL_SOURCE_ROUTE_MAP = {
-    Orders: '/pos',
-    Accommodations: '/accommodations',
-    Rentals: '/sales',
-    // Session-level only (no stable per-row id for one debt/recovery line
-    // in the legacy Sales collection today), see Sales.js's deep-link effect.
-    Sales: '/sales',
-    Expenses: '/expenses',
-    FixedAssets: '/assets',
-    AssetDepreciations: '/assets',
-    AssetDisposals: '/assets',
-    SalesInvoices: '/business-partners',
-    CustomerPayments: '/business-partners',
-    VendorBills: '/business-partners',
-    VendorPayments: '/business-partners',
-    InventoryTransactions: '/inventory',
-    // Every POSSessions-sourced GL entry is a shortage recovery
-    // (deriveInventoryShortageRecoveryEntries). Its count lives in Inventory,
-    // Reconciliation, Reports, which moved there from Delivery.
-    POSSessions: '/inventory',
-    // Vendor payments made against a purchase carry its createdAt.
-    Purchase: '/purchase',
-    // Folio charges, settlements and corrections; the folio opens on its line.
-    FolioLines: '/folios',
-    // Refunds on returns and voucher sales; the return or voucher opens.
-    Returns: '/returns',
-    Vouchers: '/returns',
-    // Deposits, refunds and kept fees on hotel reservations; the reservation opens.
-    Reservations: '/front-office',
-    LandedCosts: '/landed-cost',
-    // A delivery run's shortage, charged to the driver.
-    DeliveryRuns: '/delivery-runs',
-    CostCorrections: '/inventory',
-}
-// Pages that take their own link instead of openGlSource.
-const GL_SOURCE_LINK = {
-    Purchase: (row) => ({ purchase: String(row.sourceId || '') }),
-    LandedCosts: (row) => ({ cost: String(row.sourceId || '') }),
-    DeliveryRuns: (row) => ({ run: String(row.sourceId || '') }),
-    CostCorrections: (row) => ({ run: String(row.sourceId || '') }),
-}
+// Added to the template in a workspace with cost lines: names or codes, a semicolon between two.
+const COST_LINES_HEADER = 'Cost Lines'
 
 const ACCOUNTING_UI_CACHE_VERSION = 6
 const buildJournalCacheScope = (fromDate, toDate, filters = {}) => ({
@@ -1096,6 +1052,9 @@ const Journals = () => {
     const [journalForm, setJournalForm] = useState({ postings: [emptyPosting()] })
     const [journalImportErrors, setJournalImportErrors] = useState(null)
     const [journalImporting, setJournalImporting] = useState(false)
+    const costs = useCostLines()
+    // A ledger export gets a Cost lines column only where the module is on.
+    const tagged = (rows) => (costs.on ? rows.map((row) => ({ ...row, costLineWords: costs.words(row.costLines) || 'Not tagged' })) : rows)
     const journalImportFileRef = useRef(null)
 
     // General Ledger table state (Journals tab)
@@ -1116,14 +1075,30 @@ const Journals = () => {
         reference: '',
         notes: '',
         documentNo: '',
+        costLine: '',
     }
     const [glFilters, setGlFilters] = useState(emptyGlFilters)
+    const [glTurn, setGlTurn] = useState(0)
     // Draft mirrors of the applied GL filters/date-range, every filter
     // input below is bound to these so editing them live-filters whatever
     // rows are already on screen (see displayedGlRows) without hitting the
     // server on every keystroke; Apply/Refresh commits them into
     // glFilters/fromDate/toDate, which is what actually triggers a fetch.
     const [draftGlFilters, setDraftGlFilters] = useState(emptyGlFilters)
+    // A link from a report: the ledger, on that document and its day.
+    const { asked: askedEntry, from: cameFrom, back: goBack } = useAskedFor('entry')
+    const { asked: askedDay } = useAskedFor('day')
+    useEffect(() => {
+        if (!askedEntry || !company) return
+        const day = /^\d{4}-\d{2}-\d{2}$/.test(askedDay) ? askedDay : ''
+        const only = { ...emptyGlFilters, documentNo: askedEntry }
+        setGlFilters(only); setDraftGlFilters(only)
+        if (day) { setFromDate(day); setToDate(day); setDraftFromDate(day); setDraftToDate(day) }
+        setActiveTab('JOURNALS')
+        // The ledger may be open already, and then only this loads it again.
+        setGlTurn((n) => n + 1)
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [askedEntry, askedDay, company])
     const [glDetailRow, setGlDetailRow] = useKept('glRow', null)
     const [glFiltersOpen, setGlFiltersOpen] = useKept('glFiltersOpen', false)
     const [glReversing, setGlReversing] = useState(false)
@@ -1888,7 +1863,7 @@ const Journals = () => {
     const handleAddJournalLine = (postingIndex) => {
         setJournalForm(prev => {
             const postings = [...prev.postings];
-            postings[postingIndex] = { ...postings[postingIndex], lines: [...postings[postingIndex].lines, { accountCode: '', accountName: '', debit: 0, credit: 0 }] };
+            postings[postingIndex] = { ...postings[postingIndex], lines: [...postings[postingIndex].lines, { accountCode: '', accountName: '', debit: 0, credit: 0, costLines: postings[postingIndex].lines[postings[postingIndex].lines.length - 1]?.costLines || [] }] };
             return { ...prev, postings };
         })
     }
@@ -1995,8 +1970,9 @@ const Journals = () => {
             [1, new Date().toISOString().slice(0, 10), 'Example Ref 1', 'Example description', '', 1000, 0],
             [1, new Date().toISOString().slice(0, 10), 'Example Ref 1', 'Example description', '', 0, 1000],
         ]
-        const ws1 = XLSX.utils.aoa_to_sheet([JOURNAL_IMPORT_HEADERS, ...exampleRows])
-        ws1['!cols'] = JOURNAL_IMPORT_HEADERS.map(() => ({ width: 20 }))
+        const headers = costs.on ? [...JOURNAL_IMPORT_HEADERS, COST_LINES_HEADER] : JOURNAL_IMPORT_HEADERS
+        const ws1 = XLSX.utils.aoa_to_sheet([headers, ...exampleRows])
+        ws1['!cols'] = headers.map(() => ({ width: 20 }))
         XLSX.utils.book_append_sheet(wb, ws1, 'Journal Entries')
 
         const accountsHeaders = ['G/L Code', 'Account Name', 'Category', 'Manual Posting Allowed']
@@ -2006,6 +1982,11 @@ const Journals = () => {
         const ws2 = XLSX.utils.aoa_to_sheet([accountsHeaders, ...accountsRows])
         ws2['!cols'] = accountsHeaders.map(() => ({ width: 22 }))
         XLSX.utils.book_append_sheet(wb, ws2, 'Valid Accounts')
+        if (costs.on) {
+            const ws3 = XLSX.utils.aoa_to_sheet([['Type', 'Name', 'Code'], ...costs.lines.filter((l) => l.status !== 'closed').map((l) => [costs.types.find((t) => t._id === l.typeId)?.name || '', l.name, l.code || ''])])
+            ws3['!cols'] = [{ width: 18 }, { width: 30 }, { width: 14 }]
+            XLSX.utils.book_append_sheet(wb, ws3, 'Cost lines')
+        }
 
         XLSX.writeFile(wb, `Journal_Entry_Template_${new Date().toISOString().slice(0, 10)}.xlsx`)
     }
@@ -2033,7 +2014,8 @@ const Journals = () => {
             }
 
             const headerRow = (rows[0] || []).map(h => String(h || '').trim())
-            const headersMatch = headerRow.length === JOURNAL_IMPORT_HEADERS.length
+            // The cost lines column is optional, so a template saved before the module still fits.
+            const headersMatch = (headerRow.length === JOURNAL_IMPORT_HEADERS.length || (costs.on && headerRow.length === JOURNAL_IMPORT_HEADERS.length + 1 && headerRow[JOURNAL_IMPORT_HEADERS.length] === COST_LINES_HEADER))
                 && JOURNAL_IMPORT_HEADERS.every((h, i) => headerRow[i] === h)
             if (!headersMatch) {
                 setJournalImportErrors([
@@ -2056,7 +2038,7 @@ const Journals = () => {
 
             dataRows.forEach((row, idx) => {
                 const rowNum = idx + 2 // +1 for header row, +1 for 1-indexing
-                const [groupRaw, postingDateRaw, reference, notes, accountCodeRaw, debitRaw, creditRaw] = row
+                const [groupRaw, postingDateRaw, reference, notes, accountCodeRaw, debitRaw, creditRaw, costLinesRaw] = row
                 const group = String(groupRaw || '').trim()
                 if (!group) {
                     errors.push(`Row ${rowNum}: Posting Group is required.`)
@@ -2095,10 +2077,17 @@ const Journals = () => {
                     errors.push(`Row ${rowNum} (Posting Group ${group}): must contain either a Debit or a Credit amount, but not both and not neither (incompatible entry).`)
                 }
 
+                const costLines = []
+                if (costs.on) String(costLinesRaw || '').split(';').map((w) => w.trim().toLowerCase()).filter(Boolean).forEach((word) => {
+                    const found = costs.lines.filter((l) => l.status !== 'closed' && [l.name, l.code].some((n) => String(n || '').toLowerCase() === word))
+                    if (found.length === 1) costLines.push(found[0]._id)
+                    else errors.push(`Row ${rowNum} (Posting Group ${group}): cost line "${word}" ${found.length ? 'fits more than one, so use its code' : 'is not on the Cost lines sheet'}.`)
+                })
+
                 if (!groups.has(group)) {
                     groups.set(group, { postingDate: normalizedDate, reference: String(reference || ''), notes: String(notes || ''), lines: [] })
                 }
-                groups.get(group).lines.push({ accountCode, accountName: account?.name || '', debit, credit })
+                groups.get(group).lines.push({ accountCode, accountName: account?.name || '', debit, credit, ...(costLines.length ? { costLines } : {}) })
             })
 
             groups.forEach((groupData, key) => {
@@ -2222,6 +2211,7 @@ const Journals = () => {
         reference: filtersOverride.reference || undefined,
         notes: filtersOverride.notes || undefined,
         documentNo: filtersOverride.documentNo || undefined,
+        costLine: filtersOverride.costLine || undefined,
     })
 
     // A human-readable summary of every active filter, for the exported
@@ -2241,6 +2231,7 @@ const Journals = () => {
             'Reference contains': glFilters.reference,
             'Description contains': glFilters.notes,
             'Document No contains': glFilters.documentNo,
+            ...(costs.on ? { 'Cost line': glFilters.costLine ? costs.nameOf(glFilters.costLine) : '' } : {}),
         }
     }
 
@@ -2308,6 +2299,7 @@ const Journals = () => {
         if (draftGlFilters.handlerId && !contains(row.handlerId, draftGlFilters.handlerId)) return false
         if (draftGlFilters.reference && !contains(row.reference, draftGlFilters.reference)) return false
         if (draftGlFilters.notes && !contains(row.desc, draftGlFilters.notes)) return false
+        if (draftGlFilters.costLine && !(row.costLines || []).includes(draftGlFilters.costLine)) return false
         if (draftGlFilters.documentNo && !contains(row.documentNo, draftGlFilters.documentNo)) return false
         return true
     })
@@ -2339,7 +2331,7 @@ const Journals = () => {
         // loadGeneralLedger is remade on every render, so listing it would rerun
         // this each render. The listed values are the real triggers.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [company, activeTab, glPageSize])
+    }, [company, activeTab, glPageSize, glTurn])
 
     const handleGoToSource = (row) => {
         const route = GL_SOURCE_ROUTE_MAP[row.source]
@@ -2365,9 +2357,7 @@ const Journals = () => {
             tell('error', `This entry is dated ${String(row.postingDate).slice(0, 10)}. Without backlog access you can open records from the current business day only. Ask a workspace admin for backlog access.`)
             return;
         }
-        const params = GL_SOURCE_LINK[row.source]
-            ? GL_SOURCE_LINK[row.source](row)
-            : { openGlSource: `${row.source}:${row.sourceId || ''}`, openGlDate: row.postingDate || '' }
+        const params = glSourceParams(row)
         // A recovery's own date is the day the money came back; Inventory
         // finds the count from the sourceId, and the person is a fallback for
         // entries whose session can no longer be found.
@@ -2413,9 +2403,9 @@ const Journals = () => {
             const dRange = { startDate: fromDate, endDate: toDate }
             const filtersSummary = buildGlFiltersSummary()
             if (format === 'excel') {
-                await exportGlToExcel(rows, compInfo, dRange, filtersSummary, 'General Ledger')
+                await exportGlToExcel(tagged(rows), compInfo, dRange, filtersSummary, 'General Ledger')
             } else {
-                await exportGlToPDF(rows, compInfo, dRange, filtersSummary, 'General Ledger')
+                await exportGlToPDF(tagged(rows), compInfo, dRange, filtersSummary, 'General Ledger')
             }
         } catch (error) {
             setAlertState('error')
@@ -2516,6 +2506,7 @@ const Journals = () => {
         { key: 'accountCode', label: 'Account code' },
         { key: 'accountName', label: 'Account name' },
         { key: 'accountType', label: 'Account type' },
+        ...(costs.on ? [{ key: 'costLines', label: 'Cost lines' }] : []),
         { key: 'debit', label: 'Debit', number: true },
         { key: 'credit', label: 'Credit', number: true },
         { key: 'balAccountCode', label: 'Balancing account code' },
@@ -2525,6 +2516,7 @@ const Journals = () => {
     const glCell = (column, row) => {
         if (column.key === 'source') return <Tag tone={row.source ? '' : 'info'}>{row.source || 'Journal'}</Tag>
         if (column.key === 'handlerId') return who(row.handlerId) || '-'
+        if (column.key === 'costLines') return costs.words(row.costLines) || 'Not tagged'
         if (column.number) return fmtGlAmt(row[column.key])
         if (column.key === 'reversedAt') return row.reversedAt ? <Tag tone='warn'>Reversed</Tag> : 'No'
         const value = row[column.key]
@@ -2563,7 +2555,7 @@ const Journals = () => {
                 <tfoot>
                     <tr>
                         <td><strong>Totals</strong></td>
-                        <td colSpan={10}>{plural(rows.length, 'line', 'lines')}</td>
+                        <td colSpan={costs.on ? 11 : 10}>{plural(rows.length, 'line', 'lines')}</td>
                         <td className='is-number'><strong>{fmtGlAmt(rows.reduce((s, r) => s + (r.debit || 0), 0))}</strong></td>
                         <td className='is-number'><strong>{fmtGlAmt(rows.reduce((s, r) => s + (r.credit || 0), 0))}</strong></td>
                         <td colSpan={4} />
@@ -2588,8 +2580,8 @@ const Journals = () => {
         return (
             <SlideOver wide title={`Ledger lines for ${drillDown.glCode} ${drillDown.accountName}`} subtitle={`${sideLabel}, ${fromDate} to ${toDate}`} onClose={() => setDrillDown(null)}>
                 <div className='jx-buttons'>
-                    <Button onClick={() => exportGlToExcel(filtered, compInfo, dRange, summary, `Ledger_${drillDown.glCode}`)} disabled={!filtered.length}><IoDownloadOutline /> Download Excel</Button>
-                    <Button onClick={() => exportGlToPDF(filtered, compInfo, dRange, summary, `Ledger_${drillDown.glCode}`)} disabled={!filtered.length}><IoDocumentTextOutline /> Download PDF</Button>
+                    <Button onClick={() => exportGlToExcel(tagged(filtered), compInfo, dRange, summary, `Ledger_${drillDown.glCode}`)} disabled={!filtered.length}><IoDownloadOutline /> Download Excel</Button>
+                    <Button onClick={() => exportGlToPDF(tagged(filtered), compInfo, dRange, summary, `Ledger_${drillDown.glCode}`)} disabled={!filtered.length}><IoDocumentTextOutline /> Download PDF</Button>
                 </div>
                 {isDrillDownLoading ? <Loading label='Loading the ledger lines' /> : filtered.length ? (
                     <Card flush>
@@ -2624,6 +2616,7 @@ const Journals = () => {
             ['Account code', row.accountCode],
             ['Account name', row.accountName],
             ['Account type', row.accountType],
+            ...(costs.on ? [['Cost lines', costs.words(row.costLines) || 'Not tagged']] : []),
             ['Balancing account code', row.balAccountCode],
             ['Balancing account type', row.balAccountType],
             ['Debit', fmtGlAmt(row.debit)],
@@ -2850,7 +2843,7 @@ const Journals = () => {
                             </div>
                             <TableRoom>
                                 <table className='ux-table jx-lines'>
-                                    <thead><tr><th>Account</th><th className='is-number'>Debit</th><th className='is-number'>Credit</th><th aria-label='Remove a line' /></tr></thead>
+                                    <thead><tr><th>Account</th>{costs.on ? <th>Cost lines</th> : null}<th className='is-number'>Debit</th><th className='is-number'>Credit</th><th aria-label='Remove a line' /></tr></thead>
                                     <tbody>
                                         {posting.lines.map((line, lineIdx) => (
                                             <tr key={lineIdx}>
@@ -2860,6 +2853,7 @@ const Journals = () => {
                                                         {leaves.map((a) => <option key={a['g/l code']} value={a['g/l code']}>{a['g/l code']} {a.name}</option>)}
                                                     </select>
                                                 </td>
+                                                {costs.on ? <td data-label='Cost lines'><CostLinePicker cell costs={costs} value={line.costLines} account={line.accountCode} label={`line ${lineIdx + 1}`} onChange={(costLines) => handleJournalLineChange(postingIdx, lineIdx, 'costLines', costLines)} /></td> : null}
                                                 <td data-label='Debit' className='is-number'>
                                                     <input className='ux-input' aria-label={`Debit on line ${lineIdx + 1}`} type='number' min='0' value={line.debit || ''} placeholder='0.00' onChange={(e) => handleJournalLineChange(postingIdx, lineIdx, 'debit', e.target.value)} />
                                                 </td>
@@ -3439,6 +3433,14 @@ const Journals = () => {
                                 {flattenedAccounts.filter((a) => a.headerType === 'leaf').map((a) => <option key={a['g/l code']} value={a['g/l code']}>{a['g/l code']} {a.name}</option>)}
                             </select>
                         </Field>
+                        {costs.on && !costs.failed ? (
+                            <Field label='Cost line'>
+                                <select value={draftGlFilters.costLine || ''} onChange={(e) => setDraftGlFilters((prev) => ({ ...prev, costLine: e.target.value }))}>
+                                    <option value=''>All cost lines</option>
+                                    {costs.types.map((type) => <optgroup key={type._id} label={type.name}>{costs.lines.filter((l) => l.typeId === type._id).map((l) => <option key={l._id} value={l._id}>{costs.nameOf(l._id)}</option>)}</optgroup>)}
+                                </select>
+                            </Field>
+                        ) : null}
                         <Field label='Reversed'>
                             <select value={draftGlFilters.reversed} onChange={(e) => setDraftGlFilters((prev) => ({ ...prev, reversed: e.target.value }))}>
                                 <option value=''>Either</option>
@@ -3653,7 +3655,7 @@ const Journals = () => {
                 description={activeTab === 'JOURNALS'
                     ? `Every line posted to the general ledger, ${fromDate} to ${toDate}.`
                     : `Balances from ${fromDate} to ${toDate}.${(isLoading || isBalancesLoading) && coaData.length ? ' Updating the balances...' : ''}`}
-                actions={headActions}
+                actions={cameFrom ? <><Button onClick={goBack}><IoArrowBack /> Back to {cameFrom}</Button>{headActions}</> : headActions}
             />
             {stats}
             {closingTools}

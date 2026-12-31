@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Button, Check, Empty, Field, Notice, Paged, SearchBox, SlideOver, Stat } from '../Shared/ui/kit'
 import { blankLines, countOf, figure, filledLines, halfLines, inUnit, keyOf, money, round2, salesValueOf, stockNow, sumOf, today, withQuantity } from './purchaseFields'
+import { CostLineFields, useCostLines } from '../Shared/costLines'
 import { twoDp } from '../../Resources/twoDp'
 
 const FIRST = { purchaseDepartment: '', vendorId: '', purchaseHandler: '', itemCategory: '', location: '' }
@@ -28,6 +29,8 @@ const PurchaseForm = ({
     const [onlyFilled, setOnlyFilled] = useState(receiving || !!start)
     const [onlyHalf, setOnlyHalf] = useState(false)
     const [more, setMore] = useState(false)
+    const costs = useCostLines()
+    const [costLines, setCostLines] = useState(() => source?.costLines || [])
     const [tried, setTried] = useState(false)
 
     const set = (name) => (event) => {
@@ -69,7 +72,7 @@ const PurchaseForm = ({
     // New work goes to vendors still in use. A vendor chosen before stays shown.
     const choosable = vendors.filter((entry) => entry.status !== 'inactive' || String(entry._id) === String(fields.vendorId))
     // What is filled in so far, kept while a new vendor is added elsewhere.
-    const addVendor = onAddVendor ? () => onAddVendor({ fields, date, lines: lines.filter((line) => Number(line.quantity) || Number(line.totalCost) || Number(line.baseQuantity)) }) : undefined
+    const addVendor = onAddVendor ? () => onAddVendor({ fields: { ...fields, costLines }, date, lines: lines.filter((line) => Number(line.quantity) || Number(line.totalCost) || Number(line.baseQuantity)) }) : undefined
     const stockOf = (productId) => stockNow(products.find((product) => product.i_d === productId))
     const unitName = (code) => uoms.find((entry) => keyOf(entry.code) === keyOf(code))?.name || code || '-'
 
@@ -103,6 +106,7 @@ const PurchaseForm = ({
                 purchaseAmount: amount,
                 purchaseQuantity: quantity,
                 purchaseUOM: 'units',
+                ...(costLines.length ? { costLines } : {}),
                 ...(admin ? { salesAmount: salesValue } : {}),
             },
             lines: filled.map(({ index, ...line }) => ({ ...line, totalCost: round2(line.totalCost) })),
@@ -174,6 +178,8 @@ const PurchaseForm = ({
                 </Field>
             </div>
             {!receiving && addVendor && vendors.length ? <div className='pur-more'><Button small onClick={addVendor}>New vendor</Button></div> : null}
+
+            <CostLineFields costs={costs} value={costLines} onChange={setCostLines} disabled={busy || receiving} note={receiving ? 'Chosen on the order.' : 'The goods carry these into stock.'} />
 
             <div className='ux-stats pur-totals'>
                 <Stat label='Amount' value={money(amount)} note={`${countOf(filled.length, 'product', 'products')}, ${figure(quantity)} units`} />

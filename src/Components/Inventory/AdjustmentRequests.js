@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Button, Card, Empty, LoadFailed, Loading, Notice, Paged, SearchBox, SlideOver, TableRoom, Tag } from '../Shared/ui/kit'
 import { countOf, matches, money, nameOf, qty, showDate, showWhen } from './inventoryFields'
 import useWho from './useWho'
+import { CostLineWords } from '../Shared/costLines'
 import StockTrail from './StockTrail'
 import { ApprovalFacts, ApprovalNotices, DecideDialog, StatusTag, canDecide, isFinalRank, useMe } from './approvalBits'
 
@@ -94,6 +95,7 @@ const AdjustmentRequests = ({ ask, act, busy, problem, setProblem, may, onMoveme
                         <div><dt>Where it is</dt><dd><StatusTag status={open.status} /></dd></div>
                         <div><dt>Reason</dt><dd>{open.reason}</dd></div>
                         {open.notes ? <div><dt>Notes</dt><dd>{open.notes}</dd></div> : null}
+                        {open.costLines?.length ? <div><dt>Cost lines</dt><dd><CostLineWords ids={open.costLines} /></dd></div> : null}
                         {open.status === 'posted' ? <div><dt>Changed</dt><dd>{open.changed ? `${countOf(open.changed, 'product', 'products')}, ${money(Math.abs(open.value || 0))} ${open.value >= 0 ? 'added' : 'taken off'}` : 'Nothing: the count matched the records'}</dd></div> : null}
                         <ApprovalFacts record={open} who={who} />
                     </dl>

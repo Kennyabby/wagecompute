@@ -71,6 +71,9 @@ const DocsPage = () => {
         { id: 'landed-cost', title: 'Landed cost and invoice matching' },
         { id: 'production-orders', title: 'Production & Assembly' },
         { id: 'assets', title: 'Asset Management' },
+        { id: 'asset-care', title: 'Asset custody and maintenance' },
+        { id: 'cost-lines', title: 'Cost lines' },
+        { id: 'budgets', title: 'Budgets' },
         { id: 'sales-purchase', title: 'Sales & Purchases' },
         { id: 'recurring-billing', title: 'Recurring billing and statements' },
         { id: 'logistics-expenses', title: 'Delivery & Expenses' },
@@ -904,6 +907,121 @@ const DocsPage = () => {
             <div className="docs-note">
               <h4>Limits</h4>
               <p>Recording a stop needs a signal; if it is lost the form keeps what was typed, and Save can be pressed again without recording it twice. Runs are not planned by map or distance, and vehicles are not followed. Damaged goods go back into stock and are written off in Inventory. Nothing is sent to Business Central.</p>
+            </div>
+          </article>
+        )
+
+      case 'cost-lines':
+        return (
+          <article className="docs-article">
+            <h1>Cost lines</h1>
+            <p>Cost lines are labels that follow money: a project, a site, a fund, a grant, a class or a ward. It needs Journals. It is its own module, priced on its own in Central Admin. A workspace gets it when it is added to its modules, or when its trial started on or after 1 January 2027; workspaces made before that see no change until they add it.</p>
+
+            <div className="docs-step">
+              <h4><span className="docs-step-number">1</span> Types and values</h4>
+              <p>Press Add a type (manage_cost_lines) and name it, such as Project or Fund. Then press Add a cost line to add its values, such as Lekki site, with a code and dates if you want them. A type can be left optional, or required on every cost or on the accounts you choose.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">2</span> Tag a record</h4>
+              <p>Expenses, vendor bills, purchases, sales documents, journal lines, assets, stock counts, damage, production, kitchen wastage and folio charges show one list for each type. Whoever may write the record may tag it. A record can carry one value of each type. The entries it posts carry the same cost lines, and so do its reversals and later cost corrections.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">3</span> Split pay</h4>
+              <p>Under Pay, press Split someone&apos;s pay. Choose an employee, the month it starts and the percentages. They have to add up to 100. Earlier months keep the split they had.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">4</span> Close one</h4>
+              <p>A closed cost line takes no new postings. What is already on it stays in the reports. It can be opened again.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">5</span> Reports</h4>
+              <p>Profit and loss with a column for each cost line, a trial balance for one of them, and spending against its budget. Anything without a cost line shows as Not tagged, which includes everything posted before the module was added. Press a figure to see its entries, and download a PDF or Excel file. The general ledger can be filtered by cost line too.</p>
+            </div>
+
+            <h3>Who can do what</h3>
+            <p>The reports need Reports, Journals or manage_cost_lines. Every save checks on the server that a cost line belongs to the workspace and is open. Every route takes the workspace from the signed-in session.</p>
+
+            <div className="docs-note">
+              <h4>Limits</h4>
+              <p>The page needs a connection. Till sales are not tagged. Recurring billing invoices are not tagged by themselves. Nothing is sent to Business Central.</p>
+            </div>
+          </article>
+        )
+
+      case 'budgets':
+        return (
+          <article className="docs-article">
+            <h1>Budgets</h1>
+            <p>Budgets sets what may be spent on each account, and compares it with what was spent and what is on order. It needs Journals. It is its own module, priced on its own in Central Admin. A workspace gets it when it is added to its modules, or when its trial started on or after 1 January 2027; workspaces made before that see no change until they add it.</p>
+
+            <div className="docs-step">
+              <h4><span className="docs-step-number">1</span> Write a budget</h4>
+              <p>Press New budget (manage_budgets). Give it a name and dates, and choose whether amounts are set for each month, each quarter or periods of your own, such as school terms or a grant period. Add a line for each account, with a cost line where the workspace has Cost lines.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">2</span> Get it approved</h4>
+              <p>Send for approval passes it to the approvers under Settings, Approval Rules, Budgets (approve_budgets). They get an email. A budget checks nothing until it is approved. Nobody approves their own below the final rank.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">3</span> Revise it</h4>
+              <p>Press Revise to change the figures. The version in force stays until the new one is approved. Every version is kept, with who approved it and why it changed.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">4</span> When spending goes over</h4>
+              <p>Each budget can only report it, warn, or stop it. It is checked when an expense, a vendor bill or a purchase order is saved, and again at approval. A warning can be read and the record saved. One that stops asks for a reason and sends a request to go over. Once that is approved, save the record again.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">5</span> Reports</h4>
+              <p>Open a budget to see each line with its budget, what was spent, what is on order and what is left, by line or by period. On order means purchase orders not yet received. Press a figure to see the entries and orders behind it. Download it as a PDF or Excel file.</p>
+            </div>
+
+            <h3>Who can do what</h3>
+            <p>Reading needs Budgets or Reports. Writing and approving are separate permissions, checked on the server each time and again at approval. Every route takes the workspace from the signed-in session.</p>
+
+            <div className="docs-note">
+              <h4>Limits</h4>
+              <p>The page needs a connection. Journals, payroll and asset purchases count as spending but are never stopped by a budget. Two people saving in the same instant can each pass the check. Nothing is sent to Business Central.</p>
+            </div>
+          </article>
+        )
+
+      case 'asset-care':
+        return (
+          <article className="docs-article">
+            <h1>Asset custody and maintenance</h1>
+            <p>Asset custody and maintenance records who has each asset, what its meter reads, and when it has to be serviced. It needs Assets. It is its own module, priced on its own in Central Admin. A workspace gets it when it is added to its modules, or when its trial started on or after 1 January 2027; workspaces made before that see no change until they add it.</p>
+
+            <div className="docs-step">
+              <h4><span className="docs-step-number">1</span> Hand over an asset</h4>
+              <p>Press Hand over an asset (assign_assets). Choose the asset, then the person, place or vehicle it goes to, the date, its condition and who received it, with a signature, a photo, or both. Handing it to someone else ends the earlier handover on that date.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">2</span> Take it back</h4>
+              <p>Press Take it back on the asset or in Handovers, and record its condition, where it goes now and proof if you want it. Every handover stays in the history of the asset.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">3</span> Meter readings</h4>
+              <p>Record kilometres or hours (assign_assets or manage_maintenance). A reading cannot be lower than the one before it, unless Meter replaced is ticked. A wrong reading is taken out with a reason. It stays in the list, marked void.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">4</span> Service plans</h4>
+              <p>Press New plan (manage_maintenance). Set how often it is done: by months or days, by meter, or both, whichever comes first. The Service plans tab lists what is overdue first, then what is due soon.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">5</span> Work orders</h4>
+              <p>Open one from a plan that is due, or for a repair. Add parts from stock, your own staff with their hours, and vendor bills, either already recorded or new. Press Finish when the work is done. The parts leave stock that day at their cost, posted to the account under Settings, Accounting Links, Assets, Repairs and Maintenance. The plan then counts from that day and reading. A finished work order can be opened again: its parts go back into stock.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">6</span> What it costs</h4>
+              <p>Each work order and each asset shows the total of parts, staff hours and bills. The cost lines of the work order go on what it posts.</p>
+            </div>
+
+            <h3>Who can do what</h3>
+            <p>Seeing the page, handing assets over and running maintenance are separate permissions, checked on the server each time. A new vendor bill also needs Customers and Vendors. Signatures and photos cannot be deleted. Every route takes the workspace from the signed-in session.</p>
+
+            <div className="docs-note">
+              <h4>Limits</h4>
+              <p>The page needs a connection. Staff hours are counted in the cost of the asset and post nothing, because Payroll already pays them. Nobody is emailed when a service is overdue. Nothing is sent to Business Central.</p>
             </div>
           </article>
         )

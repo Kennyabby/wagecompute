@@ -17,6 +17,7 @@ import { showDate } from '../Employees/employeeFields'
 import { exportExpenseDocumentToPDF } from '../DashView/pdfUtils'
 import ExpensesReport from './ExpensesReport/ExpensesReport'
 import ExpenseForm from './ExpenseForm'
+import useBudgetCheck from '../Shared/budgetCheck'
 import ExpensePanel from './ExpensePanel'
 import ExpenseAccount from './ExpenseAccount'
 import {
@@ -242,6 +243,7 @@ const Expenses = () => {
     // so it does not open again.
     const close = () => { setProblem(''); setOpenKey(null); setAnswering(false); done(); if (glId) navigate(location.pathname, { replace: true, state: location.state }) }
     const changed = async () => { getExpenses(company); getApprovals(company, companyRecord); await load() }
+    const { guard, budgetDialog } = useBudgetCheck()
     const during = async (work) => {
         if (saving) return
         setSaving(true)
@@ -254,10 +256,10 @@ const Expenses = () => {
 
     const send = async ({ fields, date }, previous) => {
         const createdAt = Date.now()
-        const resp = await requestApproval(company, MODULE, SECTION, {
-            data: { ...fields, postingDate: date, createdAt }, createdAt, postingDate: date, isApproval: true, handlerId: email,
+        const resp = await guard((extra) => requestApproval(company, MODULE, SECTION, {
+            data: { ...fields, postingDate: date, createdAt, ...extra }, createdAt, postingDate: date, isApproval: true, handlerId: email,
             messages: previous ? [...(Array.isArray(previous.messages) ? previous.messages : []), { message: previous.message, createdAt: Date.now() }] : [],
-        })
+        }), `Expense of ${money(fields.expensesAmount)}`)
         if (!resp?.completed) return resp?.mess || 'The request could not be sent. Please try again.'
         if (previous) await removeApproval(company, MODULE, SECTION, { createdAt: previous.createdAt, postingDate: previous.postingDate })
         setEditing(null)
@@ -269,7 +271,7 @@ const Expenses = () => {
     }
     const record_ = async ({ fields, date }, previous) => {
         const createdAt = Date.now()
-        const resp = await ask('createDoc', { database: company, collection: 'Expenses', update: { ...fields, postingDate: date, createdAt } })
+        const resp = await guard((extra) => ask('createDoc', { database: company, collection: 'Expenses', update: { ...fields, postingDate: date, createdAt, ...extra } }), `Expense of ${money(fields.expensesAmount)}`)
         if (resp?.err) return resp.mess || 'The expense could not be recorded. Nothing was saved. Please try again.'
         if (previous) await removeApproval(company, MODULE, SECTION, { createdAt: previous.createdAt, postingDate: previous.postingDate })
         setEditing(null)
@@ -593,6 +595,7 @@ const Expenses = () => {
                     onSetMethods={admin ? linkTo('settings', {}, 'Expenses') : undefined}
                 />
             ) : null}
+            {budgetDialog}
             {adding ? (
                 <ExpenseAccount code={accounts.code} accounts={accounts.all} subHeaders={accounts.subHeaders} busy={saving} problem={problem} onSave={addAccount} onClose={() => { if (!saving) { setAdding(false); setProblem('') } }} />
             ) : null}
