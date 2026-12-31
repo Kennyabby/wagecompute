@@ -557,3 +557,7 @@
 .ux .till-folio-pick:hover:not(:disabled) { border-color: var(--brand-secondary); }
 .ux .till-folio-pick:disabled { opacity: 0.5; cursor: not-allowed; }
 .ux .till-folio-pick small { color: var(--ux-muted); }
+
+/* Price list, promotion and hand-changed prices on an order line. */
+.ux .till-line-deal { display: block; color: var(--brand-secondary); }
+.ux .till-price-link { display: inline-block; min-height: 32px; padding: 0; border: 0; background: none; color: var(--brand-secondary); font: inherit; font-size: var(--ux-label, 12px); text-decoration: underline; cursor: pointer; }

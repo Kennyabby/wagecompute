@@ -13,6 +13,7 @@ export const APPROVAL_SECTIONS = {
     assets: ['postasset', 'postdisposal', 'postdepreciation'],
     customers: ['postcredit'],
     folios: ['correctfolio'],
+    'price-lists': ['pricing'],
 }
 
 export const MODULE_NAMES = {
@@ -25,6 +26,7 @@ export const MODULE_NAMES = {
     assets: 'Assets',
     customers: 'Customers & Vendors',
     folios: 'Folios',
+    'price-lists': 'Price lists',
 }
 
 export const SECTION_NAMES = {
@@ -45,6 +47,7 @@ export const SECTION_NAMES = {
     postdepreciation: 'Depreciation',
     postcredit: 'Customer credit limits',
     correctfolio: 'Correct folio lines',
+    pricing: 'Sales prices below the floor',
 }
 
 const lower = (value) => String(value || '').trim().toLowerCase()

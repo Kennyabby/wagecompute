@@ -73,6 +73,7 @@ const DocsPage = () => {
         { id: 'logistics-expenses', title: 'Delivery & Expenses' },
         { id: 'accommodation', title: 'Accommodation' },
         { id: 'folios', title: 'Folios' },
+        { id: 'price-lists', title: 'Price lists and promotions' },
       ]
     }
   ]
@@ -577,6 +578,39 @@ const DocsPage = () => {
             <div className="docs-note">
               <h4>Not yet</h4>
               <p>Folios do not work offline on the desktop app and are not sent to Business Central.</p>
+            </div>
+          </article>
+        )
+
+      case 'price-lists':
+        return (
+          <article className="docs-article">
+            <h1>Price lists and promotions</h1>
+            <p>Price lists set the price of products for chosen customers, customer groups or sales points, on the till, on Sales documents or both. Promotions run at the till. A list number looks like PL-000001, a promotion PRM-000001 and a pricing request PRQ-000001. Price lists is its own module, priced on its own in Central Admin. A workspace gets it when it is added to its modules, or when its trial started on or after 30 December 2026; workspaces made before that see no change until they add it.</p>
+
+            <div className="docs-step">
+              <h4><span className="docs-step-number">1</span> Make a price list</h4>
+              <p>New price list: name it, choose who it is for (customers, customer groups or sales points), where it is used (Till, Sales documents or both), optional start and end dates, and one line per product with the price, the quantity it starts from and an optional floor. A second line for the same product from a higher quantity is a quantity break. The floor is the lowest anyone may sell it for. When more than one list fits, a customer list wins over a group list, a group list over a sales point list, and within one kind the lowest price wins. A product on no list keeps its own price (the VIP price at a VIP sales point). Customer groups put many company customers under one list; a customer sits in one group at a time. Archive takes a list or group out of use and Use again brings it back. A line taken off a list is kept on record, and every change is in the list&apos;s history. Price list PDF downloads the prices.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">2</span> Run promotions</h4>
+              <p>Promotions are for the till: buy and get (buy a number of one product, get a number of the same or another product free or at a percentage off), a percentage off one product category, or a timed price for one product. Each can run between dates, on chosen days, between two times on five-minute steps (a window can run past midnight) and at chosen sales points (none ticked means every till). A line gets the single best promotion. End it stops a promotion and Run again restarts it.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">3</span> At the till</h4>
+              <p>At the till, each line is priced from the list for that sales point and quantity, then the promotion is taken off its line total. The order and receipt show the list and promotion. The till keeps the last prices it loaded for when it is offline. Change price on an order line shows only to people with Override prices; it never goes below the floor, and a changed line gets no promotion. When the payment reaches the server, every line is worked out again, and an order that comes to less than its lists and promotions give, or was changed by someone without Override prices, is refused with the reason. Change order on a placed order takes the current prices. Order Delivery is not affected.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">4</span> On Sales documents</h4>
+              <p>On a Sales quote, order or invoice, a product takes the customer&apos;s list price (customer, then group, then the line&apos;s sales point) until someone types a price, and the list price shows under the unit price. In a workspace with Price lists, a price below the list price (or below the product&apos;s own price when no list fits) needs Override prices. Below the floor, an invoice is refused, and a quote or order is saved waiting for pricing approval in Settings, Approval Rules, Price lists, Sales prices below the floor. Why the lower price goes to the approvers. A waiting or turned-down order cannot be shipped or invoiced. Someone at the final rank who saves it has it approved at once, and an order made from an approved quote at the same prices needs no second approval. The Pricing approvals tab lists the requests, and the request number on a document opens it.</p>
+            </div>
+
+            <h3>Who can do what</h3>
+            <p>each feature needs its own permission in Team Access, checked on the server each time: Price lists to see the page; Create and change price lists; Create, change and end promotions; Override prices; and a place on Approval Rules to decide pricing requests. Only people who set lists or may override prices see floors. Workspace admins and holders of all have every permission, as in every module. Every route takes the workspace from the signed-in session, and lists, lines, promotions, groups and requests cannot be read or written through the general record routes. Nothing is deleted.</p>
+
+            <div className="docs-note">
+              <h4>Not yet</h4>
+              <p>Promotions are not used on Sales documents, nothing new is sent to Business Central, and Epsilon has no price list tools.</p>
             </div>
           </article>
         )

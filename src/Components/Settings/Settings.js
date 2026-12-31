@@ -1786,6 +1786,9 @@ const Settings = () => {
         // Only where the workspace has Folios. Charge to folio may be given
         // to a cashier without the Folios page itself.
         { title: 'Folios', keys: (enabledModules || []).includes('folios') ? ['open_folio', 'charge_folio', 'settle_folio', 'transfer_folio', 'approve_correctfolio'] : [] },
+        // Only where the workspace has Price lists. Override prices is for
+        // cashiers and sales staff, who need no access to the Price lists page.
+        { title: 'Price lists', keys: (enabledModules || []).includes('price-lists') ? ['manage_price_lists', 'manage_promotions', 'override_price', 'approve_pricing'] : [] },
         { title: 'System Security', keys: editDeletePermissions },
         { title: 'POS Management', keys: posAdminPermissions },
         { title: 'Inventory Logistics', keys: stockTransferPermissions },

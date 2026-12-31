@@ -25,6 +25,7 @@ const WORDS = {
     postdepreciation: 'depreciation posting',
     postcredit: 'customer credit limits',
     correctfolio: 'folio line corrections',
+    pricing: 'sales prices below the floor',
     accomodation: 'accommodation',
 }
 
@@ -47,6 +48,9 @@ const NAMES = {
     charge_folio: 'Charge to folio, at the till and on the folio',
     settle_folio: 'Take payments on folios',
     transfer_folio: 'Move folio balances to another folio or a company',
+    manage_price_lists: 'Create and change price lists and customer groups',
+    manage_promotions: 'Create, change and end promotions',
+    override_price: 'Sell below the list price (never below the floor at the till)',
 }
 
 // Set for a sales point by name: pos_bar1, delivery_bar1, override_bar1.

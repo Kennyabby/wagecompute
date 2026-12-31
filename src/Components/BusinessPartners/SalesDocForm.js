@@ -17,10 +17,16 @@ const addDays = (day, days) => new Date(new Date(`${day}T00:00:00Z`).getTime() +
  * from a quote, an invoice from an order) it takes that document's customer,
  * and an invoice from an order bills exactly what was ordered, because the
  * server uses the order's own lines.
+ *
+ * With Price lists in the workspace, onQuote asks the server for this
+ * customer's list prices. A product just picked takes its list price until
+ * someone types a price. A price below the list needs Override prices and a
+ * reason; below the floor a quote or order waits for pricing approval and an
+ * invoice is refused. The server checks all of it again on save.
  */
 const SalesDocForm = ({
     type: firstType = 'quote', doc = null, source = null, customerId: firstCustomer = '', madeId = '', customers, products, places, accounts, minDate = '', busy, problem,
-    onSave, onAddCustomer, onClose,
+    onSave, onAddCustomer, onClose, onQuote,
 }) => {
     const editing = !!doc
     const fromOrder = source?.kind === 'order'
@@ -31,6 +37,9 @@ const SalesDocForm = ({
     const [dueDate, setDueDate] = useState(editing ? doc.dueDate || '' : '')
     const [lines, setLines] = useState(() => (start?.lines?.length ? start.lines.map(formLine) : [blankLine()]))
     const [notes, setNotes] = useState(start?.notes || '')
+    const [priceReason, setPriceReason] = useState(start?.priceReason || '')
+    // productId -> { price, listNo, floor } for this customer, date and quantity.
+    const [quoted, setQuoted] = useState({ active: false, byLine: [] })
     const [tried, setTried] = useState(false)
     // A customer added from this form is chosen on it straight away.
     useEffect(() => { if (madeId) setCustomerId(madeId) }, [madeId])
@@ -65,11 +74,32 @@ const SalesDocForm = ({
         dueEarly && 'The due date cannot be before the document date.',
     ].filter(Boolean)
 
+    // Asked again a moment after the customer, date or a line's product,
+    // quantity or place changes, so typing a quantity does not ask per key.
+    const quoteKey = JSON.stringify([customerId, postingDate, lines.map((line) => [line.productId, line.quantity, line.location])])
+    useEffect(() => {
+        if (!onQuote || fromOrder) return undefined
+        const asked = lines.map((line) => ({ productId: line.productId, quantity: Number(line.quantity) || 1, location: line.location }))
+        if (!asked.some((line) => line.productId)) { setQuoted({ active: false, byLine: [] }); return undefined }
+        let current = true
+        const timer = setTimeout(async () => {
+            const resp = await onQuote({ customerId, postingDate, lines: asked }).catch(() => null)
+            if (!current || !resp?.ok || !resp.active) { if (current) setQuoted({ active: false, byLine: [] }); return }
+            const byLine = resp.prices || []
+            setQuoted({ active: true, byLine })
+            setLines((was) => was.map((line, at) => (line.autoPrice && byLine[at] && byLine[at].productId === line.productId ? { ...line, unitPrice: String(byLine[at].price) } : line)))
+        }, 350)
+        return () => { current = false; clearTimeout(timer) }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [quoteKey])
+    const listOf = (at) => (quoted.active && quoted.byLine[at] && quoted.byLine[at].productId === lines[at]?.productId ? quoted.byLine[at] : null)
+    const belowList = lines.some((line, at) => { const listed = listOf(at); return listed && Number(line.unitPrice) < listed.price - 0.005 })
+
     const setLine = (at, changes) => setLines((was) => was.map((line, index) => (index === at ? { ...line, ...changes } : line)))
     const pickProduct = (at, id) => {
         const product = byId.get(id)
         setLine(at, product
-            ? { productId: id, description: product.name || '', unitPrice: lines[at].unitPrice || String(product.salesPrice ?? ''), location: lines[at].location || (sellers.length === 1 ? sellers[0] : '') }
+            ? { productId: id, description: product.name || '', autoPrice: !lines[at].unitPrice || lines[at].autoPrice, unitPrice: lines[at].autoPrice ? String(product.salesPrice ?? '') : lines[at].unitPrice || String(product.salesPrice ?? ''), location: lines[at].location || (sellers.length === 1 ? sellers[0] : '') }
             : { productId: '', location: '' })
     }
 
@@ -84,6 +114,7 @@ const SalesDocForm = ({
             postingDate,
             ...(dueDate ? { dueDate } : {}),
             notes: notes.trim(),
+            ...(belowList && priceReason.trim() ? { priceReason: priceReason.trim() } : {}),
             lines: filled.map((line) => ({
                 productId: line.productId,
                 location: line.productId ? line.location : '',
@@ -172,7 +203,14 @@ const SalesDocForm = ({
                                     ) : <span className='ux-muted'>No stock</span>}</td>
                                     <td><input className='ux-input bpx-desc' aria-label={`Description, line ${index + 1}`} disabled={locked} value={line.description} maxLength={200} onChange={(event) => setLine(index, { description: event.target.value })} /></td>
                                     <td><input disabled={locked} className='ux-input bpx-num' type='number' min='0' step='any' inputMode='decimal' aria-label={`Quantity, line ${index + 1}`} value={twoDp(line.quantity)} onChange={(event) => setLine(index, { quantity: event.target.value })} /></td>
-                                    <td><input disabled={locked} className='ux-input bpx-num' type='number' min='0' step='any' inputMode='decimal' aria-label={`Unit price, line ${index + 1}`} value={twoDp(line.unitPrice)} onChange={(event) => setLine(index, { unitPrice: event.target.value })} /></td>
+                                    <td><input disabled={locked} className='ux-input bpx-num' type='number' min='0' step='any' inputMode='decimal' aria-label={`Unit price, line ${index + 1}`} value={twoDp(line.unitPrice)} onChange={(event) => setLine(index, { unitPrice: event.target.value, autoPrice: false })} />{(() => {
+                                        const listed = listOf(index)
+                                        if (!listed || fromOrder) return null
+                                        const price = Number(line.unitPrice)
+                                        const under = price < listed.price - 0.005
+                                        const floor = Number(listed.floor || 0)
+                                        return <span className={`bpx-list-price${under ? ' is-under' : ''}`}>{`${listed.listNo ? `List ${money(listed.price)}, ${listed.listNo}` : `Price ${money(listed.price)}`}${under ? (floor > 0 && price < floor - 0.005 ? '. Below the floor' : '. Below the list') : ''}`}</span>
+                                    })()}</td>
                                     <td><input disabled={locked} className='ux-input bpx-num' type='number' min='0' step='any' inputMode='decimal' aria-label={`Discount, line ${index + 1}`} value={twoDp(line.discount)} onChange={(event) => setLine(index, { discount: event.target.value })} /></td>
                                     <td><input disabled={locked} className='ux-input bpx-num' type='number' min='0' step='any' inputMode='decimal' aria-label={`Tax, line ${index + 1}`} value={twoDp(line.tax)} onChange={(event) => setLine(index, { tax: event.target.value })} /></td>
                                     <td>
@@ -192,7 +230,19 @@ const SalesDocForm = ({
             </div>
             {!fromOrder ? <div className='bpx-more'><Button small disabled={busy || lines.length >= 200} onClick={() => setLines((was) => [...was, blankLine()])}>Add a line</Button></div> : null}
 
+            {belowList && !fromOrder ? (
+                <div className='ux-message'>
+                    <Notice tone='warn' title='Priced below the price list'>
+                        Saving needs Override prices. A price below the floor makes a quote or order wait for pricing approval, and an invoice below the floor is refused.
+                    </Notice>
+                </div>
+            ) : null}
             <div className='bpx-fields'>
+                {belowList && !fromOrder ? (
+                    <Field label='Why the lower price' wide hint='Shown to whoever approves it.'>
+                        <textarea rows={2} value={priceReason} maxLength={500} disabled={busy} onChange={(event) => setPriceReason(event.target.value)} />
+                    </Field>
+                ) : null}
                 <Field label='Notes' wide hint='Printed at the foot of the document.'>
                     <textarea rows={3} value={notes} maxLength={1000} disabled={busy} onChange={(event) => setNotes(event.target.value)} />
                 </Field>

@@ -13,7 +13,7 @@ const SALES = ['quote', 'order', 'invoice', 'shipment']
  * twice or change an invoice.
  */
 const DocPanel = ({
-    row, ctx, mayPrint, minDate = '', busy, problem, from, fileSrc, onBack, onOpenPartner, onOpenRef, onEdit, onMake, onShip, onCancel, onPay, onPrint, onClose,
+    row, ctx, mayPrint, minDate = '', busy, problem, from, fileSrc, onBack, onOpenPartner, onOpenRef, onOpenPricing, onEdit, onMake, onShip, onCancel, onPay, onPrint, onClose,
 }) => {
     const { kind, doc } = row
     const [asking, setAsking] = useState('')
@@ -41,8 +41,12 @@ const DocPanel = ({
     payments.forEach((entry) => links.push(['Payment', kind === 'invoice' ? 'received' : 'paid', entry[kind === 'invoice' ? 'receiptNo' : 'paymentNo']]))
 
     const open = !cancelled && (kind === 'quote' ? !doc.convertedTo : kind === 'order' ? row.state === 'open' : false)
-    const shippable = kind === 'order' && !cancelled && hasProducts(doc) && !['toInvoice', 'done'].includes(row.state)
-    const invoiceable = kind === 'order' && !cancelled && !['toShip', 'invoiced', 'done'].includes(row.state)
+    // An order priced below the floor waits for pricing approval before it
+    // ships or is invoiced. The server refuses both too; this only explains why.
+    const pricing = (kind === 'quote' || kind === 'order') && doc.priceApproval?.status ? doc.priceApproval : null
+    const pricingHeld = kind === 'order' && !!pricing && pricing.status !== 'approved'
+    const shippable = kind === 'order' && !cancelled && !pricingHeld && hasProducts(doc) && !['toInvoice', 'done'].includes(row.state)
+    const invoiceable = kind === 'order' && !cancelled && !pricingHeld && !['toShip', 'invoiced', 'done'].includes(row.state)
     const owing = (kind === 'invoice' || kind === 'bill') && row.owed > 0.005
     const proof = doc.proofImgId ? fileSrc(doc.proofImgId) : ''
 
@@ -86,6 +90,17 @@ const DocPanel = ({
                 )}
             >
                 {problem ? <div className='ux-message'><Notice tone='warn' title='This needs your attention'><span role='alert'>{problem}</span></Notice></div> : null}
+                {pricing && !cancelled ? (() => {
+                    const go = onOpenPricing ? onOpenPricing(pricing.requestNo) : null
+                    const request = go ? <button type='button' className='ux-row-button bpx-inline' onClick={go}>{pricing.requestNo}</button> : pricing.requestNo
+                    const words = {
+                        approved: ['', 'Prices below the floor approved', 'The prices below the floor on this document are approved under '],
+                        waiting: ['warn', 'Waiting for pricing approval', `Some prices are below the floor, so ${kind === 'order' ? 'it cannot be shipped or invoiced' : 'an order made from it waits too'} until it is approved. Request `],
+                        rejected: ['warn', 'Pricing turned down', 'The prices below the floor were turned down. Change them and save again. Request '],
+                        withdrawn: ['warn', 'Pricing request withdrawn', 'The request for the prices below the floor was withdrawn. Change them, or save again to ask once more. Request '],
+                    }[pricing.status] || ['warn', 'Pricing approval', 'Request ']
+                    return <div className='ux-message'><Notice tone={words[0]} title={words[1]}>{words[2]}{request}.</Notice></div>
+                })() : null}
                 {kind === 'invoice' || kind === 'bill' ? <div className='ux-message'><Notice title='In the accounts'>Posted {kind === 'invoice' ? 'invoices' : 'bills'} cannot be changed or cancelled. A mistake is put right with a journal in Journals.</Notice></div> : null}
 
                 <div className='ux-stats bpx-stats'>

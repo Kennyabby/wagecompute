@@ -73,3 +73,9 @@
 @media (max-width: 700px) {
     .ux .bpx-credit-line { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* The price list's figure under a Sales line's unit price. */
+.ux .bpx-list-price { display: block; margin-top: 4px; color: var(--ux-muted); font-size: var(--ux-label, 12px); white-space: nowrap; }
+.ux .bpx-list-price.is-under { color: #a93226; }
+/* A pricing request named in a notice opens it in Price lists. */
+.ux .bpx-inline { display: inline; width: auto; color: var(--brand-secondary); }

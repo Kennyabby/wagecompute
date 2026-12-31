@@ -5,7 +5,7 @@ import { BiSolidDashboard, BiMenu } from "react-icons/bi";
 import { BsTable } from "react-icons/bs";
 import { FaUsers, FaHotel, FaBoxes, FaHandshake, FaUserTie } from "react-icons/fa";
 import { SiPayloadcms } from "react-icons/si";
-import { MdInventory, MdClose, MdSubject, MdDeliveryDining, MdLogout, MdInsights, MdChevronLeft, MdChevronRight, MdPointOfSale, MdOutlineSpaceDashboard, MdPersonOutline, MdOutlineFactCheck, MdOutlineEventAvailable, MdOutlinePayments, MdOutlineAccountBalanceWallet, MdOutlineCalculate, MdOutlineListAlt, MdOutlineAdminPanelSettings, MdOutlineBadge, MdOutlineSchedule, MdOutlineReceiptLong, MdOutlineAccountBalance, MdOutlineDescription, MdOutlineHistory, MdOutlineSync, MdOutlineLink, MdOutlineBookmarks } from "react-icons/md";
+import { MdInventory, MdClose, MdSubject, MdDeliveryDining, MdLogout, MdInsights, MdChevronLeft, MdChevronRight, MdPointOfSale, MdOutlineSpaceDashboard, MdPersonOutline, MdOutlineFactCheck, MdOutlineEventAvailable, MdOutlinePayments, MdOutlineAccountBalanceWallet, MdOutlineCalculate, MdOutlineListAlt, MdOutlineAdminPanelSettings, MdOutlineBadge, MdOutlineSchedule, MdOutlineReceiptLong, MdOutlineAccountBalance, MdOutlineDescription, MdOutlineHistory, MdOutlineSync, MdOutlineLink, MdOutlineBookmarks, MdOutlineSell } from "react-icons/md";
 import { GiPayMoney, GiPlayerTime, GiBuyCard, GiExpense } from "react-icons/gi";
 import { RiSettings2Fill } from "react-icons/ri";
 import { TbReportMoney } from "react-icons/tb";
@@ -46,7 +46,7 @@ const BC_ICONS = {
 // the user may open is left out, heading included.
 const NAV_GROUPS = [
     ['', ['dashboard']],
-    ['Selling', ['pos', 'delivery', 'sales', 'accommodations', 'folios']],
+    ['Selling', ['pos', 'delivery', 'sales', 'accommodations', 'folios', 'price-lists']],
     ['Stock and spending', ['inventory', 'purchase', 'expenses', 'assets']],
     ['People', ['employees', 'departments', 'positions', 'attendance', 'payroll', 'hrm']],
     ['Accounts', ['journals', 'business-partners']],
@@ -488,6 +488,12 @@ const SideNav = () => {
             label: 'Folios',
             meta: 'Open accounts',
             icon: MdOutlineBookmarks,
+        },
+        hasModuleAccess('price-lists') && {
+            name: 'price-lists',
+            label: 'Price lists',
+            meta: 'Prices and promotions',
+            icon: MdOutlineSell,
         },
         hasModuleAccess('purchase') && {
             name: 'purchase',

@@ -637,6 +637,7 @@ const BusinessPartners = () => {
                     onBack={panelBack}
                     onOpenPartner={(kind, id) => openFrom(`${kind}:${id}`)}
                     onOpenRef={openRef}
+                    onOpenPricing={(requestNo) => linkTo('price-lists', { pricingRequest: requestNo }, HERE)}
                     onEdit={() => { setProblem(''); setEditing({ form: 'sales', type: openRow.kind, doc: openRow.doc }) }}
                     onMake={(type) => { setProblem(''); setEditing({ form: 'sales', type, source: { kind: openRow.kind, doc: openRow.doc } }) }}
                     onShip={(date) => ship(openRow, date)}
@@ -687,6 +688,7 @@ const BusinessPartners = () => {
                     busy={saving}
                     problem={adding ? '' : problem}
                     onSave={saveSales}
+                    onQuote={(body) => ask('price-lists/quote', body)}
                     onAddCustomer={() => { setProblem(''); setTwin(null); setAdding({ form: 'partner', kind: 'customer', inside: true }) }}
                     onClose={() => { setProblem(''); setEditing(null) }}
                 />

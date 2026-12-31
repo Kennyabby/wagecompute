@@ -39,6 +39,7 @@ import OrderFacts, { SyncBadge } from './parts/OrderFacts';
 import usePendingSync from './parts/usePendingSync';
 import QtyPad from './parts/QtyPad';
 import FolioTender from './parts/FolioTender';
+import engine from '../../Resources/pricingEngine';
 import SessionBanner, { dayClockText, runningFor } from './parts/SessionBanner';
 import { Button, Card, Dialog, Empty, Field, Loading, Notice, Paged, SearchBox, SectionHead, SlideOver, Stat, Tabs, Tag } from '../Shared/ui/kit';
 import { IoAdd, IoArrowBack, IoCardOutline, IoCashOutline, IoCheckmarkCircle, IoChevronBack, IoChevronForward, IoDocumentTextOutline, IoListOutline, IoPlayCircleOutline, IoPrintOutline, IoReceiptOutline, IoSearch, IoStopCircleOutline, IoSyncOutline } from 'react-icons/io5';
@@ -309,6 +310,11 @@ const PointOfSales = () => {
     const [uoms, setUoms] = useState([]);
     const [wrhs, setWrhs] = useState([]);
     const [wrh, setWrh] = useState('');
+    // The price lists and promotions for this sales point, from price-lists/book.
+    // { active: false } means the workspace does not have Price lists, and then
+    // nothing on the order is repriced, the same as before the module existed.
+    const [priceBook, setPriceBook] = useState({ active: false })
+    const [priceEdit, setPriceEdit] = useState(null)
     const [wrhCategories, setWrhCategories] = useState({})
     // =========================================
     // 2. Effects and Data Loading
@@ -2267,10 +2273,12 @@ const PointOfSales = () => {
                 costPrice: Number(item.costPrice),
                 salesPrice: item.salesPrice,
                 vipPrice: item.vipPrice,
+                // A promotion's discount is shared over the line's units.
                 totalSales:
-                    currentOrder.wrh === 'vip'
+                    (currentOrder.wrh === 'vip'
                         ? quantityUpdate * Number(item.vipPrice || item.salesPrice)
-                        : quantityUpdate * Number(item.salesPrice),
+                        : quantityUpdate * Number(item.salesPrice))
+                    - (Number(item.promoDiscount || 0) && Number(item.quantity) ? Number(item.promoDiscount) * quantityUpdate / Number(item.quantity) : 0),
                 totalCost: quantityUpdate * Number(item.costPrice || 0),
                 entryType: 'Sales',
                 documentType: isDeplete ? 'Shipment' : 'Return',
@@ -3302,6 +3310,43 @@ const PointOfSales = () => {
     };
 
 
+    // Prices each line from the till's price book: the list price for this
+    // sales point and quantity, then the best promotion. salesPrice and
+    // vipPrice carry the price charged, since the receipts, stock entries and
+    // the server all read them; the product's own price is kept on the line
+    // so a quantity break can be undone. A line changed by hand keeps its
+    // price and gets no promotion. The server works the same figures out
+    // again when the payment is saved and refuses an order that comes to less.
+    const repriced = (items) => {
+        const book = priceBook
+        if (!book?.active || (!(book.lists || []).length && !(book.promotions || []).length)) return items
+        const now = engine.localMoment(new Date())
+        const rows = items.map((item) => {
+            const known = products.find((p) => p.i_d === item.i_d)
+            const product = known
+                ? { i_d: known.i_d, salesPrice: known.salesPrice, vipPrice: known.vipPrice, category: known.category }
+                : { i_d: item.i_d, salesPrice: item.productSalesPrice ?? item.salesPrice, vipPrice: item.productVipPrice ?? item.vipPrice, category: item.category }
+            const listed = engine.listPriceFor({ product, quantity: Number(item.quantity) || 0, salesPoint: wrh, channel: 'pos', lists: book.lists || [], day: now.day })
+            return { item, product, listed }
+        })
+        const promoted = engine.promotionsFor(rows.map(({ item, product, listed }) => ({
+            productId: product.i_d, category: product.category, quantity: Number(item.quantity) || 0, unitPrice: listed.price, overridden: !!item.priceOverride,
+        })), book.promotions || [], { salesPoint: wrh, moments: [now] })
+        return rows.map(({ item, product, listed }, index) => {
+            const { listNo, promoDiscount, promoNo, ...rest } = item
+            const next = { ...rest, productSalesPrice: product.salesPrice, productVipPrice: product.vipPrice, listPrice: listed.price }
+            if (item.priceOverride) return next
+            const deal = promoted[index]
+            return {
+                ...next,
+                salesPrice: listed.price,
+                vipPrice: listed.price,
+                ...(listed.listNo ? { listNo: listed.listNo } : {}),
+                ...(deal.discount > 0 ? { promoDiscount: deal.discount, promoNo: deal.promoNo } : {}),
+            }
+        })
+    }
+
     // Update the handleAddItem function to separate selection from adding
     const handleAddItem = (product, quantity = 1) => {
         if (!product) return;
@@ -3338,6 +3383,7 @@ const PointOfSales = () => {
             }];
         }
 
+        updatedItems = repriced(updatedItems)
         const updatedOrder = {
             ...currentOrder,
             items: updatedItems,
@@ -3347,7 +3393,8 @@ const PointOfSales = () => {
     };
 
     const handleRemoveItem = (itemId) => {
-        const updatedItems = currentOrder.items.filter(item => item.i_d !== itemId);
+        // A promotion such as buy two get one depends on the other lines too.
+        const updatedItems = repriced(currentOrder.items.filter(item => item.i_d !== itemId));
         setCurrentOrder({
             ...currentOrder,
             items: updatedItems,
@@ -3356,17 +3403,26 @@ const PointOfSales = () => {
     };
 
 
+    // A promotion's discount sits on its line as promoDiscount, so it comes
+    // off here and nowhere else needs to know which promotion it was.
     const calculateTotal = (items) => {
         if (wrh === 'vip') {
-            return items.reduce((sum, item) => sum + ((item.vipPrice || item.salesPrice) * item.quantity), 0);
+            return items.reduce((sum, item) => sum + ((item.vipPrice || item.salesPrice) * item.quantity) - Number(item.promoDiscount || 0), 0);
         }
-        return items.reduce((sum, item) => sum + (item.salesPrice * item.quantity), 0);
+        return items.reduce((sum, item) => sum + (item.salesPrice * item.quantity) - Number(item.promoDiscount || 0), 0);
     };
 
     const handleOrderSelect = (order, status) => {
         const orderClone = structuredClone({ order });
         const posOrderClone = structuredClone({ order })
-        setSelectedProduct(null);   
+        setSelectedProduct(null);
+        // Opened for changes, the order takes today's list prices and
+        // promotions, so an order placed before a price changed can still be
+        // paid. Opened just to look at or pay, it keeps what it was placed at.
+        if (status === 'edit' && Array.isArray(orderClone.order.items)) {
+            orderClone.order.items = repriced(orderClone.order.items)
+            orderClone.order.totalSales = calculateTotal(orderClone.order.items)
+        }
         setCurrentOrder({...orderClone.order, ...(status && {status})});
         setPosCurrentOrder({...posOrderClone.order, ...(status && {status})});
         setActiveScreen('order');
@@ -3645,7 +3701,7 @@ const PointOfSales = () => {
     const slipItem = (item) => ({
         name: item.name,
         quantity: item.quantity,
-        total: Number(item.quantity || 0) * Number(wrh === 'vip' ? (item.vipPrice || item.salesPrice) : item.salesPrice || 0),
+        total: Number(item.quantity || 0) * Number(wrh === 'vip' ? (item.vipPrice || item.salesPrice) : item.salesPrice || 0) - Number(item.promoDiscount || 0),
     })
     const slipHandler = (orderData) => {
         const person = employees.find((e) => e.i_d === orderData.handlerId)
@@ -3819,12 +3875,48 @@ const PointOfSales = () => {
             handleRemoveItem(itemId)
             return
         }
-        const updatedItems = currentOrder.items.map((item) => {
+        const updatedItems = repriced(currentOrder.items.map((item) => {
             const itemCopy = structuredClone({ item }).item
             wrhs.forEach((warehouse) => { delete itemCopy[warehouse.name] })
             return itemCopy.i_d === itemId ? { ...itemCopy, quantity: wanted } : itemCopy
-        })
+        }))
         setCurrentOrder({ ...currentOrder, items: updatedItems, totalSales: calculateTotal(updatedItems) })
+    }
+
+    // Change price is offered only to people the server says hold Override
+    // prices, and only while the order can still be changed. A price below
+    // the floor is refused here and again by the server. Back at or above the
+    // list price, the line simply follows the price list again.
+    const mayChangePrice = !!priceBook?.active && !!priceBook?.mayOverride
+    const saveChangedPrice = () => {
+        const line = currentOrder?.items?.find((item) => item.i_d === priceEdit?.item?.i_d)
+        const wanted = twoDp(Number(priceEdit?.value))
+        if (!line || !Number.isFinite(wanted) || wanted < 0 || priceEdit?.value === '') {
+            tell('Type the new price for one unit.')
+            return
+        }
+        const listPrice = Number(line.listPrice ?? priceOf(line))
+        const floor = Number(priceEdit.floor || 0)
+        if (floor > 0 && wanted < floor - 0.005) {
+            tell(`${line.name} cannot go below ${money(floor)} at the till. That is its floor on the price list.`)
+            return
+        }
+        const updatedItems = repriced(currentOrder.items.map((item) => {
+            if (item.i_d !== line.i_d) return item
+            if (wanted >= listPrice - 0.005) {
+                const { priceOverride, ...rest } = item
+                return rest
+            }
+            return { ...item, salesPrice: wanted, vipPrice: wanted, priceOverride: { by: companyRecord?.emailid || '', from: listPrice, at: Date.now() } }
+        }))
+        setCurrentOrder({ ...currentOrder, items: updatedItems, totalSales: calculateTotal(updatedItems) })
+        setPriceEdit(null)
+    }
+    const openChangePrice = (item) => {
+        const now = engine.localMoment(new Date())
+        const known = products.find((p) => p.i_d === item.i_d) || item
+        const listed = engine.listPriceFor({ product: known, quantity: Number(item.quantity) || 0, salesPoint: wrh, channel: 'pos', lists: priceBook.lists || [], day: now.day })
+        setPriceEdit({ item, value: String(priceOf(item)), floor: listed.floor, listPrice: listed.price })
     }
 
     const closeQtyPad = () => {
@@ -4527,6 +4619,7 @@ const PointOfSales = () => {
                             onStep={(item, by) => setItemQuantity(item.i_d, Math.max(0, Number(item.quantity || 0) + by))}
                             onType={(item) => { setQuantity(''); setSelectedProduct(item) }}
                             onRemove={(item) => { if (mayLowerItem()) handleRemoveItem(item.i_d) }}
+                            onPrice={mayChangePrice ? openChangePrice : undefined}
                             empty={canChange ? 'Tap a product, or scan its barcode, to add it.' : 'This order has no items.'}
                         >
                             {renderOrderActions()}
@@ -4551,11 +4644,49 @@ const PointOfSales = () => {
                     onClose={closeQtyPad}
                     enterLabel='Set quantity'
                 />}
+                {priceEdit ? (
+                    <Dialog
+                        title={`Change the price of ${priceEdit.item.name}`}
+                        onClose={() => setPriceEdit(null)}
+                        onSubmit={saveChangedPrice}
+                        footer={<><Button onClick={() => setPriceEdit(null)}>Cancel</Button><Button type='submit' variant='primary'>Use this price</Button></>}
+                    >
+                        <p className='ux-note'>{`List price ${money(priceEdit.listPrice)}${priceEdit.floor > 0 ? `, lowest allowed ${money(priceEdit.floor)}` : ''}. A changed price gets no promotion, and the receipt and records show who changed it.`}</p>
+                        <Field label='Price for one unit'>
+                            <input type='number' min='0' step='0.01' inputMode='decimal' autoFocus value={priceEdit.value} onChange={(e) => setPriceEdit((was) => ({ ...was, value: e.target.value }))} />
+                        </Field>
+                    </Dialog>
+                ) : null}
             </>
         )
     };
 
     const [currentTime, setCurrentTime] = useState(new Date());
+
+    // Offline, the last book this device fetched for the sales point stands,
+    // so the till keeps charging list prices; the server checks once synced.
+    const loadPriceBook = async () => {
+        if (!wrh || !company) return
+        const cacheKey = `pos-pricebook:${company}:${companyRecord?.emailid}:${wrh}`
+        if (!isLive) {
+            try {
+                const kept = JSON.parse(window.localStorage.getItem(cacheKey) || 'null')
+                if (kept) setPriceBook(kept)
+            } catch { /* nothing kept */ }
+            return
+        }
+        const resp = await fetchServer('POST', { salesPoint: wrh }, 'price-lists/book', server).catch(() => null)
+        if (!resp || resp.err || !resp.ok) return
+        const next = resp.active ? { active: true, lists: resp.lists || [], promotions: resp.promotions || [], mayOverride: !!resp.mayOverride } : { active: false }
+        setPriceBook(next)
+        try { window.localStorage.setItem(cacheKey, JSON.stringify(next)) } catch { /* storage full */ }
+    }
+    useEffect(() => {
+        loadPriceBook()
+        const timer = setInterval(loadPriceBook, 5 * 60 * 1000)
+        return () => clearInterval(timer)
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [wrh, company, isLive])
 
     const loadHandlers = async () => {
         if (!hasPosAgentPermissions || !wrh || !company) return
@@ -5255,7 +5386,7 @@ const PaymentModal = ({
     const typeIn = (name, value) => handleAmountChange({ target: { getAttribute: () => name, value } })
     const methods = Object.keys(payPoints).filter((payMethod) => !['moniepoint1', 'moniepoint3'].includes(payMethod))
     const entered = methods.filter((payMethod) => Number(paymentDetails[payMethod]?.amount) > 0)
-    const lineTotal = (item) => (wrh === 'vip' ? (item.vipPrice || item.salesPrice) : item.salesPrice) * Number(item.quantity || 0)
+    const lineTotal = (item) => (wrh === 'vip' ? (item.vipPrice || item.salesPrice) : item.salesPrice) * Number(item.quantity || 0) - Number(item.promoDiscount || 0)
     const close = () => {
         setPaymentDetails({ ...payPoints })
         setFolioTender(null)
