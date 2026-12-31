@@ -578,7 +578,7 @@ const DocsPage = () => {
 
             <div className="docs-note">
               <h4>Not yet</h4>
-              <p>Folios do not work offline on the desktop app and are not sent to Business Central.</p>
+              <p>Folios do not work offline on the desktop app and are not sent to Business Central. Epsilon answers what folios are open and what each owes, within your own access.</p>
             </div>
           </article>
         )
@@ -611,7 +611,7 @@ const DocsPage = () => {
 
             <div className="docs-note">
               <h4>Not yet</h4>
-              <p>Vouchers and points need a connection at the till, since a balance cannot be checked offline. Nothing new is sent to Business Central, and Epsilon has no returns tools.</p>
+              <p>Vouchers and points need a connection at the till, since a balance cannot be checked offline. Nothing new is sent to Business Central. Epsilon answers about returns, voucher balances and loyalty points, within your own access, and never repeats a whole voucher code to someone who may not see it.</p>
             </div>
           </article>
         )
@@ -644,7 +644,7 @@ const DocsPage = () => {
 
             <div className="docs-note">
               <h4>Not yet</h4>
-              <p>Nothing new is sent to Business Central, and Epsilon has no price list tools.</p>
+              <p>Nothing new is sent to Business Central. Epsilon answers what a product sells for to a customer or at a sales point, and which lists and promotions are in use, within your own access.</p>
             </div>
           </article>
         )
