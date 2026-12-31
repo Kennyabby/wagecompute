@@ -11,11 +11,11 @@ const products = [
     { i_d: 'I1', name: 'Rice (kg)', type: 'goods', costPrice: 1000 },
 ]
 
-const show = (may) => {
+const show = (may, recipes = []) => {
     const fetchServer = jest.fn(async (method, body, path) => {
         if (path === 'kitchen/board') return { ok: true, stations: ['Kitchen'], tickets: [ticket], servedCount: 0, may, now: Date.now() }
         if (path === 'kitchen/bump') return { ok: true, mess: 'Moved.' }
-        if (path === 'kitchen/recipes') return { ok: true, recipes: [], stations: [{ name: 'Kitchen', categories: ['Food'] }], categories: ['Food'] }
+        if (path === 'kitchen/recipes') return { ok: true, recipes, stations: [{ name: 'Kitchen', categories: ['Food'] }], categories: ['Food'] }
         if (path === 'kitchen/recipes/save') return { ok: true, mess: 'Saved.' }
         if (path === 'kitchen/wastage/lines') return { ok: true, recipe: true, lines: [{ productId: 'I1', quantity: 1 }] }
         if (path === 'inventory/postDamage') return { ok: true, mess: 'Sent.' }
@@ -53,6 +53,12 @@ describe('Kitchen page', () => {
         fireEvent.change(within(dialog).getByLabelText('Quantity', { exact: false }), { target: { value: '0.5' } })
         fireEvent.click(within(dialog).getByRole('button', { name: 'Save recipe' }))
         await waitFor(() => expect(fetchServer).toHaveBeenCalledWith('POST', { productId: 'D1', notes: undefined, ingredients: [{ productId: 'I1', quantity: 0.5 }] }, 'kitchen/recipes/save', 's'))
+    })
+
+    it('lists saved recipes', async () => {
+        show({ bump: false, recipes: true, wastage: false }, [{ productId: 'D1', dishName: 'Jollof rice', active: true, updatedBy: 'chef', versions: 0, cost: 500, price: 3000, foodCostPct: 16.67, lines: [{ productId: 'I1', name: 'Rice (kg)', quantity: 0.5, cost: 500 }] }])
+        fireEvent.click(await screen.findByRole('tab', { name: 'Recipes' }))
+        expect(await screen.findByText(/Jollof rice/)).toBeInTheDocument()
     })
 
     it('sends wastage of a dish to Inventory as its ingredients', async () => {

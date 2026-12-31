@@ -120,7 +120,7 @@ const Kitchen = () => {
                 description='Orders by station as they come in, recipes and what each dish costs, and wastage. Printed slips still print as before.'
                 actions={<Button onClick={() => { loadBoard(); if (setup) loadSetup() }} disabled={!board}><IoRefresh /> Refresh</Button>}
             />
-            {failed ? <LoadFailed message={failed} onRetry={loadBoard} /> : null}
+            {failed ? <LoadFailed onRetry={loadBoard}>{failed}</LoadFailed> : null}
             {problem && !form ? <div className='ux-message'><Notice tone='warn' title='That did not go through'><span role='alert'>{problem}</span></Notice></div> : null}
 
             <Tabs label='What to show' items={tabs} value={tab} onChange={setTab} />
@@ -152,10 +152,10 @@ const Kitchen = () => {
             ) : null}
 
             {board && tab === 'recipes' && may.recipes ? (
-                !setup ? <Card><Loading label='Loading recipes' rows={5} /></Card> : setup.failed ? <LoadFailed message={setup.failed} onRetry={loadSetup} /> : (
+                !setup ? <Card><Loading label='Loading recipes' rows={5} /></Card> : setup.failed ? <LoadFailed onRetry={loadSetup}>{setup.failed}</LoadFailed> : (
                     <Card flush title='Recipes' description='What one portion uses. When a dish with a recipe is sold, its ingredients leave the place it is sold from, and the sale costs what they cost. Costs are today&apos;s average costs.' actions={<Button variant='primary' onClick={() => { setProblem(''); setForm({ kind: 'recipe', ingredients: [{ productId: '', quantity: '' }] }) }}><IoAdd /> New recipe</Button>}>
                         {setup.recipes.length ? (
-                            <Paged items={setup.recipes} label='Recipes'>{(page) => (
+                            <Paged rows={setup.recipes} label='recipes'>{(page) => (
                                 <TableRoom>
                                     <table className='ux-table'>
                                         <thead><tr><th>Dish</th><th>Ingredients for one portion</th><th className='is-num'>Portion cost</th><th className='is-num'>Price</th><th className='is-num'>Food cost</th><th>In use</th><th>Changed</th><th /></tr></thead>
@@ -185,7 +185,7 @@ const Kitchen = () => {
             ) : null}
 
             {board && tab === 'stations' && may.recipes ? (
-                !setup ? <Card><Loading label='Loading stations' rows={3} /></Card> : setup.failed ? <LoadFailed message={setup.failed} onRetry={loadSetup} /> : (
+                !setup ? <Card><Loading label='Loading stations' rows={3} /></Card> : setup.failed ? <LoadFailed onRetry={loadSetup}>{setup.failed}</LoadFailed> : (
                     <Card title='Stations' description='Each station shows the dishes in the categories ticked for it. A dish in two stations&apos; categories shows on both.' actions={<Button onClick={() => { setProblem(''); setForm({ kind: 'stations', stations: setup.stations.map((s) => ({ ...s })) }) }}>Change stations</Button>}>
                         {setup.stationsFromStore ? <Notice tone='info' title='Not set yet'>Until stations are set, one Kitchen station shows the categories the kitchen store sells.</Notice> : null}
                         <ul className='kd-station-list'>{setup.stations.map((s) => <li key={s.name}><strong>{s.name}</strong>: {s.categories.length ? s.categories.join(', ') : 'No categories'}</li>)}</ul>

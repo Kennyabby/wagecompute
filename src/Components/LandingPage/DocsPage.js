@@ -77,6 +77,7 @@ const DocsPage = () => {
         { id: 'returns', title: 'Returns, loyalty and vouchers' },
         { id: 'front-office', title: 'Hotel front office' },
         { id: 'kitchen', title: 'Kitchen display and recipes' },
+        { id: 'controlled', title: 'Controlled products' },
       ]
     }
   ]
@@ -664,6 +665,35 @@ const DocsPage = () => {
             <div className="docs-note">
               <h4>Not yet</h4>
               <p>The display and recipes need a connection; the till keeps working offline and its sales are made from their recipes when they reach the server. Nothing new is sent to Business Central. Epsilon answers which tickets are open and, for people who set recipes, what each dish costs.</p>
+            </div>
+          </article>
+        )
+
+      case 'controlled':
+        return (
+          <article className="docs-article">
+            <h1>Controlled products</h1>
+            <p>Controlled products marks the products that are sold only with a prescription, asks for it at the till, and keeps the controlled register. It is its own module, priced on its own in Central Admin, and needs POS and Inventory. A workspace gets it when it is added to its modules, or when its trial started on or after 1 January 2027; workspaces made before that see no change until they add it. Products that are not marked sell as before.</p>
+
+            <div className="docs-step">
+              <h4><span className="docs-step-number">1</span> Classes and marks</h4>
+              <p>Classes (Mark controlled products and set register classes; manage_controlled) are the classes the register is kept by, such as Schedule 2. A class still on a product cannot be removed. Mark a product picks a product with stock (not a service), its class and why; Remove the mark takes it off, also with a reason. The product form in Inventory never changes the mark, so it cannot be cleared from there. The Changes tab lists every mark and class change with who and why. Nothing is deleted.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">2</span> At the till</h4>
+              <p>Adding a controlled product to an order asks for the prescription number and prescriber, once per line; more of the same line is the same prescription. Without Sell controlled products (sell_controlled) the till refuses it. When the order reaches the server it is checked again: an order with a controlled line that has no prescription, or that someone without the permission added to, is refused and kept for review with the reason, like any other till refusal. Offline, the till uses the list it last loaded. Sales documents do not take controlled products, so they cannot be sold around the till.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">3</span> The register</h4>
+              <p>Register (Controlled products, to see the page) lists every stock movement of the controlled products in the dates, oldest first: the date, product, class, movement (receipt, shipment, return, transfer, write-off and so on), place, quantity, who made it and who approved it, the document, and for a sale the prescription number and prescriber. The balance after each movement starts from the stock before the first date, and each product&apos;s balance at the end is listed under the table. Register PDF downloads what is shown in the shared PDF design. Up to 5,000 movements are shown at a time.</p>
+            </div>
+
+            <h3>Who can do what</h3>
+            <p>Each feature needs its own permission in Team Access, checked on the server each time: Controlled products to see the register; Mark controlled products and set register classes; Sell controlled products at the till, which till staff hold without the page. A till may read only which products are controlled. Workspace admins and holders of all have every permission, as in every module. Every route takes the workspace from the signed-in session, and the classes and the record of changes cannot be read or written through the general record routes.</p>
+
+            <div className="docs-note">
+              <h4>Not yet</h4>
+              <p>Batches and expiry are not part of this module. Nothing new is sent to Business Central. Epsilon reads the register, within your own access.</p>
             </div>
           </article>
         )

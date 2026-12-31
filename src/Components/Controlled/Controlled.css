@@ -1,0 +1,21 @@
+/* The Controlled products page. The rest comes from Shared/ui/kit.css. */
+
+.ux.ctl { min-height: 100%; padding: 20px 24px 88px; background: var(--brand-bg-soft); }
+.ux .ctl-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); gap: 12px 16px; align-items: end; padding: 16px; }
+.ux .ctl-sub { display: block; color: var(--ux-muted); font-size: var(--ux-label, 12px); }
+.ux .ctl-closing, .ux .ctl-list { margin: 12px 16px 16px; padding-left: 18px; color: var(--ux-muted); }
+.ux .ctl-closing li, .ux .ctl-list li { margin: 4px 0; overflow-wrap: anywhere; }
+.ux .ctl-actions { text-align: right; }
+.ux .ctl-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: end; margin-bottom: 8px; }
+
+/* The menu button sits over the top left corner at these widths. */
+@media (max-width: 1024px) {
+    .ux.ctl { padding-top: 14px; }
+    .ux.ctl > .ux-head .ux-head-text { min-height: 44px; padding-left: 56px; }
+}
+@media (max-width: 640px) {
+    .ux.ctl { padding: 14px 12px 88px; }
+    .ux .ctl-filters .ux-btn, .ux .ctl-actions .ux-btn { width: 100%; justify-content: center; min-height: 44px; }
+}
+
+.ux .ctl-inline { display: inline; width: auto; color: var(--brand-secondary); }

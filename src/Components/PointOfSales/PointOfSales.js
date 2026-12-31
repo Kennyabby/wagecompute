@@ -39,6 +39,8 @@ import OrderFacts, { SyncBadge } from './parts/OrderFacts';
 import usePendingSync from './parts/usePendingSync';
 import QtyPad from './parts/QtyPad';
 import useRecipeDishes from '../Shared/useRecipeDishes';
+import useControlledProducts from '../Shared/useControlledProducts';
+import ControlledPrompt from './parts/ControlledPrompt';
 import FolioTender from './parts/FolioTender';
 import VoucherTender from './parts/VoucherTender';
 import { useModuleLink } from '../Shared/ui/place';
@@ -346,6 +348,9 @@ const PointOfSales = () => {
     const [priceEdit, setPriceEdit] = useState(null)
     const [wrhCategories, setWrhCategories] = useState({})
     const recipeDishes = useRecipeDishes()
+    const controlled = useControlledProducts()
+    // A controlled product waiting for its prescription before it is added.
+    const [askingRx, setAskingRx] = useState(null)
     // =========================================
     // 2. Effects and Data Loading
     // =========================================
@@ -3390,7 +3395,7 @@ const PointOfSales = () => {
     }
 
     // Update the handleAddItem function to separate selection from adding
-    const handleAddItem = (product, quantity = 1) => {
+    const handleAddItem = (product, quantity = 1, controlledRef = null) => {
         if (!product) return;
         const productClone = structuredClone({ product });
         const productCopy = productClone.product
@@ -3422,6 +3427,7 @@ const PointOfSales = () => {
                 quantity: quantity || 1,
                 orderNumber: currentOrder.orderNumber,
                 tableId: currentOrder.tableId,
+                ...(controlledRef ? { controlledRef } : {}),
             }];
         }
 
@@ -3896,6 +3902,20 @@ const PointOfSales = () => {
         if (!product?.salesPrice) {
             tell(`${product?.name || 'This product'} has no sales price. Set one on the product in Products before selling it.`)
             return false
+        }
+        // A controlled line needs the permission and, once per line, the
+        // prescription. More of the same line is the same prescription.
+        const mark = controlled.byId.get(product.i_d)
+        if (mark) {
+            if (!controlled.maySell) {
+                tell(`${product.name} is a controlled product. Selling it needs Sell controlled products in Team Access.`)
+                return false
+            }
+            const line = currentOrder.items.find((item) => item.i_d === product.i_d)
+            if (!line?.controlledRef) {
+                setAskingRx({ product, registerClass: mark.registerClass })
+                return true
+            }
         }
         handleAddItem(product, 1)
         return true
@@ -5215,6 +5235,7 @@ const PointOfSales = () => {
                 <main className='ux posx'>
                     {renderScreen()}
                     {showNewTableModal && renderTableModal()}
+                    {askingRx ? <ControlledPrompt product={askingRx.product} registerClass={askingRx.registerClass} onCancel={() => setAskingRx(null)} onAdd={(ref) => { handleAddItem(askingRx.product, 1, ref); setAskingRx(null) }} /> : null}
                     {showOrdersModal &&
                         <OrdersModal
                             tableOrders={tableOrders}

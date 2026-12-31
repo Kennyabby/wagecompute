@@ -1792,6 +1792,8 @@ const Settings = () => {
         { title: 'Returns', keys: (enabledModules || []).includes('returns') ? ['process_return', 'approve_refund', 'issue_voucher', 'manage_loyalty'] : [] },
         { title: 'Front office', keys: (enabledModules || []).includes('front-office') ? ['manage_reservations', 'check_in_out', 'run_night_audit', 'manage_housekeeping', 'override_rate', 'approve_rateoverride'] : [] },
         // Wastage uses Inventory's Adjustments permission and damage approvals.
+        // Sell controlled products is for till staff, who need no access to the page.
+        { title: 'Controlled products', keys: (enabledModules || []).includes('controlled') ? ['sell_controlled', 'manage_controlled'] : [] },
         { title: 'Kitchen', keys: (enabledModules || []).includes('kitchen') ? ['kitchen_display', 'manage_recipes'] : [] },
         { title: 'System Security', keys: editDeletePermissions },
         { title: 'POS Management', keys: posAdminPermissions },

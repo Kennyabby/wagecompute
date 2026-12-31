@@ -63,6 +63,8 @@ const NAMES = {
     override_rate: 'Ask for a rate other than the plan on a reservation',
     kitchen_display: 'Use the kitchen display: start, finish and serve tickets',
     manage_recipes: 'Set recipes and kitchen stations, and see dish costs',
+    sell_controlled: 'Sell controlled products at the till, with the prescription',
+    manage_controlled: 'Mark controlled products and set register classes',
 }
 
 // Set for a sales point by name: pos_bar1, delivery_bar1, override_bar1.
