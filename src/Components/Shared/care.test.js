@@ -9,6 +9,8 @@ import f from './care.fixture.json'
 // School and Clinic. The answers are what the server sent during wageserver
 // scripts/work/careTest.js, so a field a page reads under another name shows up here.
 jest.mock('../Inventory/useWho', () => () => (login) => login)
+// Printing would write files next to the project.
+jest.mock('../../utils/paperPdf', () => ({ printPaper: jest.fn(), printPapers: jest.fn() }))
 jest.mock('../../Resources/ClientServerAPIConn/API/fileCrudApi', () => ({ uploadFile: jest.fn() }))
 
 const all = ['school', 'clinic', 'folios', 'recurring-billing', 'business-partners', 'employees', 'inventory', 'journals']
