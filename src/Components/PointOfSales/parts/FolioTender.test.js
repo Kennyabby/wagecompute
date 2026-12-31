@@ -13,6 +13,8 @@ const show = (fetchServer, props = {}) => {
 }
 
 describe('Charge to folio on the till', () => {
+    beforeEach(() => window.localStorage.clear())
+
     it('looks up folios for this sales point and puts what is left of the limit on the picked one', async () => {
         const fetchServer = jest.fn(async () => ({ ok: true, folios: [
             { folioNo: 'FOL-000001', holderName: 'Ada Obi', holderRef: 'Room 12', balance: 100, available: 200 },
@@ -33,8 +35,23 @@ describe('Charge to folio on the till', () => {
     })
 
     it('shows the server refusal', async () => {
-        show(jest.fn(async () => ({ ok: false, err: true, mess: 'You do not have Charge to folio.' })))
+        show(jest.fn(async () => ({ ok: false, err: true, status: 403, mess: 'You do not have Charge to folio.' })))
         fireEvent.click(screen.getByRole('button', { name: 'Charge to folio' }))
         expect(await screen.findByText('You do not have Charge to folio.')).toBeInTheDocument()
+    })
+
+    it('offline, searches the folios this till last loaded and says they may be out of date', async () => {
+        const online = jest.fn(async () => ({ ok: true, folios: [{ folioNo: 'FOL-000001', holderName: 'Ada Obi', holderRef: 'Room 12', balance: 100, available: 200 }] }))
+        const first = show(online)
+        fireEvent.click(screen.getByRole('button', { name: 'Charge to folio' }))
+        expect(await screen.findByRole('button', { name: /FOL-000001/ })).toBeInTheDocument()
+        first.unmount()
+        const dropped = jest.fn(async () => ({ err: true, mess: 'Could not connect to server. Please check your internet connection' }))
+        const { onChange } = show(dropped)
+        fireEvent.click(screen.getByRole('button', { name: 'Charge to folio' }))
+        const saved = await screen.findByRole('button', { name: /FOL-000001/ })
+        expect(screen.getByText(/Offline: the folios as they were/)).toBeInTheDocument()
+        fireEvent.click(saved)
+        expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ folioNo: 'FOL-000001' }))
     })
 })

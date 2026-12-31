@@ -578,7 +578,7 @@ const DocsPage = () => {
 
             <div className="docs-note">
               <h4>Not yet</h4>
-              <p>Folios do not work offline on the desktop app and are not sent to Business Central. Epsilon answers what folios are open and what each owes, within your own access.</p>
+              <p>At the till, Charge to folio also works offline: it searches the open folios the till last loaded for that sales point, and the server checks the folio and its limit when the payment reaches it, holding it for review if either fails. The Folios page itself needs a connection, and folios are not sent to Business Central. Epsilon answers what folios are open and what each owes, within your own access.</p>
             </div>
           </article>
         )

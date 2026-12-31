@@ -12,10 +12,17 @@ import { Button, Field, Notice } from '../../Shared/ui/kit'
  * permission again when the payment reaches it (wageserver POS/posOps.js),
  * and holds the payment for review if any of them fails.
  *
+ * Offline, the till searches the open folios it last loaded for this sales
+ * point (kept per workspace, person and sales point, like the price book).
+ * The charge goes with the payment in the till's queue and is checked by
+ * the server when it arrives, as any other.
+ *
  * value: { folioNo, holderName, holderRef, available, amount } or null.
  */
 const FolioTender = ({ wrh, remaining, value, onChange }) => {
-    const { server, fetchServer } = useContext(ContextProvider)
+    const { server, fetchServer, company, companyRecord } = useContext(ContextProvider)
+    const cacheKey = `pos-folios:${company}:${companyRecord?.emailid}:${wrh}`
+    const [saved, setSaved] = useState(null)
     const [open, setOpen] = useState(false)
     const [search, setSearch] = useState('')
     const [found, setFound] = useState(null)
@@ -28,12 +35,35 @@ const FolioTender = ({ wrh, remaining, value, onChange }) => {
         const mine = turn.current + 1
         turn.current = mine
         const wait = setTimeout(async () => {
-            if (typeof navigator !== 'undefined' && navigator.onLine === false) { setProblem('Finding a folio needs a connection. Take another payment method, or try again once online.'); return }
+            const fromSaved = () => {
+                let kept = null
+                try { kept = JSON.parse(window.localStorage.getItem(cacheKey) || 'null') } catch (e) { kept = null }
+                if (!kept?.folios) return false
+                const words = search.trim().toLowerCase()
+                setSaved(kept.at)
+                setProblem('')
+                setFound(kept.folios.filter((folio) => !words || [folio.folioNo, folio.holderName, folio.holderRef].some((v) => String(v || '').toLowerCase().includes(words))))
+                return true
+            }
+            if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+                if (!fromSaved()) setProblem('Finding a folio needs a connection the first time at this till. Take another payment method, or try again once online.')
+                return
+            }
             const resp = await fetchServer('POST', { search, salesPoint: wrh }, 'folios/lookup', server)
             if (turn.current !== mine) return
-            if (resp?.err || !resp?.ok) { setProblem(resp?.mess || 'Folios could not be looked up.'); setFound([]); return }
+            if (resp?.err || !resp?.ok) {
+                // A dropped connection falls back on the saved list; a refusal does not.
+                if (resp?.status === undefined && fromSaved()) return
+                setProblem(resp?.mess || 'Folios could not be looked up.')
+                setFound([])
+                return
+            }
             setProblem('')
+            setSaved(null)
             setFound(resp.folios || [])
+            if (!search.trim()) {
+                try { window.localStorage.setItem(cacheKey, JSON.stringify({ at: Date.now(), folios: resp.folios || [] })) } catch (e) { /* full storage: the till still works online */ }
+            }
         }, 250)
         return () => clearTimeout(wait)
     }, [open, search, wrh]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -70,6 +100,7 @@ const FolioTender = ({ wrh, remaining, value, onChange }) => {
                         <input type='search' autoFocus value={search} placeholder='Folio number, name or room' onChange={(e) => setSearch(e.target.value)} />
                     </Field>
                     {problem ? <Notice tone='bad'>{problem}</Notice> : null}
+                    {saved ? <Notice tone='warn'>{`Offline: the folios as they were at ${new Date(saved).toLocaleString()}. The server checks the folio and its limit again when this payment reaches it.`}</Notice> : null}
                     {found === null && !problem ? <p className='ux-note'>Looking up folios...</p> : null}
                     {found && !found.length && !problem ? <p className='ux-note'>No open folio matches, or none takes charges from this till.</p> : null}
                     {found && found.length ? (
