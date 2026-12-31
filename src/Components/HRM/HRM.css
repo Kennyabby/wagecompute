@@ -3,6 +3,11 @@
 
 /* The page itself, the same frame as every other module. */
 .ux.hrm { min-height: 100%; padding: 20px 24px 88px; background: var(--brand-bg-soft); }
+/* The menu button sits over the top left corner at these widths. */
+@media (max-width: 1024px) {
+    .ux.hrm { padding-top: 14px; }
+    .ux.hrm > .ux-head .ux-head-text { min-height: 44px; padding-left: 56px; }
+}
 @media (max-width: 720px) {
     .ux.hrm { padding: 16px 12px 88px; }
 }
@@ -63,7 +68,7 @@
 .hrm-keys {
     display: grid;
     gap: 8px 20px;
-    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
     margin: 8px 0 18px;
 }
 
@@ -212,13 +217,13 @@
 .ux .hrm-me-pay strong { font-size: 1.25rem; font-variant-numeric: tabular-nums; }
 .ux .hrm-dash { display: grid; gap: 16px; }
 .ux .hrm-dash-chart.is-short { height: 220px; }
-.ux .hrm-dash-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; align-items: stretch; }
+.ux .hrm-dash-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 16px; align-items: stretch; }
 /* Cards in a grid get their room from the gap. */
 .ux .hrm-dash > .ux-card, .ux .hrm-dash-pair > .ux-card + .ux-card, .ux .hrm-me > .ux-card + .ux-card { margin-top: 0; }
 /* HRM shows three to five tiles, depending on what the person may see: as
    many columns as fit, and lines drawn per tile so a short last row leaves
    white, not a grey block. */
-.ux.hrm .ux-stats { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0; background: #fff; }
+.ux.hrm .ux-stats { grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr)); gap: 0; background: #fff; }
 .ux.hrm .ux-stats > .ux-stat { box-shadow: 1px 0 0 var(--ux-line), 0 1px 0 var(--ux-line); }
 .ux .hrm-dash-list { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
 .ux .hrm-dash-list li { display: grid; gap: 2px; padding-bottom: 10px; border-bottom: 1px solid var(--gray-100, #eef1ef); }

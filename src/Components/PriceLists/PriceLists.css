@@ -8,12 +8,12 @@
 /* A document named in a request opens on a click, so it reads as a link. */
 .ux .prl-inline { display: inline; width: auto; color: var(--brand-secondary); }
 .ux .prl-panel-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.ux .prl-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px 20px; margin: 0 0 20px; }
+.ux .prl-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: 10px 20px; margin: 0 0 20px; }
 .ux .prl-facts dt { font-size: var(--ux-label, 12px); color: var(--ux-muted); }
 .ux .prl-facts dd { margin: 2px 0 0; overflow-wrap: anywhere; }
 .ux .prl-history { margin: 0; padding-left: 18px; color: var(--ux-muted); }
 .ux .prl-history li { margin: 4px 0; }
-.ux .prl-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px 16px; margin-bottom: 16px; }
+.ux .prl-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 12px 16px; margin-bottom: 16px; }
 /* Long customer lists scroll inside the field so the dialog buttons stay reachable. */
 .ux .prl-ticks { display: flex; flex-wrap: wrap; gap: 8px 16px; max-height: 220px; overflow-y: auto; }
 .ux .prl-tick { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; }

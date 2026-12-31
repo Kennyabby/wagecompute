@@ -9,21 +9,27 @@
 /* An order number opens the order at the till, so it reads as a link. */
 .ux .ret-inline { display: inline; width: auto; color: var(--brand-secondary); }
 .ux .ret-panel-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.ux .ret-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px 20px; margin: 0 0 20px; }
+.ux .ret-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: 10px 20px; margin: 0 0 20px; }
 .ux .ret-facts dt { font-size: var(--ux-label, 12px); color: var(--ux-muted); }
 .ux .ret-facts dd { margin: 2px 0 0; overflow-wrap: anywhere; }
 .ux .ret-history { margin: 0; padding-left: 18px; color: var(--ux-muted); }
 .ux .ret-history li { margin: 4px 0; }
-.ux .ret-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px 16px; margin: 16px 0; }
-.ux .ret-pay { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); align-items: end; gap: 12px 16px; margin-bottom: 12px; }
+.ux .ret-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 12px 16px; margin: 16px 0; }
+.ux .ret-pay { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(160px, 100%), 1fr)); align-items: end; gap: 12px 16px; margin-bottom: 12px; }
 .ux .ret-qty { width: 100%; min-width: 80px; max-width: 120px; }
 .ux .ret-tick { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; }
 .ux .ret-code { font-family: ui-monospace, Menlo, Consolas, monospace; white-space: nowrap; }
 /* The code is read out to the customer, so it is big and spaced. */
-.ux .ret-big-code { margin: 12px 0; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 28px; letter-spacing: 2px; text-align: center; }
+.ux .ret-big-code { margin: 12px 0; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 28px; letter-spacing: 2px; text-align: center; overflow-wrap: anywhere; }
 .ux .ret-settings { display: grid; gap: 28px; padding: 20px; }
 
+/* The menu button sits over the top left corner at these widths. */
+@media (max-width: 1024px) {
+    .ux.ret { padding-top: 14px; }
+    .ux.ret > .ux-head .ux-head-text { min-height: 44px; padding-left: 56px; }
+}
 @media (max-width: 640px) {
     .ux.ret { padding: 14px 12px 88px; }
+    .ux .ret-panel-actions .ux-btn { flex: 1 1 auto; justify-content: center; min-height: 44px; }
     .ux .ret-big-code { font-size: 22px; }
 }
