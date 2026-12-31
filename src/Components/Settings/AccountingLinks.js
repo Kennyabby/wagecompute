@@ -16,7 +16,7 @@ const GROUPS = [
     ['rentals', 'Rentals', 'Rental revenue and receivables', [['revenueAccount', 'Default Revenue'], ['receivableAccount', 'Receivable Account']]],
     ['payroll', 'Payroll', 'Attendance and salary flows', [['salaryExpenseAccount', 'Salary Expense'], ['salaryPayableAccount', 'Salary Payable'], ['employeeReceivableAccount', 'Employee Receivable']]],
     ['folios', 'Folios', 'What folio holders owe, and manual folio charges', [['receivableAccount', 'Folio Receivable'], ['revenueAccount', 'Manual Charge Revenue']], 'folios'],
-    ['returns', 'Returns, loyalty and vouchers', 'Refunds, what vouchers still owe, and points paid with', [['refundAccount', 'Refunds'], ['voucherLiabilityAccount', 'Voucher Liability'], ['loyaltyAccount', 'Loyalty Points Paid']], 'returns'],
+    ['returns', 'Returns, loyalty and vouchers', 'Refunds, what vouchers and points still owe, and the value of points given', [['refundAccount', 'Refunds'], ['voucherLiabilityAccount', 'Voucher Liability'], ['loyaltyAccount', 'Loyalty Points Given'], ['pointsLiabilityAccount', 'Loyalty Points Owed']], 'returns'],
     ['assets', 'Assets', 'Register, depreciation, and disposal links', [['fixedAssetAccount', 'Fixed Asset Account'], ['accumulatedDepreciationAccount', 'Accumulated Depreciation'], ['depreciationExpenseAccount', 'Depreciation Expense'], ['payableAccount', 'Asset Payable'], ['disposalGainAccount', 'Disposal Gain'], ['disposalLossAccount', 'Disposal Loss']]],
 ]
 

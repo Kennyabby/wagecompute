@@ -28,6 +28,7 @@ const show = (may) => {
     const fetchServer = jest.fn(async (method, body, path) => {
         if (path === 'returns/overview') return overview(may)
         if (path === 'returns/order/find') return order
+        if (path === 'returns/tills') return { ok: true, tills: [{ employeeId: 'cashier', start: 5, wrh: 'Bar' }] }
         if (path === 'returns/return/save') return { ok: true, returnNo: 'RET-000002', mess: 'Saved.' }
         if (path === 'returns/return/decide') return { ok: true, mess: 'Approved.' }
         return { ok: false, err: true, mess: 'not expected' }
@@ -52,9 +53,11 @@ describe('Returns page', () => {
         fireEvent.click(screen.getByRole('button', { name: /Find the order/ }))
         fireEvent.change(await screen.findByLabelText('Quantity of Rice back'), { target: { value: '2' } })
         fireEvent.change(screen.getByLabelText('Why it came back', { exact: false }), { target: { value: 'Broken seal' } })
+        // The only open till is picked for the cash.
+        await screen.findByLabelText('Cash comes from the till of', { exact: false })
         fireEvent.click(screen.getByRole('button', { name: /Return and refund/ }))
         await waitFor(() => expect(fetchServer).toHaveBeenCalledWith('POST', expect.objectContaining({
-            orderNumber: 'ORD-9', reason: 'Broken seal', lines: [{ productId: 'P1', quantity: 2, restock: 'stock' }], refund: { method: 'cash' },
+            orderNumber: 'ORD-9', reason: 'Broken seal', lines: [{ productId: 'P1', quantity: 2, restock: 'stock' }], refund: { method: 'cash', till: { employeeId: 'cashier', start: 5, wrh: 'Bar' } },
         }), 'returns/return/save', 's'))
         const sent = fetchServer.mock.calls.find((call) => call[2] === 'returns/return/save')[1]
         expect(sent.amount).toBeUndefined()

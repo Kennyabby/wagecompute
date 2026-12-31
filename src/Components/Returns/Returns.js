@@ -61,6 +61,8 @@ const Returns = () => {
     const [selling, setSelling] = useState(false)
     const [decide, setDecide] = useState(null)
     const [account, setAccount] = useState(null)
+    const [adjusting, setAdjusting] = useState(null)
+    const [finishing, setFinishing] = useState(null)
     const [made, setMade] = useState(null)
     const turn = useRef(0)
 
@@ -296,7 +298,7 @@ const Returns = () => {
                                                     <td className='is-num'>{Number(a.redeemed || 0).toLocaleString()}</td>
                                                     <td>{who(a.createdBy)}<small className='ret-sub'>{when(a.createdAt)}</small></td>
                                                     <td><Tag tone={a.status === 'active' ? 'good' : ''}>{a.status === 'active' ? 'In use' : 'Closed'}</Tag></td>
-                                                    <td className='is-end'>{may.loyalty ? <Button small disabled={busy} onClick={() => { setProblem(''); setAccount({ ...a }) }}>Change</Button> : null}</td>
+                                                    <td className='is-end'>{may.loyalty ? <span className='ret-actions'><Button small disabled={busy} onClick={() => { setProblem(''); setAccount({ ...a }) }}>Change</Button><Button small disabled={busy || a.status !== 'active'} onClick={() => { setProblem(''); setAdjusting({ account: a, points: '', reason: '', key: freshKey() }) }}>Change points</Button></span> : null}</td>
                                                 </tr>
                                             ))}
                                         </tbody>
@@ -321,7 +323,7 @@ const Returns = () => {
                             {opened.canDecide ? <Button variant='primary' disabled={busy} onClick={() => { setProblem(''); setDecide({ ret: opened, approve: true, note: '' }) }}>Approve</Button> : null}
                             {opened.canDecide ? <Button disabled={busy} onClick={() => { setProblem(''); setDecide({ ret: opened, approve: false, note: '' }) }}>Turn down</Button> : null}
                             {opened.canWithdraw ? <Button variant='quiet' disabled={busy} onClick={() => act('returns/return/withdraw', { returnId: opened._id })}>Withdraw</Button> : null}
-                            {opened.canFinish ? <Button variant='primary' disabled={busy} onClick={() => act('returns/return/finish', { returnId: opened._id })}>Finish</Button> : null}
+                            {opened.canFinish ? <Button variant='primary' disabled={busy} onClick={() => { setProblem(''); if (opened.refund?.method === 'cash' && opened.amount > 0) setFinishing({ ret: opened, till: opened.refund.till || null }); else act('returns/return/finish', { returnId: opened._id }) }}>Finish</Button> : null}
                             <Button disabled={busy} onClick={() => returnPdf(opened)}><IoDownloadOutline /> Return note PDF</Button>
                         </div>
                     )}
@@ -370,6 +372,8 @@ const Returns = () => {
                     busy={busy}
                     problem={problem}
                     onFind={(orderNumber) => ask('returns/order/find', { orderNumber })}
+                    onTills={() => ask('returns/tills')}
+                    who={who}
                     onClose={() => setReturning(null)}
                     onSave={(body) => act('returns/return/save', body, (resp) => {
                         setReturning(null)
@@ -411,6 +415,39 @@ const Returns = () => {
                     <Field label={decide.approve ? 'Note (optional)' : 'Why it is turned down'}><textarea value={decide.note} maxLength={500} rows={3} onChange={(e) => setDecide((d) => ({ ...d, note: e.target.value }))} /></Field>
                 </Dialog>
             ) : null}
+            {finishing ? (
+                <Dialog
+                    title={`Finish ${finishing.ret.returnNo}`}
+                    onClose={() => setFinishing(null)}
+                    onSubmit={() => act('returns/return/finish', { returnId: finishing.ret._id, ...(finishing.till ? { till: finishing.till } : {}) }, () => setFinishing(null))}
+                    footer={<><Button onClick={() => setFinishing(null)}>Cancel</Button><Button type='submit' variant='primary' disabled={busy || !finishing.till}>Finish and pay out</Button></>}
+                >
+                    {problem ? <Notice tone='warn' title='Not finished'><span role='alert'>{problem}</span></Notice> : null}
+                    <p>{`${money(finishing.ret.amount)} in cash goes back to the customer. It comes off the expected cash of the till you pick.`}</p>
+                    <TillPicker load={() => ask('returns/tills')} who={who} value={finishing.till} onChange={(till) => setFinishing((f) => ({ ...f, till }))} />
+                </Dialog>
+            ) : null}
+            {adjusting ? (
+                <Dialog
+                    title={`Change points for ${adjusting.account.name} (${adjusting.account.accountNo})`}
+                    onClose={() => setAdjusting(null)}
+                    onSubmit={() => act('returns/loyalty/adjust', { accountNo: adjusting.account.accountNo, points: Number(adjusting.points), reason: adjusting.reason, key: adjusting.key }, () => setAdjusting(null))}
+                    footer={<><Button onClick={() => setAdjusting(null)}>Cancel</Button><Button type='submit' variant='primary' disabled={busy}>Save the points</Button></>}
+                >
+                    {problem ? <Notice tone='warn' title='Not saved'><span role='alert'>{problem}</span></Notice> : null}
+                    <p>{`${Number(adjusting.account.points || 0).toLocaleString()} points now. The change posts to the ledger between points given and points owed.`}</p>
+                    <Field label='Points' hint='A plain number adds points; a minus number such as -50 takes them off.'><input type='number' step='1' inputMode='numeric' value={adjusting.points} onChange={(e) => setAdjusting((d) => ({ ...d, points: e.target.value }))} required /></Field>
+                    <Field label='Why'><textarea rows={2} maxLength={300} value={adjusting.reason} onChange={(e) => setAdjusting((d) => ({ ...d, reason: e.target.value }))} required /></Field>
+                    {(adjusting.account.movements || []).length ? (
+                        <>
+                            <h3 className='ux-section'>Last changes</h3>
+                            <ul className='ret-history'>
+                                {adjusting.account.movements.slice(-10).reverse().map((m) => <li key={m.key}>{`${when(m.at)}: ${m.type} ${m.points > 0 ? '+' : ''}${m.points || 0} points${m.orderNumber ? `, order ${m.orderNumber}` : ''}${m.note ? `, ${m.note}` : ''} by ${who(m.by)}`}</li>)}
+                            </ul>
+                        </>
+                    ) : null}
+                </Dialog>
+            ) : null}
             {account ? (
                 <Dialog
                     title={`Change ${account.name} (${account.accountNo})`}
@@ -433,7 +470,41 @@ const Returns = () => {
     )
 }
 
-export const ReturnForm = ({ initial, busy, problem, onFind, onClose, onSave }) => {
+/**
+ * The open till a cash refund is paid from. Its session's expected cash
+ * comes down by the refund (wageserver POS/openSessionSales.js).
+ */
+export const TillPicker = ({ load, who, value, onChange }) => {
+    const [tills, setTills] = useState(null)
+    const [problem, setProblem] = useState('')
+    useEffect(() => {
+        let live = true
+        load().then((resp) => {
+            if (!live) return
+            if (resp?.err || !resp?.ok) { setProblem(resp?.mess || 'The open tills could not be loaded.'); setTills([]); return }
+            setTills(resp.tills || [])
+            const still = value && (resp.tills || []).some((t) => t.employeeId === value.employeeId && t.start === value.start)
+            if (!still) onChange(resp.tills?.length === 1 ? resp.tills[0] : null)
+        })
+        return () => { live = false }
+    }, []) // eslint-disable-line react-hooks/exhaustive-deps
+    const keyOf = (till) => (till ? `${till.employeeId}|${till.start}` : '')
+    if (tills === null) return <Loading label='Loading the open tills' rows={1} />
+    return (
+        <>
+            <Field label='Cash comes from the till of' hint='Only tills with an open session. The refund comes off what that session is expected to hold.'>
+                <select value={keyOf(value)} onChange={(e) => onChange(tills.find((t) => keyOf(t) === e.target.value) || null)}>
+                    <option value=''>Pick a till</option>
+                    {tills.map((t) => <option key={keyOf(t)} value={keyOf(t)}>{`${who(t.employeeId)}${t.wrh ? `, ${t.wrh}` : ''}, since ${when(t.start)}`}</option>)}
+                </select>
+            </Field>
+            {problem ? <Notice tone='warn'>{problem}</Notice> : null}
+            {!problem && !tills.length ? <Notice tone='warn'>No till has an open session. Start one at the till, or refund another way.</Notice> : null}
+        </>
+    )
+}
+
+export const ReturnForm = ({ initial, busy, problem, onFind, onTills, who = (x) => x, onClose, onSave }) => {
     const [orderNumber, setOrderNumber] = useState(initial.orderNumber || '')
     const [found, setFound] = useState(null)
     const [finding, setFinding] = useState(false)
@@ -445,6 +516,7 @@ export const ReturnForm = ({ initial, busy, problem, onFind, onClose, onSave }) 
     const [customerName, setCustomerName] = useState('')
     const [customerPhone, setCustomerPhone] = useState('')
     const [key] = useState(freshKey)
+    const [till, setTill] = useState(null)
 
     const find = async (number = orderNumber) => {
         if (!number.trim()) { setFindProblem('Type the order number from the receipt.'); return }
@@ -467,7 +539,7 @@ export const ReturnForm = ({ initial, busy, problem, onFind, onClose, onSave }) 
         orderNumber: found.order.orderNumber,
         reason,
         lines: chosen.map((line) => ({ productId: line.productId, quantity: Number(line.quantity), restock: line.restock || 'stock' })),
-        refund: { method, ...(receipt ? { receipt } : {}) },
+        refund: { method, ...(receipt ? { receipt } : {}), ...(method === 'cash' && till ? { till } : {}) },
         customerName,
         customerPhone,
     })
@@ -528,6 +600,7 @@ export const ReturnForm = ({ initial, busy, problem, onFind, onClose, onSave }) 
                                 </select>
                             </Field>
                         ) : null}
+                        {amount > 0 && method === 'cash' && onTills ? <TillPicker load={onTills} who={who} value={till} onChange={setTill} /> : null}
                         {amount > 0 && method !== STORE_CREDIT && method !== 'cash' ? <Field label='Refund reference'><input value={receipt} maxLength={80} onChange={(e) => setReceipt(e.target.value)} /></Field> : null}
                         {amount > 0 && method === STORE_CREDIT ? (
                             <>

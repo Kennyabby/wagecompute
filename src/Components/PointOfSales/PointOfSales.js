@@ -41,6 +41,7 @@ import QtyPad from './parts/QtyPad';
 import FolioTender from './parts/FolioTender';
 import VoucherTender from './parts/VoucherTender';
 import { useModuleLink } from '../Shared/ui/place';
+import { VoucherForm } from '../Returns/Returns';
 import LoyaltyTender from './parts/LoyaltyTender';
 import engine from '../../Resources/pricingEngine';
 import SessionBanner, { dayClockText, runningFor } from './parts/SessionBanner';
@@ -120,7 +121,7 @@ const PointOfSales = () => {
         allSessions, setAllSessions, tables, setTables, fetchTables,
         salesSessions, allSalesSessions, setAllSalesSessions,
         paymentReceipts, getPosOrders, mergeAndPersistOrders, mergeAndPersistSessions,
-        centralCompany
+        centralCompany, enabledModules
     } = useContext(ContextProvider);
 
     // Core States
@@ -312,6 +313,25 @@ const PointOfSales = () => {
     // customer who earns points on the sale.
     const [voucherTender, setVoucherTender] = useState(null);
     const [loyaltyTender, setLoyaltyTender] = useState(null);
+    // A gift voucher sold at this till (Returns/Returns.js VoucherForm). The
+    // money goes into the seller's own open session, so the server adds it
+    // to what that session is expected to hold.
+    const [sellingVoucher, setSellingVoucher] = useState(false);
+    const [soldVoucher, setSoldVoucher] = useState(null);
+    const [voucherProblem, setVoucherProblem] = useState('');
+    const [voucherBusy, setVoucherBusy] = useState(false);
+    const maySellVoucher = (enabledModules || []).includes('returns')
+        && (companyRecord?.status === 'admin' || (companyRecord?.permissions || []).some((p) => p === 'all' || p === 'issue_voucher'));
+    const sellVoucher = async (body) => {
+        if (!curSession || curSession.end) { setVoucherProblem('Start your till session first. The money goes into it.'); return }
+        setVoucherBusy(true)
+        setVoucherProblem('')
+        const resp = await fetchServer('POST', { ...body, till: { employeeId: curSession.employee_id, start: curSession.start } }, 'returns/voucher/issue', server)
+        setVoucherBusy(false)
+        if (resp?.err || !resp?.ok) { setVoucherProblem(resp?.mess || 'The voucher was not sold. Check the connection and try again.'); return }
+        setSellingVoucher(false)
+        setSoldVoucher({ voucherNo: resp.voucherNo, code: resp.code, amount: body.amount })
+    }
 
 
     // Settings States
@@ -1486,8 +1506,14 @@ const PointOfSales = () => {
     // What a session comes to once its counts are in. The review shown before
     // ending and the end itself both use this, so the debt the user agrees to
     // is the debt that is saved.
-    const sessionSettlement = (session, sessionOrders, counted) => {
+    // tillMoney: cash refunds paid out of this session and vouchers sold
+    // into it (wageserver Returns/returns.js tillMoneyOf), as the server
+    // counts them, so an admin's review matches what the close saves.
+    const tillMoneyRef = useRef({ cashRefunds: 0, voucherSales: {} })
+    const sessionSettlement = (session, sessionOrders, counted, tillMoney = tillMoneyRef.current) => {
         const { allSales, totalPendingSales, totalCancelledSales, totalCashChange } = getSessionSales(sessionOrders)
+        const cashRefunds = Number(tillMoney?.cashRefunds || 0)
+        const voucherSales = tillMoney?.voucherSales || {}
         const openingCash = session?.openingCash
         let netBalance = 0
         let unAccounted = 0
@@ -1498,10 +1524,10 @@ const PointOfSales = () => {
         Object.keys(payPoints).forEach((payPoint) => {
             let expected
             if (payPoint === 'cash') {
-                expected = Number(openingCash) + Number(allSales[payPoint] || 0) - Number(totalCashChange)
+                expected = Number(openingCash) + Number(allSales[payPoint] || 0) - Number(totalCashChange) + Number(voucherSales[payPoint] || 0) - cashRefunds
                 allSalesAmount += Number(allSales[payPoint] || 0) - Number(totalCashChange)
             } else {
-                expected = Number(allSales[payPoint] || 0)
+                expected = Number(allSales[payPoint] || 0) + Number(voucherSales[payPoint] || 0)
                 allSalesAmount += Number(allSales[payPoint] || 0)
             }
             salesDifference[payPoint] = Number(counted[payPoint] || 0) - expected
@@ -1562,6 +1588,12 @@ const PointOfSales = () => {
     const reviewSession = async (sessionOrders) => {
         if (!sessionUser?.curSession) return
         if (seesExpectedSales) {
+            // Only workspaces with Returns can have refunds or voucher sales
+            // through a till; the others are worked out here as before.
+            if ((enabledModules || []).includes('returns')) {
+                const resp = await fetchServer('POST', { start: sessionUser.curSession.start, counts: countedSales, tzOffset: new Date().getTimezoneOffset() }, 'pos/sessions/countReview', server).catch(() => null)
+                tillMoneyRef.current = resp?.ok && resp.tillMoney ? resp.tillMoney : { cashRefunds: 0, voucherSales: {} }
+            }
             setEndReview(sessionSettlement(sessionUser.curSession, sessionOrders, countedSales))
             return
         }
@@ -4580,6 +4612,7 @@ const PointOfSales = () => {
                                 <IoReceiptOutline /> All orders
                             </Button>
                             <Button disabled={placingOrder || makingPayment || currentTable?.status === 'unavailable'} onClick={() => createNewOrder(currentTable)}><IoAdd /> New order</Button>
+                            {maySellVoucher ? <Button disabled={placingOrder || makingPayment} onClick={() => { setVoucherProblem(''); setSellingVoucher(true) }}><IoGiftOutline /> Sell a voucher</Button> : null}
                         </>
                     )}
                 />
@@ -5221,6 +5254,21 @@ const PointOfSales = () => {
                             loyaltyTender={loyaltyTender}
                             setLoyaltyTender={setLoyaltyTender}
                         />}
+                    {sellingVoucher ? (
+                        <VoucherForm
+                            payMethods={Object.keys(payPoints).filter((m) => !['moniepoint1', 'moniepoint3'].includes(m))}
+                            busy={voucherBusy}
+                            problem={voucherProblem}
+                            onClose={() => setSellingVoucher(false)}
+                            onSave={sellVoucher}
+                        />
+                    ) : null}
+                    {soldVoucher ? (
+                        <Dialog title={`Voucher ${soldVoucher.voucherNo}`} onClose={() => setSoldVoucher(null)} footer={<Button variant='primary' onClick={() => setSoldVoucher(null)}>Done</Button>}>
+                            <p>{`Sold for ${Number(soldVoucher.amount || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}. Give the customer this code; whoever has it can spend the voucher. The slip can be printed from Returns, Vouchers.`}</p>
+                            <p className='ret-big-code'>{soldVoucher.code}</p>
+                        </Dialog>
+                    ) : null}
                 </main>
             }
         </div>
