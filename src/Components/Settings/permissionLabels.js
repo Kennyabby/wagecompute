@@ -27,6 +27,7 @@ const WORDS = {
     correctfolio: 'folio line corrections',
     pricing: 'sales prices below the floor',
     refund: 'refunds on returns',
+    rateoverride: 'reservation rate changes',
     accomodation: 'accommodation',
 }
 
@@ -55,6 +56,11 @@ const NAMES = {
     process_return: 'Make returns and refunds against till receipts',
     issue_voucher: 'Sell gift vouchers',
     manage_loyalty: 'Set the loyalty rules and change loyalty accounts',
+    manage_reservations: 'Make, change and cancel reservations and take deposits',
+    check_in_out: 'Check guests in and out and charge extras to their folio',
+    run_night_audit: 'Run night audit and mark no-shows',
+    manage_housekeeping: 'Set room states, give tasks, record lost property and charge the minibar',
+    override_rate: 'Ask for a rate other than the plan on a reservation',
 }
 
 // Set for a sales point by name: pos_bar1, delivery_bar1, override_bar1.

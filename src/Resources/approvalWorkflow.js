@@ -15,6 +15,7 @@ export const APPROVAL_SECTIONS = {
     folios: ['correctfolio'],
     'price-lists': ['pricing'],
     returns: ['refund'],
+    'front-office': ['rateoverride'],
 }
 
 export const MODULE_NAMES = {
@@ -29,6 +30,7 @@ export const MODULE_NAMES = {
     folios: 'Folios',
     'price-lists': 'Price lists',
     returns: 'Returns',
+    'front-office': 'Front office',
 }
 
 export const SECTION_NAMES = {
@@ -51,6 +53,7 @@ export const SECTION_NAMES = {
     correctfolio: 'Correct folio lines',
     pricing: 'Sales prices below the floor',
     refund: 'Refunds on returns',
+    rateoverride: 'Rate overrides',
 }
 
 const lower = (value) => String(value || '').trim().toLowerCase()

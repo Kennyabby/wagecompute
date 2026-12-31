@@ -58,6 +58,8 @@ const GL_SOURCE_ROUTE_MAP = {
     // Refunds on returns and voucher sales; the return or voucher opens.
     Returns: '/returns',
     Vouchers: '/returns',
+    // Deposits, refunds and kept fees on hotel reservations; the reservation opens.
+    Reservations: '/front-office',
 }
 // Pages that take their own link instead of openGlSource.
 const GL_SOURCE_LINK = {
@@ -2459,7 +2461,7 @@ const Journals = () => {
     const balanced = Math.abs(allTotals.net) < 0.01
     const figure = (value) => (balancesWaiting ? '...' : money(value))
 
-    const sourceModule = { '/pos': 'POS', '/accommodations': 'Accommodation', '/sales': 'Sales', '/expenses': 'Expenses', '/assets': 'Assets', '/business-partners': 'Customers and Vendors', '/inventory': 'Inventory', '/delivery': 'Delivery', '/purchase': 'Purchase', '/folios': 'Folios', '/returns': 'Returns' }
+    const sourceModule = { '/pos': 'POS', '/accommodations': 'Accommodation', '/sales': 'Sales', '/expenses': 'Expenses', '/assets': 'Assets', '/business-partners': 'Customers and Vendors', '/inventory': 'Inventory', '/delivery': 'Delivery', '/purchase': 'Purchase', '/folios': 'Folios', '/returns': 'Returns', '/front-office': 'Front office' }
     const sourceRoute = (row) => {
         // The button shows even without access to the module, so pressing it
         // can say why the record will not open (handleGoToSource).
@@ -3418,6 +3420,7 @@ const Journals = () => {
                                 {(enabledModules || []).includes('folios') ? <option value='FolioLines'>Folios</option> : null}
                                 {(enabledModules || []).includes('returns') ? <option value='Returns'>Refunds on returns</option> : null}
                                 {(enabledModules || []).includes('returns') ? <option value='Vouchers'>Voucher sales</option> : null}
+                                {(enabledModules || []).includes('front-office') ? <option value='Reservations'>Reservation deposits and fees</option> : null}
                                 <option value='Employees'>Employee debt recovery</option>
                             </select>
                         </Field>

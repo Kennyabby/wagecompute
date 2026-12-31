@@ -75,6 +75,7 @@ const DocsPage = () => {
         { id: 'folios', title: 'Folios' },
         { id: 'price-lists', title: 'Price lists and promotions' },
         { id: 'returns', title: 'Returns, loyalty and vouchers' },
+        { id: 'front-office', title: 'Hotel front office' },
       ]
     }
   ]
@@ -580,6 +581,51 @@ const DocsPage = () => {
             <div className="docs-note">
               <h4>Not yet</h4>
               <p>At the till, Charge to folio also works offline: it searches the open folios the till last loaded for that sales point, and the server checks the folio and its limit when the payment reaches it, holding it for review if either fails. The Folios page itself needs a connection, and folios are not sent to Business Central. Epsilon answers what folios are open and what each owes, within your own access.</p>
+            </div>
+          </article>
+        )
+
+      case 'front-office':
+        return (
+          <article className="docs-article">
+            <h1>Hotel front office</h1>
+            <p>Hotel front office runs reservations, check-in and check-out, night audit, housekeeping and hotel figures on top of Accommodation and Folios. A reservation number looks like RES-000001, a group GRP-000001 and a housekeeping task HK-000001. It is its own module, priced on its own in Central Admin, and needs Accommodation and Folios. A workspace gets it when it is added to its modules, or when its trial started on or after 31 December 2026; workspaces made before that see no change until they add it. Bookings made in Accommodation keep working as they do, and their rooms show as taken on the room board, so no room is sold twice.</p>
+
+            <div className="docs-step">
+              <h4><span className="docs-step-number">1</span> Setup</h4>
+              <p>Setup is for workspace admins. Rooms are the products in the room category, as in Accommodation. A room type groups rooms and sets how many adults and children fit. Rate plans give the nightly rate for a room type: rack, corporate (for one company), seasonal (between two dates), weekday and weekend (Friday and Saturday nights at the weekend rate) and long stay (from a number of nights). The reservation takes the plan picked, and the nightly rates show before it is saved. Settings set the tax and service charge on each night, the check-in time, the cancellation and no-show fees (none, the first night, or a percentage of the stay, free when cancelled early enough), and the business day, which can be set only before the first night audit. Tax above 0 needs a tax account in Settings, Accounting Links, Front office first.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">2</span> Reservations</h4>
+              <p>New reservation (Team Access: Make, change and cancel reservations and take deposits; manage_reservations) takes the guest, room type, rate plan, dates, source, guarantee and, for a company stay, the company. More than one room makes a reservation per room in one group. A room can be given now or later with Give a room; a night already held by another stay or an Accommodation booking is refused. Take a deposit records money paid before arrival; it is held as a customer deposit until check-in. Cancel and No-show keep the fee the rules set from the deposit, never more than what is held, and Refund the deposit pays the rest back. No-show is only for arrivals on or before the business day. Change the rate (override_rate) asks for a rate other than the plan; it waits for Settings, Approval Rules, Hotel front office, Rate overrides, and nobody approves their own. Someone at the final rank has theirs applied at once. The Room board shows two weeks of rooms, and Week before and Week after move it.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">3</span> Check-in and the stay</h4>
+              <p>Check in (check_in_out) needs a room and the guest&apos;s ID document and number, and records the keys given. A room out of order cannot be used. The folio opens for the stay and any deposit moves onto it. Add a charge puts laundry and other extras on the folio; the minibar can also be charged by housekeeping (manage_housekeeping). Charge to folio at the till lands on the same folio. The folio number opens the folio in Folios, and Back returns to the reservation.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">4</span> Night audit</h4>
+              <p>Night audit (run_night_audit) runs at the end of the business day. It lists arrivals not checked in and departures not checked out, then charges each in-house room night, with its tax and service charge, to the guest&apos;s folio and moves the business day on. It runs once per day, and every night is charged only once, even if it is run again after a stop. A night whose ledger entry failed is named so it can be posted from the folio.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">5</span> Check-out</h4>
+              <p>Check out (check_in_out) settles the folio. Split what is owed between payments by method and, for a company stay, the company, which is billed as an invoice to that customer. The parts must add up to what is owed. A folio in credit pays the guest back by the method chosen. The folio closes, the room turns dirty and a cleaning task is given. Download the bill gives the stay as a PDF, and the invoice number opens the invoice.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">6</span> Housekeeping and reports</h4>
+              <p>Housekeeping (manage_housekeeping) sets each room clean, inspected, dirty or out of order (which needs a reason and cannot be set on a room with a guest in it), gives tasks and marks them done, and records lost and found items until they are given back or disposed of. Reports show occupancy, average daily rate, revenue per available room, revenue by source, and arrivals and departures for the dates chosen, from the room nights night audit charged. Rooms out of order still count as available.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">7</span> The ledger</h4>
+              <p>Set in Settings, Accounting Links, Front office. A deposit debits the payment account and credits Reservation Deposits (customer deposits by default). At check-in it moves onto the folio. A room night debits the folio receivable and credits Room Revenue (service sales by default), Service Charge and Tax on Rooms. A kept cancellation or no-show fee moves from Reservation Deposits to Cancellation and No-show Fees (penalty income by default). A refund reverses the deposit. Nothing is deleted: a cancelled stay keeps its record and its entries, and an entry that failed shows Post to ledger.</p>
+            </div>
+
+            <h3>Who can do what</h3>
+            <p>Each feature needs its own permission in Team Access, checked on the server each time: Hotel front office to see the page; Make, change and cancel reservations and take deposits; Check guests in and out and charge extras to their folio; Run night audit and mark no-shows; Set room states, give tasks, record lost property and charge the minibar; Ask for a rate other than the plan on a reservation; and a place on Approval Rules to decide rate changes. Setup is for workspace admins only. Workspace admins and holders of all have every permission, as in every module. Every route takes the workspace from the signed-in session, and reservations, rooms, tasks and audits cannot be read or written through the general record routes. The server works out every rate, fee and total.</p>
+
+            <div className="docs-note">
+              <h4>Not yet</h4>
+              <p>Front office needs a connection; it does not work offline. Nothing new is sent to Business Central. Epsilon answers about reservations, who is in house, arrivals, departures and room states, within your own access.</p>
             </div>
           </article>
         )

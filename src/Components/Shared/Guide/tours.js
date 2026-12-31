@@ -30,7 +30,7 @@ export const AREA_NAMES = {
     departments: 'Departments', positions: 'Positions', attendance: 'Attendance', payroll: 'Payroll',
     hrm: 'HRM', inventory: 'Inventory', assets: 'Assets', sales: 'Sales',
     'business-partners': 'Customers & Vendors', pos: 'Point of Sale', delivery: 'Order Delivery',
-    accommodations: 'Accommodation', folios: 'Folios', 'price-lists': 'Price lists', returns: 'Returns', purchase: 'Purchases', expenses: 'Expenses',
+    accommodations: 'Accommodation', folios: 'Folios', 'price-lists': 'Price lists', returns: 'Returns', 'front-office': 'Hotel front office', purchase: 'Purchases', expenses: 'Expenses',
     'business-central': 'Business Central', settings: 'Settings', setup: 'Getting set up',
     'hrm-me': 'My HR', 'hrm-employees': 'HRM Employees', 'hrm-lists': 'HR lists', 'hrm-attendance': 'HRM Attendance',
     'hrm-approvals': 'HRM Approvals', 'hrm-leave': 'Leave', 'hrm-payroll': 'HRM Payroll', 'hrm-loans': 'Loans',
@@ -787,6 +787,22 @@ export const TOURS = {
         ],
     },
 
+    'front-office': {
+        version: 1,
+        steps: [
+            { title: 'Hotel front office', body: 'Reservations, check-in and check-out, night audit, housekeeping and hotel figures. Each stay keeps its charges on a folio. Nothing is deleted: a cancelled or refunded stay keeps its record and its ledger entries.' },
+            { target: button('New reservation'), title: 'Take a reservation', body: '1. Press New reservation.\n2. Pick the guest, the room type, the rate plan and the arrival and departure dates. The nightly rates and the total show before you save.\n3. Pick a room now or later, and book several rooms at once for a group.\n4. Save. A room cannot be held twice for the same night.' },
+            { target: { text: '', within: '.mainview', kind: '[role=tablist]' }, title: 'The tabs', body: 'Today lists arrivals, departures and guests in house. Reservations finds any booking. Room board shows two weeks of rooms. Housekeeping holds room states, tasks and lost and found. Reports shows occupancy, average rate and revenue per room.' },
+            { target: button('Take a deposit', 'body'), section: 'A reservation', data: true, title: 'Deposits and rooms', body: 'Open a reservation and press Give a room or Take a deposit. A deposit is held on the ledger until check-in, when it moves onto the folio.' },
+            { target: button('Check in', 'body'), section: 'A reservation', data: true, title: 'Check in', body: 'Press Check in and fill in the ID document, its number and the keys given. The folio opens for the stay and any deposit moves onto it.' },
+            { target: button('Add a charge', 'body'), section: 'A reservation', data: true, title: 'Charges to the room', body: 'Press Add a charge for the minibar. With Check in and out you can also charge laundry and other extras. Charges from the till to the room land on the same folio.' },
+            { target: button('Change the rate', 'body'), section: 'A reservation', data: true, title: 'Change the rate', body: 'A rate different from the plan waits for the approvers in Settings, Approval Rules, Hotel front office. Nobody approves their own change.' },
+            { target: button('Night audit'), title: 'Night audit', body: 'At the end of the business day press Night audit. It lists arrivals and departures still pending, posts each in-house night to the folios and moves the business day on.' },
+            { target: button('Check out', 'body'), section: 'A reservation', data: true, title: 'Check out', body: 'Press Check out, split what is owed between the payments and, for a company booking, the company invoice, then press Settle and check out. Press Download the bill for the PDF.' },
+            guideButton,
+        ],
+    },
+
     purchase: {
         version: 2,
         steps: [
@@ -988,7 +1004,7 @@ export const TOURS = {
                 { title: 'Change what someone may do', body: 'Open a person in the list to change their permissions, turn Epsilon on for them, or stop them signing in. Every change is kept in Change history.' },
             ]),
             ...inSection('Approval Rules', [
-                { target: heading('Approval Rules'), rev: 4, title: 'Approval Rules', body: 'Who approves what, per module: sales, accommodation, purchase, expenses, attendance, inventory and assets, folio line corrections where the workspace has Folios, Sales prices below the floor where it has Price lists, and refunds on returns where it has Returns, loyalty and vouchers.' },
+                { target: heading('Approval Rules'), rev: 5, title: 'Approval Rules', body: 'Who approves what, per module: sales, accommodation, purchase, expenses, attendance, inventory and assets, folio line corrections where the workspace has Folios, Sales prices below the floor where it has Price lists, refunds on returns where it has Returns, loyalty and vouchers, and room rate changes where it has Hotel front office.' },
                 { title: 'Set up approvals for a module', body: '1. Press the module.\n2. Add the approvers and give each a rank.\n3. Set the final rank: a record is fully approved once someone at that rank signs it.\n4. Choose which sections each approver covers, then save.' },
             ]),
             ...inSection('Two-step sign-in', [

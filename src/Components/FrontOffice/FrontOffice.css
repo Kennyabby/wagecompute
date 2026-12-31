@@ -1,0 +1,40 @@
+/* The Front office page. The rest comes from Shared/ui/kit.css. */
+
+.ux.fo { min-height: 100%; padding: 20px 24px 88px; background: var(--brand-bg-soft); }
+.ux.fo .ux-stats { margin-bottom: 16px; }
+.ux .fo-stack { display: grid; gap: 16px; }
+.ux .fo-sub { display: block; color: var(--ux-muted); font-size: var(--ux-label, 12px); }
+.ux .fo-bad { color: var(--ux-warn-ink, #9a3412); }
+.ux .fo-actions { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+/* A record named in a line opens on a click, so it reads as a link. */
+.ux .fo-inline { display: inline; width: auto; color: var(--brand-secondary); }
+.ux .fo-panel-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.ux .fo-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: 10px 20px; margin: 0; }
+.ux .fo-facts dt { font-size: var(--ux-label, 12px); color: var(--ux-muted); }
+.ux .fo-facts dd { margin: 2px 0 0; overflow-wrap: anywhere; }
+.ux .fo-history, .ux .fo-list { margin: 0; padding-left: 18px; color: var(--ux-muted); }
+.ux .fo-history li, .ux .fo-list li { margin: 4px 0; }
+.ux .fo-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 12px 16px; }
+.ux .fo-pay { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: 10px 12px; align-items: end; padding: 10px 0; border-bottom: 1px solid var(--gray-200); }
+.ux .fo-ticks { display: flex; flex-wrap: wrap; gap: 8px 16px; max-height: 220px; overflow-y: auto; margin: 16px 0 0; padding: 0; border: 0; }
+.ux .fo-tick { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; }
+.ux .ux-table tr.is-corrected td { color: var(--ux-muted); }
+
+/* The room board: one cell per room per night, coloured by what holds it,
+   with the words inside too so colour is never the only sign. */
+.ux .fo-board td.fo-cell { min-width: 96px; font-size: var(--ux-label, 12px); white-space: nowrap; }
+.ux .fo-cell.is-free { color: var(--ux-muted); }
+.ux .fo-cell.is-reserved { background: #eef4ff; }
+.ux .fo-cell.is-occupied { background: #e7f6ec; font-weight: 600; }
+.ux .fo-cell.is-booked { background: #f4f0ff; }
+.ux .fo-cell.is-out-of-order { background: #fdecec; color: #9a3412; }
+
+/* The menu button sits over the top left corner at these widths. */
+@media (max-width: 1024px) {
+    .ux.fo { padding-top: 14px; }
+    .ux.fo > .ux-head .ux-head-text { min-height: 44px; padding-left: 56px; }
+}
+@media (max-width: 640px) {
+    .ux.fo { padding: 14px 12px 88px; }
+    .ux .fo-panel-actions .ux-btn { flex: 1 1 auto; justify-content: center; min-height: 44px; }
+}
