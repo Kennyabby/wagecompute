@@ -17,3 +17,19 @@ describe('receipt designs page', () => {
         expect(screen.getAllByRole('button', { name: 'Save receipt designs' }).length).toBe(2)
     })
 })
+
+it('offers kitchen and bar slips only where food is served', () => {
+    const tabs = (industry) => {
+        const { unmount } = render(
+            <ContextProvider.Provider value={{ settings: [], enabledModules: ['pos'], server: 'https://api.example.com', companyRecord: {}, centralCompany: { name: 'Shop', industryGuide: { industry } } }}>
+                <ReceiptSettings isAdmin />
+            </ContextProvider.Provider>,
+        )
+        const names = screen.getAllByRole('tab').map((tab) => tab.textContent)
+        unmount()
+        return names
+    }
+    expect(tabs('retail')).toEqual(['Payment receipt', 'Customer bill'])
+    expect(tabs('restaurants')).toEqual(['Payment receipt', 'Customer bill', 'Kitchen slip', 'Bar slip'])
+    expect(tabs('general')).toHaveLength(4)
+})

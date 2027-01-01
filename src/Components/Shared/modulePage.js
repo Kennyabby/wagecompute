@@ -65,7 +65,9 @@ export const useModulePage = (base, name) => {
         name: companyRecord?.name || company || 'Company', address: companyRecord?.address || '', phone: companyRecord?.phone || companyRecord?.mobile || '',
         email: companyRecord?.email || companyRecord?.emailid || '', logoUrl: centralCompany?.logoUrl || null,
     }
-    return { data, failed, busy, load, ask, send, say, who, link, companyInfo }
+    // What kind of business this is, for the examples a form gives. Empty when none was chosen.
+    const industry = centralCompany?.industryGuide?.industry || ''
+    return { data, failed, busy, load, ask, send, say, who, link, companyInfo, industry }
 }
 
 export const Problem = ({ children }) => (children ? <div className='mp-problem'><Notice tone='bad' title='That did not go through'><span role='alert'>{children}</span></Notice></div> : null)

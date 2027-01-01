@@ -1,6 +1,7 @@
 import { useContext, useState } from 'react'
 import ContextProvider from '../../Resources/ContextProvider'
 import { Notice, SectionHead } from '../Shared/ui/kit'
+import { fitsIndustry } from '../Shared/industryFit'
 import { ControlCard } from '../Inventory/UnitsTab'
 import '../Inventory/InventoryPage.css'
 
@@ -8,7 +9,8 @@ import '../Inventory/InventoryPage.css'
 // record through the same admin-only route (/inventory/saveStockControl), so
 // it can be found from either place.
 const StockControlSettings = ({ isAdmin }) => {
-    const { settings, fetchServer, server, company, companyRecord, getSettings, setAlert, setAlertState, setAlertTimeout } = useContext(ContextProvider)
+    const { centralCompany, enabledModules, settings, fetchServer, server, company, companyRecord, getSettings, setAlert, setAlertState, setAlertTimeout } = useContext(ContextProvider)
+    const fit = fitsIndustry(centralCompany, enabledModules)
     const [busy, setBusy] = useState(false)
     const control = (settings || []).find((entry) => entry?.name === 'stockControl') || {}
     const ask = (path, body = {}) => fetchServer('POST', body, path, server)
@@ -33,9 +35,9 @@ const StockControlSettings = ({ isAdmin }) => {
     }
     return (
         <>
-            <SectionHead title='Stock control' description='Expiry tracking, first expiring first out, the daily stock alert and the public menu address. Inventory, Settings shows the same card.' />
+            <SectionHead title='Stock control' description={`Expiry tracking, first expiring first out${fit.part('product:menu') ? ', the daily stock alert and the public menu address' : ' and the daily stock alert'}. Inventory, Settings shows the same card.`} />
             {isAdmin
-                ? <ControlCard key={String(control.updatedAt || 'new')} snap={{ control }} ask={ask} act={act} busy={busy} />
+                ? <ControlCard fit={fit} key={String(control.updatedAt || 'new')} snap={{ control }} ask={ask} act={act} busy={busy} />
                 : <Notice tone='warn' title='Admins only'>Only a workspace admin can change stock control.</Notice>}
         </>
     )

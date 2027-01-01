@@ -4,6 +4,7 @@ import ContextProvider from '../../Resources/ContextProvider'
 import { Button, Card, Dialog, Empty, Field, LoadFailed, Loading, Notice, Paged, SearchBox, SectionHead, SlideOver, Stat, TableRoom, Tabs, Tag } from '../Shared/ui/kit'
 import { useAskedFor, useKept, useModuleLink, withPlace } from '../Shared/ui/place'
 import useWho from '../Inventory/useWho'
+import { fitsIndustry } from '../Shared/industryFit'
 import { countOf, money } from '../Attendance/attendanceFields'
 import { generatePDF } from '../../utils/exportUtils'
 import './PriceLists.css'
@@ -49,7 +50,10 @@ const promoWhen = (promo) => {
 }
 
 const PriceLists = () => {
-    const { server, fetchServer, setAlert, setAlertState, setAlertTimeout, companyRecord, company, centralCompany } = useContext(ContextProvider)
+    const { server, fetchServer, setAlert, setAlertState, setAlertTimeout, companyRecord, company, centralCompany, enabledModules } = useContext(ContextProvider)
+    // A distributor sells on Sales documents alone, with no till to price.
+    const hasTill = fitsIndustry(centralCompany, enabledModules).part('config:posSettings')
+    const usual = hasTill ? {} : { channels: ['sales'] }
     const ask = (path, body = {}) => fetchServer('POST', body, path, server)
     const say = (text) => { setAlertState('success'); setAlert(text); setAlertTimeout(3500) }
     const who = useWho()
@@ -187,12 +191,12 @@ const PriceLists = () => {
         <main className='ux prl'>
             <SectionHead
                 title='Price lists'
-                description='Prices for customers, customer groups and sales points, and promotions at the till. The till and Sales documents use them, and the server checks them again.'
+                description={hasTill ? 'Prices for customers, customer groups and sales points, and promotions at the till. The till and Sales documents use them, and the server checks them again.' : 'Prices for customers, customer groups and sales points, and promotions. Sales documents use them, and the server checks them again.'}
                 actions={(
                     <>
                         {backFrom && !openId ? <Button onClick={goBack}><IoArrowBack /> Back to {backFrom}</Button> : null}
-                        {may.manageLists ? <Button variant='primary' onClick={() => { setProblem(''); setListForm({ ...EMPTY_LIST }) }}><IoAdd /> New price list</Button> : null}
-                        {may.managePromotions ? <Button onClick={() => { setProblem(''); setPromoForm({ ...EMPTY_PROMO }) }}><IoAdd /> New promotion</Button> : null}
+                        {may.manageLists ? <Button variant='primary' onClick={() => { setProblem(''); setListForm({ ...EMPTY_LIST, ...usual, ...(hasTill ? {} : { scope: 'customer' }) }) }}><IoAdd /> New price list</Button> : null}
+                        {may.managePromotions ? <Button onClick={() => { setProblem(''); setPromoForm({ ...EMPTY_PROMO, ...usual }) }}><IoAdd /> New promotion</Button> : null}
                         {may.manageLists ? <Button onClick={() => { setProblem(''); setGroupForm({ name: '', customerIds: [] }) }}><IoAdd /> New customer group</Button> : null}
                     </>
                 )}
@@ -387,8 +391,8 @@ const PriceLists = () => {
                 </SlideOver>
             ) : null}
 
-            {listForm ? <ListForm initial={listForm} data={data} busy={busy} problem={problem} onClose={() => setListForm(null)} onSave={(body) => act('price-lists/list/save', body, () => setListForm(null))} /> : null}
-            {promoForm ? <PromoForm initial={promoForm} data={data} busy={busy} problem={problem} onClose={() => setPromoForm(null)} onSave={(body) => act('price-lists/promotion/save', body, () => setPromoForm(null))} /> : null}
+            {listForm ? <ListForm hasTill={hasTill} initial={listForm} data={data} busy={busy} problem={problem} onClose={() => setListForm(null)} onSave={(body) => act('price-lists/list/save', body, () => setListForm(null))} /> : null}
+            {promoForm ? <PromoForm hasTill={hasTill} initial={promoForm} data={data} busy={busy} problem={problem} onClose={() => setPromoForm(null)} onSave={(body) => act('price-lists/promotion/save', body, () => setPromoForm(null))} /> : null}
             {groupForm ? <GroupForm initial={groupForm} data={data} busy={busy} problem={problem} onClose={() => setGroupForm(null)} onSave={(body) => act('price-lists/group/save', body, () => setGroupForm(null))} /> : null}
             {decide ? (
                 <Dialog
@@ -426,7 +430,10 @@ const ProductInput = ({ label, value, products, onChange, hint }) => (
 )
 const productLabel = (products, id) => { const p = products.find((x) => x.i_d === id); return p ? `${p.name} (${p.i_d})` : id }
 
-export const ListForm = ({ initial, data, busy, problem, onClose, onSave }) => {
+// Till is left out where there is none, unless the record already runs there.
+const channelsFor = (hasTill, chosen) => Object.entries(CHANNEL_WORDS).filter(([key]) => key !== 'pos' || hasTill || chosen.includes('pos'))
+
+export const ListForm = ({ hasTill = true, initial, data, busy, problem, onClose, onSave }) => {
     const [values, setValues] = useState(initial)
     const products = data?.products || []
     const set = (key) => (e) => setValues((v) => ({ ...v, [key]: e.target.value }))
@@ -464,7 +471,7 @@ export const ListForm = ({ initial, data, busy, problem, onClose, onSave }) => {
                 <Field label='Starts' hint='Empty starts now.'><input type='date' value={values.startsOn} onChange={set('startsOn')} /></Field>
                 <Field label='Ends' hint='Empty has no end.'><input type='date' value={values.endsOn} onChange={set('endsOn')} /></Field>
                 <Field label='Used on' wide>
-                    <Ticks options={Object.entries(CHANNEL_WORDS)} chosen={values.channels} onChange={(channels) => setValues((v) => ({ ...v, channels }))} />
+                    <Ticks options={channelsFor(hasTill, values.channels)} chosen={values.channels} onChange={(channels) => setValues((v) => ({ ...v, channels }))} />
                 </Field>
                 {values.scope === 'customer' ? (
                     <Field label='Customers' hint='Company customers from Customers and Vendors.' wide>
@@ -499,7 +506,7 @@ export const ListForm = ({ initial, data, busy, problem, onClose, onSave }) => {
     )
 }
 
-export const PromoForm = ({ initial, data, busy, problem, onClose, onSave }) => {
+export const PromoForm = ({ hasTill = true, initial, data, busy, problem, onClose, onSave }) => {
     const [values, setValues] = useState(initial)
     const products = data?.products || []
     const set = (key) => (e) => setValues((v) => ({ ...v, [key]: e.target.value }))
@@ -568,11 +575,11 @@ export const PromoForm = ({ initial, data, busy, problem, onClose, onSave }) => 
                 <Field label='Days' hint='None ticked means every day.' wide>
                     <Ticks options={DAY_WORDS.map((d, i) => [i, d])} chosen={values.days} onChange={(days) => setValues((v) => ({ ...v, days }))} />
                 </Field>
-                <Field label='Sales points' hint='None ticked means every till, and every place a Sales document line is sold from.' wide>
+                <Field label='Sales points' hint={hasTill ? 'None ticked means every till, and every place a Sales document line is sold from.' : 'None ticked means every place a Sales document line is sold from.'} wide>
                     <Ticks options={(data?.salesPoints || []).map((name) => [name, name])} chosen={values.salesPoints} onChange={(salesPoints) => setValues((v) => ({ ...v, salesPoints }))} empty='No sales locations are set up in Settings, General Config, Warehouses.' />
                 </Field>
                 <Field label='Runs on' hint='On Sales documents the discount goes on the line, worked out at the document date.' wide>
-                    <Ticks options={Object.entries(CHANNEL_WORDS)} chosen={values.channels} onChange={(channels) => setValues((v) => ({ ...v, channels }))} />
+                    <Ticks options={channelsFor(hasTill, values.channels)} chosen={values.channels} onChange={(channels) => setValues((v) => ({ ...v, channels }))} />
                 </Field>
             </div>
         </Dialog>

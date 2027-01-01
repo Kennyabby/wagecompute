@@ -27,9 +27,12 @@ export const useStaffDebt = () => {
     const { settings, centralCompany, enabledModules, companyRecord } = useContext(ContextProvider) || {}
     const on = staffDebtOn(settings)
     const held = companyRecord?.permissions || []
+    const fit = fitsIndustry(centralCompany, enabledModules)
     return {
         on,
-        shown: on && fitsIndustry(centralCompany, enabledModules).part('staffDebt'),
+        shown: on && fit.part('staffDebt'),
+        // Only a place with rooms has guests to leave something unpaid.
+        unpaidLabel: fit.part('sales:accommodations') ? 'Left unpaid by guests' : 'Left unpaid',
         chosenBy: saved(settings)?.chosenBy === 'manager' ? 'manager' : 'ending',
         mayChoose: companyRecord?.status === 'admin' || ['all', 'manage_session_manager', 'edit_ended_sessions'].some((name) => held.includes(name)),
     }

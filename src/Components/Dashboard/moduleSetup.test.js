@@ -17,3 +17,11 @@ describe('accommodation setup', () => {
         Object.values(EMPTY_LIST_STEPS).forEach((step) => expect(step).toMatch(/Settings, Accounting Links, press Refresh Links and Save Links/))
     })
 })
+
+it('a shop is not asked to link rentals or rooms', () => {
+    const fit = { part: (name) => !['link:rentals', 'link:accommodations'].includes(name) }
+    const missing = (options) => getLedgerSetupStatus('dashboard', linked({}), chart, options).ledgerMissing.join(' ')
+    expect(missing({ fit })).not.toMatch(/Rental|Accommodation/)
+    expect(missing({ fit })).toMatch(/Inventory asset/)
+    expect(missing({})).toMatch(/Rental revenue/)
+})

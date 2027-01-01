@@ -15,7 +15,7 @@ const blank = (places) => ({
 
 const asText = (value) => (value === undefined || value === null ? '' : String(value))
 
-const ProductForm = ({ start, snap, vendors, busy, problem, onSave, onAddVendor, onImage, onRemoveImage, onClose }) => {
+const ProductForm = ({ fit, start, snap, vendors, busy, problem, onSave, onAddVendor, onImage, onRemoveImage, onClose }) => {
     const places = snap.places || []
     const [form, setForm] = useState(() => {
         if (!start) return blank(places)
@@ -81,8 +81,8 @@ const ProductForm = ({ start, snap, vendors, busy, problem, onSave, onAddVendor,
             <h3 className='ux-section inv-gap'>Prices</h3>
             <div className='inv-fields'>
                 <Field label='Sales price'><input type='number' min='0' step='any' inputMode='decimal' value={twoDp(form.salesPrice)} onChange={set('salesPrice')} /></Field>
-                <Field label='VIP price' hint='Leave blank if there is none.'><input type='number' min='0' step='any' inputMode='decimal' value={twoDp(form.vipPrice)} onChange={set('vipPrice')} /></Field>
-                <Field label='Short rest price' hint='For accommodation, if used.'><input type='number' min='0' step='any' inputMode='decimal' value={twoDp(form.shortRestPrice)} onChange={set('shortRestPrice')} /></Field>
+                {fit.part('product:vip') || Number(form.vipPrice) > 0 ? <Field label='VIP price' hint='Leave blank if there is none.'><input type='number' min='0' step='any' inputMode='decimal' value={twoDp(form.vipPrice)} onChange={set('vipPrice')} /></Field> : null}
+                {fit.part('product:shortRest') || Number(form.shortRestPrice) > 0 ? <Field label='Short rest price' hint='For accommodation, if used.'><input type='number' min='0' step='any' inputMode='decimal' value={twoDp(form.shortRestPrice)} onChange={set('shortRestPrice')} /></Field> : null}
                 <Field label='Cost price' hint={stocked ? 'Worked out from purchase receipts. Open the product and press its cost to see how.' : 'The cost of opening stock. Purchases replace it.'}>
                     {stocked ? <input value={money(start.costPrice)} disabled readOnly /> : <input type='number' min='0' step='any' inputMode='decimal' value={twoDp(form.costPrice)} onChange={set('costPrice')} />}
                 </Field>

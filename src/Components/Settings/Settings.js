@@ -1311,7 +1311,7 @@ const Settings = () => {
                 } else {
                     // Nothing is sent without a mode picked; this used to leave
                     // "Saving..." on screen with nothing saved.
-                    setSaveStatus('Pick Shop or Restaurant on the left first, then save.')
+                    setSaveStatus('Open a POS mode in the list first, then save.')
                     setTimeout(() => setSaveStatus(''), 4000)
                 }
                 break

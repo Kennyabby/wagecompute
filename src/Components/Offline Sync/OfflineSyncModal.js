@@ -34,7 +34,7 @@ const summaryOf = (change) => {
   const p = change.payload || {};
   if (change.entityType === 'order') return `Order ${p.orderNumber || ''}${p.status ? `, ${p.status}` : ''}`;
   if (change.entityType === 'session') return `Session started ${when(p.start)}`;
-  if (change.entityType === 'table') return `Table ${p.name || p.i_d || ''}`;
+  if (change.entityType === 'table') return /^(table|shop|till)/i.test(p.name || '') ? p.name : `Table ${p.name || p.i_d || ''}`;
   return change.clientId || '';
 };
 

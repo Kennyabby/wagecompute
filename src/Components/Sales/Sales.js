@@ -351,7 +351,9 @@ const Sales = () => {
 
     const [postingRecovery, setPostingRecovery] = useState(false)
     // Which tab is shown, and which record panel is open over it.
-    const [view, setView] = useKept('view', 'sales')
+    // A business with no till sells on quotes, orders and invoices, so the page opens there.
+    const hasTill = fitsIndustry(centralCompany, enabledModules).part('till')
+    const [view, setView] = useKept('view', hasTill ? 'sales' : 'documents')
     const [panel, setPanel] = useState(null)
     const [query, setQuery] = useKept('query', '')
     const [sorts, setSorts] = useKept('sorts', {})
@@ -3607,9 +3609,11 @@ const Sales = () => {
     // A tab outside the industry stays while it holds records, so nothing
     // posted before is out of reach.
     const fit = fitsIndustry(centralCompany, enabledModules)
+    // Only a place that serves food has a kitchen to share the takings with.
+    const hasKitchen = fit.part('sales:kitchen')
     // Days with a debt on them, in a workspace whose industry has no till.
     const recoveryKept = (sales || []).some((sale) => Number(sale.totalDebt || 0) + Number(sale.totalShortage || 0) > 0)
-    const tabKeys = ['sales', ...(fit.part('sales:rentals') || rentals?.length || salesOpts === 'rentals' ? ['rentals'] : []), ...(staffDebt.on && (staffDebt.shown || recoveryKept || salesOpts === 'recovery') ? ['recovery'] : []), ...(mayDocs ? ['documents'] : []), 'reports']
+    const tabKeys = [...(mayDocs && !hasTill ? ['documents'] : []), 'sales', ...(fit.part('sales:rentals') || rentals?.length || salesOpts === 'rentals' ? ['rentals'] : []), ...(staffDebt.on && (staffDebt.shown || recoveryKept || salesOpts === 'recovery') ? ['recovery'] : []), ...(mayDocs && hasTill ? ['documents'] : []), 'reports']
     const changeView = (key) => {
         setView(key)
         if (['sales', 'rentals', 'recovery'].includes(key) && key !== salesOpts) {
@@ -4017,7 +4021,7 @@ const Sales = () => {
             else if (curSale === null) netTotal -= Number(field.debt)
             else netTotal -= (Number(field.debt) - Number(field.unAccountedSales || 0))
         }
-        if (!isView && !field.isAccommodation && !field.isSession && !field.isKitchen) {
+        if (!isView && !field.isAccommodation && !field.isSession && !field.isKitchen && hasKitchen) {
             field.isSplit = true
         }
         const typed = !field.isAccommodation && !field.isSession && !field.isKitchen
@@ -4113,7 +4117,11 @@ const Sales = () => {
         )
     })
 
+    // What the day's sales come in from without being typed.
+    const cameFrom = [fit.part('dash:pos') ? 'the POS sessions' : '', fit.part('sales:accommodations') ? 'accommodation' : ''].filter(Boolean).join(' and ')
+
     const salesPanel = () => {
+        const readyToAdd = !!(addEmployeeId && addTotalSales && (addKitchenEmployeeId || !hasKitchen))
         const figures = curSale ? saleFigures(curSale, reconShortageByDate[curSale.postingDate]) : null
         const hasProducts = curSale && productsRefOf(curSale)
         const productRequest = curSale?.approval
@@ -4139,7 +4147,7 @@ const Sales = () => {
                 wide
                 className='salesx-panel'
                 title={curSale ? (saleEmployee && !curSale._id ? `Sales by ${who(saleEmployee)}` : `Sales day ${getDate(curSale.postingDate)}`) : curApproval ? `Sales for ${getDate(curApproval.postingDate)}` : 'Post a sales day'}
-                subtitle={curSale ? `${countOf(figures.entries, 'sale', 'sales')}${curSale.autoPosted ? ', posted automatically' : ''}` : curApproval ? 'A request to post sales' : 'Sales from the POS sessions and accommodation for the day come in by themselves. Add anyone else who sold.'}
+                subtitle={curSale ? `${countOf(figures.entries, 'sale', 'sales')}${curSale.autoPosted ? ', posted automatically' : ''}` : curApproval ? 'A request to post sales' : `${cameFrom ? `Sales from ${cameFrom} for the day come in by themselves. Add anyone else who sold.` : 'Add each person who sold, with their total for the day.'}`}
                 footer={footer}
                 onClose={closePanel}
             >
@@ -4169,30 +4177,30 @@ const Sales = () => {
                     {!isView && !curApproval && fields.length ? <Button variant='quiet' onClick={clearSalesDay}>Clear and start again</Button> : null}
                 </div>
                 {!isView ? (
-                    <Card title='Add someone who sold' description='Choose the kitchen person and the sales person, and their total sales without the kitchen.'>
+                    <Card title='Add someone who sold' description={hasKitchen ? 'Choose the kitchen person and the sales person, and their total sales without the kitchen.' : 'Choose the sales person and enter their total sales.'}>
                         <div className='sx-fields'>
-                            <Field label='Kitchen person'>
+                            {hasKitchen ? <Field label='Kitchen person'>
                                 <select name='kitchenEmployeeId' value={addKitchenEmployeeId} onChange={(e) => setAddKitchenEmployeeId(e.target.value)}>
                                     <option value=''>Choose the kitchen person</option>
                                     {employeeChoices(true).map(personOption)}
                                 </select>
-                            </Field>
+                            </Field> : null}
                             <Field label='Sales person'>
                                 <select name='employeeId' value={addEmployeeId} onChange={(e) => setAddEmployeeId(e.target.value)}>
                                     <option value=''>Choose the sales person</option>
                                     {employeeChoices(false).map(personOption)}
                                 </select>
                             </Field>
-                            <Field label='Total sales, kitchen left out'>
+                            <Field label={hasKitchen ? 'Total sales, kitchen left out' : 'Total sales'}>
                                 <input name='totalSales' type='number' value={twoDp(addTotalSales)} onChange={(e) => setAddTotalSales(e.target.value)} />
                             </Field>
                             {staffDebt.on ? <div className='sx-inline'><Check label='For sales debt' name='isDebtSales' checked={isDebtSales} onChange={(e) => setIsDebtSales(e.target.checked)} /></div> : null}
                         </div>
                         <Button
-                            disabled={!(addEmployeeId && addTotalSales && addKitchenEmployeeId)}
-                            title={addEmployeeId && addTotalSales && addKitchenEmployeeId ? undefined : 'Choose both people and enter the total first'}
+                            disabled={!readyToAdd}
+                            title={readyToAdd ? undefined : (hasKitchen ? 'Choose both people and enter the total first' : 'Choose the sales person and enter the total first')}
                             onClick={() => {
-                                if (addEmployeeId && addKitchenEmployeeId && addTotalSales) {
+                                if (readyToAdd) {
                                     const newField = { ...defaultFields, employeeId: addEmployeeId, kitchenEmployeeId: addKitchenEmployeeId, totalSales: addTotalSales, isDebtSales }
                                     setFields((all) => [newField, ...all])
                                     setAddEmployeeId('')
@@ -4597,7 +4605,7 @@ const Sales = () => {
                 actions={(
                     <>
                         {glLocation.state?.from && new URLSearchParams(glLocation.search).get('openGlSource') ? <Button onClick={() => window.history.back()}><IoArrowBack /> Back to {glLocation.state.from}</Button> : null}
-                        <Button onClick={handleSyncOfflineSales} disabled={isSyncing} title='Send sales saved on this device while it was offline'><IoCloudUploadOutline /> {isSyncing ? 'Sending...' : 'Send offline sales'}</Button>
+                        {hasTill ? <Button onClick={handleSyncOfflineSales} disabled={isSyncing} title='Send sales saved on this device while it was offline'><IoCloudUploadOutline /> {isSyncing ? 'Sending...' : 'Send offline sales'}</Button> : null}
                         {listing && mayReport ? <Button disabled={!shownRows.length} onClick={() => setExporting(true)}><IoDownloadOutline /> Export</Button> : null}
                         {view === 'sales' && mayReport ? <Button onClick={() => { calculateReportSales(); if (saleTo && saleFrom) setShowReport(true) }}><IoDocumentTextOutline /> Print sales report</Button> : null}
                         {newButton || null}

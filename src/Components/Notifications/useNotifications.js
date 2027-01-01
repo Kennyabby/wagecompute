@@ -4,6 +4,7 @@ import { loadPendingChanges } from '../../Resources/offlineDb'
 import { localDate } from '../../Resources/businessDay'
 import { canSeeBacklog } from '../../Resources/viewWindow'
 import { readLowStock } from '../../Resources/lowStock'
+import { fitsIndustry } from '../Shared/industryFit'
 import { getLedgerSetupStatus } from '../Dashboard/moduleSetup'
 import { approvalEntries, isUnread, partnerEntries, salesEntries, stayEntries, stockEntries, systemEntries, tidyRead, unpostedDays } from './notificationRules'
 
@@ -25,7 +26,7 @@ const keep = (key, value) => { try { window.localStorage.setItem(key, JSON.strin
  */
 const useNotifications = () => {
     const {
-        fetchServer, server, company, companyRecord, enabledModules, approvals, canApproveSection, approvalWaitsForMe, products, settings, chartOfAccounts,
+        fetchServer, server, company, companyRecord, centralCompany, enabledModules, approvals, canApproveSection, approvalWaitsForMe, products, settings, chartOfAccounts,
         settingsLoadState, chartOfAccountsLoadState, lastActiveSessions, sessionManagers, sessionManagerRequired, getSessionEnd, getSessionStart,
         getEmployeeName, employees, profiles, subscriptionState, allowBacklogs,
     } = useContext(ContextProvider)
@@ -135,6 +136,7 @@ const useNotifications = () => {
         const setup = isAdmin ? list(enabledModules).map((page) => getLedgerSetupStatus(page, settings, chartOfAccounts, {
             settingsLoaded: settingsLoadState?.loaded || settings?.length > 0,
             chartLoaded: chartOfAccountsLoadState?.loaded || chartOfAccounts?.length > 0,
+            fit: fitsIndustry(centralCompany, enabledModules),
         })).filter((status) => !status.ready && !status.checking).map((status) => status.title) : []
         const stockPage = opens('inventory') ? { to: '/inventory' } : opens('purchase') ? { to: '/purchase' } : {}
         return [
@@ -151,7 +153,7 @@ const useNotifications = () => {
         ]
         // The helpers from the app are remade on every render; what they read is listed.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [me, names, approvals, settings, chartOfAccounts, settingsLoadState, chartOfAccountsLoadState, products, asked, lastActiveSessions, sessionManagers, sessionManagerRequired, subscriptionState, companyRecord, events, opens, isAdmin, held, modules, checkedAt])
+    }, [me, names, approvals, settings, chartOfAccounts, settingsLoadState, chartOfAccountsLoadState, products, asked, lastActiveSessions, sessionManagers, sessionManagerRequired, subscriptionState, companyRecord, events, opens, isAdmin, held, modules, centralCompany, checkedAt])
 
     // ---- Read marks ----
     const readKey = `notifications-read:${company}:${me}`

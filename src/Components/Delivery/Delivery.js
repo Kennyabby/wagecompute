@@ -8,6 +8,7 @@ import {
 import ContextProvider from '../../Resources/ContextProvider';
 import { Button, Card, Dialog, Empty, Field, Loading, Notice, Paged, SearchBox, SectionHead, Stat, Tabs, Tag } from '../Shared/ui/kit';
 import TableBoard from '../PointOfSales/parts/TableBoard';
+import { fitsIndustry } from '../Shared/industryFit';
 import QtyPad from '../PointOfSales/parts/QtyPad';
 import SessionBanner, { dayClockText, runningFor } from '../PointOfSales/parts/SessionBanner';
 import '../PointOfSales/parts/posParts.css';
@@ -38,7 +39,17 @@ import { confirmAction } from '../../Resources/confirmAction'
 import { sellsNow, soldFrom } from '../../Resources/locations'
 import { twoDp } from '../../Resources/twoDp';
 
+// What the till calls the places orders come from. A shop has tills where a
+// restaurant has tables. A workspace without an industry reads as it always has.
+const usePlaceWord = () => {
+    const { posSettings, centralCompany, enabledModules } = useContext(ContextProvider)
+    const mode = posSettings?.posSettings?.find((setting) => setting.active)
+    const noun = fitsIndustry(centralCompany, enabledModules).chosen && mode?.type !== 'restaurant' ? 'till' : 'table'
+    return { noun, Noun: noun === 'till' ? 'Till' : 'Table' }
+}
+
 const Delivery = () => {
+    const { noun, Noun } = usePlaceWord()
     // =========================================
     // 1. Context and State Management
     // =========================================
@@ -1096,6 +1107,8 @@ const Delivery = () => {
     }
 
     const handleTableSelect = async (table) => {
+        // No session yet: ask for one, since an order belongs to a session.
+        if (table && !loadSession && !startSession && !curSession?.i_d) { setStartSession(true); return }
         if (!loadSession && !startSession && !endSession) {
             if (
                 table.status !== 'available' &&
@@ -1103,7 +1116,7 @@ const Delivery = () => {
                     !companyRecord?.permissions.includes('access_delivery_sessions'))
             ) {
                 setAlertState('error');
-                setAlert(`Table ${table.name} is not available. Still in use!`);
+                setAlert(`${Noun} ${table.name} is not available. Still in use!`);
                 setAlertTimeout(2000);
                 return;
             }
@@ -1989,10 +2002,10 @@ const Delivery = () => {
                                     title: `${shortOrders.size} order${shortOrders.size === 1 ? '' : 's'} not fully delivered`,
                                     message: 'The amount on each is what is still to be delivered.',
                                     lists: [{ title: 'Orders to deliver', lines: orderLines([...shortOrders.values()], nameOf) }],
-                                    next: 'To clear one, close the End Session box and deliver it from the tables.',
+                                    next: `To clear one, close the End Session box and deliver it from the ${noun}s.`,
                                 })}>View the orders</Button>}
                             >
-                                These make up the shortage above. To clear it, cancel this and deliver them from the tables.
+                                These make up the shortage above. To clear it, cancel this and deliver them from the {noun}s.
                             </Notice>
                         ) : <p className='ux-note'>Everything ordered at this person's sales posts has been delivered.</p>}
                     </Dialog>
@@ -2140,11 +2153,11 @@ const Delivery = () => {
                         description={`${currentOrder.orderNumber ? `Order #${currentOrder.orderNumber}, ` : ''}${deliveryText}. ${placeName(wrh)}, delivered by ${selfName}.`}
                         actions={(
                             <>
-                                <Button disabled={placingOrder} onClick={leaveOrderScreen}><IoArrowBack /> Back to tables</Button>
-                                <Button iconOnly aria-label='Previous table' title='Previous table' onClick={() => switchTable({ target: { name: 'prevTable' } })}><IoChevronBack /></Button>
-                                <Button iconOnly aria-label='Next table' title='Next table' onClick={() => switchTable({ target: { name: 'nextTable' } })}><IoChevronForward /></Button>
+                                <Button disabled={placingOrder} onClick={leaveOrderScreen}><IoArrowBack /> Back to {noun}s</Button>
+                                <Button iconOnly aria-label={`Previous ${noun}`} title={`Previous ${noun}`} onClick={() => switchTable({ target: { name: 'prevTable' } })}><IoChevronBack /></Button>
+                                <Button iconOnly aria-label={`Next ${noun}`} title={`Next ${noun}`} onClick={() => switchTable({ target: { name: 'nextTable' } })}><IoChevronForward /></Button>
                                 {(companyRecord?.status === 'admin' || companyRecord?.permissions.includes('place_multiple_deliveries')) && (
-                                    <Button disabled={placingOrder} onClick={() => postAllDeliveries()} title='Delivers what is left on every order at this table'>
+                                    <Button disabled={placingOrder} onClick={() => postAllDeliveries()} title={`Delivers what is left on every order at this ${noun}`}>
                                         <IoCheckmarkDoneOutline /> Deliver every order here
                                     </Button>
                                 )}
@@ -2153,7 +2166,7 @@ const Delivery = () => {
                     />
                     {renderSessionNotices(true)}
                     <div className='till-work'>
-                        <Card title='Orders at this table' description='Pick an order to deliver what is left on it.' flush>
+                        <Card title={`Orders at this ${noun}`} description='Pick an order to deliver what is left on it.' flush>
                             <OrdersModal
                                 tableOrders={tableOrders}
                                 handleOrderSelect={handleOrderSelect}
@@ -2202,7 +2215,7 @@ const Delivery = () => {
                                     }) : (
                                         <Empty title={currentOrder.status === 'new' ? 'Pick an order' : 'Nothing left to deliver here'}>
                                             {currentOrder.status === 'new'
-                                                ? 'Pick one from the orders at this table to see what is left to deliver.'
+                                                ? `Pick one from the orders at this ${noun} to see what is left to deliver.`
                                                 : `Every item from ${placeName(wrh)} on this order has been delivered, or was left out. Pick the order again to bring back an item you left out.`}
                                         </Empty>
                                     )}
@@ -2305,21 +2318,21 @@ const Delivery = () => {
                 ) : null}
                 <div className='ux-stats'>
                     <Stat
-                        label='Tables waiting'
+                        label={`${Noun}s waiting`}
                         value={board.length ? `${count('deliver')} of ${board.length}` : '-'}
                         tone={count('deliver') ? 'warn' : ''}
                         note={count('deliver') ? 'Have items to deliver' : 'Nothing waiting'}
                         onOpen={count('deliver') ? showTables('deliver') : undefined}
-                        openLabel='Show the tables waiting for delivery'
+                        openLabel={`Show the ${noun}s waiting for delivery`}
                     />
-                    <Stat label='Orders to deliver' value={ordersWaiting || 'None'} note={`From ${placeName(wrh) || 'this sales post'}`} onOpen={count('deliver') ? showTables('deliver') : undefined} openLabel='Show the tables waiting for delivery' />
+                    <Stat label='Orders to deliver' value={ordersWaiting || 'None'} note={`From ${placeName(wrh) || 'this sales post'}`} onOpen={count('deliver') ? showTables('deliver') : undefined} openLabel={`Show the ${noun}s waiting for delivery`} />
                     <Stat label='Items to deliver' value={itemsWaiting ? itemsWaiting.toLocaleString(undefined, { maximumFractionDigits: 2 }) : 'None'} note='Ordered, not yet given' />
                     <Stat label='This device' value={isLive ? 'Online' : 'Offline'} tone={isLive ? '' : 'bad'} note={isLive ? (sessionEnded ? 'Your session has ended' : 'Live session') : 'Not connected'} />
                 </div>
                 <Card
                     className='till-board-card'
-                    title='Tables'
-                    description='Open a table to deliver what was ordered there.'
+                    title={`${Noun}s`}
+                    description={`Open a ${noun} to deliver what was ordered there.`}
                     actions={(
                         <>
                             <Tag tone={!isLive ? 'bad' : sessionEnded ? 'warn' : 'good'}>{!isLive ? 'Offline' : sessionEnded ? 'Session ended' : 'Live session'}</Tag>
@@ -2339,10 +2352,10 @@ const Delivery = () => {
                         tables={shown}
                         onOpen={(t) => handleTableSelect(t.table)}
                         money={money}
-                        emptyTitle={board.length ? `No tables are ${{ deliver: 'waiting for delivery', free: 'clear', taken: 'in use by others' }[tableShow] || 'here'}` : 'No tables yet'}
+                        emptyTitle={board.length ? `No ${noun}s are ${{ deliver: 'waiting for delivery', free: 'clear', taken: 'in use by others' }[tableShow] || 'here'}` : `No ${noun}s yet`}
                         emptyText={board.length
-                            ? <Button small onClick={() => setTableShow('all')}>Show every table</Button>
-                            : (places.length ? 'Set the number of tables in POS settings.' : 'You have no sales post to deliver from. Ask an admin to give you access to one, or to start a session for you.')}
+                            ? <Button small onClick={() => setTableShow('all')}>Show every {noun}</Button>
+                            : (places.length ? `Set the number of ${noun}s in POS settings.` : 'You have no sales post to deliver from. Ask an admin to give you access to one, or to start a session for you.')}
                     />
                 </Card>
             </>
@@ -2369,18 +2382,18 @@ const Delivery = () => {
     // which would be a new one on every render and drop focus after each letter.
     const renderTableModal = () => (
         <Dialog
-            title='Add a table'
+            title={`Add a ${noun}`}
             onClose={() => setShowNewTableModal(false)}
             onSubmit={handleCreateTable}
             footer={(
                 <>
                     <Button onClick={() => setShowNewTableModal(false)}>Cancel</Button>
-                    <Button variant='primary' type='submit'>Add the table</Button>
+                    <Button variant='primary' type='submit'>Add the {noun}</Button>
                 </>
             )}
         >
             <div className='till-fields'>
-                <Field label='Table name'>
+                <Field label={`${Noun} name`}>
                     <input type="text" value={newTableData.name} onChange={(e) => setNewTableData({ ...newTableData, name: e.target.value })} />
                 </Field>
                 <Field label='Seats'>
@@ -2482,6 +2495,7 @@ const OrdersModal = ({ tableOrders, wrh, wrhCategories, handleOrderSelect,
     tables, currentOrder, setCurrentOrder, curSession, employees,
     updateInventory, cancelling, setCancelling
 }) => {
+    const { noun, Noun } = usePlaceWord()
     const {
         companyRecord,
         fetchServer,
@@ -2726,7 +2740,7 @@ const OrdersModal = ({ tableOrders, wrh, wrhCategories, handleOrderSelect,
                                         <button type='button' className='till-order-open' aria-current={picked ? 'true' : undefined} onClick={() => handleOrderSelect(order)} aria-label={`Open order #${order.orderNumber}`}>
                                             <strong>Order #{order.orderNumber}</strong>
                                             <span className='till-order-amt'>{`${deliveredQuantity.toLocaleString(undefined, { maximumFractionDigits: 2 })} of ${totalItems.toLocaleString(undefined, { maximumFractionDigits: 2 })} delivered`}</span>
-                                            <span>{order.tableName || `Table ${order.tableId}`}</span>
+                                            <span>{order.tableName || `${Noun} ${order.tableId}`}</span>
                                             <span className='till-order-tags'>
                                                 <Tag tone={order.delivery === 'completed' ? 'good' : order.delivery === 'pending' ? 'warn' : ''}>Delivery {order.delivery || 'not started'}</Tag>
                                                 <Tag tone={payTone}>{payText}</Tag>
@@ -2749,7 +2763,7 @@ const OrdersModal = ({ tableOrders, wrh, wrhCategories, handleOrderSelect,
             ) : tableOrders?.length ? (
                 <Empty title='No orders match'><Button small onClick={() => { setKind('all'); setQuery('') }}>Show every order</Button></Empty>
             ) : (
-                <Empty title='No orders at this table yet'>Orders placed on POS for this table in this session show here.</Empty>
+                <Empty title={`No orders at this ${noun} yet`}>Orders placed on POS for this {noun} in this session show here.</Empty>
             )}
         </div>
     );
@@ -2763,6 +2777,7 @@ const DeliveryDashboard = ({
     setAlertState, setAlert, setAlertTimeout, tables, mergeAndPersistOrders, mergeAndPersistSessions, say, nameOf,
     fetchSessionsByRange, fetchOrdersByRange,
 }) => {
+    const { noun } = usePlaceWord()
     const { fetchServer, server, company } = useContext(ContextProvider)
     const navigateTo = useNavigate()
     const [pendingSessions, setPendingSessions] = useState([])
@@ -2953,7 +2968,7 @@ const DeliveryDashboard = ({
                                 setViewSessions(false)
                             }}
                         >
-                            <IoArrowBack /> Back to the tables
+                            <IoArrowBack /> Back to the {noun}s
                         </Button>}
                         {mayCount && <Button onClick={() => navigateTo('/inventory?tab=reconcile&view=count', { state: { from: 'Delivery' } })} title='Counting stock moved to Inventory, Reconciliation'>
                             <IoClipboardOutline /> Count stock in Inventory

@@ -260,7 +260,7 @@ const ReconcileStock = ({ standalone = false }) => {
                             )}</Paged>
                         ) : <Empty>{rows.length ? 'No product matches the search.' : `No product with a sales price is sold at ${place}${category ? ' in that category' : ''}.`}</Empty>}
                     </Card>
-                    <p className='ux-note'>Counts are entered in each product's sales unit. Once saved, the differences are worked out against the records at the end of {showDate(date)} and reviewed in Delivery, Review Reconciliations.</p>
+                    <p className='ux-note'>Counts are entered in each product's sales unit. Once saved, the differences are worked out against the records at the end of {showDate(date)} and reviewed in Inventory, Reconciliation.</p>
                 </>
             )}
         </>

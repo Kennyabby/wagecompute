@@ -130,7 +130,7 @@ const SessionManagerReconcile = ({ manager, onApproved, onClose, say, nameOf }) 
                 {staffDebt.on ? <span>{`Debts ₦${totals.debts.toLocaleString()} · Shortages ₦${totals.shortages.toLocaleString()}`}</span> : null}
                 {staffDebt.on ? <span>{`Of those, recovered ₦${totals.recovered.toLocaleString()}, remaining ₦${totals.remaining.toLocaleString()}`}</span> : null}
                 {!staffDebt.on || totals.shortfall ? <span>{`Short, put to accounts ₦${totals.shortfall.toLocaleString()}`}</span> : null}
-                {!staffDebt.on && totals.debts ? <span>{`Left unpaid by guests ₦${totals.debts.toLocaleString()}`}</span> : null}
+                {!staffDebt.on && totals.debts ? <span>{`${staffDebt.unpaidLabel} ₦${totals.debts.toLocaleString()}`}</span> : null}
             </div>
             <label className='sm-reconcile-note'>
                 <span>Note (optional, shown to everyone on a decline)</span>

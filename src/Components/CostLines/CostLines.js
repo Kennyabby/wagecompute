@@ -13,6 +13,12 @@ import CostReports from './CostReports'
  * (wageserver CostLines/costLines.js).
  */
 const titled = (l) => (l.code ? `${l.name} (${l.code})` : l.name)
+// What each kind of business usually splits its money by.
+const EXAMPLES = {
+    education: 'Class, Programme or Campus', healthcare: 'Ward, Unit or Programme', nonprofit: 'Grant, Fund or Programme', construction: 'Site, Project or Phase', 'professional-services': 'Project, Team or Client',
+    manufacturing: 'Production line, Product range or Department', logistics: 'Route, Truck or Depot', agriculture: 'Field, Pen or Season', hospitality: 'Department, Floor or Event', restaurants: 'Branch, Event or Department',
+    retail: 'Branch, Product line or Department', pharmacy: 'Branch, Product line or Department', distribution: 'Route, Depot or Product line', fuel: 'Station, Fleet account or Department',
+}
 const NEEDED = { none: 'Never', expenses: 'Every expense and cost account', accounts: 'Chosen accounts' }
 
 const useSave = (page, path, onDone) => {
@@ -36,8 +42,8 @@ const TypeForm = ({ type, data, page, onClose, onDone }) => {
         <Dialog wide title={type ? `Change ${type.name}` : 'Add a type'} onClose={onClose} onSubmit={() => save({ ...(type ? { id: type._id } : {}), ...form, accounts: form.accounts.map(Number) })} footer={<><Button onClick={onClose}>Cancel</Button><Button type='submit' variant='primary' disabled={busy || !form.name.trim()}>{busy ? 'Saving...' : 'Save the type'}</Button></>}>
             <Problem>{problem}</Problem>
             <div className='mp-form'>
-                <Field label='Name' hint='Project, Site, Fund, Grant, Class or Ward, for example.'><input required maxLength={40} value={form.name} onChange={(e) => set({ name: e.target.value })} /></Field>
-                <Field label='It has to be chosen on' hint='Records people write are refused without it. Till sales and other postings the system makes are not held up.'>
+                <Field label='Name' hint={`${EXAMPLES[page.industry] || 'Project, Site, Fund, Grant, Class or Ward'}, for example.`}><input required maxLength={40} value={form.name} onChange={(e) => set({ name: e.target.value })} /></Field>
+                <Field label='It has to be chosen on' hint='Records people write are refused without it. Postings the system makes by itself are not held up.'>
                     <select value={form.requiredOn} onChange={(e) => set({ requiredOn: e.target.value })}>{Object.entries(NEEDED).map(([key, words]) => <option key={key} value={key}>{key === 'none' ? 'Nothing, it is optional' : words}</option>)}</select>
                 </Field>
                 {form.requiredOn === 'accounts' ? <PickMany label='Accounts that need it' all='Choose accounts' options={data.accounts.map((a) => [String(a.code), `${a.name} (${a.code})`])} value={form.accounts} onChange={(accounts) => set({ accounts })} /> : null}

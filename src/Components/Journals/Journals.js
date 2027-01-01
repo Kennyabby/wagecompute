@@ -18,6 +18,7 @@ import { useAskedFor, useKept, useModuleLink, withPlace } from '../Shared/ui/pla
 import { SortHeading } from '../Shared/lists/sorting'
 import { twoDp } from '../../Resources/twoDp'
 import { canSeeBacklog, currentDayWindow } from '../../Resources/viewWindow'
+import { fitsIndustry } from '../Shared/industryFit'
 import { CostLinePicker, useCostLines } from '../Shared/costLines'
 import { GL_SOURCE_ROUTE_MAP, glSourceParams } from '../Shared/glSource'
 import { usePrefill } from '../Shared/Guide/prefill'
@@ -62,6 +63,8 @@ const Journals = () => {
         chartOfAccounts, getChartOfAccounts, storePath,
         employees, profiles, enabledModules, allowBacklogs, getSessionStart,
     } = useContext(ContextProvider)
+    const fit = fitsIndustry(centralCompany, enabledModules)
+    const [stays, lets] = [fit.part('link:accommodations'), fit.part('link:rentals')]
 
     useEffect(() => {
         storePath('journals')
@@ -2781,10 +2784,10 @@ const Journals = () => {
                     {mappingList('Expense categories', modules.expenses?.categoryMappings || [], (index, value) => updateMappingListField('expenses', 'categoryMappings', index, 'accountCode', value))}
                     {group('Sales and recovery', [['sales', 'productRevenueAccount', 'Product revenue'], ['sales', 'serviceRevenueAccount', 'Service revenue'], ['sales', 'employeeReceivableAccount', 'Employee receivable'], ['sales', 'salaryPayableAccount', 'Salary payable']])}
                     {mappingList('Sales points', modules.sales?.salesPointMappings || [], (index, value) => updateMappingListField('sales', 'salesPointMappings', index, 'revenueAccount', value), 'revenueAccount')}
-                    {group('Accommodation', [['accommodations', 'revenueAccount', 'Default revenue'], ['accommodations', 'receivableAccount', 'Receivable account']])}
-                    {mappingList('Accommodation rooms', modules.accommodations?.roomMappings || [], (index, value) => updateMappingListField('accommodations', 'roomMappings', index, 'revenueAccount', value), 'revenueAccount')}
-                    {group('Rentals', [['rentals', 'revenueAccount', 'Default revenue'], ['rentals', 'receivableAccount', 'Receivable account']])}
-                    {mappingList('Rental spaces', modules.rentals?.spaceMappings || [], (index, value) => updateMappingListField('rentals', 'spaceMappings', index, 'revenueAccount', value), 'revenueAccount')}
+                    {stays ? group('Accommodation', [['accommodations', 'revenueAccount', 'Default revenue'], ['accommodations', 'receivableAccount', 'Receivable account']]) : null}
+                    {stays ? mappingList('Accommodation rooms', modules.accommodations?.roomMappings || [], (index, value) => updateMappingListField('accommodations', 'roomMappings', index, 'revenueAccount', value), 'revenueAccount') : null}
+                    {lets ? group('Rentals', [['rentals', 'revenueAccount', 'Default revenue'], ['rentals', 'receivableAccount', 'Receivable account']]) : null}
+                    {lets ? mappingList('Rental spaces', modules.rentals?.spaceMappings || [], (index, value) => updateMappingListField('rentals', 'spaceMappings', index, 'revenueAccount', value), 'revenueAccount') : null}
                     {group('Payroll', [['payroll', 'salaryExpenseAccount', 'Salary expense'], ['payroll', 'salaryPayableAccount', 'Salary payable'], ['payroll', 'employeeReceivableAccount', 'Employee receivable'], ['payroll', 'penaltyIncomeAccount', 'Penalty income']])}
                     {mappingList('Payment methods', modules.paymentMethods || [], (index, value) => {
                         setAccountingMappings((prev) => {
@@ -3407,8 +3410,8 @@ const Journals = () => {
                                 <option value=''>All sources</option>
                                 <option value='__journal__'>Journal entries made by hand</option>
                                 <option value='Orders'>Orders</option>
-                                <option value='Accommodations'>Accommodations</option>
-                                <option value='Rentals'>Rentals</option>
+                                {stays ? <option value='Accommodations'>Accommodations</option> : null}
+                                {lets ? <option value='Rentals'>Rentals</option> : null}
                                 <option value='Expenses'>Expenses</option>
                                 <option value='Sales'>{staffDebt ? 'Sales (debt and recovery)' : 'Sales days'}</option>
                                 <option value='InventoryTransactions'>Inventory (purchases, production, transfers, reconciliation)</option>

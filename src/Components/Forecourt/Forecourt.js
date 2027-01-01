@@ -420,7 +420,7 @@ const Forecourt = () => {
                                         <td>{`${l.productName} (${l.productId})`}</td>
                                         <td className='is-num'>{litres(l.opening)}{l.gap ? <small className='fc-sub'>{`${litres(l.gap)} litres moved before it opened`}</small> : null}</td>
                                         <td className='is-num'>{l.closing === null ? '-' : litres(l.closing)}</td>
-                                        <td className='is-num'>{litres(l.tests.reduce((n, t) => n + t.litres, 0))}</td>
+                                        <td className='is-num'>{litres(l.tests)}</td>
                                         <td className='is-num'>{shift.status === 'open' ? '-' : litres(l.sold)}</td>
                                         <td>{l.parts.map((p, i) => <small key={i} className='fc-sub'>{shift.status === 'open' ? naira(p.price) : `${litres(p.sold)} at ${naira(p.price)}`}</small>)}</td>
                                         <td className='is-num'>{shift.status === 'open' ? '-' : naira(l.value)}</td>

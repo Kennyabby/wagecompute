@@ -2120,6 +2120,7 @@ const PointOfSales = () => {
 
     const handleTableSelect = async (table, status) => {
         if (!loadSession && !startSession && !endSession && table) {
+            if (needsSession()) return
             if (
                 table?.status !== 'available' &&
                 (companyRecord?.status !== 'admin' &&
@@ -4939,10 +4940,17 @@ const PointOfSales = () => {
     }, [allOrders, orderTables, wrh, handlerNow, curPosHandler, curSession?.start, curSession?.i_d, seesAllTables])
 
     const sessionsBusy = () => loadSession || startSession || endSession
+    // Someone with no session yet, such as an admin on a new workspace, is
+    // asked to start one. An order needs the session it belongs to.
+    const needsSession = () => {
+        if (curSession?.i_d) return false
+        setStartSession(true)
+        return true
+    }
 
     const openSale = (order) => {
         const table = orderTables.find((t) => t.i_d === order.tableId)
-        if (!table || sessionsBusy()) return
+        if (!table || sessionsBusy() || needsSession()) return
         if (table.status !== 'available' && !seesAllTables) {
             // handleTableSelect says who has it and stops there.
             handleTableSelect(table)
@@ -4953,7 +4961,7 @@ const PointOfSales = () => {
     }
 
     const newSale = () => {
-        if (sessionsBusy()) return
+        if (sessionsBusy() || needsSession()) return
         const sorted = tillView.board.map((t) => t.table)
         const table = sorted.find((t) => t.status === 'available') || (seesAllTables ? sorted[0] : null)
         if (!table) {
@@ -5977,7 +5985,7 @@ const OrdersModal = ({
                                 <button type='button' className='till-order-open' onClick={() => handleOrderSelect(order)} aria-label={`Open order #${order.orderNumber}`}>
                                     <strong>Order #{order.orderNumber}</strong>
                                     <span className='till-order-amt'>{money(order.totalSales)}</span>
-                                    <span>{order.tableName || `Table ${order.tableId}`}</span>
+                                    <span>{order.tableName || `${shop ? 'Till' : 'Table'} ${order.tableId}`}</span>
                                     <span className='till-order-tags'>
                                         <Tag tone={tone}>{statusText}</Tag>
                                         <Tag tone={order.delivery === 'completed' ? 'good' : ''}>Delivery {order.delivery || 'pending'}</Tag>
@@ -6087,7 +6095,7 @@ const POSDashboard = ({
     setAlertState, setAlert, setAlertTimeout, fetchTables, tables, wrhCategories, glDeepLink, startOnHoldMessage, managerStartMessage,
     managerFromEarlierDay, runManagerRepair, startTodayRepair, say, nameOf, unfinishedIn
 }) => {
-    const { getPendingSalesDates, fetchServer, server, company, wrhs, formatDateToDefault, settings, sessionManagerRequired, sessionManagerStopRequired, getSessionStart, allowBacklogs } = useContext(ContextProvider);
+    const { getPendingSalesDates, fetchServer, server, company, wrhs, formatDateToDefault, settings, posSettings, sessionManagerRequired, sessionManagerStopRequired, getSessionStart, allowBacklogs } = useContext(ContextProvider);
 
     const canRunSessionManager = companyRecord?.status === 'admin' || companyRecord?.permissions?.includes('manage_session_manager')
     // Admin sessions are hidden from everyone but the Super Admin. This lets
@@ -6683,7 +6691,7 @@ const POSDashboard = ({
                                 fetchTables(company)
                             }}
                         >
-                            <IoArrowBack /> Back to the tables
+                            <IoArrowBack /> {posSettings?.posSettings?.find((mode) => mode.active)?.type === 'shop' ? 'Back to the tills' : 'Back to the tables'}
                         </Button>}
                         {mayReport && <Button variant='primary' onClick={() => setShowReports(true)}><IoDocumentTextOutline /> View reports</Button>}
                     </>

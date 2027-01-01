@@ -5,7 +5,7 @@ import Forecourt from './Forecourt'
 
 jest.mock('../Inventory/useWho', () => () => (login) => login)
 
-const line = { nozzleId: 'n1', nozzleName: 'P1-A', tankId: 't1', tankName: 'Tank 1', location: 'station', productId: 'PMS', productName: 'Petrol', opening: 1000, gap: 0, closing: 1150, tests: [], parts: [{ price: 900, sold: 150 }], sold: 150, value: 135000 }
+const line = { nozzleId: 'n1', nozzleName: 'P1-A', tankId: 't1', tankName: 'Tank 1', location: 'station', productId: 'PMS', productName: 'Petrol', opening: 1000, gap: 0, closing: 1150, tests: 10, parts: [{ price: 900, sold: 150 }], sold: 150, value: 135000 }
 const base = {
     ok: true, settings: { tolerancePct: 0.5, toleranceLitres: 0 }, pumps: [{ _id: 'p1', name: 'Pump 1', active: true }],
     tanks: [{ _id: 't1', name: 'Tank 1', productId: 'PMS', productName: 'Petrol', location: 'station', capacity: 10000, table: [{ dip: 0, litres: 0 }, { dip: 100, litres: 10000 }], active: true, price: 900, bookStock: 7750, lastDip: { _id: 'd1', at: 5, day: '2026-12-31', dip: 77, litres: 7700 } }],

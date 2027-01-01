@@ -15,7 +15,7 @@ const GROUPS = [
     ['expenses', 'Expenses', 'Default expense liabilities', [['payableAccount', 'Expense Payable']]],
     ['sales', 'Sales and Recovery', 'Credit sales and employee debt', [['productRevenueAccount', 'Product Revenue'], ['serviceRevenueAccount', 'Service Revenue'], ['employeeReceivableAccount', 'Employee Receivable'], ['salaryPayableAccount', 'Salary Payable']]],
     ['corporateSales', 'Corporate Sales', 'Customer AR and invoice revenue', [['revenueAccount', 'Invoice Revenue'], ['receivableAccount', 'Customer Receivable']]],
-    ['shortages', 'Shortages', 'Where a till or a stock count that comes up short is posted while staff debt is off (Settings, Staff debt)', [['defaultAccount', 'Default Account']]],
+    ['shortages', 'Shortages', 'Where what comes up short, in cash or in stock, is posted while staff debt is off (Settings, Staff debt)', [['defaultAccount', 'Default Account']]],
     ['accommodations', 'Accommodation', 'Room revenue and receivables', [['revenueAccount', 'Default Revenue'], ['receivableAccount', 'Receivable Account']]],
     ['rentals', 'Rentals', 'Rental revenue and receivables', [['revenueAccount', 'Default Revenue'], ['receivableAccount', 'Receivable Account']]],
     ['payroll', 'Payroll', 'Attendance and salary flows', [['salaryExpenseAccount', 'Salary Expense'], ['salaryPayableAccount', 'Salary Payable'], ['employeeReceivableAccount', 'Employee Receivable']]],
@@ -37,7 +37,7 @@ const GROUPS = [
 // One row per payment method, sales point, category, room or space.
 const LISTS = [
     ['Payment Methods G/L Links', 'paymentMethods', null, 'accountCode'],
-    ['Revenue by Product Category', 'sales', 'categoryMappings', 'revenueAccount', 'Give a category an income account of its own, such as one you added to the Chart of Accounts. Till sales, invoices, recurring bills and refunds follow it. Leave it on the usual account otherwise.'],
+    ['Revenue by Product Category', 'sales', 'categoryMappings', 'revenueAccount', 'Give a category an income account of its own, such as one you added to the Chart of Accounts. Sales, invoices, recurring bills and refunds follow it. Leave it on the usual account otherwise.'],
     ['Revenue by Sales Point', 'sales', 'salesPointMappings', 'revenueAccount'],
     ['Purchase Categories', 'purchase', 'categoryMappings', 'accountCode'],
     ['Expense Categories', 'expenses', 'categoryMappings', 'accountCode'],

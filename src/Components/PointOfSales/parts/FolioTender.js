@@ -1,6 +1,7 @@
 import { useContext, useEffect, useRef, useState } from 'react'
 import ContextProvider from '../../../Resources/ContextProvider'
 import { Button, Field, Notice } from '../../Shared/ui/kit'
+import { folioWordsFor } from '../../Folios/folioWords'
 import useFleetVehicles from '../../Shared/useFleetVehicles'
 
 /**
@@ -25,7 +26,7 @@ import useFleetVehicles from '../../Shared/useFleetVehicles'
  * vehicleId, driver } or null.
  */
 const FolioTender = ({ wrh, remaining, value, onChange }) => {
-    const { server, fetchServer, company, companyRecord } = useContext(ContextProvider)
+    const { server, fetchServer, company, companyRecord, centralCompany } = useContext(ContextProvider)
     const cacheKey = `pos-folios:${company}:${companyRecord?.emailid}:${wrh}`
     const [saved, setSaved] = useState(null)
     const [open, setOpen] = useState(false)
@@ -130,7 +131,7 @@ const FolioTender = ({ wrh, remaining, value, onChange }) => {
             ) : (
                 <>
                     <Field label='Find the folio' hint={`Open folios that ${wrh || 'this till'} may charge.`}>
-                        <input type='search' autoFocus value={search} placeholder='Folio number, name or room' onChange={(e) => setSearch(e.target.value)} />
+                        <input type='search' autoFocus value={search} placeholder={centralCompany?.industryGuide?.industry ? `Folio number or ${folioWordsFor(centralCompany).find.replace(', ', ' or ')}` : 'Folio number, name or room'} onChange={(e) => setSearch(e.target.value)} />
                     </Field>
                     {problem ? <Notice tone='bad'>{problem}</Notice> : null}
                     {saved ? <Notice tone='warn'>{`Offline: the folios as they were at ${new Date(saved).toLocaleString()}. The server checks the folio and its limit again when this payment reaches it.`}</Notice> : null}

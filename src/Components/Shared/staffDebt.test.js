@@ -31,7 +31,7 @@ test('shown where something can be short: not in an industry without a till, sta
     expect(at('professional-services', ['projects', 'sales', 'expenses']).shown).toBe(false)
     // Without an industry the pages stay as they were.
     expect(at('', ['sales']).shown).toBe(true)
-    expect(at('retail', ['pos'], OFF)).toEqual({ on: false, shown: false, chosenBy: 'manager', mayChoose: false })
+    expect(at('retail', ['pos'], OFF)).toEqual({ on: false, shown: false, chosenBy: 'manager', mayChoose: false, unpaidLabel: 'Left unpaid' })
     expect(read({ settings: OFF, companyRecord: { permissions: ['manage_session_manager'] } }).mayChoose).toBe(true)
 })
 

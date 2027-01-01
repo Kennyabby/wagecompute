@@ -31,3 +31,28 @@ test('rentals are for restaurants and hotels', () => {
         expect([industry, ...['dash:rentals', 'link:rentals', 'sales:rentals'].map(of(industry).part), of(industry).permission('allow_rental_posts')]).toEqual([industry, wanted, wanted, wanted, wanted])
     }
 })
+
+test('kitchens, restaurant tills, menus and VIP prices are for places that serve food', () => {
+    const parts = ['sales:kitchen', 'pos:restaurant', 'receipts:kitchen', 'product:vip', 'product:menu']
+    const of = (industry, modules = ['pos', 'sales', 'inventory']) => parts.map(fitsIndustry({ industryGuide: { industry } }, modules).part)
+    for (const [industry, wanted] of [['restaurants', true], ['hospitality', true], ['retail', false], ['pharmacy', false], ['healthcare', false], ['general', true]]) {
+        expect([industry, ...of(industry)]).toEqual([industry, ...parts.map(() => wanted)])
+    }
+    // A shop that adds the Kitchen module has a kitchen.
+    expect(of('retail', ['pos', 'kitchen'])).toEqual(parts.map(() => true))
+})
+
+test('Order Delivery needs a till to take the orders', () => {
+    const of = (industry, modules) => fitsIndustry({ industryGuide: { industry } }, modules)
+    expect(of('distribution', ['sales', 'delivery', 'delivery-runs']).part('page:delivery')).toBe(false)
+    expect(of('distribution', ['sales', 'delivery', 'pos']).part('dash:delivery')).toBe(true)
+    expect(of('general', ['delivery']).part('page:delivery')).toBe(true)
+    expect(of('distribution', ['sales', 'delivery']).permission('access_pos_deliveries')).toBe(false)
+})
+
+test('till settings and account links need a till', () => {
+    const fit = fitsIndustry({ industryGuide: { industry: 'logistics' } }, ['delivery', 'delivery-runs', 'sales', 'inventory'])
+    for (const name of ['till', 'link:orders', 'inventory:reconcile', 'config:offlineSyncLock']) expect([name, fit.part(name)]).toEqual([name, false])
+    expect(['cancel_pos_order', 'override_pos_receipts', 'edit_pos_order'].some(fit.permission)).toBe(false)
+    expect(fit.part('staffDebt')).toBe(true)
+})

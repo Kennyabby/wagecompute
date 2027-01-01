@@ -12,7 +12,13 @@ const PurchaseReport = ({
     toDate,
     setShowReport,
 })=>{
-    const departments = ['Bar', 'Kitchen']
+    // Bar and Kitchen first, as restaurants have always had it, then whatever
+    // other departments the purchases name. They used to be the only two, so a
+    // shop's report printed empty.
+    const named = [...new Set((reportPurchases || []).map((pur) => pur.purchaseDepartment).filter(Boolean))]
+    const departments = named.length && !named.some((name) => ['Bar', 'Kitchen'].includes(name))
+        ? named.sort()
+        : ['Bar', 'Kitchen', ...named.filter((name) => !['Bar', 'Kitchen'].includes(name)).sort()]
     const targetRef = useRef(null)
     const {getDate,
         companyRecord, centralCompany,

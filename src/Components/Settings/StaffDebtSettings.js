@@ -47,7 +47,7 @@ const StaffDebtSettings = ({ isAdmin, onOpenLinks }) => {
         setAsking(standing)
     }
 
-    const head = <SectionHead title='Staff debt' description='Whether a till or a stock count that comes up short is charged to the person responsible, or put to an account you choose.' />
+    const head = <SectionHead title='Staff debt' description='Whether what comes up short, in cash or in stock, is charged to the person responsible, or put to an account you choose.' />
     if (!isAdmin) return <>{head}<Notice tone='warn' title='Admins only'>Only a workspace admin can change the staff debt setting.</Notice></>
     if (failed) return <>{head}<Card><LoadFailed onRetry={load}>{failed}</LoadFailed></Card></>
     if (!accounts) return <>{head}<Card><Loading label='Loading the staff debt setting' rows={3} /></Card></>

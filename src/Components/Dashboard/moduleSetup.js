@@ -313,7 +313,9 @@ export const getLedgerSetupStatus = (page, settings = [], chartOfAccounts = [], 
         helperGaps.push('The account links have never been saved.')
     }
 
-    ;(requirement.fields || []).forEach(([moduleName, field, label]) => {
+    // Links for a part this industry never uses, such as rentals in a shop, are not asked for.
+    const asked = (requirement.fields || []).filter(([moduleName]) => !options.fit || options.fit.part(`link:${moduleName}`))
+    asked.forEach(([moduleName, field, label]) => {
         if (!hasValidCode(modules?.[moduleName]?.[field])) {
             ledgerMissing.push(`${label} is not linked to a valid posting account.`)
             helperGaps.push(`Account link missing: ${label}.`)

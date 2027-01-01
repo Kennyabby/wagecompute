@@ -143,7 +143,7 @@ const ApprovalRules = ({ config, canEdit, profiles = [], employees = [], focus =
         const saved = config.modules || {}
         const keys = [...new Set([...Object.keys(APPROVAL_SECTIONS), ...Object.keys(saved)])]
             .filter((key) => !ONLY_WITH_MODULE.includes(key) || saved[key] || !enabledModules || enabledModules.includes(key))
-            .filter((key) => fitsIndustry(centralCompany, enabledModules).approval(key) || realApprovers(saved[key]).length > 0)
+            .filter((key) => fitsIndustry(centralCompany, enabledModules).approval(key))
         // Approvals name three modules differently from the menu.
         const named = { accommodations: 'accommodation', expenses: 'expense', 'business-partners': 'customers' }
         const nav = (layoutOfCompany(centralCompany)?.nav || []).map((key) => named[key] || key)

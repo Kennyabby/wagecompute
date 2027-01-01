@@ -30,6 +30,7 @@ import ReconciliationReports from './ReconciliationReports'
 import { FIRST, NO_PRODUCT_FILTERS } from './inventoryPlace'
 import { PRODUCT_COLUMNS, countOf, money, nameOf, productRow, showDate, today } from './inventoryFields'
 import { glRecordId } from '../../Resources/glLink'
+import { fitsIndustry } from '../Shared/industryFit'
 import { useStaffDebt } from '../Shared/staffDebt'
 import './InventoryPage.css'
 
@@ -54,8 +55,9 @@ const aroundDay = (day) => {
 const Inventory = () => {
     const staffDebt = useStaffDebt()
     const {
-        approvals, server, fetchServer, storePath, company, companyRecord, centralCompany, allowBacklogs, getSessionStart, setAlert, setAlertState, setAlertTimeout,
+        approvals, server, fetchServer, storePath, company, companyRecord, centralCompany, enabledModules, allowBacklogs, getSessionStart, setAlert, setAlertState, setAlertTimeout,
     } = useContext(ContextProvider)
+    const fit = fitsIndustry(centralCompany, enabledModules)
     const [snap, setSnap] = useState(null)
     const [failed, setFailed] = useState('')
     const [list, setList] = useState(null)
@@ -416,7 +418,7 @@ const Inventory = () => {
     const holds = (name) => companyRecord?.status === 'admin' || (companyRecord?.permissions || []).some((p) => p === 'all' || p === name)
     const mayReconcile = holds('reconcile_inventory')
     const mayReview = holds('review_inventory_reconciliation')
-    const seesReconciliation = mayReconcile || mayReview
+    const seesReconciliation = (mayReconcile || mayReview) && fit.part('inventory:reconcile')
     const shownRecView = recView === 'reports' ? (mayReview ? 'reports' : 'count') : (mayReconcile ? 'count' : 'reports')
     useEffect(() => { if (tab === 'reconcile' && !seesReconciliation) setTab('overview') }, [tab, seesReconciliation]) // eslint-disable-line react-hooks/exhaustive-deps
     // Links into Reconciliation do not wait for the Inventory snapshot, which
@@ -480,14 +482,14 @@ const Inventory = () => {
         }
         if (failed && !snap) return <LoadFailed onRetry={load}>{failed}</LoadFailed>
         if (!snap) return <Loading label='Loading inventory' rows={6} />
-        if (tab === 'products') return <ProductsTab rows={rows} snap={snap} may={may} kept={keptState} ask={ask} reload={load} onOpen={(id) => { setProblem(''); setOpenPlace(''); setOpenId(id) }} onNew={() => { setProblem(''); setEditing({ start: null }) }} onCost={setCostOf} onExport={() => setMoving(true)} onPriceList={priceList} onSettings={() => setTab('units')} />
+        if (tab === 'products') return <ProductsTab fit={fit} rows={rows} snap={snap} may={may} kept={keptState} ask={ask} reload={load} onOpen={(id) => { setProblem(''); setOpenPlace(''); setOpenId(id) }} onNew={() => { setProblem(''); setEditing({ start: null }) }} onCost={setCostOf} onExport={() => setMoving(true)} onPriceList={priceList} onSettings={() => setTab('units')} />
         if (tab === 'stock') return <StockTab ask={ask} snap={snap} may={may} backlog={backlog} today={today()} kept={keptState} company={companyInfo} onOpenProduct={(id, location) => { setTab('products'); setOpenPlace(location || ''); setOpenId(id) }} onTransfer={(start) => { setTransferDraft(start); setTrView('orders'); setTab('transfers') }} />
         if (tab === 'movements') return <MovementsTab ask={ask} snap={snap} backlog={backlog} today={today()} kept={keptState} may={may} act={act} busy={saving} problem={problem} setProblem={setProblem} onOpenProduct={(id) => { setTab('products'); setOpenId(id) }} onOpenReference={openReference} />
         if (tab === 'counts') {
             const switcher = <ViewSwitch label='Adjustments' items={[['past', 'Past adjustments'], ['new', 'New adjustment'], ['requests', awaiting.adjustments ? `Requests (${awaiting.adjustments} for you)` : 'Requests']]} value={adjView} onChange={setAdjView} />
             if (adjView === 'requests') return <>{switcher}<AdjustmentRequests ask={ask} act={act} busy={saving} problem={problem} setProblem={setProblem} may={may} onMovements={showMovements} onCounted={load} /></>
             if (adjView === 'past') return <>{switcher}<Postings kind='adjustments' ask={ask} snap={snap} backlog={backlog} openRef={docRef?.kind === 'adjustments' ? docRef : null} onOpenRefDone={refDone('adjustment')} onOpenProduct={(id) => { setTab('products'); setOpenId(id) }} onMovements={showMovements} actions={may.count ? <Button variant='primary' onClick={() => setAdjView('new')}>New adjustment</Button> : null} /></>
-            return <>{switcher}<CountsTab snap={snap} may={may} minDate={minDate} kept={keptState} act={act} busy={saving} problem={problem} setProblem={setProblem} onMovements={showMovements} onSent={() => setAdjView('requests')} /></>
+            return <>{switcher}<CountsTab fit={fit} snap={snap} may={may} minDate={minDate} kept={keptState} act={act} busy={saving} problem={problem} setProblem={setProblem} onMovements={showMovements} onSent={() => setAdjView('requests')} /></>
         }
         if (tab === 'transfers') {
             const switcher = <ViewSwitch label='Transfers' items={[['orders', waiting ? `Transfer orders (${waiting} waiting)` : 'Transfer orders'], ['earlier', 'Earlier transfers'], ...(older || trView === 'older' ? [['older', `Older requests (${older})`]] : [])]} value={trView} onChange={setTrView} />
@@ -497,7 +499,7 @@ const Inventory = () => {
         }
         if (tab === 'production') return <ProductionTab key={damageStart ? 'damage' : 'orders'} snap={snap} list={list} listFailed={listFailed} reloadList={loadList} may={may} minDate={minDate} kept={keptState} act={act} busy={saving} problem={problem} setProblem={setProblem} onMovements={showMovements} damageStart={damageStart} openRef={docRef?.kind === 'order' || docRef?.kind === 'note' ? docRef : null} onOpenRefDone={refDone(docRef?.kind === 'note' ? 'damage note' : 'production order')} />
         if (tab === 'corrections') return <CorrectionsTab ask={ask} linkTo={linkTo} openRun={docRef?.kind === 'correction' ? docRef.ref : runAsked} />
-        if (tab === 'units') return <UnitsTab snap={snap} may={may} ask={ask} act={act} busy={saving} settingsLink={settingsLink} />
+        if (tab === 'units') return <UnitsTab fit={fit} snap={snap} may={may} ask={ask} act={act} busy={saving} settingsLink={settingsLink} />
         return <Overview ask={ask} may={may} snap={snap} backlog={backlog} company={companyInfo} waiting={waiting} highlight={highlight} onHighlightDone={() => setHighlight(null)} places={snap.places || []} onOpenProduct={(id) => { setTab('products'); setOpenId(id) }} onOpenReference={openReference} onOpenTab={onOpenTab} onRestock={onRestock} />
     }
 
@@ -543,6 +545,7 @@ const Inventory = () => {
             ) : null}
             {editing && snap ? (
                 <ProductForm
+                    fit={fit}
                     key={editing.start?.i_d || 'new'} start={editing.form ? { ...(editing.start || {}), ...editing.form, onHand: editing.start?.onHand } : editing.start} snap={snap} vendors={vendors} busy={saving} problem={problem}
                     onSave={saveProduct}
                     onAddVendor={linkTo('business-partners', { new: 'vendor' }, HERE) ? (form) => linkTo('business-partners', { new: 'vendor' }, HERE, { draft: { start: editing.start, form } })() : undefined}

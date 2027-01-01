@@ -70,7 +70,10 @@ const GeneralConfig = (props) => {
     const tabs = [...groups, ...SINGLES].filter((tab) => fit.part(`config:${tab.name}`))
     const list = listOf(setting)
     const isSingle = SINGLES.some((single) => single.name === setting?.name)
-    const all = Array.isArray(setting?.[setting?.prop]) ? setting[setting.prop] : []
+    const listed = Array.isArray(setting?.[setting?.prop]) ? setting[setting.prop] : []
+    // Restaurant mode only where food is served. The mode in use always shows.
+    const all = setting?.name === 'posSettings' ? listed.filter((mode) => mode.type !== 'restaurant' || mode.active || fit.part('pos:restaurant')) : listed
+    const oneMode = setting?.name === 'posSettings' && all.length === 1
     const wanted = query.trim().toLowerCase()
     const shown = all.filter((row) => !wanted || [row.name, row.code, row.i_d].some((value) => String(value ?? '').toLowerCase().includes(wanted)))
 
@@ -92,7 +95,7 @@ const GeneralConfig = (props) => {
                     <div className='ux-toolbar'>
                         {all.length > 8
                             ? <SearchBox label={`Search ${setting.desc}`} value={query} onChange={(event) => setQuery(event.target.value)} />
-                            : <p className='ux-muted settings-about'>{list.about}</p>}
+                            : <p className='ux-muted settings-about'>{oneMode ? 'How the tills run.' : list.about}</p>}
                         {/* POS modes are fixed, so there is nothing to create there. */}
                         {setting.name !== 'posSettings' && <Button variant='primary' className='settings-push' onClick={onNew}><IoAdd /> Create New</Button>}
                     </div>
@@ -122,11 +125,14 @@ const GeneralConfig = (props) => {
 const ItemPanel = ({
     setting, item, isNew, onItem, onItemModule, setItem, onSave, onDelete, onClose, canDelete,
     warehouses, categories, paymentMethods, posModes, accounts, sessionPeriods, paymentModules,
-    chosenCategories, setChosenCategories, chosenMethods, setChosenMethods,
+    chosenCategories, setChosenCategories, chosenMethods, setChosenMethods, centralCompany, enabledModules,
 }) => {
     const [confirming, setConfirming] = useState(false)
     const list = listOf(setting)
     const kind = setting.name
+    // The same rule as the list of modes, so a shop cannot pick restaurant here either.
+    const servesFood = fitsIndustry(centralCompany, enabledModules).part('pos:restaurant')
+    const typesShown = kind === 'posSettings' && !servesFood ? setting.types?.filter((type) => type !== 'restaurant' || item.type === type) : setting.types
     const fixed = (field) => !isNew && field === list.identity
     const fixedHint = `The ${list.noun} is found by this, so it can't be changed after it is created.`
     const toggle = (name, label, hint, checked = !!item[name], disabled = false) => <Switch name={name} label={label} hint={hint} checked={checked} disabled={disabled} onChange={onItem} />
@@ -160,7 +166,7 @@ const ItemPanel = ({
                         <Field label='Classification Type'>
                             <select name='type' value={item.type ?? ''} onChange={onItem}>
                                 <option value=''>Select Type</option>
-                                {setting.types?.map((type) => <option key={type} value={type}>{type}</option>)}
+                                {typesShown?.map((type) => <option key={type} value={type}>{type}</option>)}
                             </select>
                         </Field>
                     )}

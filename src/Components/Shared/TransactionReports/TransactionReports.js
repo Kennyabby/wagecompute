@@ -15,6 +15,7 @@ import { CountHistory } from '../../PointOfSales/SessionCount';
 import './TransactionReports.css';
 import './trx.css';
 import { confirmAction } from '../../../Resources/confirmAction'
+import { fitsIndustry } from '../industryFit'
 import { linesInWords, useShortageAccounts, useStaffDebt } from '../staffDebt'
 
 const TransactionReports = ({
@@ -44,11 +45,12 @@ const TransactionReports = ({
     initialDateHint = null,
 }) => {
     const {
-        company, server, fetchServer, companyRecord, centralCompany, allowBacklogs,
+        company, server, fetchServer, companyRecord, centralCompany, enabledModules, allowBacklogs,
         paymentReceipts, getPosOrders, fetchSessions, paymentMethods,
         setAlert, setAlertState, setAlertTimeout, getSessionStart
     } = useContext(ContextProvider);
     const { on: staffDebt } = useStaffDebt();
+    const tableWord = fitsIndustry(centralCompany, enabledModules).part('pos:restaurant') ? 'Table' : 'Till';
     const shortageAccounts = useShortageAccounts(sessions.some((session) => session?.shortfallLines?.length));
     // Whether the dates asked for have arrived, so loading, failed and
     // nothing-found are told apart. A loader that returns nothing counts as
@@ -780,7 +782,7 @@ const TransactionReports = ({
                             </small>
                         )}
                     </span>
-                    {type === 'sales' ? <span className='trx-order-table'>{order.tableName || `Table ${order.tableId || 'not named'}`}</span> : null}
+                    {type === 'sales' ? <span className='trx-order-table'>{order.tableName || (order.tableId ? `${tableWord} ${order.tableId}` : 'Not named')}</span> : null}
                     <span className='trx-order-tags'>
                         {statusTag(order.status)}
                         {type === 'delivery' ? statusTag(order.delivery) : null}
@@ -993,9 +995,9 @@ const TransactionReports = ({
                     let bct = 0
                     order.items.forEach((item) => {
                         const totalItemPrice = (Number(item.quantity || 0) * (warehouse === 'vip' ? Number(item.vipPrice || item.salesPrice) : Number(item.salesPrice)))
-                        if (wrhCategories[warehouse].includes(item.category)) {
+                        if (wrhCategories[warehouse]?.includes(item.category)) {
                             bct += totalItemPrice
-                        } else if (wrhCategories['kitchen'].includes(item.category)) {
+                        } else if (wrhCategories['kitchen']?.includes(item.category)) {
                             kct += totalItemPrice
                         }
                         splitPayment[warehouse] = totalOrderSales ? (Number(bct) / totalOrderSales) : 0

@@ -21,7 +21,7 @@ const reconFigures = (staffDebt, totals) => [
   ['Received', 'received'],
   ...(staffDebt.on ? [['Debts', 'debts'], ['Shortages', 'shortages']] : []),
   ...(!staffDebt.on || totals?.shortfall ? [['Short, put to accounts', 'shortfall']] : []),
-  ...(staffDebt.on ? [['Recovered', 'recovered'], ['Remaining', 'remaining']] : [['Left unpaid by guests', 'debts'], ['Paid since', 'recovered']]),
+  ...(staffDebt.on ? [['Recovered', 'recovered'], ['Remaining', 'remaining']] : [[staffDebt.unpaidLabel, 'debts'], ['Paid since', 'recovered']]),
 ].filter(([, key]) => staffDebt.on || !['debts', 'recovered'].includes(key) || totals?.debts);
 
 // The day a row belongs to. Most rows carry a plain date; a row without a

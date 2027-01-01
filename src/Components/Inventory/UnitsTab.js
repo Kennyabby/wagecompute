@@ -42,7 +42,7 @@ const UnitsEditor = ({ snap, may, act, busy }) => {
     )
 }
 
-export const ControlCard = ({ snap, ask, act, busy }) => {
+export const ControlCard = ({ fit, snap, ask, act, busy }) => {
     const start = snap.control || {}
     const [form, setForm] = useState({ expiryTracking: !!start.expiryTracking, fefo: !!start.fefo, expiryWarnDays: String(start.expiryWarnDays || 30), alertEmails: !!start.alertEmails, recipients: start.recipients || [], menuAddress: start.menuAddress || '' })
     const [people, setPeople] = useState(null)
@@ -76,9 +76,9 @@ export const ControlCard = ({ snap, ask, act, busy }) => {
                     )) : <p className='ux-note'>Nobody else can see Inventory yet.</p>}
                 </fieldset>
             ) : null}
-            <Field label='Public menu address' hint='Where customers see the menu, such as https://menu.example.com. Product and menu QR codes appear once it is set.' wide>
+            {fit.part('product:menu') || start.menuAddress ? <Field label='Public menu address' hint='Where customers see the menu, such as https://menu.example.com. Product and menu QR codes appear once it is set.' wide>
                 <input value={form.menuAddress} maxLength={200} placeholder='https://' onChange={(event) => setForm((was) => ({ ...was, menuAddress: event.target.value.trim() }))} />
-            </Field>
+            </Field> : null}
             {wrong ? <p className='inv-error' role='alert'>{wrong}</p> : null}
             {start.menuAddress ? (
                 <div className='inv-qrs'>
@@ -90,10 +90,10 @@ export const ControlCard = ({ snap, ask, act, busy }) => {
     )
 }
 
-const UnitsTab = ({ snap, may, ask, act, busy, settingsLink }) => (
+const UnitsTab = ({ fit, snap, may, ask, act, busy, settingsLink }) => (
     <div className='inv-stack'>
         <UnitsEditor key={(snap.units || []).map((u) => u.code).join()} snap={snap} may={may} act={act} busy={busy} />
-        {may.admin ? <ControlCard key={JSON.stringify(snap.control)} snap={snap} ask={ask} act={act} busy={busy} /> : (
+        {may.admin ? <ControlCard fit={fit} key={JSON.stringify(snap.control)} snap={snap} ask={ask} act={act} busy={busy} /> : (
             <Card title='Stock control'>
                 <p className='ux-note'>Expiry tracking: {snap.control?.expiryTracking ? 'on' : 'off'}. Daily alert emails: {snap.control?.alertEmails ? 'on' : 'off'}. A workspace admin changes these.</p>
             </Card>

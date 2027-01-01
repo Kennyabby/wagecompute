@@ -22,7 +22,7 @@ const WhereItWent = ({ goesTo }) => (
     <Facts rows={[
         ['Stays in the stock on hand', naira(goesTo.stock)],
         goesTo.sales ? ['Cost of goods already sold', naira(goesTo.sales)] : [],
-        goesTo.making ? ['Production and dishes already made', naira(goesTo.making)] : [],
+        goesTo.making ? ['Goods already made from it', naira(goesTo.making)] : [],
         goesTo.loss ? ['Losses and write-offs', naira(goesTo.loss)] : [],
         goesTo.counts ? ['Stock counts and adjustments', naira(goesTo.counts)] : [],
         goesTo.used ? ['Carried through production into what was made', naira(goesTo.used)] : [],

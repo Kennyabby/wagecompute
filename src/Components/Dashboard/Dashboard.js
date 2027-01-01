@@ -47,6 +47,7 @@ import Manufacturing from '../Manufacturing/Manufacturing'
 import School from '../School/School'
 import Clinic from '../Clinic/Clinic'
 import { Button, Card, Loading, Paged } from '../Shared/ui/kit'
+import { fitsIndustry } from '../Shared/industryFit'
 import { getLedgerSetupStatus } from './moduleSetup'
 import SubscriptionBanner from './SubscriptionBanner'
 import DemoSwitcher from './DemoSwitcher'
@@ -115,7 +116,7 @@ const Dashboard = ()=>{
     const {
         dashList, company, companyRecord, subscriptionState, showSubscriptionBanner,
         settings, chartOfAccounts, settingsLoadState, chartOfAccountsLoadState,
-        enabledModules
+        enabledModules, centralCompany
     } = useContext(ContextProvider)
     const [view, setView] = useState(null)
     const params = useParams()
@@ -156,6 +157,7 @@ const Dashboard = ()=>{
                 const setupStatus = getLedgerSetupStatus(page, settings, chartOfAccounts, {
                     settingsLoaded: settingsLoadState?.loaded || settings?.length > 0,
                     chartLoaded: chartOfAccountsLoadState?.loaded || chartOfAccounts?.length > 0,
+                    fit: fitsIndustry(centralCompany, enabledModules),
                 })
                 if (setupStatus.checking) return <SetupCheckingBlock title={setupStatus.title} />
                 if (setupStatus.ready) return element
@@ -270,7 +272,7 @@ const Dashboard = ()=>{
                 setView('')
             }
         }
-    },[params,companyRecord,subscriptionState,settings,chartOfAccounts,settingsLoadState,chartOfAccountsLoadState,Navigate,dashList,enabledModules])
+    },[params,companyRecord,subscriptionState,settings,chartOfAccounts,settingsLoadState,chartOfAccountsLoadState,Navigate,dashList,enabledModules,centralCompany])
     return(
         <GuideProvider path={params.id}>
             <div className='dashboard'>

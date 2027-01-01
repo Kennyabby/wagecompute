@@ -6,6 +6,8 @@ import { useAskedFor, useKept, useModuleLink, withPlace } from '../Shared/ui/pla
 import useWho from '../Inventory/useWho'
 import { countOf, money } from '../Attendance/attendanceFields'
 import { generatePDF } from '../../utils/exportUtils'
+import { fitsIndustry } from '../Shared/industryFit'
+import { folioWordsFor } from './folioWords'
 import { layoutOfCompany, wordFor } from '../Shared/industryLayout'
 import { CostLinePicker, CostLineWords, useCostLines } from '../Shared/costLines'
 import './Folios.css'
@@ -38,7 +40,7 @@ const newKey = () => `k${Date.now().toString(36)}${Math.random().toString(36).sl
 const EMPTY_FORM = { kind: 'guest', holderName: '', holderRef: '', phone: '', creditLimit: '', salesPoints: [], customerId: '', notes: '' }
 
 const Folios = () => {
-    const { server, fetchServer, setAlert, setAlertState, setAlertTimeout, companyRecord, company, centralCompany } = useContext(ContextProvider)
+    const { server, fetchServer, setAlert, setAlertState, setAlertTimeout, companyRecord, company, centralCompany, enabledModules } = useContext(ContextProvider)
     const ask = (path, body = {}) => fetchServer('POST', body, path, server)
     const say = (text) => { setAlertState('success'); setAlert(text); setAlertTimeout(3500) }
     const who = useWho()
@@ -182,6 +184,8 @@ const Folios = () => {
     }
 
     // A school calls these student accounts, a hotel guest folios (the industry's words).
+    const words = { ...folioWordsFor(centralCompany), till: fitsIndustry(centralCompany, enabledModules).part('till') }
+    const anywhere = words.till ? 'Any till' : 'Anywhere'
     const pageTitle = wordFor(layoutOfCompany(centralCompany), 'folios', 'Folios')
     if (!data && failed) return <main className='ux fol'><SectionHead title={pageTitle} /><Card><LoadFailed onRetry={load}>{failed}</LoadFailed></Card></main>
 
@@ -191,11 +195,11 @@ const Folios = () => {
         <main className='ux fol'>
             <SectionHead
                 title={pageTitle}
-                description='Open accounts for guests, patients, students, table tabs and companies. Charges collect on a folio until it is settled.'
+                description={`Open accounts for ${words.people}. Charges collect on a folio until it is settled.`}
                 actions={(
                     <>
                         {from && !panelOpen ? <Button onClick={back}><IoArrowBack /> Back to {from}</Button> : null}
-                        {may.open ? <Button variant='primary' onClick={() => { setProblem(''); setForm({ mode: 'open', values: { ...EMPTY_FORM, salesPoints: [] } }) }}><IoAdd /> Open a folio</Button> : null}
+                        {may.open ? <Button variant='primary' onClick={() => { setProblem(''); setForm({ mode: 'open', values: { ...EMPTY_FORM, kind: words.kinds?.[0] || EMPTY_FORM.kind, salesPoints: [] } }) }}><IoAdd /> Open a folio</Button> : null}
                     </>
                 )}
             />
@@ -253,7 +257,7 @@ const Folios = () => {
             ) : (
                 <Card flush>
                     <div className='ux-toolbar'>
-                        <SearchBox label='Find a folio' placeholder='Folio number, name, room or phone' value={query} onChange={(e) => setQuery(e.target.value)} />
+                        <SearchBox label='Find a folio' placeholder={`Folio number, ${words.find} or phone`} value={query} onChange={(e) => setQuery(e.target.value)} />
                         <span className='ux-count' role='status'>{countOf(shown.length, 'folio', 'folios')}</span>
                     </div>
                     {shown.length ? (
@@ -269,7 +273,7 @@ const Folios = () => {
                                                 <td>{KIND_WORDS[f.kind] || f.kind}</td>
                                                 <td className='is-num'>{money(f.balance)}</td>
                                                 <td className='is-num'>{f.creditLimit > 0 ? money(f.creditLimit) : 'No limit'}{f.available !== null && f.available < f.creditLimit * 0.1 ? <small className='fol-sub'>{`${money(f.available)} left`}</small> : null}</td>
-                                                <td>{f.salesPoints.length ? f.salesPoints.join(', ') : 'Any till'}</td>
+                                                <td>{f.salesPoints.length ? f.salesPoints.join(', ') : anywhere}</td>
                                                 <td>{who(f.openedBy)}<small className='fol-sub'>{when(f.openedAt)}</small></td>
                                                 <td><Tag tone={f.status === 'open' ? 'good' : ''}>{f.status === 'open' ? 'Open' : 'Closed'}</Tag>{f.closedAt ? <small className='fol-sub'>{`Closed ${when(f.closedAt)}`}</small> : null}</td>
                                             </tr>
@@ -312,7 +316,7 @@ const Folios = () => {
                                 <Stat label='Limit' value={opened.creditLimit > 0 ? money(opened.creditLimit) : 'No limit'} note={opened.available !== null ? `${money(opened.available)} left` : ''} />
                             </div>
                             <dl className='fol-facts'>
-                                <div><dt>Charged from</dt><dd>{opened.salesPoints.length ? opened.salesPoints.join(', ') : 'Any till'}</dd></div>
+                                <div><dt>Charged from</dt><dd>{opened.salesPoints.length ? opened.salesPoints.join(', ') : anywhere}</dd></div>
                                 {opened.phone ? <div><dt>Phone</dt><dd>{opened.phone}</dd></div> : null}
                                 {opened.customerName ? <div><dt>Company</dt><dd>{opened.customerName}</dd></div> : null}
                                 <div><dt>Opened</dt><dd>{`${who(opened.openedBy)}, ${when(opened.openedAt)}`}</dd></div>
@@ -353,14 +357,14 @@ const Folios = () => {
                                         </tbody>
                                     </table>
                                 </TableRoom>
-                            ) : <Empty title='Nothing on this folio yet'>Charges from the till and from here show up as lines.</Empty>}
+                            ) : <Empty title='Nothing on this folio yet'>{words.till ? 'Charges from the till and from here show up as lines.' : 'Each charge shows up as a line.'}</Empty>}
                         </>
                     ) : null}
                 </SlideOver>
             ) : null}
 
             {form ? (
-                <FolioForm
+                <FolioForm words={words}
                     form={form}
                     data={data}
                     busy={busy}
@@ -386,7 +390,7 @@ const Folios = () => {
     )
 }
 
-const FolioForm = ({ form, data, busy, problem, onClose, onSave }) => {
+const FolioForm = ({ form, data, words, busy, problem, onClose, onSave }) => {
     const [values, setValues] = useState(form.values)
     const set = (key) => (e) => setValues((v) => ({ ...v, [key]: e.target.value }))
     const togglePoint = (name) => setValues((v) => ({ ...v, salesPoints: v.salesPoints.includes(name) ? v.salesPoints.filter((p) => p !== name) : [...v.salesPoints, name] }))
@@ -412,12 +416,12 @@ const FolioForm = ({ form, data, busy, problem, onClose, onSave }) => {
                 {form.mode === 'open' ? (
                     <Field label='For'>
                         <select value={values.kind} onChange={set('kind')}>
-                            {(data?.kinds || Object.keys(KIND_WORDS)).map((kind) => <option key={kind} value={kind}>{KIND_WORDS[kind] || kind}</option>)}
+                            {(words.kinds || data?.kinds || Object.keys(KIND_WORDS)).map((kind) => <option key={kind} value={kind}>{KIND_WORDS[kind] || kind}</option>)}
                         </select>
                     </Field>
                 ) : null}
                 <Field label='Name'><input value={values.holderName} maxLength={120} onChange={set('holderName')} required /></Field>
-                <Field label='Room, patient or table number' hint='What the till searches by, as well as the name.'><input value={values.holderRef} maxLength={60} onChange={set('holderRef')} /></Field>
+                <Field label={words.ref} hint={words.till ? 'What the till searches by, as well as the name.' : 'The folio can be found by it, as well as by the name.'}><input value={values.holderRef} maxLength={60} onChange={set('holderRef')} /></Field>
                 <Field label='Phone'><input value={values.phone} maxLength={30} onChange={set('phone')} /></Field>
                 {values.kind === 'company' ? (
                     <Field label='Company customer'>
@@ -428,14 +432,14 @@ const FolioForm = ({ form, data, busy, problem, onClose, onSave }) => {
                     </Field>
                 ) : null}
                 <Field label='Credit limit' hint='Leave empty for no limit. A charge that would go over it is refused.'><input type='number' min='0' step='0.01' value={values.creditLimit} onChange={set('creditLimit')} /></Field>
-                <Field label='Tills that may charge it' hint='None ticked means any till.' wide>
+                {words.till || values.salesPoints.length ? <Field label='Tills that may charge it' hint='None ticked means any till.' wide>
                     <div className='fol-points'>
                         {(data?.salesPoints || []).map((name) => (
                             <label key={name} className='fol-point'><input type='checkbox' checked={values.salesPoints.includes(name)} onChange={() => togglePoint(name)} /> {name}</label>
                         ))}
                         {!(data?.salesPoints || []).length ? <span className='ux-muted'>No sales locations are set up in Settings, General Config, Warehouses.</span> : null}
                     </div>
-                </Field>
+                </Field> : null}
                 <Field label='Notes' wide><textarea value={values.notes} maxLength={500} rows={2} onChange={set('notes')} /></Field>
             </div>
         </Dialog>

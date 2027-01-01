@@ -2,6 +2,7 @@ import { useContext, useEffect, useMemo, useState } from 'react'
 import ContextProvider from '../../Resources/ContextProvider'
 import { uploadCompanyFile } from '../../Resources/ClientServerAPIConn/API/fileCrudApi'
 import { RECEIPT_DEFAULTS, RECEIPT_TYPES, designsFrom, receiptHtml } from '../../Resources/receiptPrint'
+import { fitsIndustry } from '../Shared/industryFit'
 import { Button, Card, Field, Notice, SectionHead, Switch, Tabs } from '../Shared/ui/kit'
 
 // How each kind of slip prints on the till's receipt printer. Saved by an
@@ -36,8 +37,20 @@ const SAMPLE = {
     paid: 10400,
 }
 
+// The same slip from a shop: no tables, and nothing off a grill.
+const SHOP_SAMPLE = {
+    ...SAMPLE,
+    table: 'Till 1',
+    place: 'main shop',
+    items: [
+        { name: 'First item', quantity: 1, total: 6500 },
+        { name: 'Second item', quantity: 2, total: 2400 },
+        { name: 'Third item', quantity: 3, total: 1500 },
+    ],
+}
+
 const ReceiptSettings = ({ isAdmin }) => {
-    const { settings, fetchServer, server, company, companyRecord, centralCompany, getSettings, setAlert, setAlertState, setAlertTimeout } = useContext(ContextProvider)
+    const { enabledModules, settings, fetchServer, server, company, companyRecord, centralCompany, getSettings, setAlert, setAlertState, setAlertTimeout } = useContext(ContextProvider)
     const saved = useMemo(() => designsFrom(settings), [settings])
     const [type, setType] = useState('payment')
     const [designs, setDesigns] = useState({})
@@ -51,6 +64,10 @@ const ReceiptSettings = ({ isAdmin }) => {
         setDesigns(Object.fromEntries(RECEIPT_TYPES.map(({ key }) => [key, { ...RECEIPT_DEFAULTS[key], ...(saved[key] || {}) }])))
     }, [saved])
 
+    // Kitchen and bar slips only where food is served, and shops have tills.
+    const servesFood = fitsIndustry(centralCompany, enabledModules).part('receipts:kitchen')
+    const slips = RECEIPT_TYPES.filter(({ key }) => servesFood || !['kitchen', 'bar'].includes(key))
+    const sample = servesFood ? SAMPLE : SHOP_SAMPLE
     const design = designs[type] || RECEIPT_DEFAULTS[type]
     const set = (key, value) => setDesigns((all) => ({ ...all, [type]: { ...(all[type] || RECEIPT_DEFAULTS[type]), [key]: value } }))
     const changed = JSON.stringify(designs) !== JSON.stringify(Object.fromEntries(RECEIPT_TYPES.map(({ key }) => [key, { ...RECEIPT_DEFAULTS[key], ...(saved[key] || {}) }])))
@@ -63,7 +80,7 @@ const ReceiptSettings = ({ isAdmin }) => {
         logoUrl: centralCompany?.logoUrl || companyRecord?.logoUrl || '',
         fileBase: server,
     }
-    const preview = receiptHtml(design, companyForPreview, type === 'kitchen' || type === 'bar' ? { ...SAMPLE, payments: [] } : SAMPLE)
+    const preview = receiptHtml(design, companyForPreview, type === 'kitchen' || type === 'bar' ? { ...sample, payments: [] } : sample)
 
     // Changes show in the preview at once, which read as saved: no workspace
     // had a saved design while people believed they had set one. The page
@@ -133,7 +150,7 @@ const ReceiptSettings = ({ isAdmin }) => {
                     The tills still print the last saved designs. Press Save receipt designs to use these changes.
                 </Notice>
             ) : null}
-            <Tabs label='Kind of slip' items={RECEIPT_TYPES.map(({ key, label }) => ({ key, label }))} value={type} onChange={setType} />
+            <Tabs label='Kind of slip' items={slips.map(({ key, label }) => ({ key, label }))} value={type} onChange={setType} />
             <div className='rcpt-layout'>
                 <div className='rcpt-form'>
                     <Card title='Logo' description={about}>
@@ -174,7 +191,7 @@ const ReceiptSettings = ({ isAdmin }) => {
                     <Card title='What prints'>
                         <div className='rcpt-switches'>
                             {DETAILS.map(([key, label]) => (
-                                <Switch key={key} label={label} checked={!!design[key]} disabled={!isAdmin} onChange={(e) => set(key, e.target.checked)} />
+                                <Switch key={key} label={key === 'showTable' && !servesFood ? 'Till and sales point' : label} checked={!!design[key]} disabled={!isAdmin} onChange={(e) => set(key, e.target.checked)} />
                             ))}
                             {type === 'payment' ? <Switch label='How it was paid' hint='Each payment method, its amount and receipt number.' checked={!!design.showPayments} disabled={!isAdmin} onChange={(e) => set('showPayments', e.target.checked)} /> : null}
                             <Switch label='Tax line' hint='The tax inside the total, worked out from the rate.' checked={!!design.showTax} disabled={!isAdmin || !design.showPrices} onChange={(e) => set('showTax', e.target.checked)} />

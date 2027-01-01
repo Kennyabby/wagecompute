@@ -466,7 +466,7 @@ const SideNav = () => {
             badge: newAwaiting.credit || 0,
         },
         hasModuleAccess('pos') && { name: 'pos', label: 'POS', meta: 'Counter', icon: MdPointOfSale },
-        hasModuleAccess('delivery') && { name: 'delivery', label: 'Order Delivery', meta: 'Dispatch', icon: MdDeliveryDining },
+        hasModuleAccess('delivery') && fitsIndustry(centralCompany, enabledModules).part('page:delivery') && { name: 'delivery', label: 'Order Delivery', meta: 'Dispatch', icon: MdDeliveryDining },
         offlineAllowed && {
             name: 'offline-sync',
             label: 'Offline Sync',

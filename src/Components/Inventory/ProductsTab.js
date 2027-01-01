@@ -29,14 +29,17 @@ export const IMPORT_SPEC = {
 }
 const WORDS = { sheet: 'Products', one: 'product', many: 'products', leftOut: 'Stock is not imported. Receive it with a purchase or a stock count.' }
 const simpleHeading = (value) => String(value || '').toLowerCase().replace(/[^a-z0-9]/g, '')
-const matchHeaders = (headers) => Object.fromEntries(IMPORT_SPEC.columns.map((column) => {
+// The VIP price column is for places that serve food and drink.
+export const importSpecFor = (fit) => (fit.part('product:vip') ? IMPORT_SPEC : { ...IMPORT_SPEC, columns: IMPORT_SPEC.columns.filter((column) => column.name !== 'vipPrice') })
+const matchHeaders = (spec, headers) => Object.fromEntries(spec.columns.map((column) => {
     const target = simpleHeading(column.heading)
     const name = simpleHeading(column.name)
     const match = headers.find((header) => [simpleHeading(header.label), simpleHeading(header.raw)].some((value) => value === target || value === name))
     return [column.name, match ? String(match.index) : '']
 }))
 
-const ImportDialog = ({ ask, onDone, onClose }) => {
+const ImportDialog = ({ fit, ask, onDone, onClose }) => {
+    const spec = importSpecFor(fit)
     const [rows, setRows] = useState(null)
     const [results, setResults] = useState(null)
     const [source, setSource] = useState(null)
@@ -54,9 +57,9 @@ const ImportDialog = ({ ask, onDone, onClose }) => {
         setSource(null)
         setBusy(true)
         try {
-            const inspected = await inspectListFile(file, IMPORT_SPEC, WORDS)
+            const inspected = await inspectListFile(file, spec, WORDS)
             setSource({ file, ...inspected, startRow: String(inspected.startRow) })
-            setMapping(matchHeaders(inspected.headers))
+            setMapping(matchHeaders(spec, inspected.headers))
         } catch (error) { setProblem(error.message || 'The file could not be read.') }
         finally { setBusy(false); setRound((value) => value + 1) }
     }
@@ -67,9 +70,9 @@ const ImportDialog = ({ ask, onDone, onClose }) => {
         setRows(null)
         setResults(null)
         try {
-            const inspected = await inspectListFile(source.file, IMPORT_SPEC, WORDS, { sheetName: event.target.value })
+            const inspected = await inspectListFile(source.file, spec, WORDS, { sheetName: event.target.value })
             setSource({ file: source.file, ...inspected, startRow: String(inspected.startRow) })
-            setMapping(matchHeaders(inspected.headers))
+            setMapping(matchHeaders(spec, inspected.headers))
         } catch (error) { setProblem(error.message || 'The sheet could not be read.') }
         finally { setBusy(false) }
     }
@@ -78,7 +81,7 @@ const ImportDialog = ({ ask, onDone, onClose }) => {
         const selected = source.headerRows.find((candidate) => candidate.row === Number(event.target.value))
         if (!selected) return
         setSource((was) => ({ ...was, headerRow: selected.row, headers: selected.headers, startRow: String(Math.max(Number(was.startRow) || 0, selected.row + 1)) }))
-        setMapping(matchHeaders(selected.headers))
+        setMapping(matchHeaders(spec, selected.headers))
         setRows(null)
         setResults(null)
         setProblem('')
@@ -104,7 +107,7 @@ const ImportDialog = ({ ask, onDone, onClose }) => {
         setBusy(true)
         try {
             const columnMap = Object.fromEntries(Object.entries(mapping).filter(([, value]) => value !== '').map(([name, value]) => [name, Number(value)]))
-            const read = await readListFile(source.file, IMPORT_SPEC, WORDS, {
+            const read = await readListFile(source.file, spec, WORDS, {
                 sheetName: source.sheetName,
                 headerRow: source.headerRow,
                 startRow: source.startRow,
@@ -133,7 +136,7 @@ const ImportDialog = ({ ask, onDone, onClose }) => {
             {problem ? <div className='ux-message'><Notice tone='warn' title='Not imported'>{problem}</Notice></div> : null}
             <p>Fill in the template, one product to a row, then choose the file. Nothing is saved until you press Import, and every row is checked again on the server.</p>
             <div className='ux-toolbar'>
-                <Button onClick={() => downloadTemplate(IMPORT_SPEC, WORDS)}><IoDownloadOutline /> Download the template</Button>
+                <Button onClick={() => downloadTemplate(spec, WORDS)}><IoDownloadOutline /> Download the template</Button>
                 <label className='ux-btn'><input key={round} type='file' accept='.xlsx,.csv' hidden onChange={choose} /><IoCloudUploadOutline /> Choose the file</label>
             </div>
             {results ? (
@@ -150,7 +153,7 @@ const ImportDialog = ({ ask, onDone, onClose }) => {
                     </div>
                     <p className='ux-note'>Choose the first row to import and match each product field to a column in the selected worksheet.</p>
                     <div className='inv-fields'>
-                        {IMPORT_SPEC.columns.map((column) => (
+                        {spec.columns.map((column) => (
                             <Field key={column.name} label={column.name === 'name' ? `${column.heading} (required)` : column.heading}>
                                 <select value={mapping[column.name] || ''} onChange={(event) => changeMapping(column.name, event.target.value)} disabled={busy}>
                                     <option value=''>Skip this field</option>
@@ -207,7 +210,7 @@ const MenuCodes = ({ menu, product, may, onSettings, onClose }) => (
     </Dialog>
 )
 
-const ProductsTab = ({ rows, snap, may, kept, ask, onOpen, onNew, onCost, onExport, onPriceList, onSettings, reload }) => {
+const ProductsTab = ({ fit, rows, snap, may, kept, ask, onOpen, onNew, onCost, onExport, onPriceList, onSettings, reload }) => {
     const { query, setQuery, filters, setFilters, filtersOpen, setFiltersOpen, sort, setSort, openId } = kept
     const [picked, setPicked] = useState([])
     const [printing, setPrinting] = useState(null)
@@ -241,7 +244,7 @@ const ProductsTab = ({ rows, snap, may, kept, ask, onOpen, onNew, onCost, onExpo
                 <Button onClick={() => setPrinting({ list: picked.length ? rows.filter((r) => pickedSet.has(r.key)).map((r) => r.product) : goodsShown.map((r) => r.product), scope: picked.length ? `Barcode labels for ${countOf(picked.length, 'chosen product', 'chosen products')}` : `Barcode labels for the ${countOf(goodsShown.length, 'product', 'products')} shown` })} disabled={!rows.length}><IoBarcodeOutline /> {picked.length ? `Print barcodes for ${picked.length} chosen` : 'Print barcodes'}</Button>
                 {picked.length ? <Button small onClick={() => setPicked([])}>Clear the choice</Button> : null}
                 <Button onClick={onPriceList} disabled={!shown.length}>Price list as PDF</Button>
-                <Button onClick={() => setCodes({ product: null })}><IoQrCodeOutline /> Menu QR codes</Button>
+                {menu || fit.part('product:menu') ? <Button onClick={() => setCodes({ product: null })}><IoQrCodeOutline /> Menu QR codes</Button> : null}
                 <Button onClick={onExport} disabled={!rows.length}><IoDownloadOutline /> Export</Button>
                 {may.imports ? <Button onClick={() => setImporting(true)}><IoCloudUploadOutline /> Import</Button> : null}
                 {may.products ? <Button variant='primary' onClick={onNew}><IoAdd /> New product</Button> : null}
@@ -294,7 +297,7 @@ const ProductsTab = ({ rows, snap, may, kept, ask, onOpen, onNew, onCost, onExpo
             ) : <Empty title='No products yet'>{may.products ? 'Add one with New product, or import a list from Excel.' : 'Someone with Edit product details adds products.'}</Empty>}
             {printing ? <Barcodes products={printing.list} scope={printing.scope} onClose={() => setPrinting(null)} /> : null}
             {codes ? <MenuCodes menu={menu} product={codes.product} may={may} onSettings={onSettings} onClose={() => setCodes(null)} /> : null}
-            {importing ? <ImportDialog ask={ask} onDone={reload} onClose={() => setImporting(false)} /> : null}
+            {importing ? <ImportDialog fit={fit} ask={ask} onDone={reload} onClose={() => setImporting(false)} /> : null}
         </>
     )
 }
