@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import QRCode from 'qrcode'
 import { Button, Empty, LoadFailed, Loading, Notice, Picture, SlideOver, TableRoom, Tag } from '../Shared/ui/kit'
 import PurchaseMoves from '../Purchase/PurchaseMoves'
+import { EXPECTED_HELP, EXPECTED_LABEL, useExpectedCosts } from '../Shared/expectedCosts'
 import { VAT_SHORT } from '../../Resources/vatRules'
 import { moveColumns, moveHeading, POLICY_HELP, countOf, money, nameOf, pictureOf, qty, round2, showDate, today, totalOf } from './inventoryFields'
 
@@ -31,7 +32,7 @@ const monthNow = () => today().slice(0, 7)
 const lastDayOf = (month) => { const [y, m] = month.split('-').map(Number); return `${month}-${String(new Date(y, m, 0).getDate()).padStart(2, '0')}` }
 
 /** The old product page's Monthly Overview: what one product sold and bought in a month. */
-const MonthTotals = ({ product, ask }) => {
+const MonthTotals = ({ product, ask, expected }) => {
     const [month, setMonth] = useState(monthNow)
     const [data, setData] = useState(null)
     const [failed, setFailed] = useState('')
@@ -50,6 +51,7 @@ const MonthTotals = ({ product, ask }) => {
     }
     useEffect(() => { load() }, [month, product.i_d]) // eslint-disable-line react-hooks/exhaustive-deps
     const t = data?.totals || {}
+    const soldExpected = (data?.lines || []).filter((l) => l.label === 'Sales' || /sale|pos/i.test(`${l.entryType || ''} ${l.documentType || ''}`)).reduce((n, l) => n + expected.line(l._id), 0)
     return (
         <>
             <div className='inv-month-head'>
@@ -62,6 +64,7 @@ const MonthTotals = ({ product, ask }) => {
                         <div><dt>Sold</dt><dd>{qty(Math.abs(t.soldQty || 0), product.salesUom)}</dd></div>
                         <div><dt>Sales amount</dt><dd>{money(Math.abs(t.salesValue || 0))}</dd></div>
                         <div><dt>Cost of what was sold</dt><dd>{money(Math.abs(t.costOfGoodsSold || 0))}</dd></div>
+                        {soldExpected ? <div title={EXPECTED_HELP}><dt>{EXPECTED_LABEL} in it</dt><dd>{money(soldExpected)}</dd></div> : null}
                         <div><dt>Bought</dt><dd>{qty(Math.abs(t.purchasedQty || 0), product.salesUom)}</dd></div>
                         <div><dt>Purchase cost</dt><dd>{money(Math.abs(t.purchaseCost || 0))}</dd></div>
                     </dl>
@@ -73,6 +76,7 @@ const MonthTotals = ({ product, ask }) => {
 }
 
 const ProductPanel = ({ product, snap, ask, may, vendors, purchaseLink, vendorLink, from, place = '', onAllPlaces, onSales, onBack, onEdit, onDelete, onBom, onRestock, onCost, onClose }) => {
+    const expected = useExpectedCosts()
     const [history, setHistory] = useState(null)
     // The receipt whose stock changes are open, as PurchaseMoves shows them on a purchase.
     const [moving, setMoving] = useState(null)
@@ -139,6 +143,7 @@ const ProductPanel = ({ product, snap, ask, may, vendors, purchaseLink, vendorLi
                 <Picture src={pictureOf(product)} alt={product.name} empty='No picture' />
                 <dl className='ux-facts inv-facts'>
                     <div><dt>Cost price</dt><dd><button type='button' className='ux-row-button inv-cost' onClick={onCost} title='See how the cost was worked out'>{money(product.costPrice)}</button><small className='inv-sub'>Press it to see how it was worked out</small></dd></div>
+                    {goods && expected.show ? <div title={EXPECTED_HELP}><dt>{EXPECTED_LABEL}</dt><dd>{money(Math.max(0, expected.product(product.i_d).stock))}<small className='inv-sub'>Of what is in stock, {money(expected.product(product.i_d).sales)} in sales</small></dd></div> : null}
                     <div><dt>Sales price</dt><dd>{money(product.salesPrice)}{margin !== null ? <small className='inv-sub'>Margin {margin}%</small> : null}</dd></div>
                     {Number(product.vipPrice) > 0 ? <div><dt>VIP price</dt><dd>{money(product.vipPrice)}</dd></div> : null}
                     {goods ? <div><dt>On hand</dt><dd>{qty(onHand, product.salesUom)}<small className='inv-sub'>Worth {money(Math.max(onHand, 0) * (Number(product.costPrice) || 0))}</small></dd></div> : null}
@@ -199,7 +204,7 @@ const ProductPanel = ({ product, snap, ask, may, vendors, purchaseLink, vendorLi
                     {receipts.length ? (
                         <TableRoom>
                             <table className='ux-table'>
-                                <thead><tr><th>Purchase</th><th>Vendor</th><th>Received</th><th>Place</th><th className='is-number'>Quantity received</th><th className='is-number'>Cost</th><th className='is-number'>Sold to customers since</th>{receiptKinds.map((label) => <th key={label} className='is-number' title={label}>{moveHeading(label)} since</th>)}<th className='is-number'>Left of this receipt</th><th>Can it be reversed</th></tr></thead>
+                                <thead><tr><th>Purchase</th><th>Vendor</th><th>Received</th><th>Place</th><th className='is-number'>Quantity received</th><th className='is-number'>Cost</th>{expected.show ? <th className='is-number' title={EXPECTED_HELP}>{EXPECTED_LABEL}</th> : null}<th className='is-number'>Sold to customers since</th>{receiptKinds.map((label) => <th key={label} className='is-number' title={label}>{moveHeading(label)} since</th>)}<th className='is-number'>Left of this receipt</th><th>Can it be reversed</th></tr></thead>
                                 <tbody>{receipts.flatMap((r, i) => [
                                     <tr key={`${r.purchaseNo}-${i}`}>
                                         <td className='inv-nowrap'>{r.purchaseNo && purchaseLink(r.purchaseNo) ? <button type='button' className='ux-row-button' onClick={purchaseLink(r.purchaseNo)}>{r.purchaseNo}</button> : r.purchaseNo || '-'}</td>
@@ -208,6 +213,7 @@ const ProductPanel = ({ product, snap, ask, may, vendors, purchaseLink, vendorLi
                                         <td>{r.location}</td>
                                         <td className='is-number'>{qty(r.quantity)}</td>
                                         <td className='is-number'>{money(r.cost)}<small className='inv-sub'>{money(r.quantity ? round2(r.cost / r.quantity) : 0)} each</small></td>
+                                        {expected.show ? <td className='is-number'>{expected.receipt(product.i_d, r.purchaseNo) ? money(expected.receipt(product.i_d, r.purchaseNo)) : '-'}</td> : null}
                                         <td className='is-number'>{r.sold ? (onSales ? <button type='button' className='ux-row-button' title='Open these sales in Movements' onClick={() => onSales(r.location, r.day)}>{qty(r.sold)}</button> : qty(r.sold)) : '-'}</td>
                                         {receiptKinds.map((label) => {
                                             const c = r.changes.find((one) => one.label === label)

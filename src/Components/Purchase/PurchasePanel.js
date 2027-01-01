@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import { IoArrowBack } from 'react-icons/io5'
-import { Button, Dialog, Empty, LoadFailed, Loading, Notice, Paged, Picture, SlideOver, Stat, Tag } from '../Shared/ui/kit'
+import { Button, Dialog, Empty, Field, LoadFailed, Loading, Notice, Paged, Picture, SlideOver, Stat, Tag } from '../Shared/ui/kit'
 import { showDate } from '../Employees/employeeFields'
 import { CostLineWords } from '../Shared/costLines'
 import { OverBudget } from '../Shared/budgetCheck'
 import PurchaseMoves from './PurchaseMoves'
-import { GOODS, PAYMENTS, countOf, figure, inUnit, keyOf, money, round2, salesValueOf, stageOf, stateOf, stockNow, sumOf } from './purchaseFields'
+import PurchaseInvoices from './PurchaseInvoices'
+import { GOODS, INVOICES, PAYMENTS, countOf, figure, inUnit, keyOf, money, round2, salesValueOf, stageOf, stateOf, stockNow, sumOf } from './purchaseFields'
 
 const WAYBILL_TYPES = 'image/*,.heic,.pdf'
 
@@ -114,6 +115,7 @@ const Since = ({ lines, uoms, values, onMoves }) => (
  */
 const PurchasePanel = ({
     row, loadLines, loadTrack, loadMoves, onReconcile, products, uoms, fileSrc, admin, approver, mine, seesStock, mayPrint, methodsLabel, handlerLink, vendorLink, productLink, whoIs = (login) => login, from, onBack,
+    steps = null, loadDetail, billLink, onInvoice, onReverseInvoice, onCloseOrder, onOpenPart,
     busy, problem, onReceive, onPay, onReverse, onDelete, onPrint, onUpload, onRemoveWaybill,
     onApprove, onPost, onResend, onRemoveRequest, onClose,
 }) => {
@@ -127,7 +129,14 @@ const PurchasePanel = ({
     const [asking, setAsking] = useState('')
     const [file, setFile] = useState(null)
     const [preview, setPreview] = useState('')
-    const receipt = record && stageOf(record) === 'receipt'
+    const [detail, setDetail] = useState(null)
+    const [detailFailed, setDetailFailed] = useState('')
+    const [reason, setReason] = useState('')
+    const closed = record && stageOf(record) === 'closed'
+    const receipt = record && ['receipt', 'closed'].includes(stageOf(record))
+    const separate = !!record?.separate && !receipt
+    const toInvoice = separate && row.invoice !== 'full'
+    const mayInvoice = !!steps?.may?.invoice
     const follows = !!record && !receipt && seesStock
 
     const load = async () => {
@@ -138,6 +147,12 @@ const PurchasePanel = ({
         setTrackFailed('')
         try { setTrack(await loadTrack(row)) } catch (error) { setTrackFailed(error.message || 'The stock could not be worked out. Check the connection and try again.') }
     }
+    const loadInvoices = async () => {
+        if (!record || !(record.separate || record.orderRoot)) return
+        setDetailFailed('')
+        try { setDetail(await loadDetail(row)) } catch (error) { setDetailFailed(error.message || 'The invoices could not be loaded. Check the connection and try again.') }
+    }
+    useEffect(() => { loadInvoices() }, [row.key, record?.stage, record?.invoiceState, record?.invoicedAmount, record?.paidAmount, record?.orderRoot]) // eslint-disable-line react-hooks/exhaustive-deps
     useEffect(() => { setLines(null); load() }, [row.key, record?.stage, record?.productsRef]) // eslint-disable-line react-hooks/exhaustive-deps
     useEffect(() => { setTrack(null); if (follows) loadSince() }, [row.key, record?.stage, record?.productsRef, follows]) // eslint-disable-line react-hooks/exhaustive-deps
     useEffect(() => {
@@ -184,17 +199,22 @@ const PurchasePanel = ({
         ...(state.key === 'rejected' ? [['Reason', approval.message]] : []),
     ] : [
         ['Goods', <Tag tone={goods.tone}>{goods.label}</Tag>],
+        ['Invoice', <Tag tone={INVOICES[row.invoice].tone}>{INVOICES[row.invoice].label}</Tag>],
         ['Payment', <Tag tone={payment.tone}>{payment.label}</Tag>],
         ['Ordered', showDate(row.date) || '-'],
         ['Approved', row.approved ? `${showDate(row.approved)}${record.approvedBy ? ` by ${whoIs(record.approvedBy)}` : ''}${record.autoPostedFromApproval ? ', from a request' : ''}` : 'Not recorded'],
+        ...(closed ? [['Closed', `${showDate(record.closedAt)} by ${whoIs(record.closedBy)}: ${record.closedReason || 'no reason kept'}`]] : []),
         ['Received', receipt ? 'Not yet' : `${showDate(row.received) || '-'}${record.receivedBy || record.updatedBy ? ` by ${whoIs(record.receivedBy || record.updatedBy)}` : ''}`],
+        ...(receipt ? [] : [['Invoiced', separate ? (record.invoicedOn && row.invoice !== 'none' ? `${showDate(record.invoicedOn)} by ${whoIs(record.invoicedBy)}` : 'Not yet') : `With the goods, by ${whoIs(record.receivedBy || record.updatedBy) || 'whoever received them'}`]]),
         ['Last paid', !record.vendorId ? '-' : row.paidOn ? showDate(row.paidOn) : 'Not yet'],
         ['Vendor', vendorShown],
         ['Department', row.department || '-'],
         ['Category', row.category || 'Every category'],
         ['Handled by', handler ? <button type='button' className='ux-row-button' title='Open their employee record' onClick={handler}>{row.handler}</button> : row.handler || '-'],
         ['Goods went to', receipt ? record.location || 'The purchase location' : wentTo || '-'],
-        ['Amount', money(record.purchaseAmount)],
+        [separate ? 'Expected when received' : 'Amount', money(record.purchaseAmount)],
+        ...(separate ? [['Invoiced so far', money(record.invoicedAmount)]] : []),
+        ...(Number(record.orderedAmount) > Number(record.purchaseAmount) ? [['Ordered in all', money(record.orderedAmount)]] : []),
         ['Paid', record.vendorId ? `${money(row.paid)}${methodsLabel ? `, ${methodsLabel}` : ''}` : '-'],
         ['Still owed to vendor', record.vendorId ? money(row.owed) : '-'],
     ]
@@ -222,12 +242,15 @@ const PurchasePanel = ({
                 ) : (
                     <>
                         {from ? <Button onClick={onBack}><IoArrowBack /> Back to {from}</Button> : null}
-                        {receipt && (admin || approver) ? <Button variant='danger' className='ux-push' disabled={busy} onClick={() => setAsking('delete')}>Delete order</Button> : null}
+                        {receipt && !closed && (admin || approver) ? <Button variant='danger' className='ux-push' disabled={busy} onClick={() => setAsking('delete')}>Delete order</Button> : null}
+                        {receipt && !closed && (admin || approver) ? <Button disabled={busy} onClick={() => { setReason(''); setAsking('close') }}>Close order</Button> : null}
+                        {closed && (admin || approver) ? <Button className='ux-push' disabled={busy} onClick={() => onCloseOrder('', true)}>Open order again</Button> : null}
                         {!receipt && admin ? <Button variant='danger' className='ux-push' disabled={busy || !!track?.reversal} title={track?.reversal ? 'The goods from this receipt have already gone out. See the note above.' : undefined} onClick={() => setAsking('reverse')}>Reverse receipt</Button> : null}
                         {!(receipt && (admin || approver)) && !(!receipt && admin) ? <span className='ux-push' /> : null}
-                        {record.vendorId && row.owed > 0 ? <Button variant={receipt ? 'secondary' : 'primary'} disabled={busy} onClick={onPay}>Pay vendor</Button> : null}
-                        {receipt ? <Button variant='primary' disabled={busy} onClick={onReceive}>Receive goods</Button> : null}
-                        {!receipt && !(record.vendorId && row.owed > 0) ? <Button variant='primary' onClick={onClose}>Close</Button> : null}
+                        {record.vendorId && row.owed > 0 && !separate ? <Button variant={receipt ? 'secondary' : 'primary'} disabled={busy} onClick={onPay}>Pay vendor</Button> : null}
+                        {receipt && !closed && steps?.may?.receive !== false ? <Button variant='primary' disabled={busy} onClick={onReceive}>Receive goods</Button> : null}
+                        {toInvoice && mayInvoice ? <Button variant='primary' disabled={busy} onClick={onInvoice}>Record invoice</Button> : null}
+                        {closed || (!receipt && !(toInvoice && mayInvoice) && (separate || !(record.vendorId && row.owed > 0))) ? <Button variant='primary' onClick={onClose}>Close</Button> : null}
                     </>
                 )}
             >
@@ -260,6 +283,7 @@ const PurchasePanel = ({
                     )}
                 </div>
 
+                {record && (separate || record.orderRoot) ? <PurchaseInvoices detail={detail} failed={detailFailed} onRetry={loadInvoices} separate={separate} mayInvoice={mayInvoice} whoIs={whoIs} billLink={billLink} onOpenPart={onOpenPart} onPay={onPay} onReverse={onReverseInvoice} busy={busy} /> : null}
                 {follows ? (
                     <div className='pur-since-wrap'>
                         <h3 className='pur-heading'>Since it was received</h3>
@@ -315,6 +339,12 @@ const PurchasePanel = ({
             {asking === 'delete' ? (
                 <Dialog title={`Delete ${row.id || 'this order'}?`} onClose={() => setAsking('')} onSubmit={() => { setAsking(''); onDelete() }} footer={<><Button onClick={() => setAsking('')}>Keep</Button><Button variant='danger' type='submit'>Delete order</Button></>}>
                     <p>No goods were received on it, so no stock or accounts change. It cannot be brought back.</p>
+                </Dialog>
+            ) : null}
+            {asking === 'close' ? (
+                <Dialog title={`Close ${row.id || 'this order'}?`} onClose={() => setAsking('')} onSubmit={() => { if (!reason.trim()) return; setAsking(''); onCloseOrder(reason.trim(), false) }} footer={<><Button onClick={() => setAsking('')}>Keep it open</Button><Button variant='primary' type='submit' disabled={!reason.trim()}>Close order</Button></>}>
+                    <p>Nothing more is expected on it. It stays on record, and can be opened again.</p>
+                    <Field label='Why the goods are not coming' wide><textarea rows={2} maxLength={300} value={reason} onChange={(event) => setReason(event.target.value)} /></Field>
                 </Dialog>
             ) : null}
             {asking === 'reverse' ? (

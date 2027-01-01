@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { IoRefresh } from 'react-icons/io5'
 import { Button, Card, Empty, LoadFailed, Loading, Notice, Paged, SlideOver, TableRoom, Tag } from '../Shared/ui/kit'
 import { useKept } from '../Shared/ui/place'
+import { useExpectedCosts } from '../Shared/expectedCosts'
 import OlderCosts from './OlderCosts'
 import useWho from './useWho'
 import { countOf, money, nameOf, showDate, showWhen } from './inventoryFields'
@@ -16,6 +17,7 @@ const KIND = { sales: 'Cost of sales', used: 'Used in production', made: 'Goods 
  */
 const CorrectionsTab = ({ ask, linkTo, openRun = '' }) => {
     const who = useWho()
+    const expected = useExpectedCosts()
     const [data, setData] = useState(null)
     const [failed, setFailed] = useState('')
     const [open, setOpen] = useKept('correction', '')
@@ -66,6 +68,7 @@ const CorrectionsTab = ({ ask, linkTo, openRun = '' }) => {
     return (
         <>
             {note ? <div className='ux-message'><Notice tone={note.ok ? 'good' : 'bad'} title={note.ok ? 'Finished' : 'Not finished'}><span role='status'>{note.text}</span></Notice></div> : null}
+            {expected.waiting ? <div className='ux-message'><Notice title={`${money(expected.waiting)} of goods have no vendor invoice yet`}>{`${money(expected.stock())} of that cost is still in stock, and the rest is in sales and other records at the cost expected. When an invoice is recorded for a different amount, the difference is posted on those records and listed here.`}</Notice></div> : null}
             {data.mayRetry ? <OlderCosts ask={ask} linkTo={linkTo} onPosted={load} /> : null}
             <Card flush title='Cost corrections' description='When a purchase, freight or a vendor invoice is entered late, every sale, production and other record since then gets an entry for the exact difference, on its own day. This happens as soon as the late entry is saved.' actions={<Button onClick={load}><IoRefresh /> Refresh</Button>}>
                 {data.runs.length ? (

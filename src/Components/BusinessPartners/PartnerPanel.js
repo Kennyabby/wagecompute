@@ -42,7 +42,9 @@ const PartnerPanel = ({
             const ctx = { billPaid: paidByDocument(activity.payments, 'billNo'), purchases: activity.purchases }
             return [
                 ...(activity.purchases || []).map((purchase) => {
-                    const state = purchase.stage === 'receipt' ? PURCHASE_STATE.receipt : PURCHASE_STATE[purchase.paymentStatus] || { label: 'Received', tone: 'good' }
+                    const state = purchase.stage === 'receipt' ? PURCHASE_STATE.receipt
+                        // What is owed on these is on their invoices, listed here as bills.
+                        : purchase.separate ? (purchase.invoiceState === 'full' ? { label: 'Invoiced', tone: 'good' } : { label: purchase.invoiceState === 'part' ? 'Part invoiced' : 'Waiting for its invoice', tone: 'warn' }) : PURCHASE_STATE[purchase.paymentStatus] || { label: 'Received', tone: 'good' }
                     const open = purchaseLink?.(purchase)
                     return { key: `p:${purchase._id}`, what: 'Purchase', id: purchase.documentNo || '', date: purchase.postingDate, amount: round2(purchase.purchaseAmount), state, open, away: true }
                 }),

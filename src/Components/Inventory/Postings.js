@@ -4,6 +4,7 @@ import { useKept } from '../Shared/ui/place'
 import { ApplyFilters, useDraft } from '../Shared/ui/draft'
 import { SortHeading, SortSelect } from '../Shared/lists/sorting'
 import SheetExport from '../Shared/lists/SheetExport'
+import { EXPECTED_HELP, EXPECTED_LABEL, useExpectedCosts } from '../Shared/expectedCosts'
 import useWho from './useWho'
 import { countOf, inOrder, money, nameOf, qty, showDate, showWhen, today } from './inventoryFields'
 
@@ -16,18 +17,19 @@ const WORDS = {
     transfers: { one: 'transfer', many: 'transfers', title: 'Earlier transfers', empty: 'No transfer without a transfer order was posted in this range.', search: 'Search by reference, place, product or person' },
 }
 
-const columnsFor = (kind) => [
+const columnsFor = (kind, expected) => [
     { key: 'postingDate', label: 'Date', date: true, sortBy: (r) => `${r.postingDate}|${String(r.at || 0).padStart(15, '0')}` },
     { key: 'ref', label: 'Reference' },
     ...(kind === 'transfers' ? [{ key: 'from', label: 'From' }, { key: 'to', label: 'To' }] : [{ key: 'from', label: 'Place' }, { key: 'reason', label: 'Reason' }]),
     { key: 'count', label: 'Products', number: true },
     { key: 'value', label: kind === 'transfers' ? 'Value moved' : 'Value changed', number: true },
+    ...(expected ? [{ key: 'expected', label: EXPECTED_LABEL, number: true }] : []),
     { key: 'by', label: 'Posted by' },
     ...(kind === 'transfers' ? [{ key: 'approvedBy', label: 'Approved by' }] : []),
 ]
 const NEWEST = { key: 'postingDate', down: true }
 
-const Detail = ({ kind, posting, onOpenProduct, onMovements, onClose }) => {
+const Detail = ({ kind, posting, expected, onOpenProduct, onMovements, onClose }) => {
     const isTransfer = kind === 'transfers'
     const who = useWho()
     return (
@@ -48,6 +50,7 @@ const Detail = ({ kind, posting, onOpenProduct, onMovements, onClose }) => {
                 {posting.reason ? <div><dt>Reason</dt><dd>{posting.reason}</dd></div> : null}
                 {posting.notes ? <div><dt>Notes</dt><dd>{posting.notes}</dd></div> : null}
                 <div><dt>{isTransfer ? 'Value moved' : 'Value changed'}</dt><dd>{money(posting.value)}</dd></div>
+                {expected ? <div title={EXPECTED_HELP}><dt>{EXPECTED_LABEL}</dt><dd>{money(expected)}</dd></div> : null}
                 {posting.documentNos.length ? <div><dt>Stock lines</dt><dd>{posting.documentNos.slice(0, 12).join(', ')}{posting.documentNos.length > 12 ? ` and ${posting.documentNos.length - 12} more` : ''}</dd></div> : null}
             </dl>
             {!posting.ref ? <p className='ux-note'>Posted before references were kept. Its lines were grouped by who posted them, the day, the places and the time.</p> : null}
@@ -74,7 +77,8 @@ const Detail = ({ kind, posting, onOpenProduct, onMovements, onClose }) => {
 // and reference, the posting opens, and onOpenRefDone(found) is told.
 const Postings = ({ kind, ask, snap, backlog, onOpenProduct, onMovements, actions, openRef, onOpenRefDone }) => {
     const words = WORDS[kind]
-    const columns = useMemo(() => columnsFor(kind), [kind])
+    const expected = useExpectedCosts()
+    const columns = useMemo(() => columnsFor(kind, expected.show), [kind, expected.show])
     const who = useWho()
     const [from, setFrom] = useKept(`${kind}.from`, backlog ? '2000-01-01' : today())
     const [to, setTo] = useKept(`${kind}.to`, today())
@@ -160,6 +164,7 @@ const Postings = ({ kind, ask, snap, backlog, onOpenProduct, onMovements, action
                                         <td>{kind === 'transfers' ? (p.to || '-') : (p.reason || '-')}</td>
                                         <td className='is-number'>{p.count}</td>
                                         <td className='is-number'>{money(p.value)}</td>
+                                        {expected.show ? <td className='is-number'>{p.ref && expected.ref(p.ref) ? money(expected.ref(p.ref)) : '-'}</td> : null}
                                         <td>{p.by ? who(p.by) : '-'}</td>
                                         {kind === 'transfers' ? <td>{p.approvedBy ? <>{who(p.approvedBy)}{p.approvedAt ? <small className='inv-sub'>{showWhen(p.approvedAt)}</small> : null}</> : '-'}</td> : null}
                                     </tr>
@@ -169,13 +174,13 @@ const Postings = ({ kind, ask, snap, backlog, onOpenProduct, onMovements, action
                     ) : <Empty>{query || place ? 'Nothing matches. Clear the search or the place.' : words.empty}</Empty>}
                 </Card>
             )}
-            {open ? <Detail kind={kind} posting={open} onOpenProduct={(id) => { setOpenKey(null); onOpenProduct(id) }} onMovements={onMovements ? (ref) => { setOpenKey(null); onMovements(ref) } : null} onClose={() => setOpenKey(null)} /> : null}
+            {open ? <Detail expected={expected.ref(open?.ref)} kind={kind} posting={open} onOpenProduct={(id) => { setOpenKey(null); onOpenProduct(id) }} onMovements={onMovements ? (ref) => { setOpenKey(null); onMovements(ref) } : null} onClose={() => setOpenKey(null)} /> : null}
             {exporting && data ? (
                 <SheetExport
                     title={`Export ${words.many}`}
                     file={`${words.many} ${data.from} to ${data.to}`}
                     choices={[
-                        { key: 'list', sheet: words.title, label: words.title, note: `${countOf(rows.length, words.one, words.many)} loaded, one row each.`, make: () => ({ columns: [{ name: 'postingDate', heading: 'Date', type: 'date' }, { name: 'ref', heading: 'Reference' }, { name: 'from', heading: kind === 'transfers' ? 'From' : 'Place' }, ...(kind === 'transfers' ? [{ name: 'to', heading: 'To' }] : [{ name: 'reason', heading: 'Reason' }]), { name: 'count', heading: 'Products', type: 'number' }, { name: 'value', heading: 'Value', type: 'number' }, { name: 'by', heading: 'Posted by' }, ...(kind === 'transfers' ? [{ name: 'requestedBy', heading: 'Asked by' }, { name: 'approvedBy', heading: 'Approved by' }, { name: 'approvedAt', heading: 'Approved at' }] : [])], rows: rows.map((p) => ({ ...p, by: who(p.by), requestedBy: who(p.requestedBy), approvedBy: who(p.approvedBy), approvedAt: p.approvedAt ? showWhen(p.approvedAt) : '' })) }) },
+                        { key: 'list', sheet: words.title, label: words.title, note: `${countOf(rows.length, words.one, words.many)} loaded, one row each.`, make: () => ({ columns: [{ name: 'postingDate', heading: 'Date', type: 'date' }, { name: 'ref', heading: 'Reference' }, { name: 'from', heading: kind === 'transfers' ? 'From' : 'Place' }, ...(kind === 'transfers' ? [{ name: 'to', heading: 'To' }] : [{ name: 'reason', heading: 'Reason' }]), { name: 'count', heading: 'Products', type: 'number' }, { name: 'value', heading: 'Value', type: 'number' }, ...(expected.show ? [{ name: 'expected', heading: EXPECTED_LABEL, type: 'number' }] : []), { name: 'by', heading: 'Posted by' }, ...(kind === 'transfers' ? [{ name: 'requestedBy', heading: 'Asked by' }, { name: 'approvedBy', heading: 'Approved by' }, { name: 'approvedAt', heading: 'Approved at' }] : [])], rows: rows.map((p) => ({ ...p, expected: p.ref ? expected.ref(p.ref) : 0, by: who(p.by), requestedBy: who(p.requestedBy), approvedBy: who(p.approvedBy), approvedAt: p.approvedAt ? showWhen(p.approvedAt) : '' })) }) },
                         { key: 'lines', sheet: 'Products', label: 'Every product line', note: 'One row per product in each one.', make: () => ({ columns: [{ name: 'postingDate', heading: 'Date', type: 'date' }, { name: 'ref', heading: 'Reference' }, { name: 'from', heading: kind === 'transfers' ? 'From' : 'Place' }, { name: 'to', heading: 'To' }, { name: 'productId', heading: 'Product ID' }, { name: 'name', heading: 'Product' }, { name: 'quantity', heading: 'Quantity', type: 'number' }, { name: 'value', heading: 'Value', type: 'number' }, { name: 'by', heading: 'Posted by' }], rows: rows.flatMap((p) => p.lines.map((l) => ({ ...l, postingDate: p.postingDate, ref: p.ref, from: kind === 'transfers' ? p.from : l.location, to: p.to, by: who(p.by) }))) }) },
                     ]}
                     onClose={() => setExporting(false)}

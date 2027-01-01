@@ -3,6 +3,7 @@ import { IoAdd, IoArrowBack, IoRefresh } from 'react-icons/io5'
 import { Button, Card, Dialog, Empty, Field, LoadFailed, Loading, Paged, SearchBox, SectionHead, Tabs, Tag } from '../Shared/ui/kit'
 import { useAskedFor, useKept, withPlace } from '../Shared/ui/place'
 import { has, naira, Problem, qty, timeOf, useModulePage } from '../Shared/modulePage'
+import { EXPECTED_LABEL } from '../Shared/expectedCosts'
 import { useCostLines } from '../Shared/costLines'
 import AssetSide from './AssetSide'
 import JobPanel from './JobPanel'
@@ -68,7 +69,7 @@ const AssetCare = () => {
         assets: ['Asset', 'Group', 'With', 'Since', 'Meters', 'Next service', ['Spent on it']],
         custody: ['Asset', 'With', 'Handed over', 'Received by', 'Condition', 'Returned', 'Condition on return'],
         plans: ['Plan', 'Asset', 'How often', 'Last done', 'Due', 'Work order', 'State'],
-        jobs: ['Work order', 'Asset', 'What', 'Opened', 'Due', 'Finished', 'Who does it', ['Cost'], 'State'],
+        jobs: ['Work order', 'Asset', 'What', 'Opened', 'Due', 'Finished', 'Who does it', ['Cost'], ...(page.expected.show ? [[EXPECTED_LABEL]] : []), 'State'],
         readings: ['Asset', 'Date', 'Meter', ['Reading'], ['Done in all'], 'Recorded by', 'Note', ''],
     }
     const cells = {
@@ -79,7 +80,7 @@ const AssetCare = () => {
         },
         custody: (c) => [assetButton(c), c.holder.name, <span>{c.day}<span className='mp-sub'>{who(c.createdBy)}</span></span>, c.receivedBy, c.condition, c.live ? (may.assign ? <Button small onClick={() => setForm({ kind: 'return', custody: c })}>Take it back</Button> : 'Not yet') : <span>{c.returned?.day || '-'}<span className='mp-sub'>{c.returned?.to ? `to ${c.returned.to}` : ''}</span></span>, c.returned?.condition || '-'],
         plans: (p) => [may.maintain ? <button type='button' className='ux-row-button mp-inline' onClick={() => setForm({ kind: 'plan', plan: p })}>{p.name}</button> : p.name, assetButton(p), everyWords(p), `${p.lastDay}${p.meter ? `, at ${qty(p.lastTotal)} ${METER[p.meter]}` : ''}`, dueWords(p), p.openJob ? jobButton(p.openJob) : may.maintain && p.due.status !== 'stopped' ? <Button small onClick={() => setForm({ kind: 'job', plan: p })}>Open one</Button> : '-', <Tag tone={DUE[p.due.status][1]}>{DUE[p.due.status][0]}</Tag>],
-        jobs: (j) => [jobButton(j.jobNo), assetButton(j), <span>{j.title}<span className='mp-sub'>{KIND[j.kind]}</span></span>, timeOf(j.createdAt), <span>{j.dueDay || '-'}{j.live && j.dueDay && j.dueDay < data.today ? <> <Tag tone='bad'>Late</Tag></> : null}</span>, j.doneDay && j.status === 'done' ? j.doneDay : '-', j.assignedName || '-', [j.cost.total ? naira(j.cost.total) : '-'], <Tag tone={JOB[j.status]?.[1]}>{JOB[j.status]?.[0]}</Tag>],
+        jobs: (j) => [jobButton(j.jobNo), assetButton(j), <span>{j.title}<span className='mp-sub'>{KIND[j.kind]}</span></span>, timeOf(j.createdAt), <span>{j.dueDay || '-'}{j.live && j.dueDay && j.dueDay < data.today ? <> <Tag tone='bad'>Late</Tag></> : null}</span>, j.doneDay && j.status === 'done' ? j.doneDay : '-', j.assignedName || '-', [j.cost.total ? naira(j.cost.total) : '-'], ...(page.expected.show ? [[naira(page.expected.ref(j.jobNo))]] : []), <Tag tone={JOB[j.status]?.[1]}>{JOB[j.status]?.[0]}</Tag>],
         readings: (r) => [assetButton(r), r.day, METER[r.meter], [qty(r.value)], [r.voided ? '-' : r.total === null ? '-' : qty(r.total)], <span>{who(r.createdBy)}<span className='mp-sub'>{timeOf(r.createdAt)}</span></span>, r.voided ? `Void: ${r.voidReason}` : [r.replaced ? `Meter replaced, the old one ended at ${qty(r.oldValue)}` : '', r.note].filter(Boolean).join('. ') || '-', either && !r.voided ? <Button small variant='quiet' onClick={() => { setProblem(''); setVoiding({ reading: r, reason: '' }) }}>It is wrong</Button> : ''],
     }
     const NAMES = { assets: 'Assets', custody: 'Handovers', plans: 'Service plans', jobs: 'Work orders', readings: 'Meter readings' }

@@ -159,7 +159,7 @@ const InvoiceForm = ({ data, page, first, onClose, onDone }) => {
     const [result, setResult] = useState(null)
     const [problem, setProblem] = useState('')
     const [working, setWorking] = useState('')
-    const open = data.purchases.filter((p) => !p.invoice)
+    const open = data.purchases.filter((p) => !p.invoice && !p.separate)
     useEffect(() => {
         setStart(null); setResult(null); setProblem('')
         if (!ref) return undefined
@@ -422,7 +422,7 @@ const LandedCost = () => {
                         {invoice.status === 'held' && (invoice.mine || may.setup) ? <Button className='ux-push' disabled={!!busy} onClick={() => askWhy({ title: `Withdraw ${invoice.matchNo}?`, path: 'invoices/withdraw', id: invoice._id, button: 'Withdraw it', words: 'It stays on record, and a new invoice can be recorded on the purchase.' })}>Withdraw</Button> : null}
                         {invoice.mayDecide ? <><Button variant='danger' disabled={!!busy} onClick={() => askWhy({ title: `Decline ${invoice.matchNo}?`, path: 'invoices/decide', id: invoice._id, field: 'note', label: 'Why it is declined', more: { approve: false }, button: 'Decline it', words: 'The purchase still owes what was received.' })}>Decline</Button>
                             <Button variant='primary' disabled={!!busy} onClick={() => askWhy({ title: `Approve ${invoice.matchNo}?`, path: 'invoices/decide', id: invoice._id, field: 'note', label: 'Note', optional: true, more: { approve: true }, button: 'Approve it', words: `${invoice.purchaseNo} will owe ${naira(invoice.total)}, and the difference of ${naira(invoice.difference)} goes into the cost of the goods.` })}>Approve</Button></> : null}
-                        {may.invoice && ['matched', 'approved'].includes(invoice.status) ? <Button variant='danger' disabled={!!busy} onClick={() => askWhy({ title: `Reverse ${invoice.matchNo}?`, path: 'invoices/reverse', id: invoice._id, field: 'reason', label: 'Why', button: 'Reverse it', words: `${invoice.purchaseNo} owes ${naira(invoice.purchaseAmountBefore)} again.` })}>Reverse</Button> : null}
+                        {may.invoice && !invoice.steps && ['matched', 'approved'].includes(invoice.status) ? <Button variant='danger' disabled={!!busy} onClick={() => askWhy({ title: `Reverse ${invoice.matchNo}?`, path: 'invoices/reverse', id: invoice._id, field: 'reason', label: 'Why', button: 'Reverse it', words: `${invoice.purchaseNo} owes ${naira(invoice.purchaseAmountBefore)} again.` })}>Reverse</Button> : null}
                     </>}
                 >
                     <Facts rows={[

@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { Button, Card, Check, Dialog, Empty, Field, Notice, Paged, SearchBox, Tag } from '../Shared/ui/kit'
 import { downloadList, readListFile } from '../Shared/lists/listSheets'
 import { countOf, matches, money, nameOf, qty, round2, round4, showDate, today } from './inventoryFields'
+import { EXPECTED_HELP, EXPECTED_LABEL, useExpectedCosts } from '../Shared/expectedCosts'
 import { CostLinePicker, useCostLines } from '../Shared/costLines'
 import { twoDp } from '../../Resources/twoDp'
 
@@ -25,6 +26,7 @@ const CountsTab = ({ fit, snap, may, minDate, kept, act, busy, problem, setProbl
     const [reason, setReason] = useState('Stock count')
     const [notes, setNotes] = useState('')
     const costs = useCostLines()
+    const expected = useExpectedCosts()
     const [costLines, setCostLines] = useState([])
     const [figures, setFigures] = useState({})
     const [query, setQuery] = useState('')
@@ -116,7 +118,7 @@ const CountsTab = ({ fit, snap, may, minDate, kept, act, busy, problem, setProbl
                         {shown.length ? (
                             <Paged rows={shown} label='products' size={50} keepAs='count' resetKey={`${query}|${onlyHere}|${place}|${category}`}>{(page) => (
                                 <table className='ux-table inv-grid'>
-                                    <thead><tr><th>Product</th><th>Unit</th><th className='is-number'>Records show</th><th className='is-number'>{mode === 'count' ? 'Counted' : 'Add or take away'}</th><th className='is-number'>Difference</th><th className='is-number'>Value</th></tr></thead>
+                                    <thead><tr><th>Product</th><th>Unit</th><th className='is-number'>Records show</th><th className='is-number'>{mode === 'count' ? 'Counted' : 'Add or take away'}</th><th className='is-number'>Difference</th><th className='is-number'>Value</th>{expected.show ? <th className='is-number' title={EXPECTED_HELP}>{EXPECTED_LABEL}</th> : null}</tr></thead>
                                     <tbody>{page.map((r) => (
                                         <tr key={r.key} className={r.entered && Math.abs(r.diff) > 0.0001 ? 'is-changed' : undefined}>
                                             <td>{nameOf(r.product.name, r.key)}</td>
@@ -125,6 +127,7 @@ const CountsTab = ({ fit, snap, may, minDate, kept, act, busy, problem, setProbl
                                             <td className='is-number'><input className='inv-num' type='number' step='any' inputMode='decimal' min={mode === 'count' ? '0' : undefined} aria-label={`${mode === 'count' ? 'Counted' : 'Change'} for ${r.product.name}`} value={twoDp(r.raw)} placeholder={mode === 'count' ? String(Math.max(r.system, 0)) : '0'} onChange={(event) => setFigures((was) => ({ ...was, [r.key]: event.target.value }))} /></td>
                                             <td className='is-number'>{r.entered ? (Math.abs(r.diff) < 0.0001 ? 'Matches' : <Tag tone={r.diff < 0 ? 'warn' : 'good'}>{r.diff > 0 ? '+' : ''}{qty(r.diff)}</Tag>) : '-'}</td>
                                             <td className='is-number'>{r.entered && r.diff ? money(r.value) : '-'}</td>
+                                            {expected.show ? <td className='is-number'>{r.entered && r.diff ? money(expected.part(r.key, r.value)) : '-'}</td> : null}
                                         </tr>
                                     ))}</tbody>
                                 </table>

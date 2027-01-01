@@ -482,7 +482,7 @@ const DocsPage = () => {
             </div>
             <div className="docs-note">
               <p><strong>Security.</strong> Only a workspace admin can change the set-up, and only through the VAT page: the general settings routes refuse it. Seeing the return needs Journals or Reports. Filing and paying need their own permission, and so do credit notes. The server works out every VAT figure itself and ignores one sent by the browser.</p>
-              <p><strong>Limits.</strong> Nothing is sent to the tax office from here. A stock purchase does not split its VAT yet. The hotel tax and service charge set in Hotel front office are separate from VAT.</p>
+              <p><strong>Limits.</strong> Nothing is sent to the tax office from here. The hotel tax and service charge set in Hotel front office are separate from VAT.</p>
             </div>
           </article>
         )
@@ -904,7 +904,7 @@ const DocsPage = () => {
 
             <div className="docs-note">
               <h4>Limits</h4>
-              <p>The page needs a connection. An invoice is matched to one purchase. Nothing is sent to Business Central.</p>
+              <p>The page needs a connection. An invoice is matched to one purchase. A purchase received before its invoice, or with VAT on, is invoiced from Purchase with Record invoice, and one that does not match waits here the same way. Nothing is sent to Business Central.</p>
             </div>
           </article>
         )
@@ -1797,8 +1797,17 @@ const DocsPage = () => {
             <h3>Sales Ledger</h3>
             <p>Automatic logging of all revenue generated through POS and Invoice modules.</p>
 
-            <h3>Purchase Orders</h3>
-            <p>Create orders for suppliers. Once received, the system automatically updates inventory levels and creates a "Payable" entry in Accounting.</p>
+            <h3>Purchase orders</h3>
+            <p>Order from vendors, receive the goods, record the invoice and pay it. Each can be done in parts.</p>
+            <p><strong>Order and approve.</strong> Press New purchase, fill in the vendor and the products, and record it. It goes to the approvers set in Settings, Approval Rules. Once approved it waits for its goods.</p>
+            <p><strong>Receive in parts.</strong> Open it and press Receive goods. Enter what arrived. Keep the rest on order moves what did not come to a new order numbered after the first, such as PUR-12-2, to be received when it arrives. Close order ends one whose goods are not coming. It stays on record and can be opened again.</p>
+            <p><strong>One step or two.</strong> A workspace admin chooses under Settings, Purchases. In one step, receiving the goods also records what is owed, as it always has. In two steps, the goods come in at the cost expected and wait on the account for goods received and not invoiced. Nothing is owed until the vendor&apos;s invoice is recorded. Products must be received before they can be invoiced. Services and other costs that are not stock go straight on a vendor bill under Customers and Vendors.</p>
+            <p><strong>Record the invoice.</strong> Press Record invoice on a received purchase. Enter the number and date on the invoice, and change the quantities and amounts to what it says. An invoice can cover part of the goods, or several purchases from the same vendor, and can carry other charges. It becomes a vendor bill, with its VAT claimed on the invoice&apos;s own day. Where the workspace has Landed cost, an invoice that does not match the order needs a reason and waits for approval there.</p>
+            <p><strong>Who may do each step.</strong> Under Team Access: receive_goods receives, invoice_purchases records invoices for goods someone else received, and receive_and_invoice lets the same person do both for the same goods. Without the last one, two people take part. Admins may do both. With two steps off, everyone with Purchase does both, as before. Purchases from before this existed show as received and invoiced together by whoever received them.</p>
+            <p><strong>Pay in parts.</strong> A purchase received and invoiced together is paid with Pay vendor. One invoiced in its own step is paid with Pay invoice, once for each invoice. Either can be paid in several payments, and what is still owed shows until it is settled.</p>
+            <p><strong>Expected cost.</strong> Goods with no invoice yet stand at the cost expected, and so does whatever was sold, used or written off from them. Inventory, Purchases, the dashboard, Reports, the profit and loss, Kitchen and the industry modules show that part as Expected cost. When the invoice says something else, the difference is posted on those same records, each on its own day, and listed under Inventory, Cost corrections. VAT does not change with it, because VAT follows the invoice.</p>
+            <p><strong>Reverse.</strong> Reverse invoice, with a reason, puts the goods back to waiting for an invoice. An invoice with a payment on it cannot be reversed. A receipt is reversed only when none of it is invoiced. Nothing is deleted.</p>
+            <p><strong>Limits.</strong> An invoice whose difference would change the cost of records in a locked period is refused. The pages need a connection. Nothing is sent to Business Central.</p>
 
             <h3>Customer credit limits</h3>
             <p>A workspace admin turns on the customer funds check in Settings, Customer credit. It is off until turned on, and the Credit limits tab under Customers and Vendors shows whether it is on. While it is on, a sales order, a shipment or an invoice is refused when the customer has not paid in enough to cover it. What they have paid, less what they were invoiced, less what is promised to their other open sales orders, must cover the document, and the message says how much is missing. Quotes are not checked.</p>

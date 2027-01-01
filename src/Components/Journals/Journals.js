@@ -22,6 +22,7 @@ import { fitsIndustry } from '../Shared/industryFit'
 import { CostLinePicker, useCostLines } from '../Shared/costLines'
 import { GL_SOURCE_ROUTE_MAP, glSourceParams } from '../Shared/glSource'
 import { usePrefill } from '../Shared/Guide/prefill'
+import { EXPECTED_HELP, EXPECTED_LABEL, useExpectedCosts } from '../Shared/expectedCosts'
 import { useStaffDebt } from '../Shared/staffDebt'
 import { VAT_SHORT } from '../../Resources/vatRules'
 import { VatSelect, costSection, useVat } from '../Shared/vat'
@@ -60,6 +61,7 @@ const buildJournalCachePayload = ({ fromDate, toDate, balances = {}, reports = {
 
 const Journals = () => {
     const { on: staffDebt } = useStaffDebt()
+    const expected = useExpectedCosts()
     const {
         server, fetchServer, company, companyRecord, centralCompany,
         setAlertState, setAlert, setAlertTimeout,
@@ -912,7 +914,7 @@ const Journals = () => {
             if (kind === 'PL') {
                 const { revenue, costOfSales, expenses, totals } = reportData.profitLoss;
                 section('Revenue', revenue); sum('Total Revenue', totals.revenue);
-                section('Cost of sales', costOfSales); sum('Total Cost of Sales', totals.costOfSales);
+                section('Cost of sales', costOfSales); sum('Total Cost of Sales', totals.costOfSales); if (expected.show) sum(`${EXPECTED_LABEL} in it`, expected.between(fromDate, toDate).sales);
                 sum('Gross Profit', totals.grossProfit, 'result');
                 section('Expenses', expenses); sum('Total Operating Expenses', totals.expenses);
                 sum('Net Income / (Loss)', totals.netIncome, 'result');
@@ -970,6 +972,7 @@ const Journals = () => {
                 { section: 'Revenue', code: '', name: 'Total Revenue', amount: totals.revenue },
                 ...costOfSales.map((row) => ({ section: 'Cost of Sales', code: row.code, name: row.name, amount: row.amount })),
                 { section: 'Cost of Sales', code: '', name: 'Total Cost of Sales', amount: totals.costOfSales },
+                ...(expected.show ? [{ section: 'Cost of Sales', code: '', name: `${EXPECTED_LABEL} in it`, amount: expected.between(fromDate, toDate).sales }] : []),
                 { section: 'Summary', code: '', name: 'Gross Profit', amount: totals.grossProfit },
                 ...expenses.map((row) => ({ section: 'Expenses', code: row.code, name: row.name, amount: row.amount })),
                 { section: 'Expenses', code: '', name: 'Total Operating Expenses', amount: totals.expenses },
@@ -3622,6 +3625,7 @@ const Journals = () => {
                                         {reportType === 'PL' ? [
                                             statementSection('Revenue', profitLoss.revenue, 'credit', ['Total revenue', profitLoss.totals.revenue]),
                                             statementSection('Cost of sales', profitLoss.costOfSales, 'debit', ['Total cost of sales', profitLoss.totals.costOfSales]),
+                                            expected.show ? <tbody key='expected'><tr title={EXPECTED_HELP}><td /><td data-label='Account'>{EXPECTED_LABEL} in it, from goods with no vendor invoice yet</td><td data-label='Amount' className='is-number'>{money(expected.between(fromDate, toDate).sales)}</td></tr></tbody> : null,
                                             resultRow('Gross profit', profitLoss.totals.grossProfit),
                                             statementSection('Expenses', profitLoss.expenses, 'debit', ['Total operating expenses', profitLoss.totals.expenses]),
                                             resultRow('Net income (loss)', profitLoss.totals.netIncome),

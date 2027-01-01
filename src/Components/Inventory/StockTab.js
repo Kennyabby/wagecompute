@@ -4,6 +4,7 @@ import { Button, Card, Check, Dialog, Empty, Field, LoadFailed, Loading, Paged, 
 import { SortHeading } from '../Shared/lists/sorting'
 import SheetExport from '../Shared/lists/SheetExport'
 import { generatePDF } from '../../utils/exportUtils'
+import { EXPECTED_LABEL, useExpectedCosts } from '../Shared/expectedCosts'
 import { countOf, inOrder, matches, money, qty, round2, showDate } from './inventoryFields'
 
 const num = (value) => Number(value) || 0
@@ -43,12 +44,14 @@ const COLUMNS = [
     { key: 'systemClosingQty', label: 'Closing', group: 'Closing', kind: 'qty' },
     { key: 'costPrice', label: 'Average cost', group: 'Closing', kind: 'price' },
     { key: 'closingValue', label: 'Closing cost', group: 'Closing', kind: 'money' },
+    // Shown by itself while goods wait for an invoice, so it is not one of the choices.
+    { key: 'expectedValue', label: EXPECTED_LABEL, group: 'Closing', kind: 'money', waits: true },
     { key: 'closingSalesValue', label: 'Closing value at sales price', group: 'Closing', kind: 'money' },
 ]
 const valueOf = (column, row) => (column.get ? column.get(row) : row[column.key])
 const SORTABLE = COLUMNS.map((c) => ({ key: c.key, label: c.label, number: !!c.kind, sortBy: c.get }))
 const SAVED = 'inventoryStockColumns.v2'
-const DEFAULT_SHOWN = COLUMNS.filter((c) => c.show !== false).map((c) => c.key)
+const DEFAULT_SHOWN = COLUMNS.filter((c) => c.show !== false && !c.waits).map((c) => c.key)
 const shownAtStart = () => {
     try {
         const saved = JSON.parse(window.localStorage.getItem(SAVED) || 'null')
@@ -56,7 +59,7 @@ const shownAtStart = () => {
     } catch { /* a damaged preference falls back to the default */ }
     return DEFAULT_SHOWN
 }
-const NUMBER_KEYS = ['openingQty', 'openingCost', 'purchasedQty', 'purchaseCost', 'soldQty', 'salesValue', 'costOfGoodsSold', 'transferInQty', 'transferInCost', 'transferOutQty', 'transferOutCost', 'damagedQty', 'damagedCost', 'positiveAdjustmentQty', 'positiveAdjustmentCost', 'negativeAdjustmentQty', 'negativeAdjustmentCost', 'productionConsumptionQty', 'productionConsumptionCost', 'productionOutputQty', 'productionOutputCost', 'productionVarianceQty', 'productionVarianceCost', 'unsortedQty', 'unsortedCost', 'systemClosingQty', 'systemClosingCost', 'closingValue', 'closingSalesValue']
+const NUMBER_KEYS = ['expectedValue', 'openingQty', 'openingCost', 'purchasedQty', 'purchaseCost', 'soldQty', 'salesValue', 'costOfGoodsSold', 'transferInQty', 'transferInCost', 'transferOutQty', 'transferOutCost', 'damagedQty', 'damagedCost', 'positiveAdjustmentQty', 'positiveAdjustmentCost', 'negativeAdjustmentQty', 'negativeAdjustmentCost', 'productionConsumptionQty', 'productionConsumptionCost', 'productionOutputQty', 'productionOutputCost', 'productionVarianceQty', 'productionVarianceCost', 'unsortedQty', 'unsortedCost', 'systemClosingQty', 'systemClosingCost', 'closingValue', 'closingSalesValue']
 
 // One row per product adds its places together, as the old page did for
 // "All warehouses". Prices are per product, so they are carried, not added.
@@ -87,7 +90,7 @@ const ColumnsDialog = ({ shown, onChange, onClose }) => {
                 {groups.map((group) => (
                     <fieldset key={group} className='inv-column-group'>
                         <legend>{group}</legend>
-                        {COLUMNS.filter((c) => c.group === group && !c.fixed).map((c) => <Check key={c.key} label={c.label} checked={shown.includes(c.key)} onChange={() => flip(c.key)} />)}
+                        {COLUMNS.filter((c) => c.group === group && !c.fixed && !c.waits).map((c) => <Check key={c.key} label={c.label} checked={shown.includes(c.key)} onChange={() => flip(c.key)} />)}
                     </fieldset>
                 ))}
             </div>
@@ -97,6 +100,7 @@ const ColumnsDialog = ({ shown, onChange, onClose }) => {
 
 const StockTab = ({ ask, snap, may = {}, backlog, today, kept, company, onOpenProduct, onReport, onTransfer }) => {
     const { stockFrom: from, setStockFrom: setFrom, stockTo: to, setStockTo: setTo, stockPlace: place, setStockPlace: setPlace, stockQuery: query, setStockQuery: setQuery, stockSort: sort, setStockSort: setSort } = kept
+    const expected = useExpectedCosts()
     const [report, setReport] = useState(null)
     const [failed, setFailed] = useState('')
     const [loading, setLoading] = useState(false)
@@ -142,14 +146,14 @@ const StockTab = ({ ask, snap, may = {}, backlog, today, kept, company, onOpenPr
 
     const categoryName = useMemo(() => new Map((snap.categories || []).map((c) => [c.code, c.name])), [snap.categories])
     const units = useMemo(() => new Map((snap.products || []).map((p) => [p.i_d, p.salesUom || ''])), [snap.products])
-    const raw = useMemo(() => (report?.rows || []).map((r) => ({ ...r, unit: r.unit || units.get(r.productId) || '', categoryCode: r.category, category: categoryName.get(r.category) || r.category || '' })), [report, units, categoryName])
+    const raw = useMemo(() => (report?.rows || []).map((r) => ({ ...r, unit: r.unit || units.get(r.productId) || '', categoryCode: r.category, category: categoryName.get(r.category) || r.category || '', expectedValue: report.to === today ? expected.place(r.productId, r.location) : 0 })), [report, units, categoryName, today, expected.waiting]) // eslint-disable-line react-hooks/exhaustive-deps
     const inCategory = useMemo(() => raw.filter((r) => !category || r.categoryCode === category), [raw, category])
     const byPlace = rowsBy === 'place'
     const rows = useMemo(() => {
         const grouped = byPlace ? inCategory : perProduct(inCategory)
         return inOrder(grouped.filter((r) => matches({ search: `${r.productId} ${r.name} ${r.location} ${r.category}` }, query)), sort, SORTABLE)
     }, [inCategory, byPlace, query, sort])
-    const columns = COLUMNS.filter((c) => (c.fixed || shownKeys.includes(c.key)) && (!c.placesOnly || byPlace))
+    const columns = COLUMNS.filter((c) => (c.fixed || (c.waits ? expected.show && report?.to === today : shownKeys.includes(c.key))) && (!c.placesOnly || byPlace))
     const totalOf = (column) => (column.kind === 'qty' || column.kind === 'money' ? sumOf(rows, (r) => valueOf(column, r)) : null)
     const where = `${place || 'every place'}${category ? `, ${categoryName.get(category) || category}` : ''}`
 
@@ -198,7 +202,7 @@ const StockTab = ({ ask, snap, may = {}, backlog, today, kept, company, onOpenPr
             {failed ? <LoadFailed onRetry={load}>{failed}</LoadFailed> : !report || loading ? <Loading label='Working out the stock' rows={6} /> : (
                 <>
                     <div className='ux-stats'>
-                        <Stat label='Closing cost' value={money(sumOf(rows, (r) => r.closingValue))} note={`${showDate(report.to)}, at cost price`} />
+                        <Stat label='Closing cost' value={money(sumOf(rows, (r) => r.closingValue))} note={expected.show && report.to === today && sumOf(rows, (r) => r.expectedValue) ? `${money(sumOf(rows, (r) => r.expectedValue))} of it is expected, until the invoice comes` : `${showDate(report.to)}, at cost price`} />
                         <Stat label='Closing value at sales price' value={money(sumOf(rows, (r) => r.closingSalesValue))} note={`${showDate(report.to)}, at today's sales price`} />
                         <Stat label='Bought' value={qty(sumOf(rows, (r) => r.purchasedQty))} note={money(sumOf(rows, (r) => r.purchaseCost))} />
                         <Stat label='Sold' value={qty(Math.abs(sumOf(rows, (r) => r.soldQty)))} note={`${money(Math.abs(sumOf(rows, (r) => r.salesValue)))} in sales, ${money(Math.abs(sumOf(rows, (r) => r.costOfGoodsSold)))} at cost`} />

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Bar, BarChart, CartesianGrid, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { Button, Card, Empty, LoadFailed, Loading, Notice, SectionHead, Stat, TableRoom, Tag } from '../Shared/ui/kit'
+import { EXPECTED_HELP, EXPECTED_LABEL, useExpectedCosts } from '../Shared/expectedCosts'
 import { countOf, money, nameOf, qty, shortMoney, showDate } from './inventoryFields'
 import InventoryLedger from './InventoryLedger'
 
@@ -102,6 +103,7 @@ const Insights = ({ ask, may, onOpenProduct, onOpenTab, onRestock, places }) => 
     const [days, setDays] = useState(30)
     const [view, setView] = useState(null)
     const [failed, setFailed] = useState('')
+    const expected = useExpectedCosts()
     const turn = useRef(0)
     const load = async (span = days) => {
         const mine = turn.current + 1
@@ -129,7 +131,7 @@ const Insights = ({ ask, may, onOpenProduct, onOpenTab, onRestock, places }) => 
                 <span className='ux-muted ux-push'>{showDate(view.from)} to {showDate(view.to)}</span>
             </div>
             <div className='ux-stats'>
-                <Stat label='Stock value' value={money(t.value)} note={`${countOf(t.goods, 'stocked product', 'stocked products')} at ${countOf(t.places, 'place', 'places')}`} />
+                <Stat label='Stock value' value={money(t.value)} rows={expected.show ? [[EXPECTED_LABEL, money(expected.stock())]] : undefined} note={`${countOf(t.goods, 'stocked product', 'stocked products')} at ${countOf(t.places, 'place', 'places')}`} />
                 <Stat label={`Sold at cost, ${period}`} value={money(t.soldCost)} note={t.coverDays === null ? 'Nothing sold in this period' : `Stock lasts about ${countOf(t.coverDays, 'day', 'days')} at this pace`} />
                 <Stat label='Running low' value={t.low + t.out ? countOf(t.low + t.out, 'product', 'products') : 'Nothing'} tone={t.out ? 'bad' : t.low ? 'warn' : ''} note={t.out ? `${t.out} out of stock somewhere` : 'At or under the restock level'} onOpen={t.low + t.out ? () => onOpenTab('products', { low: '1' }) : undefined} openLabel='Show them' />
                 <Stat label={`Did not sell, ${period}`} value={money(t.stillValue)} tone={t.stillValue > t.value * 0.3 && t.stillValue > 0 ? 'warn' : ''} note={countOf(t.stillCount, 'product with stock', 'products with stock')} />
@@ -181,7 +183,7 @@ const Insights = ({ ask, may, onOpenProduct, onOpenTab, onRestock, places }) => 
                     title='Best sellers'
                     description={`By sales, ${period}. Press a bar to open the product.`}
                     empty={view.top.length ? '' : 'Nothing was sold in this period.'}
-                    table={<table className='ux-table'><thead><tr><th>Product</th><th className='is-number'>Sold</th><th className='is-number'>Sales</th><th className='is-number'>Cost</th></tr></thead><tbody>{view.top.map((r) => <tr key={r.productId}><td><button type='button' className='ux-row-button' onClick={() => onOpenProduct(r.productId)}>{nameOf(r.name, r.productId)}</button></td><td className='is-number'>{qty(r.qty)}</td><td className='is-number'>{money(r.sales)}</td><td className='is-number'>{money(r.cost)}</td></tr>)}</tbody></table>}
+                    table={<table className='ux-table'><thead><tr><th>Product</th><th className='is-number'>Sold</th><th className='is-number'>Sales</th><th className='is-number'>Cost</th>{expected.show ? <th className='is-number' title={EXPECTED_HELP}>{EXPECTED_LABEL}</th> : null}</tr></thead><tbody>{view.top.map((r) => <tr key={r.productId}><td><button type='button' className='ux-row-button' onClick={() => onOpenProduct(r.productId)}>{nameOf(r.name, r.productId)}</button></td><td className='is-number'>{qty(r.qty)}</td><td className='is-number'>{money(r.sales)}</td><td className='is-number'>{money(r.cost)}</td>{expected.show ? <td className='is-number'>{money(Math.min(expected.product(r.productId).sales, Math.abs(r.cost)))}</td> : null}</tr>)}</tbody></table>}
                 >
                     <RankChart rows={view.top} label='name' value='sales' format={shortMoney} onPick={(row) => onOpenProduct(row.productId)} />
                 </ChartCard>
@@ -189,8 +191,8 @@ const Insights = ({ ask, may, onOpenProduct, onOpenTab, onRestock, places }) => 
                     {view.still.length ? (
                         <TableRoom>
                             <table className='ux-table'>
-                                <thead><tr><th>Product</th><th className='is-number'>On hand</th><th className='is-number'>Value</th></tr></thead>
-                                <tbody>{view.still.map((r) => <tr key={r.productId}><td><button type='button' className='ux-row-button' onClick={() => onOpenProduct(r.productId)}>{nameOf(r.name, r.productId)}</button></td><td className='is-number'>{qty(r.qty)}</td><td className='is-number'>{money(r.value)}</td></tr>)}</tbody>
+                                <thead><tr><th>Product</th><th className='is-number'>On hand</th><th className='is-number'>Value</th>{expected.show ? <th className='is-number' title={EXPECTED_HELP}>{EXPECTED_LABEL}</th> : null}</tr></thead>
+                                <tbody>{view.still.map((r) => <tr key={r.productId}><td><button type='button' className='ux-row-button' onClick={() => onOpenProduct(r.productId)}>{nameOf(r.name, r.productId)}</button></td><td className='is-number'>{qty(r.qty)}</td><td className='is-number'>{money(r.value)}</td>{expected.show ? <td className='is-number'>{money(expected.product(r.productId).stock)}</td> : null}</tr>)}</tbody>
                             </table>
                         </TableRoom>
                     ) : <Empty>Everything with stock sold at least once.</Empty>}

@@ -4,6 +4,7 @@ import { useKept } from '../Shared/ui/place'
 import { SortHeading, SortSelect } from '../Shared/lists/sorting'
 import SheetExport from '../Shared/lists/SheetExport'
 import { generatePDF } from '../../utils/exportUtils'
+import { EXPECTED_HELP, EXPECTED_LABEL, useExpectedCosts } from '../Shared/expectedCosts'
 import useWho from './useWho'
 import { countOf, inOrder, matches, money, nameOf, qty, round2, showDate, today } from './inventoryFields'
 import { glMissingText } from '../../Resources/glLink'
@@ -36,6 +37,7 @@ const COLUMNS = [
     { key: 'unitCost', label: 'Unit cost', number: true },
     { key: 'unitSales', label: 'Sales price', number: true },
     { key: 'totalCost', label: 'Total cost', number: true, sortBy: (r) => Math.abs(r.totalCost) },
+    { key: 'expected', label: EXPECTED_LABEL, number: true },
     { key: 'totalSales', label: 'Total sales', number: true, sortBy: (r) => Math.abs(r.totalSales) },
     { key: 'reference', label: 'Reference' },
     { key: 'by', label: 'By' },
@@ -62,7 +64,7 @@ const costOf = (l) => (l.documentType === 'Cost Correction' || l.documentType ==
 const monthStart = () => `${today().slice(0, 8)}01`
 
 /** Per product, with each place under it, for one tile. */
-const breakdownOf = (rows, tile) => {
+const breakdownOf = (rows, tile, expectedAt) => {
     const spec = TILES[tile]
     const byProduct = new Map()
     rows.forEach((r) => {
@@ -70,21 +72,23 @@ const breakdownOf = (rows, tile) => {
         const cost = sumOf(r, spec.cost)
         const value = spec.value ? Math.abs(sumOf(r, spec.value)) : 0
         if (!quantity && !cost && !value) return
-        const p = byProduct.get(r.productId) || { productId: r.productId, name: r.name, unit: r.unit, quantity: 0, cost: 0, value: 0, places: [] }
+        const p = byProduct.get(r.productId) || { productId: r.productId, name: r.name, unit: r.unit, quantity: 0, cost: 0, value: 0, expected: 0, places: [] }
         p.quantity = round2(p.quantity + quantity)
         p.cost = round2(p.cost + cost)
         p.value = round2(p.value + value)
-        p.places.push({ location: r.location, quantity, cost, value })
+        const expected = expectedAt(r.productId, r.location)
+        p.expected = round2(p.expected + expected)
+        p.places.push({ location: r.location, quantity, cost, value, expected })
         byProduct.set(r.productId, p)
     })
     const list = [...byProduct.values()].sort((a, b) => Math.abs(b.quantity) - Math.abs(a.quantity))
-    const total = list.reduce((t, p) => ({ quantity: round2(t.quantity + p.quantity), cost: round2(t.cost + p.cost), value: round2(t.value + p.value) }), { quantity: 0, cost: 0, value: 0 })
+    const total = list.reduce((t, p) => ({ quantity: round2(t.quantity + p.quantity), cost: round2(t.cost + p.cost), value: round2(t.value + p.value), expected: round2(t.expected + p.expected) }), { quantity: 0, cost: 0, value: 0, expected: 0 })
     return { list, total }
 }
 
-const Breakdown = ({ tile, rows, range, places, company, onOpenProduct, onClose }) => {
+const Breakdown = ({ tile, expectedAt, rows, range, places, company, onOpenProduct, onClose }) => {
     const spec = TILES[tile]
-    const { list, total } = useMemo(() => breakdownOf(rows, tile), [rows, tile])
+    const { list, total } = useMemo(() => breakdownOf(rows, tile, expectedAt || (() => 0)), [rows, tile, expectedAt])
     const [busy, setBusy] = useState(false)
     const withValue = !!spec.value
     const unit = (q, c) => (q ? money(Math.abs(c / q)) : '-')
@@ -114,7 +118,7 @@ const Breakdown = ({ tile, rows, range, places, company, onOpenProduct, onClose 
             {list.length ? (
                 <div className='inv-breakdown'>
                     <table className='ux-table'>
-                        <thead><tr><th>Product and place</th><th className='is-number'>Quantity</th><th className='is-number'>Share</th>{withValue ? <><th className='is-number'>Sales value</th><th className='is-number'>Share of sales</th></> : null}<th className='is-number'>Unit cost</th><th className='is-number'>Total cost</th><th className='is-number'>Share of cost</th></tr></thead>
+                        <thead><tr><th>Product and place</th><th className='is-number'>Quantity</th><th className='is-number'>Share</th>{withValue ? <><th className='is-number'>Sales value</th><th className='is-number'>Share of sales</th></> : null}<th className='is-number'>Unit cost</th><th className='is-number'>Total cost</th>{expectedAt ? <th className='is-number' title={EXPECTED_HELP}>{EXPECTED_LABEL}</th> : null}<th className='is-number'>Share of cost</th></tr></thead>
                         <tbody>
                             {list.map((p) => [
                                 <tr key={p.productId} className='inv-strong'>
@@ -124,6 +128,7 @@ const Breakdown = ({ tile, rows, range, places, company, onOpenProduct, onClose 
                                     {withValue ? <><td className='is-number'>{money(p.value)}</td><td className='is-number'>{pct(p.value, total.value)}</td></> : null}
                                     <td className='is-number'>{unit(p.quantity, p.cost)}</td>
                                     <td className='is-number'>{money(p.cost)}</td>
+                                    {expectedAt ? <td className='is-number'>{p.expected ? money(p.expected) : '-'}</td> : null}
                                     <td className='is-number'>{pct(p.cost, total.cost)}</td>
                                 </tr>,
                                 ...(p.places.length > 1 || p.places[0]?.location ? p.places.map((l) => (
@@ -134,12 +139,13 @@ const Breakdown = ({ tile, rows, range, places, company, onOpenProduct, onClose 
                                         {withValue ? <><td className='is-number'>{money(l.value)}</td><td /></> : null}
                                         <td className='is-number'>{unit(l.quantity, l.cost)}</td>
                                         <td className='is-number'>{money(l.cost)}</td>
+                                        {expectedAt ? <td className='is-number'>{l.expected ? money(l.expected) : '-'}</td> : null}
                                         <td />
                                     </tr>
                                 )) : []),
                             ])}
                         </tbody>
-                        <tfoot><tr><th>Total</th><th className='is-number'>{signed(total.quantity)}</th><th className='is-number'>100%</th>{withValue ? <><th className='is-number'>{money(total.value)}</th><th className='is-number'>100%</th></> : null}<th className='is-number'>{unit(total.quantity, total.cost)}</th><th className='is-number'>{money(total.cost)}</th><th className='is-number'>100%</th></tr></tfoot>
+                        <tfoot><tr><th>Total</th><th className='is-number'>{signed(total.quantity)}</th><th className='is-number'>100%</th>{withValue ? <><th className='is-number'>{money(total.value)}</th><th className='is-number'>100%</th></> : null}<th className='is-number'>{unit(total.quantity, total.cost)}</th><th className='is-number'>{money(total.cost)}</th>{expectedAt ? <th className='is-number'>{money(total.expected)}</th> : null}<th className='is-number'>100%</th></tr></tfoot>
                     </table>
                 </div>
             ) : <Empty>Nothing of this kind in the range.</Empty>}
@@ -149,6 +155,7 @@ const Breakdown = ({ tile, rows, range, places, company, onOpenProduct, onClose 
 
 const InventoryLedger = ({ ask, snap, may, backlog, company, waiting, highlight, onHighlightDone, onOpenProduct, onOpenReference, onOpenTab }) => {
     const who = useWho()
+    const expected = useExpectedCosts()
     const firstDay = backlog ? monthStart() : today()
     const [from, setFrom] = useKept('led.from', firstDay)
     const [to, setTo] = useKept('led.to', today())
@@ -197,9 +204,28 @@ const InventoryLedger = ({ ask, snap, may, backlog, company, waiting, highlight,
 
     const lines = useMemo(() => {
         if (!data) return []
-        const kept = data.lines.filter((l) => (!onlyTwins || l.twins) && matches({ search: `${l.name} ${l.productId} ${l.location} ${l.postingDate} ${showDate(l.postingDate)} ${l.reference} ${l.documentNo} ${l.label} ${l.by}` }, query))
+        const kept = data.lines.map((l) => ({ ...l, expected: expected.line(l._id) })).filter((l) => (!onlyTwins || l.twins) && matches({ search: `${l.name} ${l.productId} ${l.location} ${l.postingDate} ${showDate(l.postingDate)} ${l.reference} ${l.documentNo} ${l.label} ${l.by}` }, query))
         return inOrder(kept, sort, COLUMNS)
-    }, [data, onlyTwins, query, sort])
+        // expected is remade on every render; waiting changes when its figures do.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [data, onlyTwins, query, sort, expected.waiting])
+    const columns = COLUMNS.filter((c) => c.key !== 'expected' || expected.show)
+    // The days and products here are the ones the tiles add up, unless places
+    // or products were chosen, which the daily figures do not split by.
+    const spread = expected.show && data && !places.length && !ids.length ? expected.between(data.from, data.to) : null
+    // For the breakdown behind a tile: closing stock by place, and the rest
+    // from the lines of that kind. Opening stock is from before the range.
+    const expectedAt = useMemo(() => {
+        if (!expected.show || !data || tile === 'opening' || !tile) return null
+        if (tile === 'closing') return data.to === today() ? expected.place : null
+        if (types.length) return null
+        const kinds = { purchases: (l) => l.entryType === 'Purchase', sales: (l) => l.entryType === 'Sales', transfers: (l) => /transfer/i.test(l.documentType), adjustments: (l) => /adjustment/i.test(l.documentType), other: (l) => /damage|consumption|output|variance/i.test(l.entryType) }
+        const sums = new Map()
+        data.lines.filter(kinds[tile]).forEach((l) => { const key = `${l.productId}|${l.location}`; sums.set(key, round2((sums.get(key) || 0) + expected.line(l._id))) })
+        return (id, place) => sums.get(`${id}|${place}`) || 0
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [expected.show, expected.waiting, data, tile, types.length])
+    const expectedRow = (amount) => (amount ? [[EXPECTED_LABEL, money(amount)]] : [])
     const twins = data ? data.lines.filter((l) => l.twins) : []
     const extras = data ? data.lines.filter((l) => l.extraCopy) : []
     const pickable = lines.filter((l) => l.twins)
@@ -250,7 +276,7 @@ const InventoryLedger = ({ ask, snap, may, backlog, company, waiting, highlight,
         columns: [
             { name: 'postingDate', heading: 'Date', type: 'date' }, { name: 'label', heading: 'Type' }, { name: 'documentNo', heading: 'Line' }, { name: 'name', heading: 'Product' }, { name: 'productId', heading: 'Product ID' },
             { name: 'location', heading: 'Place' }, { name: 'baseQuantity', heading: 'Quantity', type: 'number' }, { name: 'running', heading: 'Running total', type: 'number' }, { name: 'balance', heading: 'Balance at the place', type: 'number' },
-            { name: 'unitCost', heading: 'Unit cost', type: 'number' }, { name: 'unitSales', heading: 'Sales price', type: 'number' }, { name: 'totalCost', heading: 'Total cost', type: 'number' },
+            { name: 'unitCost', heading: 'Unit cost', type: 'number' }, { name: 'unitSales', heading: 'Sales price', type: 'number' }, { name: 'totalCost', heading: 'Total cost', type: 'number' }, ...(expected.show ? [{ name: 'expected', heading: EXPECTED_LABEL, type: 'number' }] : []),
             { name: 'totalSales', heading: 'Total sales', type: 'number' }, { name: 'reference', heading: 'Reference' }, { name: 'by', heading: 'By' },
         ],
         rows: lines.map((l) => ({ ...l, by: who(l.by), totalCost: costOf(l), totalSales: Math.abs(l.totalSales), unitSales: l.unitSales ?? '' })),
@@ -265,12 +291,12 @@ const InventoryLedger = ({ ask, snap, may, backlog, company, waiting, highlight,
             const sign = (n) => (Number(n) > 0 ? `+${n}` : String(n ?? ''))
             const rows = lines.map((l) => ({
                 date: showDate(l.postingDate), label: l.label || '', documentNo: l.documentNo || '', product: nameOf(l.name, l.productId), location: l.location || '',
-                quantity: sign(l.baseQuantity), balance: String(l.balance ?? ''), unitCost: money(l.unitCost), totalCost: money(costOf(l)), totalSales: l.totalSales ? money(Math.abs(l.totalSales)) : '', by: who(l.by),
+                quantity: sign(l.baseQuantity), balance: String(l.balance ?? ''), unitCost: money(l.unitCost), totalCost: money(costOf(l)), expected: l.expected ? money(l.expected) : '', totalSales: l.totalSales ? money(Math.abs(l.totalSales)) : '', by: who(l.by),
             }))
             await generatePDF(rows, [
                 { name: 'Date', reference: 'date' }, { name: 'Type', reference: 'label' }, { name: 'Line', reference: 'documentNo' }, { name: 'Product', reference: 'product' }, { name: 'Place', reference: 'location' },
                 { name: 'Quantity', reference: 'quantity', numeric: true }, { name: 'Balance at the place', reference: 'balance', numeric: true }, { name: 'Unit cost', reference: 'unitCost', numeric: true },
-                { name: 'Total cost', reference: 'totalCost', numeric: true }, { name: 'Total sales', reference: 'totalSales', numeric: true }, { name: 'By', reference: 'by' },
+                { name: 'Total cost', reference: 'totalCost', numeric: true }, ...(expected.show ? [{ name: EXPECTED_LABEL, reference: 'expected', numeric: true }] : []), { name: 'Total sales', reference: 'totalSales', numeric: true }, { name: 'By', reference: 'by' },
             ], company, `${showDate(data.from)} to ${showDate(data.to)}`, 'Stock transactions', places.length ? { Places: places.join(', ') } : {})
         } finally {
             setPrinting(false)
@@ -299,11 +325,11 @@ const InventoryLedger = ({ ask, snap, may, backlog, company, waiting, highlight,
             <div className='ux-stats inv-tiles'>
                 <Stat label='Opening stock' value={qty(T.openingQty)} rows={[['Cost', money(T.openingCost)]]} onOpen={open('opening')} openLabel={data.mayBreakdown ? 'Show by product' : undefined} />
                 <Stat label='Purchases' value={signed(T.purchasedQty)} tone='good' rows={[['Cost', money(T.purchaseCost)]]} onOpen={open('purchases')} openLabel='Show by product' />
-                <Stat label='Sales' value={signed(T.soldQty)} rows={[['Sales value', money(Math.abs(T.salesValue))], ['Cost of goods sold', money(Math.abs(T.costOfGoodsSold))]]} onOpen={open('sales')} openLabel='Show by product' />
+                <Stat label='Sales' value={signed(T.soldQty)} rows={[['Sales value', money(Math.abs(T.salesValue))], ['Cost of goods sold', money(Math.abs(T.costOfGoodsSold))], ...expectedRow(spread?.sales)]} onOpen={open('sales')} openLabel='Show by product' />
                 <Stat label='Transfers' value={`${signed(T.transferInQty)} / ${signed(T.transferOutQty)}`} note={waiting ? `${countOf(waiting, 'order waits', 'orders wait')} for approval` : 'In / out'} tone={waiting ? 'warn' : ''} rows={[['In', money(T.transferInCost)], ['Out', money(Math.abs(T.transferOutCost))], ['Net', money(transfersNet)]]} onOpen={open('transfers')} openLabel='Show by product' />
                 <Stat label='Adjustments' value={`${signed(T.positiveAdjustmentQty)} / ${signed(T.negativeAdjustmentQty)}`} note='Up / down' rows={[['Up', money(T.positiveAdjustmentCost)], ['Down', money(Math.abs(T.negativeAdjustmentCost))], ['Net', money(adjustNet)]]} onOpen={open('adjustments')} openLabel='Show by product' />
-                <Stat label='Production and losses' value={signed(otherQty)} rows={[['Damage and loss', money(Math.abs(T.damagedCost))], ['Made', money(T.productionOutputCost)], ['Used up', money(Math.abs(T.productionConsumptionCost))]]} onOpen={open('other')} openLabel='Show by product' />
-                <Stat label='Closing stock' value={qty(T.systemClosingQty)} tone={T.systemClosingQty < 0 ? 'bad' : ''} rows={[['Cost', money(T.systemClosingCost)], ['Average cost', T.systemClosingQty > 0 ? money(T.systemClosingCost / T.systemClosingQty) : '-']]} onOpen={open('closing')} openLabel='Show by product' />
+                <Stat label='Production and losses' value={signed(otherQty)} rows={[['Damage and loss', money(Math.abs(T.damagedCost))], ['Made', money(T.productionOutputCost)], ['Used up', money(Math.abs(T.productionConsumptionCost))], ...expectedRow(spread && spread.loss + spread.making)]} onOpen={open('other')} openLabel='Show by product' />
+                <Stat label='Closing stock' value={qty(T.systemClosingQty)} tone={T.systemClosingQty < 0 ? 'bad' : ''} rows={[['Cost', money(T.systemClosingCost)], ['Average cost', T.systemClosingQty > 0 ? money(T.systemClosingCost / T.systemClosingQty) : '-'], ...expectedRow(spread && data.to === today() ? expected.stock() : 0)]} onOpen={open('closing')} openLabel='Show by product' />
                 <Stat label='Lines entered twice' value={countOf(twins.length, 'line', 'lines')} tone={twins.length ? 'warn' : ''} note={twins.length ? `${countOf(extras.length, 'extra copy', 'extra copies')}` : 'None in this range'} onOpen={twins.length ? () => setOnlyTwins(!onlyTwins) : undefined} openLabel={onlyTwins ? 'Show every line' : 'Show only these'} />
             </div>
             <div className='inv-ledger-notes'>
@@ -339,7 +365,7 @@ const InventoryLedger = ({ ask, snap, may, backlog, company, waiting, highlight,
                             <thead>
                                 <tr>
                                     {data.mayClean && pickable.length ? <th className='inv-pick'><input type='checkbox' aria-label='Choose every line entered twice' checked={allPicked} onChange={() => setPicked(allPicked ? [] : pickable.map((l) => l._id))} /></th> : null}
-                                    {COLUMNS.map((c) => <SortHeading key={c.key} column={c} sort={sort} onSort={setSort} className={c.number ? 'is-number' : undefined} />)}
+                                    {columns.map((c) => <SortHeading key={c.key} column={c} sort={sort} onSort={setSort} className={c.number ? 'is-number' : undefined} />)}
                                     {data.mayClean && pickable.length ? <th><span className='ux-visually-hidden'>Remove</span></th> : null}
                                 </tr>
                             </thead>
@@ -359,6 +385,7 @@ const InventoryLedger = ({ ask, snap, may, backlog, company, waiting, highlight,
                                         <td className='is-number'>{l.unitCost ? money(l.unitCost) : '-'}</td>
                                         <td className='is-number'>{l.unitSales !== null ? money(l.unitSales) : '-'}</td>
                                         <td className='is-number'>{l.totalCost ? money(Math.abs(l.totalCost)) : '-'}</td>
+                                        {expected.show ? <td className='is-number'>{l.expected ? money(l.expected) : '-'}</td> : null}
                                         <td className='is-number'>{l.totalSales ? money(Math.abs(l.totalSales)) : '-'}</td>
                                         <td>{l.reference ? (go ? <button type='button' className='ux-row-button' onClick={go}>{l.reference}</button> : l.reference) : '-'}</td>
                                         <td>{l.by ? who(l.by) : '-'}</td>
@@ -373,7 +400,7 @@ const InventoryLedger = ({ ask, snap, may, backlog, company, waiting, highlight,
 
             <p className='ux-note'>Running total is all stock in the chosen places and products after each line, so the latest line equals Closing stock. Balance at the place is that one product at that one place after the line.</p>
 
-            {tile && data.rows ? <Breakdown tile={tile} rows={data.rows} range={data} places={places} company={company} onOpenProduct={(id) => { setTile(''); onOpenProduct(id) }} onClose={() => setTile('')} /> : null}
+            {tile && data.rows ? <Breakdown tile={tile} expectedAt={expectedAt} rows={data.rows} range={data} places={places} company={company} onOpenProduct={(id) => { setTile(''); onOpenProduct(id) }} onClose={() => setTile('')} /> : null}
             {removing ? (
                 <Dialog
                     title={removing.what === 'one' ? `Remove one copy of ${removing.list[0].name}?` : `Remove ${countOf(removing.list.length, 'copy', 'copies')}?`}

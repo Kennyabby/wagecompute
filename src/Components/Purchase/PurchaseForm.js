@@ -12,9 +12,11 @@ const FIRST = { purchaseDepartment: '', vendorId: '', purchaseHandler: '', itemC
  */
 const PurchaseForm = ({
     mode = 'new', record = null, start = null, tracksExpiry = false, approver, admin, seesStock, departments, vendors, employees, categories, locations, defaultLocation, uoms, products,
-    busy, problem, onSave, onClose, onAddVendor, onSetLocations,
+    steps = null, vatOn = false, busy, problem, onSave, onClose, onAddVendor, onSetLocations,
 }) => {
     const receiving = mode === 'receive'
+    const [keepRest, setKeepRest] = useState(true)
+    const [invoice, setInvoice] = useState({ now: false, vendorInvoiceNo: '', invoiceDate: today() })
     // A rejected request comes back with what was sent, to be changed and sent again.
     const source = receiving ? record : start?.fields
     const [fields, setFields] = useState(() => (source ? { ...FIRST, ...Object.fromEntries(Object.keys(FIRST).map((key) => [key, source[key] || ''])) } : FIRST))
@@ -67,6 +69,10 @@ const PurchaseForm = ({
     const salesValue = salesValueOf(filled, products)
     const approvedAmount = receiving ? sumOf(ordered, 'totalCost') || Number(record.purchaseAmount) || 0 : 0
     const orderedIds = new Set(ordered.map((line) => line.productId))
+    // Ordered and not all here. The rest can stay on order.
+    const short = receiving ? ordered.filter((line) => round2(Number(line.baseQuantity) - (Number(lines.find((entry) => entry.productId === line.productId)?.baseQuantity) || 0)) > 0) : []
+    const twoSteps = receiving && !!steps?.settings?.enabled
+    const invoicing = receiving && (twoSteps ? steps.may?.both && invoice.now : vatOn)
     const beyond = receiving && !approver && (amount > approvedAmount + 0.01 || filled.some((line) => !orderedIds.has(line.productId)))
     const vendor = vendors.find((entry) => String(entry._id) === String(fields.vendorId))
     // New work goes to vendors still in use. A vendor chosen before stays shown.
@@ -90,6 +96,7 @@ const PurchaseForm = ({
         !fields.purchaseHandler && 'who handled it',
         !fields.location && !defaultLocation && 'where the goods go',
         !filled.length && 'at least one product with a quantity and an amount',
+        twoSteps && invoicing && !invoice.vendorInvoiceNo.trim() && "the number on the vendor's invoice",
     ].filter(Boolean)
     const future = date > today()
     const ready = !missing.length && !half.length && !future && !beyond
@@ -111,12 +118,13 @@ const PurchaseForm = ({
             },
             lines: filled.map(({ index, ...line }) => ({ ...line, totalCost: round2(line.totalCost) })),
             date,
+            ...(receiving ? { keepRest: short.length > 0 && keepRest, ...(invoicing ? { invoice: { vendorInvoiceNo: invoice.vendorInvoiceNo.trim(), invoiceDate: invoice.invoiceDate } } : {}) } : {}),
         })
     }
 
     const putBack = () => { setLines(ordered.map((line) => ({ ...line }))); setMore(false); setOnlyFilled(true) }
     const title = receiving ? `Receive goods, ${record.documentNo || 'purchase'}` : 'New purchase'
-    const action = receiving ? 'Receive goods' : approver ? 'Record purchase' : 'Send for approval'
+    const action = receiving ? (twoSteps && invoicing ? 'Receive and invoice' : 'Receive goods') : approver ? 'Record purchase' : 'Send for approval'
     const activeEmployees = employees.filter((person) => !person.dismissalDate || String(person.i_d) === String(fields.purchaseHandler))
 
     return (
@@ -196,6 +204,24 @@ const PurchaseForm = ({
             ) : null}
             {tried && (missing.length || future) ? (
                 <div className='ux-message'><Notice tone='warn' title='Not ready yet'><span role='alert'>{missing.length ? `Choose ${missing.join(', ')}.` : 'Choose a date that is not in the future.'}</span></Notice></div>
+            ) : null}
+
+            {receiving && short.length ? (
+                <div className='ux-message'><Notice title={`${countOf(short.length, 'product is', 'products are')} not all here`}>
+                    <Check label='Keep the rest on order' note={keepRest ? `What did not come moves to an order numbered after ${record.orderRoot || record.documentNo || 'this one'}, to be received when it arrives.` : 'This purchase ends with what came in. Nothing more is expected.'} checked={keepRest} disabled={busy} onChange={(event) => setKeepRest(event.target.checked)} />
+                </Notice></div>
+            ) : null}
+            {twoSteps || (receiving && vatOn) ? (
+                <div className='ux-message'><Notice title={twoSteps ? 'The cost is expected until the invoice comes' : "The vendor's invoice"}>
+                    {twoSteps ? 'The goods go into stock at the amounts below. Nothing is owed yet.' : 'A vendor bill is posted with the goods, so the VAT on them can be claimed back.'}
+                    {twoSteps && steps.may?.both ? <Check label='The invoice came with the goods' note='Record it now, in the same step.' checked={invoice.now} disabled={busy} onChange={(event) => setInvoice((was) => ({ ...was, now: event.target.checked }))} /> : null}
+                    {invoicing ? (
+                        <div className='pur-fields'>
+                            <Field label="Number on the vendor's invoice" hint={twoSteps ? undefined : 'The tax office asks for it on a claim.'}><input value={invoice.vendorInvoiceNo} maxLength={60} disabled={busy} onChange={(event) => { const { value } = event.target; setInvoice((was) => ({ ...was, vendorInvoiceNo: value })) }} /></Field>
+                            <Field label='Invoice date'><input type='date' value={invoice.invoiceDate} max={today()} disabled={busy} onChange={(event) => { const { value } = event.target; setInvoice((was) => ({ ...was, invoiceDate: value })) }} /></Field>
+                        </div>
+                    ) : null}
+                </Notice></div>
             ) : null}
 
             <div className='ux-toolbar'>

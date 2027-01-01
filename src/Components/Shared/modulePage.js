@@ -2,6 +2,7 @@ import { useContext, useEffect, useState } from 'react'
 import ContextProvider from '../../Resources/ContextProvider'
 import { Notice } from './ui/kit'
 import { useModuleLink } from './ui/place'
+import { useExpectedCosts } from './expectedCosts'
 import useWho from '../Inventory/useWho'
 import './modulePage.css'
 
@@ -26,6 +27,7 @@ export const useModulePage = (base, name) => {
     const { server, fetchServer, setAlert, setAlertState, setAlertTimeout, company, companyRecord, centralCompany } = useContext(ContextProvider)
     const who = useWho()
     const linkTo = useModuleLink()
+    const expected = useExpectedCosts()
     const [data, setData] = useState(null)
     const [failed, setFailed] = useState('')
     const [busy, setBusy] = useState('')
@@ -67,7 +69,7 @@ export const useModulePage = (base, name) => {
     }
     // What kind of business this is, for the examples a form gives. Empty when none was chosen.
     const industry = centralCompany?.industryGuide?.industry || ''
-    return { data, failed, busy, load, ask, send, say, who, link, companyInfo, industry }
+    return { data, failed, busy, load, ask, send, say, who, link, companyInfo, industry, expected }
 }
 
 export const Problem = ({ children }) => (children ? <div className='mp-problem'><Notice tone='bad' title='That did not go through'><span role='alert'>{children}</span></Notice></div> : null)

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Button, Dialog, Field, SlideOver, TableRoom, Tag } from '../Shared/ui/kit'
 import { Facts, History, nameAndId, naira, newKey, Problem, qty, timeOf } from '../Shared/modulePage'
+import { EXPECTED_LABEL } from '../Shared/expectedCosts'
 import useBudgetCheck from '../Shared/budgetCheck'
 import { JOB, KIND, titled } from './careWords'
 
@@ -105,7 +106,7 @@ const JobPanel = ({ job, data, page, costs, onEdit, onAsset, onClose }) => {
                 ]} />
                 <section className='mp-section'>
                     <h3 className='ux-section'>What it cost</h3>
-                    <Facts rows={[['Parts from stock', job.status === 'done' || !job.parts.length ? naira(cost.parts) : 'Known when it is finished'], ['Our own staff', naira(cost.labour)], ['Bills', naira(cost.bills)], ['Total', <strong>{naira(cost.total)}</strong>]]} />
+                    <Facts rows={[['Parts from stock', job.status === 'done' || !job.parts.length ? naira(cost.parts) : 'Known when it is finished'], ...(page.expected?.ref(job.jobNo) ? [[EXPECTED_LABEL, naira(page.expected.ref(job.jobNo))]] : []), ['Our own staff', naira(cost.labour)], ['Bills', naira(cost.bills)], ['Total', <strong>{naira(cost.total)}</strong>]]} />
                 </section>
                 {job.parts.length ? (
                     <section className='mp-section'>

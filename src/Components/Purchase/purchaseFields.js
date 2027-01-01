@@ -23,10 +23,24 @@ export const today = () => new Date().toISOString().slice(0, 10)
 export const PAYMENT_TRACKING_CUTOVER = Date.parse('2026-08-23T12:00:28.000Z')
 export const paidBeforeTracking = (record) => record?.stage === 'posted' && (Number(record.updatedAt) || Number(record.createdAt) || 0) < PAYMENT_TRACKING_CUTOVER
 
-export const stageOf = (record) => (record?.stage === 'receipt' ? 'receipt' : 'posted')
+export const stageOf = (record) => (['receipt', 'closed'].includes(record?.stage) ? record.stage : 'posted')
 export const GOODS = {
     receipt: { label: 'Waiting for goods', tone: 'warn' },
     posted: { label: 'Received', tone: 'good' },
+    closed: { label: 'Closed, not coming', tone: '' },
+}
+
+/**
+ * Where a purchase is with its vendor's invoice. Received in one step, it was
+ * invoiced by the same person at the same moment.
+ */
+export const invoiceOf = (record) => (stageOf(record) !== 'posted' ? 'later' : !record.separate ? 'together' : record.invoiceState === 'full' ? 'full' : record.invoiceState === 'part' ? 'part' : 'none')
+export const INVOICES = {
+    later: { label: 'After the goods', tone: '' },
+    together: { label: 'With the goods', tone: 'good' },
+    none: { label: 'Waiting for invoice', tone: 'warn' },
+    part: { label: 'Part invoiced', tone: 'warn' },
+    full: { label: 'Invoiced', tone: 'good' },
 }
 
 /** What has been paid, from the figure kept on the purchase, or from the payment records for older ones. */
@@ -35,9 +49,11 @@ export const paidOf = (record, paidTotals = {}) => {
     if (record?.paymentStatus !== undefined) return Number(record.paidAmount) || 0
     return Number(paidTotals[record?.createdAt]) || 0
 }
-export const owedOf = (record, paidTotals = {}) => (paidBeforeTracking(record) ? 0 : Math.max(0, round2((Number(record?.purchaseAmount) || 0) - paidOf(record, paidTotals))))
+// Bought in two steps, a purchase owes what its invoices say. A closed order owes nothing.
+export const owedOf = (record, paidTotals = {}) => (record?.stage === 'closed' ? 0 : record?.separate ? Math.max(0, round2((Number(record.invoicedAmount) || 0) - (Number(record.paidAmount) || 0))) : paidBeforeTracking(record) ? 0 : Math.max(0, round2((Number(record?.purchaseAmount) || 0) - paidOf(record, paidTotals))))
 export const paymentOf = (record, paidTotals = {}) => {
     if (!record?.vendorId) return 'none'
+    if (record.stage === 'closed' || (record.separate && !Number(record.invoicedAmount))) return 'later'
     if (paidBeforeTracking(record)) return 'paid'
     const paid = paidOf(record, paidTotals)
     if (paid <= 0) return 'unpaid'
@@ -47,6 +63,7 @@ export const PAYMENTS = {
     paid: { label: 'Paid', tone: 'good' },
     part: { label: 'Part paid', tone: 'warn' },
     unpaid: { label: 'Not paid', tone: 'bad' },
+    later: { label: 'Nothing owed yet', tone: '' },
     none: { label: 'No vendor on record', tone: '' },
 }
 
@@ -95,7 +112,7 @@ export const receivedOn = (record) => (stageOf(record) === 'posted' ? record?.re
 // Recorded straight away by an approver means approved when recorded.
 export const approvedOn = (record) => dayOf(record?.approvedAt) || (record?.approvedBy ? dayOf(record.createdAt) : '')
 // Old purchases were settled in cash on receipt, with no payment record.
-export const paidOn = (record, paidLast = {}) => paidLast[record?.createdAt] || (paidBeforeTracking(record) ? receivedOn(record) : '')
+export const paidOn = (record, paidLast = {}) => record?.invoicePaidOn || paidLast[record?.createdAt] || (paidBeforeTracking(record) ? receivedOn(record) : '')
 
 export const DATE_KINDS = [
     { key: 'date', label: 'Ordered' },
@@ -122,6 +139,7 @@ export const purchaseRow = (record, { paidTotals, paidLast, employees, categorie
     paid: paidOf(record, paidTotals),
     owed: owedOf(record, paidTotals),
     goods: stageOf(record),
+    invoice: invoiceOf(record),
     payment: paymentOf(record, paidTotals),
     waybill: !!record.waybillImgId,
     record,
@@ -159,6 +177,7 @@ export const COLUMNS = [
     { key: 'amount', label: 'Amount', number: true },
     { key: 'owed', label: 'Still owed to vendor', number: true },
     { key: 'goods', label: 'Goods' },
+    { key: 'invoice', label: 'Invoice' },
     { key: 'payment', label: 'Payment' },
 ]
 export const REQUEST_COLUMNS = [
@@ -173,7 +192,7 @@ export const REQUEST_COLUMNS = [
 // The ID follows the order purchases were recorded in, so it sorts by that.
 export const FIRST_SORT = { key: 'id', down: true }
 export const FIRST_REQUEST_SORT = { key: 'createdAt', down: true }
-export const NO_FILTERS = { dateBy: 'date', from: '', to: '', vendor: '', department: '', category: '', handler: '', goods: '', payment: '' }
+export const NO_FILTERS = { dateBy: 'date', from: '', to: '', vendor: '', department: '', category: '', handler: '', goods: '', invoice: '', payment: '' }
 
 export const inOrder = (rows, { key, down }) => [...rows].sort((a, b) => {
     const x = key === 'id' ? a.createdAt : a[key]

@@ -5,7 +5,7 @@ import { fitsIndustry } from '../Shared/industryFit'
 import { settingsNote, setupOf } from '../Shared/industryWords'
 import { leadWith } from '../Shared/industryLayout'
 import IndustrySetup from './IndustrySetup'
-import { IoBriefcase, IoBusiness, IoCalculator, IoCard, IoCheckmarkDone, IoCube, IoInformationCircle, IoWallet, IoLink, IoOptions, IoPeople, IoPersonRemove, IoPricetags, IoReceipt, IoRefresh, IoServer, IoShieldCheckmark, IoTime, IoTrash } from 'react-icons/io5'
+import { IoBriefcase, IoBusiness, IoCalculator, IoCard, IoCart, IoCheckmarkDone, IoCube, IoInformationCircle, IoWallet, IoLink, IoOptions, IoPeople, IoPersonRemove, IoPricetags, IoReceipt, IoRefresh, IoServer, IoShieldCheckmark, IoTime, IoTrash } from 'react-icons/io5'
 import { Button, Card, ConfirmPassword, Dialog, Empty, Field, Notice, Paged, SectionHead, Tabs, Toast } from '../Shared/ui/kit'
 import AccountingLinks from './AccountingLinks'
 import ApprovalRules from './ApprovalRules'
@@ -15,6 +15,7 @@ import ReceiptSettings from './ReceiptSettings'
 import CustomerCreditSettings from './CustomerCreditSettings'
 import StaffDebtSettings from './StaffDebtSettings'
 import VatSettings from './VatSettings'
+import PurchaseSettings from './PurchaseSettings'
 import { useStaffDebt } from '../Shared/staffDebt'
 import BillingSettingsPanel from './BillingSettingsPanel'
 import ChangeHistory from './ChangeHistory'
@@ -740,7 +741,7 @@ const Settings = () => {
         const params = new URLSearchParams(location.search)
         const view = params.get('view')
         const wanted = params.get('list')
-        if (!['general', 'accounting', 'credit', 'staffdebt', 'vat'].includes(view) || handledSearch.current === location.search) return
+        if (!['general', 'accounting', 'credit', 'staffdebt', 'vat', 'purchases'].includes(view) || handledSearch.current === location.search) return
         if (wanted && !settingGroups.length) return
         handledSearch.current = location.search
         setCurrentView(view)
@@ -1791,6 +1792,7 @@ const Settings = () => {
         { title: 'Operational Posting', keys: postingPermissions },
         { title: 'Approval Authority', keys: approvalPermissions },
         { title: 'Customers and Vendors', keys: (enabledModules || []).includes('business-partners') ? ['post_credit_notes'] : [] },
+        { title: 'Purchase', keys: (enabledModules || []).includes('purchase') ? ['receive_goods', 'invoice_purchases', 'receive_and_invoice'] : [] },
         { title: 'Accounting', keys: (enabledModules || []).some((name) => ['journals', 'reports'].includes(name)) ? ['file_vat_returns'] : [] },
         // Only where the workspace has Folios. Charge to folio may be given
         // to a cashier without the Folios page itself.
@@ -1969,6 +1971,7 @@ const Settings = () => {
             ['general', 'General Config', IoOptions, !workspacePaused],
             ['accounting', 'Accounting Links', IoLink, !workspacePaused],
             ['vat', 'VAT', IoCalculator, isTenantAdmin && !workspacePaused],
+            ['purchases', 'Purchases', IoCart, isTenantAdmin && !workspacePaused && (enabledModules || []).includes('purchase')],
             ['payroll', 'Payroll Labels', IoPricetags, !workspacePaused],
             ['stock', 'Stock control', IoCube, isTenantAdmin && !workspacePaused],
             ['receipts', 'Receipts', IoReceipt, isTenantAdmin && !workspacePaused],
@@ -2078,6 +2081,8 @@ const Settings = () => {
                 return <ReceiptSettings isAdmin={isTenantAdmin} />
             case 'credit':
                 return <CustomerCreditSettings isAdmin={isTenantAdmin} />
+            case 'purchases':
+                return <PurchaseSettings isAdmin={isTenantAdmin} />
             case 'vat':
                 return <VatSettings isAdmin={isTenantAdmin} />
             case 'staffdebt':

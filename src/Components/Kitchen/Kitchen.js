@@ -6,6 +6,7 @@ import { useKept, withPlace } from '../Shared/ui/place'
 import useWho from '../Inventory/useWho'
 import { money } from '../Attendance/attendanceFields'
 import { CostLinePicker, useCostLines } from '../Shared/costLines'
+import { EXPECTED_HELP, EXPECTED_LABEL, useExpectedCosts } from '../Shared/expectedCosts'
 import './Kitchen.css'
 
 // What a ticket can move to next, and the words on its button.
@@ -26,6 +27,7 @@ const Kitchen = () => {
     const ask = (path, body = {}) => fetchServer('POST', body, `kitchen/${path}`, server)
     const say = (text) => { setAlertState('success'); setAlert(text); setAlertTimeout(3500) }
     const who = useWho()
+    const expected = useExpectedCosts()
 
     const [tab, setTab] = useKept('tab', 'display')
     const [station, setStation] = useKept('station', '')
@@ -159,13 +161,14 @@ const Kitchen = () => {
                             <Paged rows={setup.recipes} label='recipes'>{(page) => (
                                 <TableRoom>
                                     <table className='ux-table'>
-                                        <thead><tr><th>Dish</th><th>Ingredients for one portion</th><th className='is-num'>Portion cost</th><th className='is-num'>Price</th><th className='is-num'>Food cost</th><th>In use</th><th>Changed</th><th /></tr></thead>
+                                        <thead><tr><th>Dish</th><th>Ingredients for one portion</th><th className='is-num'>Portion cost</th>{expected.show ? <th className='is-num' title={EXPECTED_HELP}>{EXPECTED_LABEL}</th> : null}<th className='is-num'>Price</th><th className='is-num'>Food cost</th><th>In use</th><th>Changed</th><th /></tr></thead>
                                         <tbody>
                                             {page.map((r) => (
                                                 <tr key={r.productId}>
                                                     <td>{`${r.dishName} (${r.productId})`}</td>
                                                     <td><ul className='kd-ingredients'>{r.lines.map((l) => <li key={l.productId}>{`${l.quantity} x ${l.name} (${l.productId}), ${money(l.cost)}`}</li>)}</ul></td>
                                                     <td className='is-num'>{money(r.cost)}</td>
+                                                    {expected.show ? <td className='is-num'>{money(r.lines.reduce((n, l) => n + expected.part(l.productId, l.cost), 0))}</td> : null}
                                                     <td className='is-num'>{money(r.price)}</td>
                                                     <td className='is-num'>{r.foodCostPct === null ? 'No price' : <Tag tone={r.foodCostPct > 40 ? 'warn' : 'good'}>{`${r.foodCostPct}%`}</Tag>}</td>
                                                     <td>{r.active ? 'Yes' : 'Stopped'}</td>
@@ -200,13 +203,13 @@ const Kitchen = () => {
                 </Card>
             ) : null}
 
-            {form ? <Forms form={form} setForm={setForm} products={products || []} byId={byId} places={(wrhs || []).map((w) => w.name).filter(Boolean)} categories={setup?.categories || []} busy={busy} problem={problem} save={save} ask={ask} setProblem={setProblem} onDone={() => { setForm(null); if (setup) loadSetup() }} /> : null}
+            {form ? <Forms expected={expected} form={form} setForm={setForm} products={products || []} byId={byId} places={(wrhs || []).map((w) => w.name).filter(Boolean)} categories={setup?.categories || []} busy={busy} problem={problem} save={save} ask={ask} setProblem={setProblem} onDone={() => { setForm(null); if (setup) loadSetup() }} /> : null}
         </main>
     )
 }
 
 /** The recipe, stations and wastage forms. */
-const Forms = ({ form, setForm, products, byId, places, categories, busy, problem, save, ask, setProblem, onDone }) => {
+const Forms = ({ expected, form, setForm, products, byId, places, categories, busy, problem, save, ask, setProblem, onDone }) => {
     const goods = products.filter((p) => !p.type || p.type === 'goods')
     const set = (field) => (e) => setForm({ ...form, [field]: e.target.value })
     const shell = (title, label, submit, children, path) => (
@@ -225,6 +228,7 @@ const Forms = ({ form, setForm, products, byId, places, categories, busy, proble
         const rows = form.ingredients
         const setRow = (at, field) => (e) => setForm({ ...form, ingredients: rows.map((r, i) => (i === at ? { ...r, [field]: e.target.value } : r)) })
         const cost = rows.reduce((sum, r) => sum + (Number(r.quantity) || 0) * (Number(byId.get(r.productId)?.costPrice) || 0), 0)
+        const notSure = rows.reduce((sum, r) => sum + expected.part(r.productId, (Number(r.quantity) || 0) * (Number(byId.get(r.productId)?.costPrice) || 0)), 0)
         const price = Number(byId.get(form.productId)?.salesPrice) || 0
         return shell(form.editing ? `Change the recipe for ${nameOf(byId.get(form.productId)) || form.productId}` : 'New recipe', 'Save recipe', () => save('kitchen/recipes/save', {
             productId: form.productId, notes: form.notes, ingredients: rows.filter((r) => r.productId).map((r) => ({ productId: r.productId, quantity: Number(r.quantity) })),
@@ -251,7 +255,7 @@ const Forms = ({ form, setForm, products, byId, places, categories, busy, proble
                 ))}
                 {rows.length < 50 ? <div className='kd-wide'><Button small onClick={() => setForm({ ...form, ingredients: [...rows, { productId: '', quantity: '' }] })}><IoAdd /> Add an ingredient</Button></div> : null}
                 <Field label='Notes' wide><input value={form.notes || ''} maxLength={500} onChange={set('notes')} /></Field>
-                <p className='ux-note kd-wide'>{`One portion costs about ${money(cost)}${price ? `, ${Math.round((cost / price) * 1000) / 10}% of its price of ${money(price)}` : ''}. An ingredient with its own recipe cannot be used; make it in Inventory, Production.`}</p>
+                <p className='ux-note kd-wide'>{`One portion costs about ${money(cost)}${price ? `, ${Math.round((cost / price) * 1000) / 10}% of its price of ${money(price)}` : ''}.${notSure ? ` ${money(notSure)} of it is expected, from goods with no vendor invoice yet.` : ''} An ingredient with its own recipe cannot be used; make it in Inventory, Production.`}</p>
             </>
         ), 'kitchen/recipes/save')
     }

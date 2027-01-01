@@ -4,6 +4,7 @@ import ContextProvider from '../../Resources/ContextProvider'
 import { Button, Dialog, Empty, Field, Tag } from '../Shared/ui/kit'
 import { useAskedFor, useKept, withPlace } from '../Shared/ui/place'
 import { Facts, History, naira, nameAndId, qty, timeOf, useModulePage } from '../Shared/modulePage'
+import { EXPECTED_LABEL } from '../Shared/expectedCosts'
 import { choices, Loaded, ModuleTabs, Open, Panel, Reports, Section, Sub, useAnswer, useAsk, whyField } from '../Shared/moduleKit'
 import { printPaper } from '../../utils/paperPdf'
 import { nextStates, STATE, STATE_WORDS, statusForm } from '../Projects/projectForm'
@@ -61,7 +62,9 @@ const MonthDialog = ({ page, today, onClose }) => {
 const Sites = () => {
     const { fileSrc } = useContext(ContextProvider)
     const page = useModulePage('sites', 'Construction sites')
-    const { data, send, who, link, busy } = page
+    const { data, send, who, link, busy, expected } = page
+    // What is expected of the materials on the uses that match.
+    const expectedOn = (fits) => (data?.uses || []).filter((u) => u.status !== 'taken back' && fits(u)).reduce((n, u) => n + expected.ref(u.useNo), 0)
     const { asked, from, back } = useAskedFor('open')
     const [at, setAt] = useKept('open', null) // { kind, id }
     const [siteId, setSiteId] = useKept('site', '')
@@ -115,8 +118,8 @@ const Sites = () => {
         },
         may.member ? {
             key: 'materials', label: 'Materials', name: 'Materials used and sent back', rows: only(d.uses), tools, search: ['useNo', 'siteName', 'note'], isVoid: (u) => u.status === 'taken back',
-            heads: ['Number', 'Site', 'Day', 'Materials', 'For', ...(may.money ? [['Cost']] : []), 'What happened'],
-            cells: (u) => [button('use', u._id, u.useNo), siteButton(u), <Sub under={who(u.createdBy)}>{u.day}</Sub>, goods(u.lines), itemName(u.boqId) || '-', ...(may.money ? [[u.cost ? naira(u.cost) : '-']] : []), u.status === 'returned' ? `Sent back to ${u.to}` : u.status === 'taken back' ? 'Taken back' : 'Used'],
+            heads: ['Number', 'Site', 'Day', 'Materials', 'For', ...(may.money ? [['Cost'], ...(expected.show ? [[EXPECTED_LABEL]] : [])] : []), 'What happened'],
+            cells: (u) => [button('use', u._id, u.useNo), siteButton(u), <Sub under={who(u.createdBy)}>{u.day}</Sub>, goods(u.lines), itemName(u.boqId) || '-', ...(may.money ? [[u.cost ? naira(u.cost) : '-'], ...(expected.show ? [[naira(expected.ref(u.useNo))]] : [])] : []), u.status === 'returned' ? `Sent back to ${u.to}` : u.status === 'taken back' ? 'Taken back' : 'Used'],
             nothing: 'Record what the work used, and its cost goes on the site.', actions: either ? <><Button onClick={() => ask(returnForm(d, here))}>Send materials back</Button>{may.record ? <Button variant='primary' onClick={() => ask(materialForm(d, here))}><IoAdd /> Record materials used</Button> : null}</> : null,
             above: (() => { const list = d.stock.filter((x) => { const s = d.sites.find((y) => y.site.location === x.location); return s && (!here || s._id === here) }); return <Section title='In stock on site' heads={['Product', 'Where', ['Quantity']]} rows={list.map((x) => ({ key: `${x.location}${x.productId}`, cells: [link('inventory', { product: x.productId }, nameAndId(x.name, x.productId)), x.location, [qty(x.quantity)]] }))}>{list.length ? null : <p className='ux-note'>Nothing is in stock on site.</p>}</Section> })(),
         } : null,
@@ -149,12 +152,12 @@ const Sites = () => {
     ]
     const siteCell = (r) => button('site', r.id, `${r.name} (${r.no})`)
     const allSites = {
-        profit: { name: 'Site profit and loss', note: 'From the start of each site', rows: (a) => a.sites, totals: ['income', 'materials', 'expenses', 'payroll', 'cost', 'profit'], columns: [['Site', 'name', '', siteCell], ['Number', 'no'], ['Client', 'customerName'], ['State', 'status'], ['Income', 'income', 'money'], ['Materials', 'materials', 'money'], ['Bills and expenses', 'expenses', 'money'], ['Pay', 'payroll', 'money'], ['Cost', 'cost', 'money'], ['Profit', 'profit', 'money']] },
+        profit: { name: 'Site profit and loss', note: 'From the start of each site', rows: (a) => (a.sites || []).map((s) => ({ ...s, expected: expectedOn((u) => u.siteNo === s.no) })), totals: ['income', 'materials', 'expected', 'expenses', 'payroll', 'cost', 'profit'], columns: [['Site', 'name', '', siteCell], ['Number', 'no'], ['Client', 'customerName'], ['State', 'status'], ['Income', 'income', 'money'], ['Materials', 'materials', 'money'], ...(expected.show ? [[EXPECTED_LABEL, 'expected', 'money']] : []), ['Bills and expenses', 'expenses', 'money'], ['Pay', 'payroll', 'money'], ['Cost', 'cost', 'money'], ['Profit', 'profit', 'money']] },
         retention: { name: 'Retention and advances, clients', rows: (a) => a.sites, totals: ['certified', 'heldByClient', 'advanceLeft', 'heldFromSubs'], columns: [['Site', 'name', '', siteCell], ['Client', 'customerName'], ['Certified', 'certified', 'money'], ['Client holds', 'heldByClient', 'money'], ['Advance to repay', 'advanceLeft', 'money'], ['We hold from subcontractors', 'heldFromSubs', 'money']] },
         subs: { name: 'Retention and advances, subcontractors', rows: (a) => a.contracts, totals: ['value', 'gross', 'retained', 'released', 'held', 'advanceLeft'], columns: [['Subcontract', 'contractNo', '', (r) => button('contract', r.id, r.contractNo)], ['Subcontractor', 'vendorName'], ['Site', 'siteName'], ['Value', 'value', 'money'], ['Measured', 'gross', 'money'], ['Retained', 'retained', 'money'], ['Released', 'released', 'money'], ['Still held', 'held', 'money'], ['Advance left', 'advanceLeft', 'money']], nothing: 'No subcontract yet.' },
     }
     const oneSite = {
-        boq: { name: 'Cost against the bill of quantities', note: (a) => `${a.site.name} (${a.site.no})${a.labourWaiting ? `. ${naira(a.labourWaiting)} of labour is not in payroll yet` : ''}`, rows: (a) => a.rows, totals: ['budget', 'materials', 'subcontract', 'labour', 'plant', 'actual', 'left', 'contract'], columns: [['Item', 'description', '', (r) => `${r.code ? `${r.code} ` : ''}${r.description}${r.dropped ? ', taken off' : ''}`], ['Code', 'code'], ['Section', 'section'], ['Unit', 'unit'], ['Quantity', 'quantity', 'num'], ['Certified', 'certified', 'num'], ['Budget', 'budget', 'money'], ['Materials', 'materials', 'money'], ['Subcontract', 'subcontract', 'money'], ['Labour', 'labour', 'money'], ['Plant', 'plant', 'money'], ['Spent', 'actual', 'money'], ['Left', 'left', 'money'], ['Billed value', 'contract', 'money']], nothing: 'Write the bill of quantities to compare with it.' },
+        boq: { name: 'Cost against the bill of quantities', note: (a) => `${a.site.name} (${a.site.no})${a.labourWaiting ? `. ${naira(a.labourWaiting)} of labour is not in payroll yet` : ''}`, rows: (a) => (a.rows || []).map((r) => ({ ...r, expected: expectedOn((u) => u.siteNo === a.site.no && (u.boqId || '') === String(r.id || r._id || '')) })), totals: ['budget', 'materials', 'expected', 'subcontract', 'labour', 'plant', 'actual', 'left', 'contract'], columns: [['Item', 'description', '', (r) => `${r.code ? `${r.code} ` : ''}${r.description}${r.dropped ? ', taken off' : ''}`], ['Code', 'code'], ['Section', 'section'], ['Unit', 'unit'], ['Quantity', 'quantity', 'num'], ['Certified', 'certified', 'num'], ['Budget', 'budget', 'money'], ['Materials', 'materials', 'money'], ...(expected.show ? [[EXPECTED_LABEL, 'expected', 'money']] : []), ['Subcontract', 'subcontract', 'money'], ['Labour', 'labour', 'money'], ['Plant', 'plant', 'money'], ['Spent', 'actual', 'money'], ['Left', 'left', 'money'], ['Billed value', 'contract', 'money']], nothing: 'Write the bill of quantities to compare with it.' },
         accounts: { name: 'Costs in the ledger', note: 'Everything posted with the cost line of this site', rows: (a) => a.accounts, totals: ['amount'], columns: [['Account', 'name'], ['Code', 'account'], ['Amount', 'amount', 'money']], nothing: 'Nothing was posted on it yet.' },
     }
 
@@ -190,7 +193,7 @@ const Sites = () => {
         }
         if (at.kind === 'use') return (
             <Panel title={open.useNo} subtitle={`${open.siteName} (${open.siteNo})`} onClose={close} actions={open.status === 'posted' && may.record ? <Button variant='danger' onClick={() => ask(undoForm(`Take back ${open.useNo}`, 'materials/undo', open._id, data.today, 'The materials go back into the stock of the site and their cost comes off. The record stays, crossed out.'))}>Take it back</Button> : null}>
-                <Facts rows={[['What happened', open.status === 'returned' ? `Sent back to ${open.to}` : open.status === 'taken back' ? 'Taken back' : 'Used on site'], ['Day', open.day], ['Recorded', `${timeOf(open.createdAt)}, ${who(open.createdBy)}`], ['For', itemName(open.boqId)], ['Cost', may.money && open.cost ? naira(open.cost) : ''], ['Taken back', open.backDay ? `${open.backDay}, ${who(open.backBy)}. ${open.backReason}` : ''], ['Note', open.note]]} />
+                <Facts rows={[['What happened', open.status === 'returned' ? `Sent back to ${open.to}` : open.status === 'taken back' ? 'Taken back' : 'Used on site'], ['Day', open.day], ['Recorded', `${timeOf(open.createdAt)}, ${who(open.createdBy)}`], ['For', itemName(open.boqId)], ['Cost', may.money && open.cost ? naira(open.cost) : ''], [EXPECTED_LABEL, may.money && expected.ref(open.useNo) ? naira(expected.ref(open.useNo)) : ''], ['Taken back', open.backDay ? `${open.backDay}, ${who(open.backBy)}. ${open.backReason}` : ''], ['Note', open.note]]} />
                 <Section title='Materials' heads={['Product', ['Quantity']]} rows={open.lines.map((l) => ({ key: l.productId, cells: [link('inventory', { product: l.productId }, nameAndId(l.name, l.productId)), [`${qty(l.quantity)} ${l.unit || ''}`]] }))} />
             </Panel>
         )

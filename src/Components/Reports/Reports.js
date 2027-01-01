@@ -1,10 +1,11 @@
 import './Reports.css'
 
-import { useState, useEffect, useContext, useRef } from 'react'
+import { Fragment, useState, useEffect, useContext, useRef } from 'react'
 import { syncPendingChanges } from '../../Resources/offlineSync';
 import ContextProvider from '../../Resources/ContextProvider'
 import html2pdf from 'html2pdf.js';
 import { withReportAddress } from '../../utils/exportAddress';
+import { EXPECTED_HELP, EXPECTED_LABEL, useExpectedCosts } from '../Shared/expectedCosts'
 import { MdFullscreen, MdDownload, MdClose } from 'react-icons/md';
 
 const Reports = () => {
@@ -110,6 +111,14 @@ const Reports = () => {
         description: 'Statement of profit or Loss and Other Comprehensive Income for'.toUpperCase(),
         columns: ['Month', 'Sales Income', 'COGS', 'Gross Profit', 'Other Income', 'Admin Expenses', 'Net Profit']
     })
+    const expected = useExpectedCosts()
+    // The part of a month's cost of sales that is still expected. Months are
+    // listed for the year the range starts in.
+    const expectedIn = (month) => {
+        const at = month === undefined ? '' : `-${String(months.indexOf(month) + 1).padStart(2, '0')}-`
+        const days = expected.show ? expected.days().filter(([day]) => day >= filterFrom && day <= filterTo && (!at || day.slice(4, 8) === at)) : []
+        return Math.round(days.reduce((n, [, row]) => n + row.sales, 0) * 100) / 100
+    }
     const reportRef = useRef(null)
     const handleReportSelection = (e) => {
         const name = e.target.getAttribute('name')
@@ -527,7 +536,7 @@ const Reports = () => {
                                                     <thead>
                                                         <tr>
                                                             {curReport.columns?.map((col, index) => {
-                                                                return <th key={index}>{col}</th>
+                                                                return <Fragment key={index}><th>{col}</th>{col === 'COGS' && expected.show ? <th title={EXPECTED_HELP}>{EXPECTED_LABEL}</th> : null}</Fragment>
                                                             })}
                                                         </tr>
                                                     </thead>
@@ -538,6 +547,7 @@ const Reports = () => {
                                                                     <td>{report.month}</td>
                                                                     <td>{'₦' + (report.salesAmount).toLocaleString()}</td>
                                                                     <td>{'₦' + (report.cogsAmount || report.purchaseAmount).toLocaleString()}</td>
+                                                                    {expected.show ? <td>{'₦' + expectedIn(report.month).toLocaleString()}</td> : null}
                                                                     <td>{'₦' + (report.salesAmount - (report.cogsAmount || report.purchaseAmount)).toLocaleString()}</td>
                                                                     <td>{'₦' + (report.rentalAmount).toLocaleString()}</td>
                                                                     <td>{'₦' + (report.expenseAmount).toLocaleString()}</td>

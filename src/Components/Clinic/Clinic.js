@@ -3,6 +3,7 @@ import { IoAdd, IoDownloadOutline } from 'react-icons/io5'
 import { Button, Notice, Tag } from '../Shared/ui/kit'
 import { useAskedFor, useKept, withPlace } from '../Shared/ui/place'
 import { Facts, History, naira, qty, useModulePage } from '../Shared/modulePage'
+import { EXPECTED_LABEL } from '../Shared/expectedCosts'
 import { choices, Loaded, ModuleTabs, Open, Panel, plainChoices, Reports, Section, Sub, useAnswer, useAsk, whyField } from '../Shared/moduleKit'
 import { printPaper } from '../../utils/paperPdf'
 import { PrescriptionPanel, RecordPanel, TestPanel } from './records'
@@ -50,7 +51,7 @@ const VisitMoney = ({ page, visit, link, ask }) => {
 
 const Clinic = () => {
     const page = useModulePage('clinic', 'Clinic')
-    const { data, who, link } = page
+    const { data, who, link, expected } = page
     const { asked, from, back } = useAskedFor('open')
     const [at, setAt] = useKept('open', null)
     // Not kept with the page: coming back must not open a patient's record by itself.
@@ -150,7 +151,7 @@ const Clinic = () => {
             nothing: 'Add wards and beds with the price of a night.', actions: <>{may.manage ? <Button onClick={() => writeBed()}>Add beds</Button> : null}{may.wards ? <Button variant='primary' onClick={() => admit()}><IoAdd /> Admit a patient</Button> : null}</>,
         } : null,
         may.billing ? { key: 'claims', label: 'Claims', rows: d.claims, search: ['claimNo', 'schemeName'], isVoid: (c) => c.status === 'withdrawn', show: [['', 'Every claim'], ...Object.entries(CLAIM).map(([k, [w]]) => [k, w])], match: (c, show) => !show || c.status === show, heads: ['Claim', 'Scheme', 'Visits billed', 'Sent', ['Visits'], ['Claimed'], ['Refused'], ['Paid'], ['Left'], 'State'], cells: (c) => [button('claim', c._id, c.claimNo), c.schemeName, `${c.from} to ${c.to}`, c.sentDay || '-', [c.lines.length], [naira(c.amount)], [c.refused ? naira(c.refused) : '-'], [naira(c.paid)], [naira(c.left)], tagOf(CLAIM, c.status)], nothing: 'Bill visits of scheme members, then put them on a claim.', actions: <Button variant='primary' onClick={makeClaim}><IoAdd /> Make a claim</Button> } : null,
-        may.dispense || may.wards || may.lab || may.manage ? { key: 'uses', label: 'Consumables', rows: d.uses.map((u) => ({ ...u, words: u.lines.map((l) => `${l.name}: ${qty(l.quantity)} ${l.unit}`).join(', ') })), search: ['useNo', 'department', 'words'], heads: ['Number', 'Day', 'Department', 'What was used', 'From', ...(may.manage ? [['Cost']] : []), 'By'], cells: (u) => [u.useNo, u.day, u.department, u.words, u.location, ...(may.manage ? [[naira(u.cost)]] : []), who(u.by)], nothing: 'Record what each department uses up.', actions: <Button variant='primary' onClick={consume}><IoAdd /> Record consumables</Button> } : null,
+        may.dispense || may.wards || may.lab || may.manage ? { key: 'uses', label: 'Consumables', rows: d.uses.map((u) => ({ ...u, words: u.lines.map((l) => `${l.name}: ${qty(l.quantity)} ${l.unit}`).join(', ') })), search: ['useNo', 'department', 'words'], heads: ['Number', 'Day', 'Department', 'What was used', 'From', ...(may.manage ? [['Cost'], ...(expected.show ? [[EXPECTED_LABEL]] : [])] : []), 'By'], cells: (u) => [u.useNo, u.day, u.department, u.words, u.location, ...(may.manage ? [[naira(u.cost)], ...(expected.show ? [[naira(expected.ref(u.useNo))]] : [])] : []), who(u.by)], nothing: 'Record what each department uses up.', actions: <Button variant='primary' onClick={consume}><IoAdd /> Record consumables</Button> } : null,
         may.manage || may.billing ? { key: 'services', label: 'Services and schemes', name: 'Services', rows: d.services, search: ['name', 'department', 'kind'], isVoid: (s) => !s.active, above: <Section title='Schemes' heads={['Scheme', 'Billed to', ['Patient pays'], 'Approval code', ['Agreed prices'], 'State']} rows={d.schemes.map((s) => ({ key: s._id, cells: [<Open onClick={() => writeScheme(s)}>{s.name}</Open>, link('business-partners', { customer: s.customerId }, `${s.customerName}${s.customerNo ? ` (${s.customerNo})` : ''}`), [`${s.copayPercent}%`], s.needsCode ? 'Needed' : 'Not needed', [s.tariff.length], s.active ? <Tag tone='good'>In use</Tag> : 'Not in use'] }))}><div className='mp-buttons'><Button onClick={() => writeScheme()}><IoAdd /> Add a scheme</Button></div></Section>, heads: ['Service', 'Kind', 'Department', ['Price'], 'State'], cells: (s) => [may.manage ? <Open onClick={() => writeService(s)}>{s.name}</Open> : s.name, KINDS[s.kind], s.department, [naira(s.price)], s.active ? <Tag tone='good'>Offered</Tag> : 'Not offered'], nothing: 'List what the clinic charges for: consultations, tests and procedures. Drugs are priced in Inventory.', actions: may.manage ? <><Button onClick={writeSettings}>Settings</Button><Button variant='primary' onClick={() => writeService()}><IoAdd /> Add a service</Button></> : null } : null,
         may.manage ? { key: 'access', label: 'Who opened records', body: <AccessLog page={page} ask={ask} /> } : null,
         may.manage || may.billing ? { key: 'reports', label: 'Reports', body: <Reports page={page} kinds={reports} /> } : null,

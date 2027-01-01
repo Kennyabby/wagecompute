@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { IoAdd } from 'react-icons/io5'
 import { Button, Card, Dialog, Empty, Field, LoadFailed, Loading, Notice, Paged, SearchBox, SlideOver, TableRoom, Tabs, Tag } from '../Shared/ui/kit'
+import { EXPECTED_HELP, EXPECTED_LABEL, useExpectedCosts } from '../Shared/expectedCosts'
 import useWho from './useWho'
 import StockTrail from './StockTrail'
 import { ApprovalFacts, ApprovalNotices, DecideDialog, StatusTag, canDecide, isFinalRank, useMe } from './approvalBits'
@@ -20,6 +21,8 @@ export const BomForm = ({ product, bom, snap, busy, problem, onSave, onRemove, o
     const [notes, setNotes] = useState(bom?.notes || '')
     const [lines, setLines] = useState(bom?.components?.length ? bom.components.map((c) => ({ productId: c.productId, quantity: String(c.quantity), location: c.location || '' })) : [emptyLine()])
     const wrong = !(Number(yields) > 0) ? 'Enter how many one batch makes.' : linesProblem(lines, { needOne: 'Add at least one component.' })
+    const expected = useExpectedCosts()
+    const batchExpected = filledLines(lines).reduce((sum, l) => sum + expected.part(l.productId, l.quantity * (Number(byId.get(l.productId)?.costPrice) || 0)), 0)
     const batchCost = filledLines(lines).reduce((sum, l) => sum + l.quantity * (Number(byId.get(l.productId)?.costPrice) || 0), 0)
     return (
         <SlideOver
@@ -38,9 +41,9 @@ export const BomForm = ({ product, bom, snap, busy, problem, onSave, onRemove, o
             <Lines
                 lines={lines} products={goods} onChange={setLines} places={places} placeLabel='Taken from' unitOf={(id) => byId.get(id)?.salesUom || ''}
                 quantityLabel='Uses' addLabel='Add a component' max={100}
-                extra={[{ key: 'cost', label: 'Cost', number: true, render: (line) => (line.productId && Number(line.quantity) > 0 ? money(Number(line.quantity) * (Number(byId.get(line.productId)?.costPrice) || 0)) : '-') }]}
+                extra={[{ key: 'cost', label: 'Cost', number: true, render: (line) => (line.productId && Number(line.quantity) > 0 ? money(Number(line.quantity) * (Number(byId.get(line.productId)?.costPrice) || 0)) : '-') }, ...(expected.show ? [{ key: 'expected', label: EXPECTED_LABEL, number: true, render: (line) => (line.productId && Number(line.quantity) > 0 ? money(expected.part(line.productId, Number(line.quantity) * (Number(byId.get(line.productId)?.costPrice) || 0))) : '-') }] : [])]}
             />
-            <p className='ux-note inv-gap'>At today’s cost prices one batch costs {money(batchCost)}{Number(yields) > 0 ? `, ${money(batchCost / Number(yields))} for each one made` : ''}.</p>
+            <p className='ux-note inv-gap'>At today’s cost prices one batch costs {money(batchCost)}{Number(yields) > 0 ? `, ${money(batchCost / Number(yields))} for each one made` : ''}.{batchExpected ? ` ${money(batchExpected)} of it is expected, from goods with no vendor invoice yet.` : ''}</p>
             {wrong && lines.some((l) => l.productId) ? <p className='inv-error' role='alert'>{wrong}</p> : null}
         </SlideOver>
     )
@@ -71,6 +74,7 @@ const OrderForm = ({ start, snap, minDate, busy, problem, onSave, onClose }) => 
     const short = form.orderType === 'disassembly'
         ? ((byId.get(form.productId)?.onHand?.[from] || 0) < Number(form.quantity) ? [{ productId: form.productId, quantity: Number(form.quantity), location: from }] : [])
         : planned.filter((c) => (byId.get(c.productId)?.onHand?.[c.location || from] || 0) < c.quantity)
+    const expected = useExpectedCosts()
     const cost = planned.reduce((sum, c) => sum + c.quantity * (Number(byId.get(c.productId)?.costPrice) || 0), 0)
     const wrong = !form.productId ? 'Choose the product.' : !(Number(form.quantity) > 0) ? 'Enter how many, above zero.' : !form.outputLocation ? `Choose where ${form.orderType === 'disassembly' ? 'the parts go' : 'the goods go'}.` : form.orderType === 'disassembly' && !bom ? 'Only a product with a bill of materials can be taken apart.' : !bom && !form.own ? 'This product has no bill of materials. List what it uses below.' : form.own ? linesProblem(form.lines) : ''
     const send = () => { if (!wrong && !busy) onSave({ ...(start?._id ? { _id: start._id } : {}), orderType: form.orderType, productId: form.productId, quantity: Number(form.quantity), outputLocation: form.outputLocation, sourceLocation: form.sourceLocation || form.outputLocation, postingDate: form.postingDate, notes: form.notes, ...(form.own ? { components: filledLines(form.lines) } : {}) }) }
@@ -98,11 +102,11 @@ const OrderForm = ({ start, snap, minDate, busy, problem, onSave, onClose }) => 
             ) : planned.length ? (
                 <TableRoom>
                     <table className='ux-table'>
-                        <thead><tr><th>Product</th><th>Place</th><th className='is-number'>{form.orderType === 'disassembly' ? 'Comes back' : 'Uses'}</th>{form.orderType === 'disassembly' ? null : <th className='is-number'>On hand there</th>}<th className='is-number'>Cost</th></tr></thead>
+                        <thead><tr><th>Product</th><th>Place</th><th className='is-number'>{form.orderType === 'disassembly' ? 'Comes back' : 'Uses'}</th>{form.orderType === 'disassembly' ? null : <th className='is-number'>On hand there</th>}<th className='is-number'>Cost</th>{expected.show ? <th className='is-number' title={EXPECTED_HELP}>{EXPECTED_LABEL}</th> : null}</tr></thead>
                         <tbody>{planned.map((c) => {
                             const at = c.location || (form.orderType === 'disassembly' ? form.outputLocation : from)
                             const have = byId.get(c.productId)?.onHand?.[at] || 0
-                            return <tr key={c.productId}><td>{nameOf(byId.get(c.productId)?.name, c.productId)}</td><td>{at || '-'}</td><td className='is-number'>{qty(c.quantity)}</td>{form.orderType === 'disassembly' ? null : <td className='is-number'>{have < c.quantity ? <Tag tone='bad'>{qty(have)}, short</Tag> : qty(have)}</td>}<td className='is-number'>{money(c.quantity * (Number(byId.get(c.productId)?.costPrice) || 0))}</td></tr>
+                            return <tr key={c.productId}><td>{nameOf(byId.get(c.productId)?.name, c.productId)}</td><td>{at || '-'}</td><td className='is-number'>{qty(c.quantity)}</td>{form.orderType === 'disassembly' ? null : <td className='is-number'>{have < c.quantity ? <Tag tone='bad'>{qty(have)}, short</Tag> : qty(have)}</td>}<td className='is-number'>{money(c.quantity * (Number(byId.get(c.productId)?.costPrice) || 0))}</td>{expected.show ? <td className='is-number'>{money(expected.part(c.productId, c.quantity * (Number(byId.get(c.productId)?.costPrice) || 0)))}</td> : null}</tr>
                         })}</tbody>
                     </table>
                 </TableRoom>
@@ -121,6 +125,7 @@ const DamageForm = ({ snap, minDate, busy, problem, onSave, onClose, start, fina
     const [form, setForm] = useState({ location: start?.location || '', postingDate: today(), reason: start?.reason || '', notes: '', lines: start?.lines || [emptyLine()] })
     const set = (name) => (event) => setForm((was) => ({ ...was, [name]: event.target.value }))
     const costs = useCostLines()
+    const expected = useExpectedCosts()
     const over = filledLines(form.lines).find((l) => l.quantity > (byId.get(l.productId)?.onHand?.[form.location] || 0))
     const value = filledLines(form.lines).reduce((sum, l) => sum + l.quantity * (Number(byId.get(l.productId)?.costPrice) || 0), 0)
     const wrong = !form.location ? 'Choose the place.' : !form.reason ? 'Choose why it is written off.' : form.reason === 'Other' && !form.notes.trim() ? 'Say what happened in the notes.' : over ? `${byId.get(over.productId)?.name} has only ${qty(byId.get(over.productId)?.onHand?.[form.location] || 0)} at ${form.location}.` : linesProblem(form.lines)
@@ -137,7 +142,7 @@ const DamageForm = ({ snap, minDate, busy, problem, onSave, onClose, start, fina
             </div>
             <h3 className='ux-section inv-gap'>What is written off</h3>
             <Lines lines={form.lines} products={goods} onChange={(lines) => setForm((was) => ({ ...was, lines }))} stockAt={(line) => (line.productId && form.location ? byId.get(line.productId)?.onHand?.[form.location] || 0 : null)} unitOf={(id) => byId.get(id)?.salesUom || ''} quantityLabel='Write off'
-                extra={[{ key: 'value', label: 'Value', number: true, render: (line) => (line.productId && Number(line.quantity) > 0 ? money(Number(line.quantity) * (Number(byId.get(line.productId)?.costPrice) || 0)) : '-') }]} />
+                extra={[{ key: 'value', label: 'Value', number: true, render: (line) => (line.productId && Number(line.quantity) > 0 ? money(Number(line.quantity) * (Number(byId.get(line.productId)?.costPrice) || 0)) : '-') }, ...(expected.show ? [{ key: 'expected', label: EXPECTED_LABEL, number: true, render: (line) => (line.productId && Number(line.quantity) > 0 ? money(expected.part(line.productId, Number(line.quantity) * (Number(byId.get(line.productId)?.costPrice) || 0))) : '-') }] : [])]} />
             {wrong && form.lines.some((l) => l.productId) ? <p className='inv-error' role='alert'>{wrong}</p> : null}
         </SlideOver>
     )
@@ -150,6 +155,7 @@ const ORDER_FILTERS = [['', 'Every order'], ['forme', 'Waiting for my approval']
 const ProductionTab = ({ snap, list, listFailed, reloadList, may, minDate, kept, act, busy, problem, setProblem, onMovements, damageStart, openRef, onOpenRefDone }) => {
     const who = useWho()
     const me = useMe()
+    const expected = useExpectedCosts()
     const { prodView: view, setProdView: setView, prodQuery: query, setProdQuery: setQuery } = kept
     const [editing, setEditing] = useState(null)
     const [damaging, setDamaging] = useState(damageStart || null)
@@ -208,7 +214,7 @@ const ProductionTab = ({ snap, list, listFailed, reloadList, may, minDate, kept,
                     <Card flush>
                         <Paged rows={orders} label='orders' keepAs='prod' resetKey={`${query}|${filter}`}>{(page) => (
                             <table className='ux-table'>
-                                <thead><tr><th>Order</th><th>Kind</th><th>Product</th><th className='is-number'>Quantity</th><th>Places</th><th>Date</th><th className='is-number'>Cost</th><th>Where it is</th></tr></thead>
+                                <thead><tr><th>Order</th><th>Kind</th><th>Product</th><th className='is-number'>Quantity</th><th>Places</th><th>Date</th><th className='is-number'>Cost</th>{expected.show ? <th className='is-number' title={EXPECTED_HELP}>{EXPECTED_LABEL}</th> : null}<th>Where it is</th></tr></thead>
                                 <tbody>{page.map((o) => (
                                     <tr key={o._id}>
                                         <td><button type='button' className='ux-row-button' onClick={() => { setProblem(''); setOpenId(o._id) }}>{o.orderNumber}</button></td>
@@ -218,6 +224,7 @@ const ProductionTab = ({ snap, list, listFailed, reloadList, may, minDate, kept,
                                         <td>{o.sourceLocation && o.sourceLocation !== o.outputLocation ? `${o.sourceLocation} to ${o.outputLocation}` : o.outputLocation}</td>
                                         <td><span className='ux-date'>{showDate(o.postingDate)}</span></td>
                                         <td className='is-number'>{o.status === 'posted' ? money(Math.abs(o.cost || 0) + (Number(o.costAdjusted) || 0)) : '-'}</td>
+                                        {expected.show ? <td className='is-number'>{expected.ref(o._id) ? money(expected.ref(o._id)) : '-'}</td> : null}
                                         <td><StatusTag status={o.status} />{canDecide(o, me, ranks.production) ? <Tag tone='warn'>Needs you</Tag> : null}<small className='inv-sub'>{who(o.approvedBy || o.requestedBy || o.createdBy)}</small></td>
                                     </tr>
                                 ))}</tbody>
@@ -229,7 +236,7 @@ const ProductionTab = ({ snap, list, listFailed, reloadList, may, minDate, kept,
                 <Card flush>
                     <Paged rows={notes} label='write-offs' keepAs='dmg' resetKey={`${query}|${filter}`}>{(page) => (
                         <table className='ux-table'>
-                            <thead><tr><th>Number</th><th>Date</th><th>Place</th><th>Why</th><th>Products</th><th className='is-number'>Value</th><th>Where it is</th></tr></thead>
+                            <thead><tr><th>Number</th><th>Date</th><th>Place</th><th>Why</th><th>Products</th><th className='is-number'>Value</th>{expected.show ? <th className='is-number' title={EXPECTED_HELP}>{EXPECTED_LABEL}</th> : null}<th>Where it is</th></tr></thead>
                             <tbody>{page.map((n) => (
                                 <tr key={n._id}>
                                     <td><button type='button' className='ux-row-button' onClick={() => { setProblem(''); setNoteId(n._id) }}>{n.referenceNo}</button></td>
@@ -238,6 +245,7 @@ const ProductionTab = ({ snap, list, listFailed, reloadList, may, minDate, kept,
                                     <td>{n.reason}{n.notes ? <small className='inv-sub'>{n.notes}</small> : null}</td>
                                     <td>{(n.lines || []).map((l) => `${qty(l.quantity)} ${l.productName}`).join(', ')}</td>
                                     <td className='is-number'>{money(Math.abs(n.value || 0))}</td>
+                                    {expected.show ? <td className='is-number'>{expected.ref(n.referenceNo) ? money(expected.ref(n.referenceNo)) : '-'}</td> : null}
                                     <td><StatusTag status={n.status} />{canDecide(n, me, ranks.damage) ? <Tag tone='warn'>Needs you</Tag> : null}<small className='inv-sub'>{who(n.approvedBy || n.requestedBy || n.createdBy)}, {showWhen(n.approvedAt || n.createdAt)}</small></td>
                                 </tr>
                             ))}</tbody>
@@ -270,6 +278,7 @@ const ProductionTab = ({ snap, list, listFailed, reloadList, may, minDate, kept,
                         <div><dt>Written by</dt><dd>{who(open.createdBy)}<small className='inv-sub'>{showWhen(open.createdAt)}</small></dd></div>
                         <ApprovalFacts record={open} who={who} />
                         {open.status === 'posted' ? <div><dt>Cost</dt><dd>{money(Math.abs(open.cost || 0) + (Number(open.costAdjusted) || 0))}{open.costAdjusted ? <small className='inv-sub'>{`${money(Math.abs(open.cost || 0))} when posted, corrected since for costs entered late`}</small> : null}</dd></div> : null}
+                        {expected.ref(open._id) ? <div title={EXPECTED_HELP}><dt>{EXPECTED_LABEL}</dt><dd>{money(expected.ref(open._id))}</dd></div> : null}
                         <div><dt>Components</dt><dd>{open.fromBom ? `From the bill of materials${open.bomYields ? `, which makes ${qty(open.bomYields)} a batch` : ''}` : 'Listed on the order'}</dd></div>
                         {open.notes ? <div><dt>Notes</dt><dd>{open.notes}</dd></div> : null}
                     </dl>
@@ -304,6 +313,7 @@ const ProductionTab = ({ snap, list, listFailed, reloadList, may, minDate, kept,
                         {note.notes ? <div><dt>Notes</dt><dd>{note.notes}</dd></div> : null}
                         {note.costLines?.length ? <div><dt>Cost lines</dt><dd><CostLineWords ids={note.costLines} /></dd></div> : null}
                         <div><dt>{note.status === 'posted' ? 'Value written off' : 'Value at today’s cost'}</dt><dd>{money(Math.abs(note.value || 0))}</dd></div>
+                        {expected.ref(note.referenceNo) ? <div title={EXPECTED_HELP}><dt>{EXPECTED_LABEL}</dt><dd>{money(expected.ref(note.referenceNo))}</dd></div> : null}
                         <div><dt>Written by</dt><dd>{who(note.createdBy)}<small className='inv-sub'>{showWhen(note.createdAt)}</small></dd></div>
                         <ApprovalFacts record={note} who={who} />
                     </dl>

@@ -9,7 +9,7 @@ import { twoDp } from '../../Resources/twoDp'
  * what is still owed, so the total is held to that here as well. Without
  * backlog access the server takes today's date only, and so does this.
  */
-const PurchasePayment = ({ record, owed, methods, minDate = '', busy, problem, onPay, onClose }) => {
+const PurchasePayment = ({ record, bill = null, owed, methods, minDate = '', busy, problem, onPay, onClose }) => {
     const [rows, setRows] = useState([{ amount: owed > 0 ? String(owed) : '', payPoint: methods.length === 1 ? methods[0].name : '' }])
     const [date, setDate] = useState(today())
     const [receiptNo, setReceiptNo] = useState('')
@@ -32,7 +32,7 @@ const PurchasePayment = ({ record, owed, methods, minDate = '', busy, problem, o
             onSubmit={() => { setTried(true); if (ready && !busy) onPay({ rows: rows.map((row) => ({ amount: round2(row.amount), payPoint: row.payPoint })), date, receiptNo: receiptNo.trim(), notes: notes.trim() }) }}
             footer={<><Button disabled={busy} onClick={onClose}>Cancel</Button><Button variant='primary' type='submit' disabled={busy}>{busy ? 'Paying...' : `Pay ${money(total)}`}</Button></>}
         >
-            <p className='ux-note'>{record.documentNo || 'This purchase'} still owes {money(owed)} of {money(record.purchaseAmount)}.</p>
+            <p className='ux-note'>{bill ? `Invoice ${bill.billNo}` : record.documentNo || 'This purchase'} still owes {money(owed)} of {money(bill ? bill.total : record.purchaseAmount)}.</p>
             {problem ? <div className='ux-message'><Notice tone='warn' title='Not paid'><span role='alert'>{problem}</span></Notice></div> : null}
             {!methods.length ? <div className='ux-message'><Notice tone='warn' title='No payment methods for purchases'>Settings has no payment method offered for purchases. Ask a workspace admin to add one under Payment Methods.</Notice></div> : null}
             {rows.map((row, index) => (

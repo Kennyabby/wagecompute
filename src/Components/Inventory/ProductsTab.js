@@ -5,7 +5,8 @@ import { SortHeading, SortSelect } from '../Shared/lists/sorting'
 import { downloadTemplate, inspectListFile, readListFile } from '../Shared/lists/listSheets'
 import Barcodes from './Barcodes'
 import { QrImage } from './ProductPanel'
-import { PRODUCT_COLUMNS, countOf, inOrder, matches, money, pictureOf, qty } from './inventoryFields'
+import { EXPECTED_HELP } from '../Shared/expectedCosts'
+import { PRODUCT_COLUMNS, productColumns, countOf, inOrder, matches, money, pictureOf, qty } from './inventoryFields'
 import { twoDp } from '../../Resources/twoDp'
 
 export const IMPORT_SPEC = {
@@ -209,7 +210,7 @@ const MenuCodes = ({ menu, product, may, onSettings, onClose }) => (
     </Dialog>
 )
 
-const ProductsTab = ({ fit, rows, snap, may, kept, ask, onOpen, onNew, onCost, onExport, onPriceList, onSettings, reload }) => {
+const ProductsTab = ({ expected, fit, rows, snap, may, kept, ask, onOpen, onNew, onCost, onExport, onPriceList, onSettings, reload }) => {
     const { query, setQuery, filters, setFilters, filtersOpen, setFiltersOpen, sort, setSort, openId } = kept
     const [picked, setPicked] = useState([])
     const [printing, setPrinting] = useState(null)
@@ -236,7 +237,7 @@ const ProductsTab = ({ fit, rows, snap, may, kept, ask, onOpen, onNew, onCost, o
             <div className='ux-toolbar'>
                 <SearchBox label='Search products' placeholder='Search by name, ID, category or barcode' value={query} onChange={(event) => setQuery(event.target.value)} />
                 <Button onClick={() => setFiltersOpen(!filtersOpen)}><IoFunnelOutline /> Filters{filtered ? ' (on)' : ''}</Button>
-                <SortSelect label='Order' columns={PRODUCT_COLUMNS} sort={sort} onSort={setSort} />
+                <SortSelect label='Order' columns={productColumns(expected)} sort={sort} onSort={setSort} />
                 <span className='ux-muted ux-push'>{shown.length} of {countOf(rows.length, 'product', 'products')}. Stock worth {money(worth.cost)} at cost, {money(worth.sales)} at sales price.</span>
             </div>
             <div className='ux-toolbar'>
@@ -269,7 +270,7 @@ const ProductsTab = ({ fit, rows, snap, may, kept, ask, onOpen, onNew, onCost, o
                                     <tr>
                                         <th className='inv-pick'><input type='checkbox' aria-label='Choose every product on this page' checked={page.length > 0 && allOnPage(page)} onChange={() => togglePage(page)} /></th>
                                         <th className='inv-pic'>Picture</th>
-                                        {PRODUCT_COLUMNS.map((c) => <SortHeading key={c.key} column={c} sort={sort} onSort={setSort} className={c.number ? 'is-number' : undefined} />)}
+                                        {productColumns(expected).map((c) => <SortHeading key={c.key} column={c} sort={sort} onSort={setSort} className={c.number ? 'is-number' : undefined} />)}
                                         {menu ? <th>Menu QR</th> : null}
                                     </tr>
                                 </thead>
@@ -285,6 +286,7 @@ const ProductsTab = ({ fit, rows, snap, may, kept, ask, onOpen, onNew, onCost, o
                                         <td className='is-number'>{money(r.price)}</td>
                                         <td className='is-number'>{r.margin === null ? '-' : r.margin < 0 ? <Tag tone='bad'>{r.margin}%</Tag> : `${r.margin}%`}</td>
                                         <td className='is-number'>{r.onHand === null ? '-' : money(r.value)}</td>
+                                        {expected ? <td className='is-number' title={EXPECTED_HELP}>{r.expected ? money(r.expected) : '-'}</td> : null}
                                         <td className='is-number'>{r.onHand === null ? '-' : money(r.salesValue)}</td>
                                         {menu ? <td>{r.type === 'goods' ? <Button small title={`Menu QR codes for ${r.name}`} onClick={() => setCodes({ product: r.product })}><IoQrCodeOutline /> QR</Button> : '-'}</td> : null}
                                     </tr>

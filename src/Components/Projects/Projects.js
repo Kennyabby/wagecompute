@@ -3,6 +3,7 @@ import { IoAdd } from 'react-icons/io5'
 import { Button, Tag } from '../Shared/ui/kit'
 import { useAskedFor, useKept, withPlace } from '../Shared/ui/place'
 import { Facts, History, naira, nameAndId, qty, timeOf, useModulePage } from '../Shared/modulePage'
+import { EXPECTED_LABEL } from '../Shared/expectedCosts'
 import { ModuleTabs, Open, Panel, Reports, Section, Sub, choices, useAsk, whyField } from '../Shared/moduleKit'
 import { BILLING, firstOf, nextStates, projectFields, STATE, STATE_WORDS, statusForm } from './projectForm'
 
@@ -18,7 +19,7 @@ const TASK = { open: ['Open', ''], done: ['Done', 'good'], dropped: ['Dropped', 
 
 const Projects = () => {
     const page = useModulePage('projects', 'Projects')
-    const { data, send, who, link, busy } = page
+    const { data, send, who, link, busy, expected } = page
     const { asked, from, back } = useAskedFor('project')
     const [openId, setOpenId] = useKept('project', '')
     const [ask, form] = useAsk(page)
@@ -105,7 +106,7 @@ const Projects = () => {
     ]
     const openCell = (r) => projectButton(r.id || r.projectId, r.projectNo, r.name && r.projectName === undefined ? r.name : r.projectName)
     const reports = {
-        profit: { name: 'Project profit', only: (a) => a.money, undated: true, note: 'From the start of each project. Time is approved hours at what each person costs', rows: (a) => a.profit, totals: ['billed', 'time', 'expenses', 'materials', 'cost', 'profit', 'unbilled'], columns: [['Number', 'projectNo', '', openCell], ['Project', 'name'], ['Client', 'customerName'], ['State', 'status'], ['Billed', 'billed', 'money'], ['Hours', 'hours', 'num'], ['Time', 'time', 'money'], ['Expenses', 'expenses', 'money'], ['Materials', 'materials', 'money'], ['Cost', 'cost', 'money'], ['Profit', 'profit', 'money'], ['Margin', 'margin', 'percent'], ['Not billed yet', 'unbilled', 'money']], nothing: 'No project yet.' },
+        profit: { name: 'Project profit', only: (a) => a.money, undated: true, note: 'From the start of each project. Time is approved hours at what each person costs', rows: (a) => (a.profit || []).map((p) => ({ ...p, expected: expected.costLine(data.projects.find((x) => x._id === p.id)?.costLineId) })), totals: ['billed', 'time', 'expenses', 'materials', 'expected', 'cost', 'profit', 'unbilled'], columns: [['Number', 'projectNo', '', openCell], ['Project', 'name'], ['Client', 'customerName'], ['State', 'status'], ['Billed', 'billed', 'money'], ['Hours', 'hours', 'num'], ['Time', 'time', 'money'], ['Expenses', 'expenses', 'money'], ['Materials', 'materials', 'money'], ...(expected.show ? [[EXPECTED_LABEL, 'expected', 'money']] : []), ['Cost', 'cost', 'money'], ['Profit', 'profit', 'money'], ['Margin', 'margin', 'percent'], ['Not billed yet', 'unbilled', 'money']], nothing: 'No project yet.' },
         people: { name: 'How busy people were', note: (a) => `A full person has ${qty(a.capacity)} hours in these dates`, rows: (a) => a.people, totals: ['hours', 'billable'], columns: (a) => [['Person', 'name', '', (r) => nameAndId(r.name, r.id)], ['Hours', 'hours', 'num'], ['Billable hours', 'billable', 'num'], ['Busy', 'used', 'percent'], ['Billable share', 'share', 'percent'], ...(a.money ? [['Worth at rates', 'value', 'money']] : [])], nothing: 'No approved hours in these dates.' },
         wip: { name: 'Work not billed yet', only: (a) => a.money, undated: true, note: 'Approved billable hours with no invoice', rows: (a) => a.wip, totals: ['hours', 'value'], columns: [['Number', 'projectNo', '', openCell], ['Project', 'projectName'], ['Day', 'day'], ['Person', 'name'], ['Hours', 'hours', 'num'], ['Rate', 'rate', 'money'], ['Amount', 'value', 'money']], nothing: 'Everything approved is billed.' },
         late: { name: 'Late milestones', undated: true, rows: (a) => a.late, columns: [['Number', 'projectNo', '', openCell], ['Project', 'projectName'], ['Milestone', 'name'], ['Manager', 'managerName'], ['Due', 'dueDay'], ['Days late', 'days', 'num']], nothing: 'No milestone is late.' },

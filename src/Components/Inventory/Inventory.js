@@ -28,7 +28,8 @@ import Postings from './Postings'
 import ReconcileStock from './ReconcileStock'
 import ReconciliationReports from './ReconciliationReports'
 import { FIRST, NO_PRODUCT_FILTERS } from './inventoryPlace'
-import { PRODUCT_COLUMNS, countOf, money, nameOf, productRow, showDate, today } from './inventoryFields'
+import { useExpectedCosts } from '../Shared/expectedCosts'
+import { countOf, money, nameOf, productColumns, productRow, showDate, today } from './inventoryFields'
 import { glRecordId } from '../../Resources/glLink'
 import { fitsIndustry } from '../Shared/industryFit'
 import { useStaffDebt } from '../Shared/staffDebt'
@@ -233,7 +234,8 @@ const Inventory = () => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [askedProduct, askedTransfer, askedTab, askedGl, !!snap])
 
-    const rows = useMemo(() => (snap?.products || []).map((p) => productRow(p, { categories: snap.categories, low: snap.low })), [snap])
+    const expected = useExpectedCosts(!!snap)
+    const rows = useMemo(() => (snap?.products || []).map((p) => ({ ...productRow(p, { categories: snap.categories, low: snap.low }), expected: Math.max(0, expected.product(p.i_d).stock) })), [snap, expected.waiting]) // eslint-disable-line react-hooks/exhaustive-deps
     const open = openId ? (snap?.products || []).find((p) => p.i_d === openId) : null
     const waiting = (snap?.transfers || []).filter((o) => o.status === 'requested').length
     // What waits for this user's approval, counted by the server with the
@@ -408,7 +410,7 @@ const Inventory = () => {
         return ''
     })
     const exportChoices = [
-        { key: 'products', sheet: 'Products', label: 'Products', note: countOf(rows.length, 'product', 'products'), make: () => ({ columns: [...PRODUCT_COLUMNS.map((c) => ({ name: c.key, heading: c.label, type: c.number ? 'number' : 'text' })), { name: 'unit', heading: 'Unit' }, { name: 'type', heading: 'Kind' }], rows }) },
+        { key: 'products', sheet: 'Products', label: 'Products', note: countOf(rows.length, 'product', 'products'), make: () => ({ columns: [...productColumns(expected.show).map((c) => ({ name: c.key, heading: c.label, type: c.number ? 'number' : 'text' })), { name: 'unit', heading: 'Unit' }, { name: 'type', heading: 'Kind' }], rows }) },
         { key: 'low', sheet: 'Running low', label: 'Running low', note: countOf((snap?.low || []).length, 'line', 'lines'), make: () => ({ columns: [{ name: 'productId', heading: 'ID' }, { name: 'name', heading: 'Product' }, { name: 'location', heading: 'Place' }, { name: 'qty', heading: 'On hand', type: 'number' }, { name: 'level', heading: 'Restock at', type: 'number' }, { name: 'reorderQty', heading: 'Order', type: 'number' }], rows: snap?.low || [] }) },
         { key: 'transfers', sheet: 'Transfer orders', label: 'Transfer orders', note: countOf((snap?.transfers || []).length, 'order', 'orders'), make: () => ({ columns: [{ name: 'transferNo', heading: 'Order' }, { name: 'postingDate', heading: 'Date', type: 'date' }, { name: 'from', heading: 'From' }, { name: 'to', heading: 'To' }, { name: 'status', heading: 'Status' }, { name: 'createdBy', heading: 'Written by' }, { name: 'decidedBy', heading: 'Decided by' }, { name: 'value', heading: 'Value', type: 'number' }], rows: snap?.transfers || [] }) },
     ]
@@ -482,7 +484,7 @@ const Inventory = () => {
         }
         if (failed && !snap) return <LoadFailed onRetry={load}>{failed}</LoadFailed>
         if (!snap) return <Loading label='Loading inventory' rows={6} />
-        if (tab === 'products') return <ProductsTab fit={fit} rows={rows} snap={snap} may={may} kept={keptState} ask={ask} reload={load} onOpen={(id) => { setProblem(''); setOpenPlace(''); setOpenId(id) }} onNew={() => { setProblem(''); setEditing({ start: null }) }} onCost={setCostOf} onExport={() => setMoving(true)} onPriceList={priceList} onSettings={() => setTab('units')} />
+        if (tab === 'products') return <ProductsTab expected={expected.show} fit={fit} rows={rows} snap={snap} may={may} kept={keptState} ask={ask} reload={load} onOpen={(id) => { setProblem(''); setOpenPlace(''); setOpenId(id) }} onNew={() => { setProblem(''); setEditing({ start: null }) }} onCost={setCostOf} onExport={() => setMoving(true)} onPriceList={priceList} onSettings={() => setTab('units')} />
         if (tab === 'stock') return <StockTab ask={ask} snap={snap} may={may} backlog={backlog} today={today()} kept={keptState} company={companyInfo} onOpenProduct={(id, location) => { setTab('products'); setOpenPlace(location || ''); setOpenId(id) }} onTransfer={(start) => { setTransferDraft(start); setTrView('orders'); setTab('transfers') }} />
         if (tab === 'movements') return <MovementsTab ask={ask} snap={snap} backlog={backlog} today={today()} kept={keptState} may={may} act={act} busy={saving} problem={problem} setProblem={setProblem} onOpenProduct={(id) => { setTab('products'); setOpenId(id) }} onOpenReference={openReference} />
         if (tab === 'counts') {

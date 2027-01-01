@@ -19,8 +19,10 @@ import PurchaseForm from './PurchaseForm'
 import useBudgetCheck from '../Shared/budgetCheck'
 import PurchasePanel from './PurchasePanel'
 import PurchasePayment from './PurchasePayment'
+import PurchaseInvoice from './PurchaseInvoice'
+import { useVat } from '../Shared/vat'
 import {
-    COLUMNS, DATE_KINDS, FIRST_REQUEST_SORT, FIRST_SORT, GOODS, MODULE, NO_FILTERS, PAYMENTS, REQUEST_COLUMNS, SECTION, STATES,
+    COLUMNS, DATE_KINDS, FIRST_REQUEST_SORT, FIRST_SORT, GOODS, INVOICES, MODULE, NO_FILTERS, PAYMENTS, REQUEST_COLUMNS, SECTION, STATES,
     choicesOf, countOf, inOrder, isPurchaseRequest, keyOf, matches, money, paidBeforeTracking, purchaseRow, requestRow, stageOf, stateOf, today, whoIs,
 } from './purchaseFields'
 import { buysNow } from '../../Resources/locations'
@@ -69,7 +71,11 @@ const Purchase = () => {
     const [draft, setDraft] = useKept('draft', null)
     const [wantedNo, setWantedNo] = useState('')
     const [editing, setEditing] = useState(null)
+    // true for a purchase owed by itself, or the invoice being paid.
     const [paying, setPaying] = useState(false)
+    const [invoicing, setInvoicing] = useState(false)
+    const [steps, setSteps] = useState(null)
+    const { on: vatOn } = useVat()
     const [answering, setAnswering] = useState(false)
     const [moving, setMoving] = useState('') // 'export' or 'report' while that window is open
     const [saving, setSaving] = useState(false)
@@ -152,6 +158,13 @@ const Purchase = () => {
         if (!resp?.err && Array.isArray(resp?.record)) { setVendors(resp.record); return }
         if (attempt < 2) setTimeout(() => loadVendors(attempt + 1), 1500)
     }
+    const loadSteps = async () => {
+        const resp = await ask('purchase/steps/setup')
+        if (resp?.ok) setSteps(resp)
+    }
+    // Asked again when an admin changes the steps.
+    const stepSetting = JSON.stringify((settings || []).find((setting) => setting.name === 'purchaseSteps') || null)
+    useEffect(() => { if (company) loadSteps() }, [company, stepSetting]) // eslint-disable-line react-hooks/exhaustive-deps
     const countPending = async () => {
         const name = company || window.localStorage.getItem('sessn-cmp')
         if (!name || !email) return
@@ -254,7 +267,7 @@ const Purchase = () => {
     const rows = useMemo(() => inOrder(dated.filter((row) => (
         (!filters.vendor || row.vendor === filters.vendor) && (!filters.department || row.department === filters.department)
         && (!filters.category || row.category === filters.category) && (!filters.handler || row.handler === filters.handler)
-        && (!filters.goods || row.goods === filters.goods) && (!filters.payment || row.payment === filters.payment)
+        && (!filters.goods || row.goods === filters.goods) && (!filters.invoice || row.invoice === filters.invoice) && (!filters.payment || row.payment === filters.payment)
         && matches(row, words)
     )), sort), [dated, filters, query, sort]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -308,8 +321,15 @@ const Purchase = () => {
     const request = openRow?.approval || null
     const record = openRow?.record || null
 
+    // A part of an order from before the dates shown is read on its own.
+    const openPart = async (part) => {
+        const resp = await ask('getDocsDetails', { database: company, collection: 'Purchase', prop: { createdAt: part.createdAt } })
+        const found = Array.isArray(resp?.record) ? resp.record[0] : null
+        if (found) setLinked((was) => [...was.filter((one) => one.createdAt !== found.createdAt), found])
+        setOpenKey(`p:${part.createdAt}`)
+    }
     const open = (row) => { setProblem(''); setOpenKey(row.key) }
-    const close = () => { setProblem(''); setOpenKey(null); setPaying(false); setAnswering(false); done() }
+    const close = () => { setProblem(''); setOpenKey(null); setPaying(false); setInvoicing(false); setAnswering(false); done() }
     const changed = async () => { getPurchase(company); getApprovals(company, companyRecord); loadPaid(); await load() }
     const during = async (work) => {
         if (saving) return
@@ -330,7 +350,7 @@ const Purchase = () => {
     const loadLines = async (row) => {
         if (row.approval) return row.approval.data?.validEntries || []
         const found = row.record
-        if (stageOf(found) === 'receipt') return found.data?.validEntries || []
+        if (stageOf(found) !== 'posted') return found.data?.validEntries || []
         if (!found.productsRef) return []
         const resp = await ask('getDocsDetails', { database: company, collection: 'InventoryTransactions', prop: { createdAt: found.productsRef } })
         if (resp?.err || !Array.isArray(resp?.record)) throw new Error(resp?.mess || 'The products could not be loaded. Check the connection and try again.')
@@ -381,15 +401,16 @@ const Purchase = () => {
         say('Purchase recorded. Receive the goods from it when they arrive.')
         return ''
     }
-    const receive = async ({ lines, date }, order) => {
+    const receive = async ({ lines, date, keepRest, invoice }, order) => {
         const resp = await ask('purchase/postPurchaseReceipt', {
-            purchaseCreatedAt: order.createdAt, entries: lines, postingDate: date, location: order.location || defaultLocation, handlerId: order.purchaseHandler,
+            purchaseCreatedAt: order.createdAt, entries: lines, postingDate: date, location: order.location || defaultLocation, handlerId: order.purchaseHandler, keepRest, ...(invoice ? { invoice } : {}),
         })
         if (resp?.err || !resp?.isDelivered) return resp?.mess || 'The goods could not be received. Nothing was changed. Please try again.'
         setEditing(null)
         await changed()
         costs(lines)
-        say(`Goods received on ${order.documentNo || 'the purchase'}, ${countOf(resp.count || lines.length, 'line', 'lines')}.${resp.correcting ? ' They were entered late, so the cost of anything sold or used since is being corrected. See Inventory, Cost corrections.' : ''}`)
+        if (resp.invoiceProblem) return resp.invoiceProblem
+        say(`${resp.rest ? `What is left is on order as ${resp.rest.documentNo}. ` : ''}${resp.billNo ? `${resp.mess} ` : ''}Goods received on ${order.documentNo || 'the purchase'}, ${countOf(resp.count || lines.length, 'line', 'lines')}.${resp.correcting ? ' They were entered late, so the cost of anything sold or used since is being corrected. See Inventory, Cost corrections.' : ''}`)
         return ''
     }
     const save = (form) => during(() => {
@@ -422,7 +443,7 @@ const Purchase = () => {
         for (const part of parts) {
             // eslint-disable-next-line no-await-in-loop
             const resp = await ask('business-partners/postVendorPayment', {
-                payment: { vendorId: record.vendorId, amount: part.amount, payPoint: part.payPoint, postingDate: date, receiptNo, notes, sourceCollection: 'Purchase', sourceId: record.createdAt },
+                payment: { vendorId: record.vendorId, amount: part.amount, payPoint: part.payPoint, postingDate: date, receiptNo, notes, ...(paying?.billNo ? { billNo: paying.billNo } : { sourceCollection: 'Purchase', sourceId: record.createdAt }) },
             })
             if (resp?.err || !resp?.ok) {
                 await changed()
@@ -436,6 +457,23 @@ const Purchase = () => {
         say(`Paid ${money(parts.reduce((sum, part) => sum + part.amount, 0))} to ${record.vendorName || record.purchaseVendor || 'the vendor'}.`)
         return ''
     })
+    const loadDetail = async (row) => {
+        const resp = await ask('purchase/steps/detail', { purchase: row.record.createdAt })
+        if (!resp?.ok) throw new Error(resp?.mess || 'The invoices could not be loaded. Check the connection and try again.')
+        return resp
+    }
+    const step = (path, body, failedWords, after = () => {}) => during(async () => {
+        const resp = await ask(`purchase/steps/${path}`, body)
+        if (!resp?.ok) return resp?.mess || failedWords
+        after()
+        await changed()
+        if (products.length) getProductsWithStock(company, products)
+        say(resp.mess)
+        return ''
+    })
+    const postInvoice = (body) => step('invoice', body, 'The invoice could not be posted. Check the connection and try again.', () => setInvoicing(false))
+    const reverseInvoice = (bill, reason) => step('reverseInvoice', { id: bill._id, reason }, 'The invoice could not be reversed. Nothing was changed.')
+    const closeOrder = (reason, reopen) => step('close', { purchase: record.createdAt, reason, reopen }, 'The order could not be changed. Try again.')
     const reverse = () => during(async () => {
         const resp = await ask('purchase/reversePurchaseReceipt', { purchaseCreatedAt: record.createdAt })
         if (resp?.err || !resp?.isDelivered) return resp?.mess || 'The receipt could not be reversed. Nothing was changed. Please try again.'
@@ -541,6 +579,7 @@ const Purchase = () => {
     const narrowed = !!query.trim() || Object.entries(filters).some(([key, value]) => (key === 'from' || key === 'to' ? backlog && value !== first[key] : key === 'dateBy' ? !!value && value !== 'date' : !!value)) || (asking && !!requestFilters.state)
     const clear = () => { setFilters(first); setRequestFilters(NO_REQUEST_FILTERS); setQuery('') }
     const waitingGoods = dated.filter((row) => row.goods === 'receipt')
+    const waitingInvoice = dated.filter((row) => ['none', 'part'].includes(row.invoice))
     const owed = dated.reduce((sum, row) => sum + row.owed, 0)
     const bought = dated.reduce((sum, row) => sum + row.amount, 0)
     const waitingRequests = visibleRequests.filter((row) => row.state === 'waiting').length
@@ -557,7 +596,7 @@ const Purchase = () => {
             ...COLUMNS.map((column) => ({ name: column.key, heading: column.label, type: column.number ? 'number' : column.date ? 'date' : 'text' })),
             { name: 'paid', heading: 'Paid', type: 'number' }, { name: 'location', heading: 'Goods go to' }, { name: 'waybill', heading: 'Waybill' },
         ],
-        rows: rows.map((row) => ({ ...row, goods: GOODS[row.goods].label, payment: PAYMENTS[row.payment].label, waybill: row.waybill ? 'Yes' : 'No', location: row.location || (row.goods === 'receipt' ? defaultLocation : '') })),
+        rows: rows.map((row) => ({ ...row, goods: GOODS[row.goods].label, invoice: INVOICES[row.invoice].label, payment: PAYMENTS[row.payment].label, waybill: row.waybill ? 'Yes' : 'No', location: row.location || (row.goods === 'receipt' ? defaultLocation : '') })),
     })
     const exportRequests = () => ({
         columns: [...REQUEST_COLUMNS.map((column) => ({ name: column.key, heading: column.label, type: column.number ? 'number' : column.date ? 'date' : 'text' })), { name: 'category', heading: 'Category' }, { name: 'handler', heading: 'Handled by' }, { name: 'lines', heading: 'Products', type: 'number' }],
@@ -585,6 +624,7 @@ const Purchase = () => {
             <div className='ux-stats'>
                 <Stat label='Bought' value={money(bought)} loading={!records} note={`${countOf(dated.length, 'purchase', 'purchases')} ${range}`} />
                 <Stat label='Waiting for goods' value={countOf(waitingGoods.length, 'order', 'orders')} loading={!records} tone={waitingGoods.length ? 'warn' : ''} note={money(waitingGoods.reduce((sum, row) => sum + row.amount, 0))} onOpen={waitingGoods.length ? () => { setTab('purchases'); setFilters((current) => ({ ...current, goods: 'receipt' })); setFiltersOpen(true) } : undefined} openLabel='Show the orders waiting for goods' />
+                {waitingInvoice.length || steps?.settings?.enabled ? <Stat label='Waiting for invoice' value={countOf(waitingInvoice.length, 'purchase', 'purchases')} loading={!records} tone={waitingInvoice.length ? 'warn' : ''} note='Received at the expected cost' onOpen={waitingInvoice.length ? () => { setTab('purchases'); setFilters({ ...filters, invoice: waitingInvoice.some((row) => row.invoice === 'none') ? 'none' : 'part' }); setFiltersOpen(true) } : undefined} openLabel='List them' /> : null}
                 <Stat label='Still owed to vendors' value={money(owed)} loading={!records} tone={owed > 0 ? 'warn' : ''} note='For the purchases shown' onOpen={owed > 0 ? () => { setTab('purchases'); setSort({ key: 'owed', down: true }) } : undefined} openLabel='List the most owed first' />
                 <Stat label='Requests' value={countOf(waitingRequests, 'waiting', 'waiting')} note={approvedRequests ? `${approvedRequests} approved, not yet posted` : 'For approval'} onOpen={visibleRequests.length ? () => setTab('requests') : undefined} openLabel='Show the requests' />
             </div>
@@ -652,6 +692,12 @@ const Purchase = () => {
                                     {Object.entries(GOODS).map(([key, { label }]) => <option key={key} value={key}>{label}</option>)}
                                 </select>
                             </Field>
+                            <Field label='Invoice'>
+                                <select name='invoice' value={filterDraft.draft.invoice || ''} onChange={onFilter}>
+                                    <option value=''>Any</option>
+                                    {Object.entries(INVOICES).map(([key, { label }]) => <option key={key} value={key}>{label}</option>)}
+                                </select>
+                            </Field>
                             <Field label='Payment'>
                                 <select name='payment' value={filterDraft.draft.payment} onChange={onFilter}>
                                     <option value=''>Any</option>
@@ -714,6 +760,7 @@ const Purchase = () => {
                                                 <td data-label='Amount' className='is-number'>{money(row.amount)}</td>
                                                 <td data-label='Still owed to vendor' className='is-number'>{row.payment === 'none' ? '-' : money(row.owed)}</td>
                                                 <td data-label='Goods'><Tag tone={GOODS[row.goods].tone}>{GOODS[row.goods].label}</Tag></td>
+                                                <td data-label='Invoice'><Tag tone={INVOICES[row.invoice].tone}>{INVOICES[row.invoice].label}</Tag></td>
                                                 <td data-label='Payment'><Tag tone={PAYMENTS[row.payment].tone}>{PAYMENTS[row.payment].label}</Tag></td>
                                             </tr>
                                         ))}
@@ -747,9 +794,16 @@ const Purchase = () => {
                     from={asked ? from : ''}
                     onBack={back}
                     busy={saving}
-                    problem={paying ? '' : problem}
+                    problem={paying || invoicing ? '' : problem}
+                    steps={steps}
+                    loadDetail={loadDetail}
+                    billLink={(number) => linkTo('business-partners', { doc: number }, 'Purchase')}
+                    onInvoice={() => { setProblem(''); setInvoicing(true) }}
+                    onReverseInvoice={reverseInvoice}
+                    onCloseOrder={closeOrder}
+                    onOpenPart={(part) => { setProblem(''); if (!allRows.some((row) => row.createdAt === part.createdAt)) openPart(part); else setOpenKey(`p:${part.createdAt}`) }}
                     onReceive={() => { setProblem(''); setEditing({ mode: 'receive', record }) }}
-                    onPay={() => { setProblem(''); setPaying(true) }}
+                    onPay={(bill) => { setProblem(''); setPaying(bill?.billNo ? bill : true) }}
                     onReverse={reverse}
                     onDelete={remove}
                     onPrint={print}
@@ -770,6 +824,8 @@ const Purchase = () => {
                     start={editing.start || null}
                     tracksExpiry={!!settingOf('stockControl').expiryTracking}
                     approver={postsNow}
+                    steps={steps}
+                    vatOn={vatOn}
                     admin={admin}
                     seesStock={seesStock}
                     departments={departments}
@@ -789,8 +845,9 @@ const Purchase = () => {
                 />
             ) : null}
             {paying && record ? (
-                <PurchasePayment record={record} owed={openRow.owed} methods={methods} minDate={backlog ? '' : currentDayWindow(getSessionStart).start} busy={saving} problem={problem} onPay={pay} onClose={() => { if (!saving) { setPaying(false); setProblem('') } }} />
+                <PurchasePayment record={record} bill={paying.billNo ? paying : null} owed={paying.billNo ? paying.owed : openRow.owed} methods={methods} minDate={backlog ? '' : currentDayWindow(getSessionStart).start} busy={saving} problem={problem} onPay={pay} onClose={() => { if (!saving) { setPaying(false); setProblem('') } }} />
             ) : null}
+            {invoicing && record ? <PurchaseInvoice record={record} ask={ask} vatOn={vatOn} minDate={backlog ? '' : currentDayWindow(getSessionStart).start} busy={saving} problem={problem} onPost={postInvoice} onClose={() => { setProblem(''); setInvoicing(false) }} /> : null}
             {answering && request ? (
                 <ApprovalBox
                     module={MODULE}

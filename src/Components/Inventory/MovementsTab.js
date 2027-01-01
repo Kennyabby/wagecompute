@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { Button, Card, Dialog, Empty, Field, LoadFailed, Loading, Notice, Paged, SearchBox, Tag } from '../Shared/ui/kit'
 import { ApplyFilters, useDraft } from '../Shared/ui/draft'
+import { EXPECTED_HELP, EXPECTED_LABEL, useExpectedCosts } from '../Shared/expectedCosts'
 import { KIND_OPTIONS, money, nameOf, qty, showDate, showWhen } from './inventoryFields'
 
 const MovementsTab = ({ ask, snap, backlog, today, kept, may, act, busy, problem, setProblem, onOpenProduct, onOpenReference, onReport }) => {
     const { moveFrom: from, setMoveFrom: setFrom, moveTo: to, setMoveTo: setTo, movePlace: place, setMovePlace: setPlace, moveKind: kind, setMoveKind: setKind, moveProduct: productId, setMoveProduct: setProductId, moveRef: reference, setMoveRef: setReference } = kept
+    const expected = useExpectedCosts()
     const [lines, setLines] = useState(null)
     const [next, setNext] = useState(null)
     const [failed, setFailed] = useState('')
@@ -71,7 +73,7 @@ const MovementsTab = ({ ask, snap, backlog, today, kept, may, act, busy, problem
                     {lines.length ? (
                         <Paged rows={lines} label='lines' size={50} keepAs='moves' resetKey={`${from}|${to}|${place}|${kind}|${productId}|${reference}`} more={!!next} onMore={() => load(next)}>{(page) => (
                             <table className='ux-table'>
-                                <thead><tr><th>Line</th><th>Date</th><th>Product</th><th>Place</th><th>What happened</th><th>Reference</th><th className='is-number'>Quantity</th><th className='is-number'>Cost</th><th>By</th></tr></thead>
+                                <thead><tr><th>Line</th><th>Date</th><th>Product</th><th>Place</th><th>What happened</th><th>Reference</th><th className='is-number'>Quantity</th><th className='is-number'>Cost</th>{expected.show ? <th className='is-number' title={EXPECTED_HELP}>{EXPECTED_LABEL}</th> : null}<th>By</th></tr></thead>
                                 <tbody>{page.map((l) => (
                                     <tr key={l._id}>
                                         <td><span className='ux-id'>{l.documentNo && onOpenReference(l) ? <button type='button' className='ux-row-button' title='Open the document this line came from' onClick={onOpenReference(l)}>{l.documentNo}</button> : l.documentNo || '-'}</span></td>
@@ -82,6 +84,7 @@ const MovementsTab = ({ ask, snap, backlog, today, kept, may, act, busy, problem
                                         <td>{l.reference && onOpenReference(l) ? <button type='button' className='ux-row-button' onClick={onOpenReference(l)}>{l.reference}</button> : l.reference || '-'}</td>
                                         <td className='is-number'>{l.baseQuantity < 0 ? <Tag tone='warn'>{qty(l.baseQuantity)}</Tag> : <Tag tone='good'>+{qty(l.baseQuantity)}</Tag>}</td>
                                         <td className='is-number'>{money(l.totalCost)}</td>
+                                        {expected.show ? <td className='is-number'>{expected.line(l._id) ? money(Math.sign(Number(l.totalCost) || 1) * expected.line(l._id)) : '-'}</td> : null}
                                         <td>{l.by || '-'}</td>
                                     </tr>
                                 ))}</tbody>

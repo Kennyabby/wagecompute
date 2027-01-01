@@ -3,6 +3,7 @@ import { IoAdd, IoArrowForward } from 'react-icons/io5'
 import { Button, Card, Dialog, Empty, Field, Notice, Paged, SearchBox, SlideOver, TableRoom, Tag } from '../Shared/ui/kit'
 import { SortHeading } from '../Shared/lists/sorting'
 import Lines, { emptyLine, filledLines, linesProblem } from './Lines'
+import { EXPECTED_HELP, EXPECTED_LABEL, useExpectedCosts } from '../Shared/expectedCosts'
 import useWho from './useWho'
 import StockTrail from './StockTrail'
 import { TRANSFER_ACTIONS, TRANSFER_STATUS, isRequest, countOf, inOrder, matches, money, nameOf, qty, showDate, showWhen, today } from './inventoryFields'
@@ -13,6 +14,7 @@ const COLUMNS = [
     { key: 'route', label: 'From and to' },
     { key: 'count', label: 'Products', number: true },
     { key: 'value', label: 'Value', number: true },
+    { key: 'expected', label: EXPECTED_LABEL, number: true },
     { key: 'status', label: 'Where it is' },
     { key: 'lastAt', label: 'Last action', date: true },
 ]
@@ -86,6 +88,7 @@ const TransferPanel = ({ order, snap, me, may, busy, problem, onEdit, onRequest,
     const status = TRANSFER_STATUS[order.status] || { label: order.status, tone: '' }
     const byId = new Map((snap.products || []).map((p) => [p.i_d, p]))
     const who = useWho()
+    const expected = useExpectedCosts()
     const mine = order.createdBy === me || may.admin
     const open = OPEN.includes(order.status)
     const decides = canDecide(order, me, may)
@@ -118,6 +121,7 @@ const TransferPanel = ({ order, snap, me, may, busy, problem, onEdit, onRequest,
                 <div><dt>Where it is</dt><dd><Tag tone={status.tone}>{status.label}</Tag></dd></div>
                 <div><dt>Date</dt><dd><span className='ux-date'>{showDate(order.postingDate)}</span></dd></div>
                 <div><dt>Value</dt><dd>{money(value)}{order.status === 'posted' ? '' : <small className='inv-sub'>At today’s cost prices</small>}</dd></div>
+                {expected.show ? <div title={EXPECTED_HELP}><dt>{EXPECTED_LABEL}</dt><dd>{money(expectedOf(expected, order, byId))}</dd></div> : null}
                 <div><dt>Written by</dt><dd>{who(order.createdBy) || '-'}<small className='inv-sub'>{showWhen(order.createdAt)}</small></dd></div>
                 {requests ? <div><dt>Sent for approval</dt><dd>{countOf(requests, 'time', 'times')}{order.requestedBy ? <small className='inv-sub'>Last by {who(order.requestedBy)}, {showWhen(order.requestedAt)}</small> : null}</dd></div> : null}
                 {(order.approvals || []).map((a, i) => <div key={`${a.by}-${a.at}-${i}`}><dt>{`Approved at rank ${a.level}`}</dt><dd>{who(a.by)}<small className='inv-sub'>{showWhen(a.at)}{a.note ? `, ${a.note}` : ''}</small></dd></div>)}
@@ -128,7 +132,7 @@ const TransferPanel = ({ order, snap, me, may, busy, problem, onEdit, onRequest,
             <h3 className='ux-section inv-gap'>What moves</h3>
             <TableRoom>
                 <table className='ux-table'>
-                    <thead><tr><th>Product</th><th className='is-number'>Quantity</th>{order.status !== 'posted' ? <th className='is-number'>At {order.from} now</th> : null}{order.status !== 'posted' ? <th className='is-number'>At {order.to} now</th> : null}<th className='is-number'>Value</th></tr></thead>
+                    <thead><tr><th>Product</th><th className='is-number'>Quantity</th>{order.status !== 'posted' ? <th className='is-number'>At {order.from} now</th> : null}{order.status !== 'posted' ? <th className='is-number'>At {order.to} now</th> : null}<th className='is-number'>Value</th>{expected.show && order.status !== 'posted' ? <th className='is-number' title={EXPECTED_HELP}>{EXPECTED_LABEL}</th> : null}</tr></thead>
                     <tbody>{(order.lines || []).map((l) => {
                         const product = byId.get(l.productId)
                         const have = product?.onHand?.[order.from] || 0
@@ -139,6 +143,7 @@ const TransferPanel = ({ order, snap, me, may, busy, problem, onEdit, onRequest,
                                 {order.status !== 'posted' ? <td className='is-number'>{have < l.quantity ? <Tag tone='bad'>{qty(have)}, short</Tag> : qty(have)}</td> : null}
                                 {order.status !== 'posted' ? <td className='is-number'>{qty(product?.onHand?.[order.to] || 0)}</td> : null}
                                 <td className='is-number'>{money((Number(l.quantity) || 0) * (Number(product?.costPrice) || 0))}</td>
+                                {expected.show && order.status !== 'posted' ? <td className='is-number'>{money(expected.part(l.productId, (Number(l.quantity) || 0) * (Number(product?.costPrice) || 0)))}</td> : null}
                             </tr>
                         )
                     })}</tbody>
@@ -166,6 +171,9 @@ const TransferPanel = ({ order, snap, me, may, busy, problem, onEdit, onRequest,
     )
 }
 
+/** What is expected of a transfer's value: from its lines once posted, worked out from today's stock before. */
+const expectedOf = (expected, order, byId) => (order.status === 'posted' ? expected.ref(order.transferNo) : (order.lines || []).reduce((n, l) => n + expected.part(l.productId, (Number(l.quantity) || 0) * (Number(byId.get(l.productId)?.costPrice) || 0)), 0))
+
 const TransfersTab = ({ draft, onDraftUsed, snap, me, may, minDate, kept, ask, act, busy, problem, setProblem, onMovements }) => {
     const { query, setQuery, filter, setFilter, sort, setSort, openId, setOpenId } = kept
     const who = useWho()
@@ -180,16 +188,18 @@ const TransfersTab = ({ draft, onDraftUsed, snap, me, may, minDate, kept, ask, a
     }, [draft]) // eslint-disable-line react-hooks/exhaustive-deps
     const [asking, setAsking] = useState('') // approve, reject, withdraw
     const [note, setNote] = useState('')
+    const expected = useExpectedCosts()
+    const byId = useMemo(() => new Map((snap.products || []).map((p) => [p.i_d, p])), [snap.products])
     const orders = useMemo(() => snap.transfers || [], [snap.transfers])
     const rows = useMemo(() => orders.map((o) => {
         const last = (o.history || [])[o.history?.length - 1] || {}
         return {
-            key: o._id, order: o, transferNo: o.transferNo, postingDate: o.postingDate, route: `${o.from} to ${o.to}`, count: (o.lines || []).length, value: Number(o.value) || 0,
+            key: o._id, order: o, transferNo: o.transferNo, postingDate: o.postingDate, route: `${o.from} to ${o.to}`, count: (o.lines || []).length, value: Number(o.value) || 0, expected: expectedOf(expected, o, byId),
             status: o.status, lastAt: last.at || o.createdAt, lastBy: last.by || o.createdBy, lastAction: TRANSFER_ACTIONS[last.action] || '',
             requests: (o.history || []).filter(isRequest).length,
             search: `${o.transferNo} ${o.from} ${o.to} ${o.createdBy} ${(o.lines || []).map((l) => `${l.name} ${l.productId}`).join(' ')} ${o.notes || ''}`,
         }
-    }), [orders])
+    }), [orders, byId, expected.waiting]) // eslint-disable-line react-hooks/exhaustive-deps
     const shown = useMemo(() => inOrder(rows.filter((r) => matches(r, query) && (!filter || (filter === 'mine' ? r.order.createdBy === me : filter === 'forme' ? canDecide(r.order, me, may) : r.status === filter))), sort, COLUMNS), [rows, query, filter, sort, me, may])
     const waiting = rows.filter((r) => canDecide(r.order, me, may))
     const open = openId ? orders.find((o) => o._id === openId) : null
@@ -219,7 +229,7 @@ const TransfersTab = ({ draft, onDraftUsed, snap, me, may, minDate, kept, ask, a
                     {shown.length ? (
                         <Paged rows={shown} label='orders' keepAs='transfers' resetKey={`${query}|${filter}|${sort.key}${sort.down}`}>{(page) => (
                             <table className='ux-table'>
-                                <thead><tr>{COLUMNS.map((c) => <SortHeading key={c.key} column={c} sort={sort} onSort={setSort} className={c.number ? 'is-number' : undefined} />)}</tr></thead>
+                                <thead><tr>{COLUMNS.filter((c) => c.key !== 'expected' || expected.show).map((c) => <SortHeading key={c.key} column={c} sort={sort} onSort={setSort} className={c.number ? 'is-number' : undefined} />)}</tr></thead>
                                 <tbody>{page.map((r) => (
                                     <tr key={r.key} className={openId === r.key ? 'is-selected' : undefined}>
                                         <td><button type='button' className='ux-row-button' onClick={() => { setProblem(''); setOpenId(r.key) }}>{r.transferNo}</button></td>
@@ -227,6 +237,7 @@ const TransfersTab = ({ draft, onDraftUsed, snap, me, may, minDate, kept, ask, a
                                         <td><span className='inv-route'>{r.order.from} <IoArrowForward aria-label='to' /> {r.order.to}</span></td>
                                         <td className='is-number'>{r.count}</td>
                                         <td className='is-number'>{money(r.status === 'posted' ? r.value : (r.order.lines || []).reduce((s, l) => s + l.quantity * (Number((snap.products || []).find((p) => p.i_d === l.productId)?.costPrice) || 0), 0))}</td>
+                                        {expected.show ? <td className='is-number'>{r.expected ? money(r.expected) : '-'}</td> : null}
                                         <td><Tag tone={TRANSFER_STATUS[r.status]?.tone}>{TRANSFER_STATUS[r.status]?.label || r.status}</Tag>{r.requests > 1 ? <small className='inv-sub'>Sent {r.requests} times</small> : null}</td>
                                         <td>{r.lastAction}<small className='inv-sub'>{who(r.lastBy)}, {showWhen(r.lastAt)}</small></td>
                                     </tr>

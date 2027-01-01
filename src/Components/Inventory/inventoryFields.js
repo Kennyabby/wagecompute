@@ -159,6 +159,7 @@ export const productRow = (product, { categories = [], low = [] } = {}) => {
     }
 }
 
+export const productColumns = (expected) => PRODUCT_COLUMNS.filter((c) => c.key !== 'expected' || expected)
 export const PRODUCT_COLUMNS = [
     { key: 'id', label: 'ID' },
     { key: 'name', label: 'Product' },
@@ -168,6 +169,7 @@ export const PRODUCT_COLUMNS = [
     { key: 'price', label: 'Sales price', number: true },
     { key: 'margin', label: 'Margin', number: true },
     { key: 'value', label: 'Stock value at cost', number: true },
+    { key: 'expected', label: 'Expected cost', number: true },
     { key: 'salesValue', label: 'Stock value at sales price', number: true },
 ]
 

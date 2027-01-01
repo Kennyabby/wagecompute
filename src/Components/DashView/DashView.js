@@ -9,6 +9,7 @@ import { KINDS, kindsIn, MixBar, MonthlyChart, NetMissing, RankBars, TrendChart 
 import { APPROVAL_PAGES } from '../Notifications/notificationRules'
 import { approvalsWaiting, changeOf, count, dayText, insightsFor, marginText, money, movedText, outcome, PERIODS, periodDates, pricedBelowCost, QUARTERS, rangeText, revenueOf, revenueParts, soldCost, totalOf, withNet } from './dashboardFigures'
 import useDashboard from './useDashboard'
+import { EXPECTED_LABEL, useExpectedCosts } from '../Shared/expectedCosts'
 import { fitsIndustry } from '../Shared/industryFit'
 import { useStaffDebt } from '../Shared/staffDebt'
 import { wordsOf } from '../Shared/industryWords'
@@ -147,6 +148,7 @@ const DashView = () => {
     const { storePath, companyRecord, centralCompany, enabledModules, approvals, products, getSessionEnd } = useContext(ContextProvider)
     const dash = useDashboard()
     const staffDebt = useStaffDebt()
+    const expected = useExpectedCosts()
     const { filters, figures, ready, current, loading, error } = dash
     const { kpis } = figures
     const series = useMemo(() => withNet(figures.series), [figures.series])
@@ -480,7 +482,7 @@ const DashView = () => {
                     {shows('accommodations', kpis.accommodationsAmount) ? <Stat label='Accommodation' value={money(kpis.accommodationsAmount)} loading={!ready} change={change('accommodationsAmount', 'up')} onOpen={opens('accommodations')} /> : null}
                     {shows('rentals', kpis.rentalsAmount) ? <Stat label='Rentals' value={money(kpis.rentalsAmount)} loading={!ready} change={change('rentalsAmount', 'up')} onOpen={opens('sales')} /> : null}
                     {staffDebt.shown && showsTill(kpis.debtTotal) ? <Stat label='Debts' value={money(kpis.debtTotal)} loading={!ready} change={change('debtTotal', 'down')} rows={[['Recovered', money(kpis.debtRecovered)], ['Remaining', money(owed)]]} onOpen={opens('sales')} /> : null}
-                    <Stat label='Inventory' value={`${count(kpis.inventoryQty)} units`} loading={!ready} rows={[['At cost', money(kpis.inventoryValue)], ...(kpis.inventoryNotForSale > 0 && !kpis.inventorySales ? [] : [['At selling price', money(kpis.inventorySales)]]), ...(kpis.inventoryNotForSale > 0 ? [['Not for sale, at cost', money(kpis.inventoryNotForSale)]] : [])]} note='Stock on hand' onOpen={opens('inventory')} />
+                    <Stat label='Inventory' value={`${count(kpis.inventoryQty)} units`} loading={!ready} rows={[['At cost', money(kpis.inventoryValue)], ...(expected.show ? [[EXPECTED_LABEL, money(expected.stock())]] : []), ...(kpis.inventoryNotForSale > 0 && !kpis.inventorySales ? [] : [['At selling price', money(kpis.inventorySales)]]), ...(kpis.inventoryNotForSale > 0 ? [['Not for sale, at cost', money(kpis.inventoryNotForSale)]] : [])]} note='Stock on hand' onOpen={opens('inventory')} />
                     <Stat label='Purchases' value={money(kpis.purchasesAmount)} loading={!ready} change={change('purchasesAmount')} note={`${count(kpis.purchasesQty)} units`} rows={top(figures.topPurchaseItems)} onOpen={opens('purchase')} />
                     <Stat label='Expenses' value={money(kpis.expensesAmount)} loading={!ready} change={change('expensesAmount', 'down')} note={figures.topExpenseCategories.length ? 'Largest categories' : ''} rows={top(figures.topExpenseCategories)} onOpen={opens('expenses')} />
                     <Stat
@@ -630,7 +632,7 @@ const DashView = () => {
                         </div>
                         <div className='ux-stats is-headline dash-headline'>
                             <RevenueTile revenue={revenue} parts={revenueParts(kpis)} other={figures.otherRevenue} byIndustry={kpis.otherRevenueAmount !== undefined} split={figures.revenuePaid} staffDebt={staffDebt.shown} loading={!ready} change={change('', 'up', revenueOf)} />
-                            <Stat label='Cost of goods sold' value={money(costOf(kpis))} loading={!ready} change={change('', '', costOf)} note={share(costOf(kpis))} onOpen={opens('inventory')} />
+                            <Stat label='Cost of goods sold' value={money(costOf(kpis))} loading={!ready} change={change('', '', costOf)} note={share(costOf(kpis))} rows={expected.show && !filters.locationFilter && !filters.productFilter && !filters.employeeFilter ? [[EXPECTED_LABEL, money(expected.between(filters.fromDate, filters.toDate).sales)]] : undefined} onOpen={opens('inventory')} />
                             <Stat label='Stock adjustments' value={kpis.stockAdjustments === undefined ? '-' : money(kpis.stockAdjustments)} loading={!ready} change={kpis.stockAdjustments === undefined ? null : change('stockAdjustments')} note={kpis.stockAdjustments === undefined ? 'Counted in cost of goods sold' : kpis.stockAdjustments < 0 ? 'Stock added, so it raises profit' : 'Counts, write-offs and variances'} onOpen={opens('inventory')} />
                             <Stat label='Gross profit' value={money(kpis.grossProfit)} loading={!ready} tone={Number(kpis.grossProfit || 0) < 0 ? 'bad' : ''} change={change('grossProfit', 'up')} note={share(kpis.grossProfit)} />
                             <Stat label='Total expenses' value={money(kpis.expensesAmount)} loading={!ready} change={change('expensesAmount', 'down')} note={share(kpis.expensesAmount)} onOpen={opens('expenses')} />

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { CartesianGrid, ComposedChart, Line, ResponsiveContainer, Scatter, Tooltip, XAxis, YAxis } from 'recharts'
 import { Button, Dialog, Empty, LoadFailed, Loading, Notice, Stat, TableRoom, Tag } from '../Shared/ui/kit'
+import { EXPECTED_HELP, EXPECTED_LABEL, useExpectedCosts } from '../Shared/expectedCosts'
 import useWho from './useWho'
 import { countOf, money, nameOf, qty, shortMoney, showDate, showWhen } from './inventoryFields'
 
@@ -35,6 +36,7 @@ const told = (step, unit) => {
 
 const CostHistory = ({ productId, ask, mayFix, purchaseLink, costLink, onChanged, onClose }) => {
     const who = useWho()
+    const expected = useExpectedCosts()
     const [data, setData] = useState(null)
     const [failed, setFailed] = useState('')
     const [busy, setBusy] = useState(false)
@@ -124,7 +126,7 @@ const CostHistory = ({ productId, ask, mayFix, purchaseLink, costLink, onChanged
                 {data.steps.length ? (
                     <TableRoom>
                         <table className='ux-table inv-steps'>
-                            <thead><tr><th>Date</th><th>What changed it</th><th className='is-number'>Quantity</th><th className='is-number'>Each</th><th className='is-number'>Cost</th><th className='is-number'>Average after</th><th>How</th></tr></thead>
+                            <thead><tr><th>Date</th><th>What changed it</th><th className='is-number'>Quantity</th><th className='is-number'>Each</th><th className='is-number'>Cost</th>{expected.show ? <th className='is-number' title={EXPECTED_HELP}>{EXPECTED_LABEL}</th> : null}<th className='is-number'>Average after</th><th>How</th></tr></thead>
                             <tbody>{data.steps.map((s, i) => (
                                 <tr key={`${s.day}-${s.purchaseNo}-${i}`}>
                                     <td><span className='ux-date'>{showDate(s.day)}</span></td>
@@ -138,6 +140,7 @@ const CostHistory = ({ productId, ask, mayFix, purchaseLink, costLink, onChanged
                                     <td className='is-number'>{s.kind === 'cost' ? '-' : qty(s.quantity, unit)}</td>
                                     <td className='is-number'>{s.kind === 'cost' ? '-' : money(s.unitCost)}</td>
                                     <td className='is-number'>{money(s.cost)}</td>
+                                    {expected.show ? <td className='is-number'>{s.kind === 'receipt' && expected.receipt(productId, s.purchaseNo) ? money(expected.receipt(productId, s.purchaseNo)) : '-'}</td> : null}
                                     <td className='is-number'>
                                         <strong>{s.after === null ? '-' : money(s.after)}</strong>
                                         {s.change ? <small className={`inv-sub ${s.change > 0 ? 'is-up' : 'is-down'}`}>{s.change > 0 ? '+' : '-'}{money(Math.abs(s.change))}</small> : null}
