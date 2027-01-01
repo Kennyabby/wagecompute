@@ -45,6 +45,7 @@ const DocsPage = () => {
         { id: 'chart-of-accounts', title: 'Chart of Accounts' },
         { id: 'account-mapping', title: 'Account Mapping' },
         { id: 'accounting-operations', title: 'Journals, Closings & Reports' },
+        { id: 'vat', title: 'VAT' },
         { id: 'settings-guide', title: 'Settings Masterclass' },
         { id: 'billing-admin', title: 'Billing & Central Admin' },
       ]
@@ -429,6 +430,63 @@ const DocsPage = () => {
           </article>
         )
 
+      case 'vat':
+        return (
+          <article className="docs-article">
+            <h1>VAT</h1>
+            <p>VAT is set up once and then worked out on every sale, purchase and expense. It is off until a workspace admin turns it on. Until then records carry no VAT, and turning it on never changes what is already posted. The rules follow the Nigeria Tax Act 2025 and the Nigeria Tax Administration Act 2025: 7.5% by default, prices that already include it unless you say otherwise, and a return every month.</p>
+
+            <div className="docs-step">
+              <h4><span className="docs-step-number">1</span> Turn it on</h4>
+              <p>A workspace admin opens Settings, VAT, and switches on Charge VAT. Enter the tax ID and business registration number, which print on every invoice and receipt, and the day VAT starts. It can be today or later, and tomorrow or later if something is already posted today without VAT. The page says so when the workspace looks like a small business that need not charge VAT, which is income of ₦50,000,000 or less in a year and fixed assets under ₦250,000,000, and never a business giving professional services.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">2</span> Rates and accounts</h4>
+              <p>The standard rate is 7.5%. Add another only if you need one. Sales with no product, such as rooms, rentals, folio charges, recurring bills, project work, school fees and medical services, each have their own VAT choice. VAT charged, VAT claimed back, VAT payable and the two kinds of VAT kept back each have an account. Left alone, the accounts are added to your chart of accounts.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">3</span> Set many at once</h4>
+              <p>Set VAT on many at once, on the VAT page, lists every expense account, product, customer and vendor with its VAT choice. Press Set up everything for me to fill in all that have none, or Set them up for me beside one list to look through the suggestions before saving. They follow the lists in the Act and are read from the names: rent, wages and bank interest exempt, medicines and basic food zero rated, most other things VAT inclusive. Choices already made are kept. In the list you can search, set all those shown to one answer, or change one at a time.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">4</span> One choice, shown everywhere</h4>
+              <p>The choice is kept on the account, product, customer or vendor itself. You can also change it there: an account in Journals, Chart of accounts, a product in Inventory, and a customer or vendor in Customers and Vendors. Whichever page you use, the others show the same answer.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">5</span> Products</h4>
+              <p>Every product says how VAT works when it is sold: VAT inclusive (the price already has it), VAT exclusive (it is added to the price), zero rated, or exempt. It has to be chosen on a new product. It can be different when the product is bought. Products saved before VAT was set up count as inclusive, so their prices do not move. At the till, a VAT exclusive product shows and sells at its price with VAT added.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">6</span> Customers and vendors</h4>
+              <p>Each customer and vendor has a VAT choice too. As each product is set follows the product. Another choice is used instead of the product&apos;s, except that a zero rated or exempt product stays so for everyone. Turn on They keep back the VAT on our invoices for ministries, agencies and other appointed buyers. Turn on Keep back the VAT on their bills for a vendor with no Nigerian tax ID, or where your business was appointed to withhold.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">7</span> On documents</h4>
+              <p>Quotes, orders, invoices and bills show the VAT of each line, and the amount before VAT, the VAT at each rate and the total. Nobody types the tax. A line with no product can say its own VAT. Receipts and customer bills at the till print the VAT and your tax ID. An invoice prints as a VAT invoice with both tax IDs.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">8</span> Purchases, expenses and assets</h4>
+              <p>Choose the VAT as the vendor&apos;s own invoice shows it. VAT claimed back goes to its own account, so the cost of what you bought leaves it out. If part of what you sell is exempt, set the share you may claim; the rest stays in the cost. An expense or a bill line starts with the VAT of its expense account, and whoever enters it can choose another answer. Where the account has no choice, the usual answers on the VAT page are used, and for expenses that is no VAT until an admin changes it. An asset goes into the books without the VAT claimed back, and only that is depreciated. Selling an asset charges VAT, and the gain or loss leaves it out. Land and buildings are exempt.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">9</span> Credit notes</h4>
+              <p>Open an invoice and press Credit note (post_credit_notes). Enter the quantity or the amount to take off each line, how much goes back into stock, and why. The income and its VAT come back on the accounts they went to. The invoice stays as it was. Invoices from Folios, School and Clinic are taken back in those modules, and one with retention on it is corrected on the next certificate.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">10</span> The monthly return</h4>
+              <p>Open Journals, VAT. It adds up the month: sales at each rate, zero rated and exempt sales, VAT charged, VAT claimed back, and VAT customers kept back. Every record behind the figures is listed with its tax ID, and can be saved to Excel or PDF. Once the month has ended, send the return on the tax office&apos;s portal, then press File this month (file_vat_returns). Returns are filed in order, by the 21st of the next month, including months with nothing to report. A filed return keeps its figures. Anything posted into that month later joins the next return.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">11</span> Paying</h4>
+              <p>Press Record the payment after filing. VAT kept back from vendors is paid separately, by the 14th. If you claimed more than you charged, the credit is carried to the next return.</p>
+            </div>
+            <div className="docs-note">
+              <p><strong>Security.</strong> Only a workspace admin can change the set-up, and only through the VAT page: the general settings routes refuse it. Seeing the return needs Journals or Reports. Filing and paying need their own permission, and so do credit notes. The server works out every VAT figure itself and ignores one sent by the browser.</p>
+              <p><strong>Limits.</strong> Nothing is sent to the tax office from here. A stock purchase does not split its VAT yet. The hotel tax and service charge set in Hotel front office are separate from VAT.</p>
+            </div>
+          </article>
+        )
+
       case 'settings-guide':
         return (
           <article className="docs-article">
@@ -445,7 +503,7 @@ const DocsPage = () => {
             <p>Configure Cash, Bank Transfer, POS Terminals, and Online gateways. Critically, each payment method must be linked to a Cash/Bank account in your COA.</p>
 
             <h3>4. Taxes, Levies & Service Charges</h3>
-            <p>Setup VAT (Value Added Tax), Consumption Tax, and Service Charges. You can specify if these are inclusive or exclusive of the product price.</p>
+            <p>VAT has its own section in Settings, described under VAT. Each product says whether its price includes VAT, has it added, or carries none. The hotel tax and service charge are set in Hotel front office.</p>
             
             <h3>5. POS & Terminal Configuration</h3>
             <p>Enable/Disable features like "Auto-Print", "Table Management", "Kitchen Display System", and "Negative Stock Sales".</p>

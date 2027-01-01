@@ -6,6 +6,7 @@ import { useState, useEffect, useContext, useRef, useMemo } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom';
 import useOpenApproval from '../../Resources/useOpenApproval'
 import { glMissingText, glRecordId } from '../../Resources/glLink'
+import { useTillProducts } from '../Shared/vat'
 import { ShortageAccounts, linesInWords, nameOfAccount, useShortageAccounts, useStaffDebt } from '../Shared/staffDebt'
 import { fitsIndustry } from '../Shared/industryFit'
 import WaitingApprovals from '../Shared/ui/WaitingApprovals'
@@ -4927,7 +4928,8 @@ const AddProduct = ({
         return withReportAddress(element, { location: wrh }, 'Product Sales Details', () => html2pdf().set(options).from(element).save());
     };
 
-    const blankEntries = () => [...products].map((product, index) => {
+    const tillProducts = useTillProducts(products)
+    const blankEntries = () => [...tillProducts].map((product, index) => {
         const uom1 = uoms.filter((uom) => uom.code === product.purchaseUom)
         return {
             productId: product.i_d,

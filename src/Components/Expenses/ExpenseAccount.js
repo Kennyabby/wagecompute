@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { VatSelect, useVat } from '../Shared/vat'
 import { Button, Dialog, Field, Notice } from '../Shared/ui/kit'
 
 const TYPES = ['Income Statement', 'Balance Sheet']
@@ -14,6 +15,8 @@ const ExpenseAccount = ({ code, accounts, subHeaders, busy, problem, onSave, onC
     const [type, setType] = useState('Income Statement')
     const [name, setName] = useState('')
     const [glCode, setGlCode] = useState('')
+    const [vatType, setVatType] = useState('')
+    const { on: vatOn } = useVat()
     const [tried, setTried] = useState(false)
 
     const under = accounts.filter((account) => Number(account['sub-header-code']) === Number(parent))
@@ -22,14 +25,14 @@ const ExpenseAccount = ({ code, accounts, subHeaders, busy, problem, onSave, onC
     const chosen = glCode === '' ? suggested : Number(glCode)
     const taken = accounts.some((account) => codeOf(account) === Number(chosen))
     const named = accounts.some((account) => String(account.name || '').trim().toLowerCase() === name.trim().toLowerCase())
-    const missing = [!parent && 'the sub header', !name.trim() && 'the account name', !(Number(chosen) > 0) && 'the G/L code'].filter(Boolean)
+    const missing = [!parent && 'the sub header', !name.trim() && 'the account name', !(Number(chosen) > 0) && 'the G/L code', vatOn && !vatType && 'its VAT'].filter(Boolean)
     const ready = !missing.length && !taken && !named
 
     return (
         <Dialog
             title='Add an expense account'
             onClose={() => { if (!busy) onClose() }}
-            onSubmit={() => { setTried(true); if (ready && !busy) onSave({ 'header-code': code, 'sub-header-code': Number(parent), 'g/l code': Number(chosen), name: name.trim(), type }) }}
+            onSubmit={() => { setTried(true); if (ready && !busy) onSave({ 'header-code': code, 'sub-header-code': Number(parent), 'g/l code': Number(chosen), name: name.trim(), type, ...(vatType ? { vatType } : {}) }) }}
             footer={<><Button disabled={busy} onClick={onClose}>Cancel</Button><Button variant='primary' type='submit' disabled={busy}>{busy ? 'Adding...' : 'Add account'}</Button></>}
         >
             <p className='ux-note'>It is added under Expenses in the chart of accounts, and can be chosen as a category straight away.</p>
@@ -53,6 +56,7 @@ const ExpenseAccount = ({ code, accounts, subHeaders, busy, problem, onSave, onC
                 <Field label='G/L code' hint={taken ? 'That code is already used. The next free one is offered when the box is empty.' : parent ? `The next free code under it is ${suggested}.` : 'Choose the sub header first.'}>
                     <input type='number' min='1' step='1' value={glCode === '' ? suggested : glCode} disabled={busy || !parent} onChange={(event) => setGlCode(event.target.value)} />
                 </Field>
+                {vatOn ? <VatSelect value={vatType} disabled={busy} onChange={setVatType} hint='What an expense in this account starts with. Wages, rent and bank interest are exempt.' /> : null}
             </div>
             {tried && missing.length ? <p className='exp-error' role='alert'>Still needed: {missing.join(', ')}.</p> : null}
         </Dialog>

@@ -17,6 +17,8 @@ import ApprovalCallout from '../Shared/ui/ApprovalCallout'
 import useWho from '../Inventory/useWho'
 import { useMe } from '../Inventory/approvalBits'
 import { twoDp } from '../../Resources/twoDp'
+import { rateOf, vatOn } from '../../Resources/vatRules'
+import { VatSelect, useVat } from '../Shared/vat'
 import {
     COLUMNS, DEPRECIATION_COLUMNS, DISPOSAL_COLUMNS, FIRST_SORT, NO_FILTERS, STATUS, assetRow, countOf, depreciationRow, disposalRow,
     inOrder, inUse, matches, methodLabel, money, monthlyOf, nameOf, round2, today,
@@ -569,14 +571,19 @@ const RunDialog = ({ assets, final, minDate, busy, problem, onClose, onSave }) =
 
 const DisposeDialog = ({ asset, final, methods, minDate, busy, problem, onClose, onSave }) => {
     const floor = [minDate, asset.postingDate, asset.lastDepreciationDate].filter(Boolean).sort().pop()
-    const [form, setForm] = useState({ postingDate: today(), saleProceeds: '', paymentMethod: '', buyer: '', notes: '' })
+    const [form, setForm] = useState({ postingDate: today(), saleProceeds: '', paymentMethod: '', buyer: '', buyerTaxId: '', vatType: '', notes: '' })
     const set = (name) => (event) => setForm((was) => ({ ...was, [name]: event.target.value }))
-    const proceeds = round2(form.saleProceeds)
+    const typed = round2(form.saleProceeds)
+    // The buyer is charged VAT on an asset sold, and the gain leaves it out.
+    const { settings: vatSettings, runs } = useVat()
+    const taxable = typed > 0 && runs(form.postingDate)
+    const vat = taxable && form.vatType ? { ...vatOn(typed, form.vatType, rateOf(vatSettings)), rate: rateOf(vatSettings) } : null
+    const proceeds = vat ? vat.gross : typed
     const book = round2(asset.bookValue)
-    const result = round2(proceeds - book)
-    const wrong = proceeds < 0 ? 'What it was sold for cannot be below zero.' : proceeds > 0 && !form.paymentMethod ? 'Choose where the sale money went.' : form.postingDate < floor || form.postingDate > today() ? 'Choose a date in the range shown.' : ''
+    const result = round2((vat ? vat.net : proceeds) - book)
+    const wrong = taxable && !form.vatType ? 'Choose the VAT on the sale.' : proceeds < 0 ? 'What it was sold for cannot be below zero.' : proceeds > 0 && !form.paymentMethod ? 'Choose where the sale money went.' : form.postingDate < floor || form.postingDate > today() ? 'Choose a date in the range shown.' : ''
     return (
-        <Dialog title={`Dispose of ${asset.name}`} onClose={onClose} onSubmit={() => { if (!wrong && !busy) onSave({ ...form, saleProceeds: proceeds }) }} footer={<><Button onClick={onClose}>Cancel</Button><Button variant='danger' type='submit' disabled={busy || !!wrong}>{busy ? 'Sending...' : !final ? 'Send for approval' : proceeds > 0 ? `Approve the sale for ${money(proceeds)}` : 'Approve and retire it'}</Button></>}>
+        <Dialog title={`Dispose of ${asset.name}`} onClose={onClose} onSubmit={() => { if (!wrong && !busy) onSave({ ...form, saleProceeds: typed }) }} footer={<><Button onClick={onClose}>Cancel</Button><Button variant='danger' type='submit' disabled={busy || !!wrong}>{busy ? 'Sending...' : !final ? 'Send for approval' : proceeds > 0 ? `Approve the sale for ${money(proceeds)}` : 'Approve and retire it'}</Button></>}>
             {problem ? <div className='ux-message'><Notice tone='warn' title='Not posted'>{problem}</Notice></div> : null}
             <p>{final ? 'You are the final approver, so it posts now. ' : 'It is sent for approval first. Once approved, '}it leaves the books: its cost and the depreciation so far are taken off, and any gain or loss is posted. It cannot be undone from here.</p>
             <Field label='Date' hint={dateHint(minDate, floor)}><input type='date' value={form.postingDate} min={floor} max={today()} onChange={set('postingDate')} /></Field>
@@ -587,11 +594,13 @@ const DisposeDialog = ({ asset, final, methods, minDate, busy, problem, onClose,
                     {methods.map((method) => <option key={method.i_d || method.name} value={method.name}>{method.name}</option>)}
                 </select>
             </Field>
+            {taxable ? <VatSelect label='VAT on the sale' value={form.vatType} hint='Land and buildings are exempt. Most other assets carry VAT.' onChange={(vatType) => setForm((was) => ({ ...was, vatType }))} /> : null}
             <Field label='Sold to'><input value={form.buyer} maxLength={120} onChange={set('buyer')} /></Field>
+            {taxable ? <Field label='Their tax ID' hint='Optional. Shown on the VAT return.'><input value={form.buyerTaxId} maxLength={40} onChange={set('buyerTaxId')} /></Field> : null}
             <Field label='Notes'><input value={form.notes} maxLength={1000} onChange={set('notes')} /></Field>
             <div className='ux-stats is-headline ast-totals'>
                 <Stat label='Book value now' value={money(book)} />
-                <Stat label='Sold for' value={money(proceeds)} />
+                <Stat label='Sold for' value={money(proceeds)} note={vat?.tax ? `${money(vat.tax)} of it is VAT` : undefined} />
                 <Stat label={result >= 0 ? 'Gain' : 'Loss'} value={money(Math.abs(result))} tone={result < 0 ? 'warn' : ''} />
             </div>
             {wrong && (form.saleProceeds || form.paymentMethod) ? <p className='ast-error' role='alert'>{wrong}</p> : null}

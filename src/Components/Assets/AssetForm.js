@@ -3,11 +3,13 @@ import { Button, Field, Notice, SlideOver, Stat } from '../Shared/ui/kit'
 import { METHODS, money, monthlyOf, round2, today } from './assetFields'
 import { CostLineFields, useCostLines } from '../Shared/costLines'
 import { twoDp } from '../../Resources/twoDp'
+import { VAT_SHORT, vatChoice, vatOn } from '../../Resources/vatRules'
+import { VatFigures, VatRate, VatSelect, useVat } from '../Shared/vat'
 
 const FIRST = {
     name: '', groupId: '', serialNo: '', location: '', custodian: '', vendorId: '', description: '',
     purchaseDate: '', postingDate: '', acquisitionCost: '', residualValue: '', usefulLifeMonths: '60',
-    depreciationMethod: 'straight-line', annualDepreciationRate: '20', paidAmount: '', paymentMethod: '',
+    depreciationMethod: 'straight-line', annualDepreciationRate: '20', paidAmount: '', paymentMethod: '', vatType: '', vatCode: '',
 }
 
 /**
@@ -18,6 +20,9 @@ const FIRST = {
 const AssetForm = ({ start = null, groups, vendors, employees, places, methods, minDate, busy, problem, onSave, onClose, onAddVendor, onAddGroup }) => {
     const [fields, setFields] = useState(() => {
         const kept = start ? Object.fromEntries(Object.keys(FIRST).map((key) => [key, start[key] === undefined || start[key] === null ? FIRST[key] : String(start[key])])) : {}
+        // What was typed, which VAT claimed back is taken off to give the cost.
+        if (start?.price) kept.acquisitionCost = String(start.price)
+        if (start?.vat?.type && !kept.vatType) kept.vatType = start.vat.type
         return { ...FIRST, purchaseDate: today(), postingDate: today(), ...kept }
     })
     const costs = useCostLines()
@@ -42,21 +47,29 @@ const AssetForm = ({ start = null, groups, vendors, employees, places, methods, 
         })
     }
 
-    const cost = round2(fields.acquisitionCost)
+    const price = round2(fields.acquisitionCost)
+    const vendor = vendors.find((entry) => String(entry._id) === String(fields.vendorId))
+    // The server works the same out again when the draft is saved.
+    const { settings: vatSettings, runs } = useVat()
+    const carried = price > 0 && runs(fields.postingDate) ? vatChoice({ product: fields.vatType ? { vatType: fields.vatType, vatCode: fields.vatCode } : null, partner: vendor, area: 'bills', side: 'purchase', settings: vatSettings }) : null
+    const vat = carried ? vatOn(price, carried.type, carried.rate) : null
+    const claimed = vat && vatSettings.claimInput ? round2(vat.tax * vatSettings.claimShare / 100) : 0
+    const keptBack = vat && vendor?.withholdsVat ? vat.tax : 0
+    const charged = vat ? round2(vat.gross - keptBack) : price
+    const cost = vat ? round2(vat.gross - claimed) : price
     const residual = round2(fields.residualValue)
     const paid = round2(fields.paidAmount)
-    const owed = round2(cost - paid)
+    const owed = round2(charged - paid)
     const life = Number(fields.usefulLifeMonths)
     const rate = Number(fields.annualDepreciationRate)
     const monthly = cost > 0 ? monthlyOf({ ...fields, acquisitionCost: cost, residualValue: residual, usefulLifeMonths: life, annualDepreciationRate: rate }) : 0
-    const vendor = vendors.find((entry) => String(entry._id) === String(fields.vendorId))
     const choosable = vendors.filter((entry) => entry.status !== 'inactive' || String(entry._id) === String(fields.vendorId))
     const people = employees.filter((person) => !person.dismissalDate || String(person.i_d) === String(fields.custodian))
     const future = fields.postingDate > today() || fields.purchaseDate > today()
     const early = !!minDate && fields.postingDate < minDate
     const problems = [
         !fields.name.trim() && 'the name',
-        !(cost > 0) && 'what it cost',
+        !(price > 0) && 'what it cost',
         !fields.purchaseDate && 'the date it was bought',
         !fields.postingDate && 'the date it is booked',
     ].filter(Boolean)
@@ -64,7 +77,7 @@ const AssetForm = ({ start = null, groups, vendors, employees, places, methods, 
         residual < 0 || (cost > 0 && residual >= cost) ? 'The residual value has to be less than the cost.' : '',
         !(life >= 1 && life <= 1200) && fields.depreciationMethod === 'straight-line' ? 'Useful life has to be between 1 and 1200 months.' : '',
         fields.depreciationMethod === 'reducing-balance' && !(rate > 0 && rate <= 100) ? 'The yearly rate has to be more than 0 and at most 100 percent.' : '',
-        paid < 0 || paid > cost ? 'What was paid when it was bought has to be between zero and the cost.' : '',
+        paid < 0 || paid > charged ? `What was paid when it was bought has to be between zero and ${money(charged)}.` : '',
         paid > 0 && !fields.paymentMethod ? 'Choose the payment method the money left from.' : '',
         owed > 0 && !fields.vendorId ? `${money(owed)} is still owed, so choose the vendor it is owed to.` : '',
         fields.postingDate && fields.purchaseDate && fields.postingDate < fields.purchaseDate ? 'It cannot be booked before the date it was bought.' : '',
@@ -76,7 +89,7 @@ const AssetForm = ({ start = null, groups, vendors, employees, places, methods, 
     const submit = () => {
         setTried(true)
         if (!ready || busy) return
-        onSave({ ...fields, ...(costs.on || costLines.length ? { costLines } : {}), _id: start?._id, acquisitionCost: cost, residualValue: fields.residualValue === '' ? '' : residual, paidAmount: paid, usefulLifeMonths: life, annualDepreciationRate: rate })
+        onSave({ ...fields, ...(costs.on || costLines.length ? { costLines } : {}), _id: start?._id, acquisitionCost: price, residualValue: fields.residualValue === '' ? '' : residual, paidAmount: paid, usefulLifeMonths: life, annualDepreciationRate: rate })
     }
     const addVendor = onAddVendor ? () => onAddVendor({ ...fields, costLines, _id: start?._id }) : undefined
 
@@ -137,7 +150,9 @@ const AssetForm = ({ start = null, groups, vendors, employees, places, methods, 
             <div className='ast-fields'>
                 <Field label='Date bought'><input type='date' value={fields.purchaseDate} max={today()} onChange={set('purchaseDate')} /></Field>
                 <Field label='Date booked' hint='The day it goes into the books. Depreciation starts the month after.'><input type='date' value={fields.postingDate} min={minDate || fields.purchaseDate || undefined} max={today()} onChange={set('postingDate')} /></Field>
-                <Field label='Cost'><input type='number' min='0' step='any' inputMode='decimal' value={twoDp(fields.acquisitionCost)} onChange={set('acquisitionCost')} /></Field>
+                <Field label={vat ? 'Price' : 'Cost'}><input type='number' min='0' step='any' inputMode='decimal' value={twoDp(fields.acquisitionCost)} onChange={set('acquisitionCost')} /></Field>
+                {runs(fields.postingDate) ? <VatSelect value={fields.vatType} first={`Usual: ${VAT_SHORT[vatSettings.areas.bills]}`} hint='As the vendor&apos;s invoice shows it. Land and buildings are exempt.' onChange={(vatType) => setFields((was) => ({ ...was, vatType }))} /> : null}
+                {runs(fields.postingDate) && fields.vatType ? <VatRate settings={vatSettings} type={fields.vatType} value={fields.vatCode} onChange={(vatCode) => setFields((was) => ({ ...was, vatCode }))} /> : null}
                 <Field label='Paid when bought' hint='The rest is owed to the vendor and is paid later from the asset.'><input type='number' min='0' step='any' inputMode='decimal' value={twoDp(fields.paidAmount)} onChange={set('paidAmount')} /></Field>
                 <Field label='Paid from'>
                     <select value={fields.paymentMethod} onChange={set('paymentMethod')} disabled={!(paid > 0)}>
@@ -146,8 +161,10 @@ const AssetForm = ({ start = null, groups, vendors, employees, places, methods, 
                     </select>
                 </Field>
             </div>
-            {cost > 0 && paid < cost ? <p className='ux-note ast-note'>{money(owed)} will be owed to {vendor ? vendor.name : 'the vendor'} once it is posted.</p> : null}
-            {cost > 0 && paid !== cost ? <div className='ast-more'><Button small onClick={() => setFields((was) => ({ ...was, paidAmount: String(cost) }))}>{`Paid in full, ${money(cost)}`}</Button></div> : null}
+            {vat?.tax ? <VatFigures vat={{ ...vat, lines: [{ type: 'standard', rate: carried.rate, net: vat.net, tax: vat.tax }] }} withheld={keptBack} /> : null}
+            {claimed ? <p className='ux-note ast-note'>{money(claimed)} of VAT is claimed back, so the asset goes into the books at {money(cost)} and only that depreciates.</p> : null}
+            {price > 0 && paid < charged ? <p className='ux-note ast-note'>{money(owed)} will be owed to {vendor ? vendor.name : 'the vendor'} once it is posted.</p> : null}
+            {price > 0 && paid !== charged ? <div className='ast-more'><Button small onClick={() => setFields((was) => ({ ...was, paidAmount: String(charged) }))}>{`Paid in full, ${money(charged)}`}</Button></div> : null}
 
             <CostLineFields costs={costs} value={costLines} onChange={setCostLines} disabled={busy} note='Its depreciation follows these too.' />
 
@@ -164,7 +181,7 @@ const AssetForm = ({ start = null, groups, vendors, employees, places, methods, 
             </div>
             {cost > 0 ? (
                 <div className='ux-stats is-headline ast-totals'>
-                    <Stat label='Cost' value={money(cost)} />
+                    <Stat label='Cost' value={money(cost)} note={claimed ? 'After VAT claimed back' : undefined} />
                     <Stat label='Owed to vendor' value={money(Math.max(owed, 0))} />
                     <Stat label='Each month' value={monthly > 0 ? money(monthly) : '-'} note={monthly > 0 ? 'Depreciation, as worked out now' : fields.depreciationMethod === 'manual' ? 'Entered each month' : 'Not depreciated'} />
                 </div>

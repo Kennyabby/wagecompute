@@ -3,6 +3,8 @@ import { Button, Field, Notice, SlideOver, TableRoom } from '../Shared/ui/kit'
 import { blankLine, inUse, lineAmount, linesTotal, money, nameOf, today, usedLines } from './partnerFields'
 import { CostLinePicker, useCostLines } from '../Shared/costLines'
 import { twoDp } from '../../Resources/twoDp'
+import { VatFigures, lineVat, useVat, vatTotals } from '../Shared/vat'
+import { VatCell } from './SalesDocForm'
 
 const addDays = (day, days) => new Date(new Date(`${day}T00:00:00Z`).getTime() + days * 86400000).toISOString().slice(0, 10)
 
@@ -28,7 +30,13 @@ const BillForm = ({ vendors, vendorId: firstVendor = '', madeId = '', accounts, 
     const vendor = vendors.find((entry) => entry._id === vendorId)
     const terms = Number(vendor?.paymentTermsDays ?? 30)
     const filled = usedLines(lines)
-    const total = linesTotal(filled)
+    const { settings: vatSettings, runs, accountVat } = useVat()
+    const vatOn = runs(postingDate)
+    const vatOf = (line) => lineVat({ line, account: accountVat({ code: line.account }), partner: vendor, area: 'bills', side: 'purchase', settings: vatSettings })
+    const vat = vatOn && filled.length ? vatTotals(filled.map(vatOf)) : null
+    const total = vat ? vat.gross : linesTotal(filled)
+    // VAT kept back is paid to the tax office and never to the vendor.
+    const keptBack = vat && vendor?.withholdsVat ? vat.tax : 0
     const lineProblem = (line) => {
         if (!String(line.description).trim()) return 'Say what it is for.'
         if (!(Number(line.quantity) > 0)) return 'The quantity has to be more than 0.'
@@ -65,7 +73,7 @@ const BillForm = ({ vendors, vendorId: firstVendor = '', madeId = '', accounts, 
                 quantity: Number(line.quantity),
                 unitPrice: Number(line.unitPrice) || 0,
                 discount: Number(line.discount) || 0,
-                tax: Number(line.tax) || 0,
+                ...(vatOn ? (line.vatType ? { vatType: line.vatType, vatCode: line.vatCode } : {}) : { tax: Number(line.tax) || 0 }),
                 ...(line.account ? { expenseAccount: Number(line.account) } : {}),
                 ...(line.costLines.length ? { costLines: line.costLines } : {}),
             })),
@@ -111,11 +119,11 @@ const BillForm = ({ vendors, vendorId: firstVendor = '', madeId = '', accounts, 
             {onAddVendor ? <div className='bpx-more'><Button small disabled={busy} onClick={onAddVendor}>New vendor</Button></div> : null}
 
             <h3 className='bpx-heading'>Lines</h3>
-<p className='ux-note bpx-note'>Discount is an amount taken off the line and tax an amount added to it. An account left on Accounting Links follows Settings.</p>
+<p className='ux-note bpx-note'>{vatOn ? 'Discount is an amount taken off the line. Choose the VAT as the vendor\'s own invoice shows it. If they charged none, choose Exempt, because only VAT they charged can be claimed back.' : 'Discount is an amount taken off the line and tax an amount added to it.'} An account left on Accounting Links follows Settings.</p>
             <div className='ux-card bpx-rows'>
                 <TableRoom>
                     <table className='ux-table bpx-grid'>
-                        <thead><tr><th>#</th><th>What it is for</th><th>Quantity</th><th>Unit price</th><th>Discount</th><th>Tax</th><th>Expense account</th>{costs.on ? <th>Cost lines</th> : null}<th className='is-number'>Amount</th><th aria-label='Remove' /></tr></thead>
+                        <thead><tr><th>#</th><th>What it is for</th><th>Quantity</th><th>Unit price</th><th>Discount</th><th>{vatOn ? 'VAT' : 'Tax'}</th><th>Expense account</th>{costs.on ? <th>Cost lines</th> : null}<th className='is-number'>Amount</th><th aria-label='Remove' /></tr></thead>
                         <tbody>{lines.map((line, index) => {
                             const wrong = tried && filled.includes(line) ? lineProblem(line) : ''
                             return [
@@ -125,7 +133,7 @@ const BillForm = ({ vendors, vendorId: firstVendor = '', madeId = '', accounts, 
                                     <td><input disabled={busy} className='ux-input bpx-num' type='number' min='0' step='any' inputMode='decimal' aria-label={`Quantity, line ${index + 1}`} value={twoDp(line.quantity)} onChange={(event) => setLine(index, { quantity: event.target.value })} /></td>
                                     <td><input disabled={busy} className='ux-input bpx-num' type='number' min='0' step='any' inputMode='decimal' aria-label={`Unit price, line ${index + 1}`} value={twoDp(line.unitPrice)} onChange={(event) => setLine(index, { unitPrice: event.target.value })} /></td>
                                     <td><input disabled={busy} className='ux-input bpx-num' type='number' min='0' step='any' inputMode='decimal' aria-label={`Discount, line ${index + 1}`} value={twoDp(line.discount)} onChange={(event) => setLine(index, { discount: event.target.value })} /></td>
-                                    <td><input disabled={busy} className='ux-input bpx-num' type='number' min='0' step='any' inputMode='decimal' aria-label={`Tax, line ${index + 1}`} value={twoDp(line.tax)} onChange={(event) => setLine(index, { tax: event.target.value })} /></td>
+                                    <td>{vatOn ? <VatCell line={line} vat={vatOf(line)} usual={accountVat({ code: line.account })?.vatType || vatSettings.areas.bills} disabled={busy} at={index} onChange={(vatType) => setLine(index, { vatType })} /> : <input disabled={busy} className='ux-input bpx-num' type='number' min='0' step='any' inputMode='decimal' aria-label={`Tax, line ${index + 1}`} value={twoDp(line.tax)} onChange={(event) => setLine(index, { tax: event.target.value })} />}</td>
                                     <td>
                                         <select disabled={busy} className='bpx-account' aria-label={`Expense account, line ${index + 1}`} value={line.account} onChange={(event) => setLine(index, { account: event.target.value })}>
                                             <option value=''>From Accounting Links</option>
@@ -133,7 +141,7 @@ const BillForm = ({ vendors, vendorId: firstVendor = '', madeId = '', accounts, 
                                         </select>
                                     </td>
                                     {costs.on ? <td><CostLinePicker cell costs={costs} value={line.costLines} onChange={(costLines) => setLine(index, { costLines })} disabled={busy} label={`line ${index + 1}`} /></td> : null}
-                                    <td className='is-number'>{money(lineAmount(line))}</td>
+                                    <td className='is-number'>{money(vatOn ? vatOf(line).gross : lineAmount(line))}</td>
                                     <td>{lines.length > 1 ? <Button variant='quiet' small disabled={busy} onClick={() => setLines((was) => was.filter((_, at) => at !== index))}>Remove</Button> : null}</td>
                                 </tr>,
                                 wrong ? <tr key={`${index}-wrong`} className='bpx-row-problem'><td colSpan={costs.on ? 10 : 9}><p className='bpx-error' role='alert'>Line {index + 1}: {wrong}</p></td></tr> : null,
@@ -144,6 +152,9 @@ const BillForm = ({ vendors, vendorId: firstVendor = '', madeId = '', accounts, 
             </div>
             <div className='bpx-more'><Button small disabled={busy || lines.length >= 200} onClick={() => setLines((was) => [...was, { ...blankLine(), costLines: was[was.length - 1]?.costLines || [] }])}>Add a line</Button></div>
 
+            {vat ? <VatFigures vat={vat} withheld={keptBack} className='bpx-facts' /> : null}
+            {keptBack ? <p className='ux-note'>{vendor.name} is paid {money(total - keptBack)}. The {money(keptBack)} of VAT goes to the tax office.</p> : null}
+            {vat?.tax && !vendor?.taxId && vendor ? <div className='ux-message'><Notice tone='warn' title='No tax ID for this vendor'>VAT can only be claimed back from an invoice that shows the vendor's tax ID. Add it on their page, or choose Exempt if they charged no VAT.</Notice></div> : null}
             <div className='bpx-fields'>
                 <Field label='Notes' wide>
                     <textarea rows={3} value={notes} maxLength={1000} disabled={busy} onChange={(event) => setNotes(event.target.value)} />

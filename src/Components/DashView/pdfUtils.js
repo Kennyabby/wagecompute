@@ -262,15 +262,22 @@ export async function exportPartnerDocumentToPDF({ title, companyRecord = {}, do
   const letterhead = await letterheadFor(reachOf(companyRecord), { location: (doc.lines || []).map((line) => line.location).filter(Boolean) }, title);
   if (!letterhead) return false;
   const lines = Array.isArray(doc.lines) ? doc.lines : [];
+  const credited = doc.creditNote?.of || [];
+  // What a VAT invoice has to show (Nigeria Tax Act s.152) beside the names,
+  // address, number and date every document already carries.
+  const { vat } = doc;
+  const vatFacts = vat ? [[doc.billNo ? '' : 'Our tax ID', doc.billNo ? '' : vat.taxId], ['Our registration number', doc.billNo ? '' : vat.registrationNo], [doc.billNo ? 'Vendor tax ID' : 'Customer tax ID', doc.customerTaxId || doc.vendorTaxId]] : [];
+  const kinds = { zero: 'Zero rated, no VAT', exempt: 'Exempt, no VAT' };
+  const vatRows = vat ? [['Before VAT', exact(vat.net)], ...(vat.lines || []).filter((line) => line.net || line.tax).map((line) => (line.type === 'standard' ? [`VAT at ${line.rate}%`, exact(line.tax)] : [kinds[line.type] || line.type, exact(line.net)])), ...(doc.vatWithheld ? [['VAT kept back for the tax office', `-${exact(doc.vatWithheld)}`]] : [])] : [];
   return saveDocument({
     title, letterhead, companyRecord, fetchServer, server,
     approval: null,
     documentNo: text(documentNo),
     date: text(doc.postingDate),
-    facts,
-    head: payment ? ['For', 'Method', 'Amount'] : ['Description', 'Sold from', 'Qty', 'Unit Price', 'Discount', 'Tax', 'Amount'],
+    facts: [...facts, ...(doc.creditNote ? [['Credits invoice', doc.creditNote.invoiceNo], ['Customer tax ID', doc.customerTaxId], ['Why', doc.notes]] : []), ...vatFacts],
+    head: payment ? ['For', 'Method', 'Amount'] : ['Description', 'Sold from', 'Qty', 'Unit Price', 'Discount', vat ? 'VAT' : 'Tax', 'Amount'],
     numeric: payment ? [false, false, true] : [false, false, true, true, true, true, true],
-    body: payment
+    body: credited.length ? credited.map((line) => [text(line.description), line.quantity ? `${whole(line.quantity)} credited` : 'Price', exact(line.amount)]) : payment
       ? [[text(doc.invoiceNo || doc.billNo || (doc.sourceCollection === 'Purchase' ? 'A purchase' : 'On account')), text(doc.payPoint), exact(doc.amount)]]
       : lines.map((line) => [
         text(line.productId ? `${line.description || line.productName} (${line.productId})` : line.description),
@@ -278,13 +285,13 @@ export async function exportPartnerDocumentToPDF({ title, companyRecord = {}, do
         whole(line.quantity),
         exact(line.unitPrice),
         exact(line.discount || 0),
-        exact(line.tax || 0),
+        line.vat ? `${exact(line.vat.tax)}${line.vat.rate ? ` (${line.vat.rate}%)` : ''}` : exact(line.tax || 0),
         exact(line.lineTotal),
       ]),
     empty: 'No lines on this document.',
     total: payment ? Number(doc.amount) || 0 : Number(doc.total) || 0,
     // Retention held back and advances recovered on a site certificate.
-    less: !payment && doc.deductions?.length ? [['Before deductions', exact(doc.grossTotal)], ...doc.deductions.map((d) => [d.words || 'Held back', `-${exact(d.amount)}`])] : [],
+    less: [...vatRows, ...(!payment && doc.deductions?.length ? [['Before deductions', exact(doc.grossTotal)], ...doc.deductions.map((d) => [d.words || 'Held back', `-${exact(d.amount)}`])] : [])],
     note: '',
   });
 }

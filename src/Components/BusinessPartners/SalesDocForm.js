@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Button, Field, Notice, SlideOver, TableRoom } from '../Shared/ui/kit'
 import { DOCS, blankLine, formLine, inUse, lineAmount, linesTotal, money, nameOf, today, usedLines } from './partnerFields'
+import { VAT_SHORT } from '../../Resources/vatRules'
 import { CostLinePicker, useCostLines } from '../Shared/costLines'
 import { twoDp } from '../../Resources/twoDp'
+import { VatFigures, VatSelect, lineVat, useVat, vatTotals, vatWords } from '../Shared/vat'
 
 const KINDS = ['quote', 'order', 'invoice']
 const WHAT = {
@@ -12,6 +14,14 @@ const WHAT = {
 }
 
 const addDays = (day, days) => new Date(new Date(`${day}T00:00:00Z`).getTime() + days * 86400000).toISOString().slice(0, 10)
+
+/** A line's VAT. A product says its own; a line without one may be given a choice. */
+export const VatCell = ({ line, vat, usual, disabled, at, onChange }) => (
+    <span className='bpx-vat'>
+        {line.productId ? null : <VatSelect bare ariaLabel={`VAT, line ${at + 1}`} value={line.vatType} first={`Usual: ${VAT_SHORT[usual]}`} disabled={disabled} onChange={onChange} />}
+        <span className='bpx-list-price'>{vatWords(vat)}{vat.tax ? `: ${money(vat.tax)}` : ''}</span>
+    </span>
+)
 
 /**
  * A quote, sales order or invoice. Made from an earlier document (an order
@@ -52,7 +62,13 @@ const SalesDocForm = ({
     const sellers = places.map((place) => place.name)
     const byId = useMemo(() => new Map(products.map((product) => [product.i_d, product])), [products])
     const filled = usedLines(lines)
-    const total = linesTotal(filled)
+    // With VAT on, each line's VAT follows its product and the customer, and
+    // the server works it out again from the same rules.
+    const { settings: vatSettings, runs } = useVat()
+    const vatOn = runs(postingDate)
+    const vatOf = (line) => lineVat({ line, product: byId.get(line.productId), partner: customer, area: 'invoices', settings: vatSettings })
+    const vat = vatOn && filled.length ? vatTotals(filled.map(vatOf)) : null
+    const total = vat ? vat.gross : linesTotal(filled)
 
     const lineProblem = (line) => {
         if (line.productId && !line.location) return 'Choose where it is sold from.'
@@ -131,7 +147,7 @@ const SalesDocForm = ({
                 quantity: Number(line.quantity),
                 unitPrice: Number(line.unitPrice) || 0,
                 discount: Number(line.discount) || 0,
-                tax: Number(line.tax) || 0,
+                ...(vatOn ? (line.vatType && !line.productId ? { vatType: line.vatType, vatCode: line.vatCode } : {}) : { tax: Number(line.tax) || 0 }),
                 ...(line.account ? { revenueAccount: Number(line.account) } : {}),
                 ...(line.costLines.length ? { costLines: line.costLines } : {}),
             })),
@@ -185,11 +201,11 @@ const SalesDocForm = ({
 
             <h3 className='bpx-heading'>Lines</h3>
             {fromOrder ? <p className='ux-note bpx-note'>An invoice bills what was ordered, so these lines come from {source.doc.orderNo} and cannot be changed here. Change the order first if they are wrong.</p> : null}
-<p className='ux-note bpx-note'>Discount is an amount taken off the line and tax an amount added to it. An account left on Accounting Links follows Settings.</p>
+<p className='ux-note bpx-note'>{vatOn ? 'Discount is an amount taken off the line. VAT follows each product and the customer; a line with no product can say its own.' : 'Discount is an amount taken off the line and tax an amount added to it.'} An account left on Accounting Links follows Settings.</p>
             <div className='ux-card bpx-rows'>
                 <TableRoom>
                     <table className='ux-table bpx-grid'>
-                        <thead><tr><th>#</th><th>Product</th><th>Sold from</th><th>Description</th><th>Quantity</th><th>Unit price</th><th>Discount</th><th>Tax</th><th>Income account</th>{costs.on ? <th>Cost lines</th> : null}<th className='is-number'>Amount</th><th aria-label='Remove' /></tr></thead>
+                        <thead><tr><th>#</th><th>Product</th><th>Sold from</th><th>Description</th><th>Quantity</th><th>Unit price</th><th>Discount</th><th>{vatOn ? 'VAT' : 'Tax'}</th><th>Income account</th>{costs.on ? <th>Cost lines</th> : null}<th className='is-number'>Amount</th><th aria-label='Remove' /></tr></thead>
                         <tbody>{lines.map((line, index) => {
                             const wrong = tried && filled.includes(line) ? lineProblem(line) : ''
                             const product = byId.get(line.productId)
@@ -222,7 +238,7 @@ const SalesDocForm = ({
                                         return <span className={`bpx-list-price${under ? ' is-under' : ''}`}>{`${listed.listNo ? `List ${money(listed.price)}, ${listed.listNo}` : `Price ${money(listed.price)}`}${under ? (floor > 0 && price < floor - 0.005 ? '. Below the floor' : '. Below the list') : ''}`}</span>
                                     })()}</td>
                                     <td><input disabled={locked} className='ux-input bpx-num' type='number' min='0' step='any' inputMode='decimal' aria-label={`Discount, line ${index + 1}`} value={twoDp(line.discount)} onChange={(event) => setLine(index, { discount: event.target.value, autoDiscount: false })} />{line.autoDiscount && listOf(index)?.promoNo && !fromOrder ? <span className='bpx-list-price'>{`Promotion ${listOf(index).promoNo}`}</span> : null}</td>
-                                    <td><input disabled={locked} className='ux-input bpx-num' type='number' min='0' step='any' inputMode='decimal' aria-label={`Tax, line ${index + 1}`} value={twoDp(line.tax)} onChange={(event) => setLine(index, { tax: event.target.value })} /></td>
+                                    <td>{vatOn ? <VatCell line={line} vat={vatOf(line)} usual={vatSettings.areas.invoices} disabled={locked} at={index} onChange={(vatType) => setLine(index, { vatType })} /> : <input disabled={locked} className='ux-input bpx-num' type='number' min='0' step='any' inputMode='decimal' aria-label={`Tax, line ${index + 1}`} value={twoDp(line.tax)} onChange={(event) => setLine(index, { tax: event.target.value })} />}</td>
                                     <td>
                                         <select disabled={locked} className='bpx-account' aria-label={`Income account, line ${index + 1}`} value={line.account} onChange={(event) => setLine(index, { account: event.target.value })}>
                                             <option value=''>From Accounting Links</option>
@@ -230,7 +246,7 @@ const SalesDocForm = ({
                                         </select>
                                     </td>
                                     {costs.on ? <td><CostLinePicker cell costs={costs} value={line.costLines} onChange={(costLines) => setLine(index, { costLines })} disabled={locked} label={`line ${index + 1}`} /></td> : null}
-                                    <td className='is-number'>{money(lineAmount(line))}</td>
+                                    <td className='is-number'>{money(vatOn ? vatOf(line).gross : lineAmount(line))}</td>
                                     <td>{lines.length > 1 && !fromOrder ? <Button variant='quiet' small disabled={busy} onClick={() => setLines((was) => was.filter((_, at) => at !== index))}>Remove</Button> : null}</td>
                                 </tr>,
                                 wrong ? <tr key={`${index}-wrong`} className='bpx-row-problem'><td colSpan={costs.on ? 12 : 11}><p className='bpx-error' role='alert'>Line {index + 1}: {wrong}</p></td></tr> : null,
@@ -241,6 +257,7 @@ const SalesDocForm = ({
             </div>
             {!fromOrder ? <div className='bpx-more'><Button small disabled={busy || lines.length >= 200} onClick={() => setLines((was) => [...was, { ...blankLine(), costLines: was[was.length - 1]?.costLines || [] }])}>Add a line</Button></div> : null}
 
+            {vat ? <VatFigures vat={vat} className='bpx-facts' /> : null}
             {belowList && !fromOrder ? (
                 <div className='ux-message'>
                     <Notice tone='warn' title='Priced below the price list'>

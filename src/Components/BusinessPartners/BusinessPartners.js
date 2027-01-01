@@ -403,7 +403,7 @@ const BusinessPartners = () => {
             ['Reference', (kind === 'paid' ? doc.receiptNo : doc.reference) || ''],
             ['Status', row.stateLabel || ''],
         ]
-        const madeIt = await exportPartnerDocumentToPDF({ title: PRINT_TITLES[kind], companyRecord, doc, documentNo: row.id, facts, payment: kind === 'received' || kind === 'paid', server, fetchServer })
+        const madeIt = await exportPartnerDocumentToPDF({ title: doc.creditNote ? 'CREDIT NOTE' : doc.vat && kind === 'invoice' ? 'VAT INVOICE' : PRINT_TITLES[kind], companyRecord, doc, documentNo: row.id, facts, payment: kind === 'received' || kind === 'paid', server, fetchServer })
         if (madeIt !== false) say('Document downloaded.')
         return ''
     })
@@ -647,6 +647,7 @@ const BusinessPartners = () => {
                     onCancel={() => cancelDoc(openRow)}
                     onPay={() => { setProblem(''); setEditing({ form: 'payment', kind: openRow.kind === 'bill' ? 'paid' : 'received', partnerId: openRow.partnerId, against: openRow.id }) }}
                     onPrint={() => printDoc(openRow)}
+                    onCredited={async (resp) => { say(resp.mess); await load(); openFrom(`received:${resp.record._id}`) }}
                     onClose={close}
                 />
             ) : null}

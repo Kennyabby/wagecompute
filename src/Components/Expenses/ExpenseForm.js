@@ -3,8 +3,10 @@ import { Button, Field, Notice, SlideOver, Stat } from '../Shared/ui/kit'
 import { blankLeg, blankLine, lineAmount, linesTotal, money, round2, today } from './expenseFields'
 import { CostLineFields, useCostLines } from '../Shared/costLines'
 import { twoDp } from '../../Resources/twoDp'
+import { VAT_SHORT, vatChoice, vatOn } from '../../Resources/vatRules'
+import { VatFigures, VatRate, VatSelect, useVat } from '../Shared/vat'
 
-const FIRST = { expensesDepartment: '', vendorId: '', expensesHandler: '', expenseCategory: '' }
+const FIRST = { expensesDepartment: '', vendorId: '', expensesHandler: '', expenseCategory: '', vatType: '', vatCode: '' }
 
 /**
  * A new expense, or a rejected request changed and sent again. The amount is
@@ -81,6 +83,14 @@ const ExpenseForm = ({
     const typed = !fields.vendorId && source?.expensesVendor ? source.expensesVendor : ''
     // What is filled in so far, kept while a new vendor is added elsewhere.
     const addVendor = onAddVendor ? () => onAddVendor({ fields: { ...fields, expenseLines: lines, paymentMethods: legs, expensesVendor: typed, costLines }, date }) : undefined
+    // The amount is what was paid, so any VAT is inside it. Nobody's VAT is
+    // claimed unless the form says the vendor charged it.
+    const { settings: vatSettings, runs, accountVat } = useVat()
+    // The form's own answer comes first, then the expense account's.
+    const ofAccount = accountVat({ name: fields.expenseCategory })
+    const vatRunning = runs(date)
+    const carried = vatRunning ? vatChoice({ product: fields.vatType ? { vatType: fields.vatType, vatCode: fields.vatCode } : ofAccount, partner: vendor, area: 'expenses', side: 'purchase', settings: vatSettings }) : null
+    const vatIn = carried ? { ...vatOn(amount, carried.type === 'exclusive' ? 'inclusive' : carried.type, carried.rate), type: carried.type } : null
     const activeEmployees = employees.filter((person) => !person.dismissalDate || String(person.i_d) === String(fields.expensesHandler))
     const lastLeg = legs.length - 1
     const othersPaid = round2(legs.slice(0, lastLeg).reduce((sum, leg) => sum + (Number(leg.amount) || 0), 0))
@@ -178,6 +188,17 @@ const ExpenseForm = ({
                 <Stat label='Amount' value={money(amount)} note={`The total of ${used.length === 1 ? 'the line' : `the ${used.length} lines`}`} />
                 <Stat label='Payments' value={money(paid)} tone={Math.abs(gap) >= 0.01 ? 'warn' : ''} note={Math.abs(gap) < 0.01 ? 'Matches the amount' : gap > 0 ? `${money(gap)} short` : `${money(-gap)} over`} />
             </div>
+
+            {vatIn ? (
+                <>
+                    <div className='exp-fields'>
+                        <VatSelect value={fields.vatType} first={ofAccount ? `Usual for ${fields.expenseCategory}: ${VAT_SHORT[ofAccount.vatType === 'exclusive' ? 'inclusive' : ofAccount.vatType]}` : `Usual: ${VAT_SHORT[vatSettings.areas.expenses]}`} skip={['exclusive']} hint='Choose VAT inclusive only if the receipt shows VAT. That is the only VAT that can be claimed back.' onChange={(vatType) => setFields((was) => ({ ...was, vatType }))} />
+                        {fields.vatType === 'inclusive' ? <VatRate settings={vatSettings} type='inclusive' value={fields.vatCode} onChange={(vatCode) => setFields((was) => ({ ...was, vatCode }))} /> : null}
+                    </div>
+                    {vatIn.tax ? <VatFigures vat={{ ...vatIn, lines: [{ type: 'standard', rate: carried.rate, net: vatIn.net, tax: vatIn.tax }] }} total={amount} /> : null}
+                    {vatIn.tax && vendor && !vendor.taxId ? <div className='ux-message'><Notice tone='warn' title='No tax ID for this vendor'>VAT can only be claimed back from a receipt that shows the vendor's tax ID. Add it on their page in Customers and Vendors.</Notice></div> : null}
+                </>
+            ) : null}
 
             <h3 className='exp-heading'>How it was paid</h3>
             {legs.map((leg, index) => (

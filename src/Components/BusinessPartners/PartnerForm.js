@@ -2,8 +2,9 @@ import { useState } from 'react'
 import { Button, Field, Notice, SlideOver, Switch } from '../Shared/ui/kit'
 import { PARTNERS, nameOf } from './partnerFields'
 import { twoDp } from '../../Resources/twoDp'
+import { VatSelect, useVat } from '../Shared/vat'
 
-const FIRST = { name: '', type: '', contactPerson: '', email: '', phone: '', taxId: '', paymentTermsDays: '30', address: '', notes: '' }
+const FIRST = { name: '', type: '', contactPerson: '', email: '', phone: '', taxId: '', paymentTermsDays: '30', address: '', notes: '', vatType: '' }
 
 /**
  * A new customer or vendor, or one changed. Everything shown is sent, so a
@@ -15,6 +16,10 @@ const PartnerForm = ({ kind, partner = null, asked = '', busy, problem, twin, on
     const [fields, setFields] = useState(() => (partner
         ? { ...FIRST, ...Object.fromEntries(Object.keys(FIRST).map((key) => [key, partner[key] === undefined || partner[key] === null ? FIRST[key] : String(partner[key])])) }
         : FIRST))
+    // Saved before VAT was set up, they follow each product.
+    const { on: vatOn } = useVat()
+    const [withholdsVat, setWithholdsVat] = useState(partner?.withholdsVat === true)
+    const vatType = fields.vatType || (partner ? 'product' : '')
     const [active, setActive] = useState(partner ? partner.status !== 'inactive' : true)
     const [tried, setTried] = useState(false)
     const set = (name) => (event) => setFields((was) => ({ ...was, [name]: event.target.value }))
@@ -22,13 +27,13 @@ const PartnerForm = ({ kind, partner = null, asked = '', busy, problem, twin, on
     const terms = fields.paymentTermsDays === '' ? 0 : Number(fields.paymentTermsDays)
     const badTerms = !Number.isInteger(terms) || terms < 0 || terms > 365
     const badEmail = !!fields.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(fields.email.trim())
-    const ready = !!fields.name.trim() && !badTerms && !badEmail
+    const ready = !!fields.name.trim() && !badTerms && !badEmail && !!vatType
 
     const submit = () => {
         setTried(true)
         if (!ready || busy) return
         const clean = Object.fromEntries(Object.entries(fields).map(([key, value]) => [key, String(value).trim()]))
-        onSave({ ...(partner ? { _id: partner._id, status: active ? 'active' : 'inactive' } : {}), ...clean, paymentTermsDays: terms })
+        onSave({ ...(partner ? { _id: partner._id, status: active ? 'active' : 'inactive' } : {}), ...clean, paymentTermsDays: terms, vatType, withholdsVat })
     }
 
     const twinName = twin ? nameOf(twin.name, twin[words.number]) : ''
@@ -81,6 +86,12 @@ const PartnerForm = ({ kind, partner = null, asked = '', busy, problem, twin, on
                 <Field label='Tax ID' hint='Their TIN, if they have one.'>
                     <input value={fields.taxId} maxLength={40} onChange={set('taxId')} />
                 </Field>
+                <VatSelect
+                    value={vatType}
+                    extra={[['product', kind === 'vendor' ? 'As each product or bill is set' : 'As each product is set']]}
+                    hint={!vatType ? (tried ? 'Choose how VAT works for them.' : 'Required. Most follow each product.') : ['zero', 'exempt'].includes(vatType) ? `Nothing ${kind === 'vendor' ? 'they sell you' : 'sold to them'} carries VAT.` : vatType === 'product' ? undefined : 'Used instead of the product\'s own choice, except for zero rated and exempt products.'}
+                    onChange={(next) => setFields((was) => ({ ...was, vatType: next }))}
+                />
                 <Field label='Payment terms, in days' hint={badTerms ? 'A whole number from 0 to 365.' : `Due dates on ${kind === 'vendor' ? 'bills' : 'quotes, orders and invoices'} are set this many days after the document date.`}>
                     <input type='number' min='0' max='365' step='1' inputMode='numeric' value={twoDp(fields.paymentTermsDays)} onChange={set('paymentTermsDays')} />
                 </Field>
@@ -91,6 +102,14 @@ const PartnerForm = ({ kind, partner = null, asked = '', busy, problem, twin, on
                     <textarea rows={3} value={fields.notes} maxLength={1000} onChange={set('notes')} />
                 </Field>
             </div>
+            {vatOn || withholdsVat ? (
+                <Switch
+                    label={kind === 'vendor' ? 'Keep back the VAT on their bills' : 'They keep back the VAT on our invoices'}
+                    hint={kind === 'vendor' ? 'For vendors with no Nigerian tax ID, or where your business has been appointed to withhold VAT. They are paid without it, and it is due to the tax office by the 14th.' : 'Ministries, government agencies and other appointed buyers pay the VAT to the tax office themselves. It is taken off what you pay over.'}
+                    checked={withholdsVat}
+                    onChange={(event) => setWithholdsVat(event.target.checked)}
+                />
+            ) : null}
             {partner ? (
                 <Switch
                     label={`Still a ${words.noun} we use`}

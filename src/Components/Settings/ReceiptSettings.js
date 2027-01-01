@@ -2,6 +2,8 @@ import { useContext, useEffect, useMemo, useState } from 'react'
 import ContextProvider from '../../Resources/ContextProvider'
 import { uploadCompanyFile } from '../../Resources/ClientServerAPIConn/API/fileCrudApi'
 import { RECEIPT_DEFAULTS, RECEIPT_TYPES, designsFrom, receiptHtml } from '../../Resources/receiptPrint'
+import { useVat } from '../Shared/vat'
+import { vatInOrder } from '../../Resources/vatRules'
 import { fitsIndustry } from '../Shared/industryFit'
 import { Button, Card, Field, Notice, SectionHead, Switch, Tabs } from '../Shared/ui/kit'
 
@@ -51,6 +53,7 @@ const SHOP_SAMPLE = {
 
 const ReceiptSettings = ({ isAdmin }) => {
     const { enabledModules, settings, fetchServer, server, company, companyRecord, centralCompany, getSettings, setAlert, setAlertState, setAlertTimeout } = useContext(ContextProvider)
+    const vat = useVat()
     const saved = useMemo(() => designsFrom(settings), [settings])
     const [type, setType] = useState('payment')
     const [designs, setDesigns] = useState({})
@@ -80,7 +83,8 @@ const ReceiptSettings = ({ isAdmin }) => {
         logoUrl: centralCompany?.logoUrl || companyRecord?.logoUrl || '',
         fileBase: server,
     }
-    const preview = receiptHtml(design, companyForPreview, type === 'kitchen' || type === 'bar' ? { ...sample, payments: [] } : sample)
+    const sampleVat = vat.on ? { ...vatInOrder({ items: sample.items.map((item) => ({ salesPrice: item.total, quantity: 1 })), total: sample.total, productOf: () => null, settings: vat.settings }), taxId: vat.settings.taxId, registrationNo: vat.settings.registrationNo } : null
+    const preview = receiptHtml(design, companyForPreview, type === 'kitchen' || type === 'bar' ? { ...sample, payments: [] } : { ...sample, vat: sampleVat })
 
     // Changes show in the preview at once, which read as saved: no workspace
     // had a saved design while people believed they had set one. The page
@@ -194,9 +198,9 @@ const ReceiptSettings = ({ isAdmin }) => {
                                 <Switch key={key} label={key === 'showTable' && !servesFood ? 'Till and sales point' : label} checked={!!design[key]} disabled={!isAdmin} onChange={(e) => set(key, e.target.checked)} />
                             ))}
                             {type === 'payment' ? <Switch label='How it was paid' hint='Each payment method, its amount and receipt number.' checked={!!design.showPayments} disabled={!isAdmin} onChange={(e) => set('showPayments', e.target.checked)} /> : null}
-                            <Switch label='Tax line' hint='The tax inside the total, worked out from the rate.' checked={!!design.showTax} disabled={!isAdmin || !design.showPrices} onChange={(e) => set('showTax', e.target.checked)} />
+                            <Switch label='Tax line' hint={vat.on ? 'VAT is set up, so every receipt and bill shows the VAT on the order and your tax ID.' : 'The tax inside the total, worked out from the rate.'} checked={vat.on || !!design.showTax} disabled={!isAdmin || !design.showPrices || vat.on} onChange={(e) => set('showTax', e.target.checked)} />
                         </div>
-                        {design.showTax && design.showPrices ? (
+                        {design.showTax && design.showPrices && !vat.on ? (
                             <div className='ux-grid'>
                                 <Field label='Tax name'><input value={design.taxLabel || ''} maxLength={30} disabled={!isAdmin} onChange={(e) => set('taxLabel', e.target.value)} /></Field>
                                 <Field label='Tax rate (%)'><input type='number' min={0} max={50} step={0.01} value={design.taxRate ?? ''} disabled={!isAdmin} onChange={(e) => set('taxRate', e.target.value === '' ? 0 : Number(e.target.value))} /></Field>

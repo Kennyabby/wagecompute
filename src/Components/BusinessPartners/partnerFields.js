@@ -253,7 +253,7 @@ export const choicesOf = (rows, key) => [...new Set(rows.map((row) => row[key]).
 
 // ---------- lines in a form ----------
 
-export const blankLine = () => ({ productId: '', location: '', description: '', quantity: '1', unitPrice: '', discount: '', tax: '', account: '', costLines: [] })
+export const blankLine = () => ({ productId: '', location: '', description: '', quantity: '1', unitPrice: '', discount: '', tax: '', vatType: '', vatCode: '', account: '', costLines: [] })
 export const lineAmount = (line) => round2((Number(line.quantity) || 0) * (Number(line.unitPrice) || 0) - (Number(line.discount) || 0) + (Number(line.tax) || 0))
 export const linesTotal = (lines) => round2(lines.reduce((sum, line) => sum + lineAmount(line), 0))
 export const usedLines = (lines) => lines.filter((line) => line.productId || String(line.description || '').trim() || Number(line.unitPrice))
@@ -266,6 +266,8 @@ export const formLine = (line = {}) => ({
     unitPrice: String(line.unitPrice ?? ''),
     discount: line.discount ? String(line.discount) : '',
     tax: line.tax ? String(line.tax) : '',
+    vatType: line.productId ? '' : line.vatType || line.vat?.type || '',
+    vatCode: line.vatCode || '',
     account: String(line.revenueAccount || line.expenseAccount || ''),
     costLines: line.costLines || [],
 })

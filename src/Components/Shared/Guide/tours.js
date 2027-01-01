@@ -191,6 +191,13 @@ export const TOURS = {
                 { target: button('Ledger to Excel'), title: 'Save the ledger', body: 'Press Ledger to Excel or Ledger PDF to save the list as shown.' },
                 { target: button('Open in'), data: true, title: 'Open the record', body: 'Press Open in beside a line, or in its details, to open the booking, sale, expense, invoice or stock line it came from, whatever dates that module is showing. If you do not have access to that module, or the line is older than today and you have no backlog access, a message says so instead.' },
             ]),
+            ...inTab('VAT', [
+                { target: tab('VAT'), title: 'The VAT return', body: 'VAT charged, claimed back and owed for a month, with every record behind it. Save it to Excel or PDF.' },
+                { target: button('File this month'), data: true, title: 'File and pay', body: 'After the month ends, send the return on the tax office\'s portal, then press File this month. It is due by the 21st. Record the payment appears once it is filed. Needs the permission to file VAT returns.' },
+            ]),
+            ...inTab('Chart of accounts', [
+                { target: { text: 'VAT', within: '.mainview', kind: 'th' }, data: true, title: 'VAT on expense accounts', body: 'Once VAT is on, each expense account shows the VAT its expenses and bill lines start with. An admin presses Edit on the account to change it. Settings, VAT shows the same choice and can set many at once.' },
+            ]),
             ...inTab('Reports', [
                 { target: tab('Reports'), title: 'Reports', body: 'The financial statements, worked out from the ledger for your dates.' },
                 ...inTab('Profit and loss', [{ target: tab('Profit and loss'), title: 'Profit and loss', body: 'Revenue, cost of sales and expenses for the period, and the profit left.' }]),
@@ -521,7 +528,7 @@ export const TOURS = {
             ]),
             ...inTab('Products', [
                 { target: tab('Products'), title: 'Products', body: 'Your product list with cost, price, units and restock level. Press a product to change it.' },
-                { target: button('New product'), title: 'Add a product', body: '1. Press New product.\n2. What it is: name, kind, category, the units it is sold in and bought in, and a barcode if it has one.\n3. Prices: sales price, VIP and short rest prices if you use them, cost price and VAT.\n4. Stock: restock at, how many to order, where it is received and a preferred vendor.\n5. Production, if you make it, and a picture.\n6. Press Add the product.' },
+                { target: button('New product'), rev: 2, title: 'Add a product', body: '1. Press New product.\n2. What it is: name, kind, category, the units it is sold in and bought in, and a barcode if it has one.\n3. Prices: sales price, VIP and short rest prices if you use them, cost price. VAT when sold has to be chosen: in the price, added to it, zero rated or exempt.\n4. Stock: restock at, how many to order, where it is received and a preferred vendor.\n5. Production, if you make it, and a picture.\n6. Press Add the product.' },
                 { target: button('Import'), title: 'Import products', body: 'Press Import and choose a spreadsheet. Problem rows are shown before anything is saved.' },
                 { target: button('Print barcodes'), title: 'Barcodes, price list, menu', body: 'Press Print barcodes for labels, or Price list as PDF for a price list. Where you serve food, Menu QR codes opens the codes for a public menu people read on their phone.' },
                 { target: heading('Batches on hand', 'body'), section: 'A product', title: 'Batches on hand', body: 'Open a product to see the batches still in each place, in the order its stock policy uses them up: first in first out, first expiring first out, or weighted average. Each batch shows when it came in, from where, how much is left, its cost, how old it is and when it expires. An expired batch is marked in red.' },
@@ -570,7 +577,7 @@ export const TOURS = {
                 { target: tab('Groups'), title: 'Start with groups', body: 'A group sets the depreciation method, useful life and accounts for every asset in it.' },
                 { target: button('New group'), title: 'Add a group', body: '1. Press New group.\n2. Name it, pick the Method, useful life in months or a yearly rate, and the residual value.\n3. Pick the asset, depreciation, vendor, gain and loss accounts.\n4. Press Save group.' },
             ]),
-            { target: button('New asset'), title: 'Add an asset', body: '1. Press New asset.\n2. The asset: name, group, serial number, where it is, who looks after it and the vendor.\n3. Cost and payment: date bought, cost, how much was paid and from which account.\n4. Depreciation comes from the group; change it here if this asset differs.\n5. Press Save draft, then post it.' },
+            { target: button('New asset'), rev: 2, title: 'Add an asset', body: '1. Press New asset.\n2. The asset: name, group, serial number, where it is, who looks after it and the vendor.\n3. Cost and payment: date bought, cost, how much was paid and from which account. Where VAT is on, choose the VAT on the vendor\'s invoice; what you claim back stays out of the cost.\n4. Depreciation comes from the group; change it here if this asset differs.\n5. Press Save draft, then post it.' },
             { target: button('Run depreciation'), title: 'Run depreciation', body: 'At month end press Run depreciation, pick the Up to date, check how many assets it covers, then press Approve and post.' },
             { target: button('Export'), title: 'Export and register', body: 'Press Export for a spreadsheet, or Register as PDF for the full register.' },
             ...inTab('Assets', [{ target: tab('Assets'), title: 'Assets', body: 'Each asset with its cost, depreciation so far and value now. Open one to post, move or dispose of it.' }]),
@@ -622,7 +629,7 @@ export const TOURS = {
         version: 2,
         steps: [
             { title: 'Customers and vendors', body: 'The people and businesses you sell to and buy from, with what each owes or is owed.' },
-            { target: button('New customer'), title: 'Add a customer', body: '1. Press New customer.\n2. Fill in the name, type, contact person, phone, email and tax ID.\n3. Set payment terms in days and the address.\n4. Press Save customer.' },
+            { target: button('New customer'), rev: 2, title: 'Add a customer', body: '1. Press New customer.\n2. Fill in the name, type, contact person, phone, email and tax ID.\n3. Set payment terms in days and the address.\n4. Choose their VAT. As each product is set suits most customers.\n5. Press Save customer.' },
             { target: button('Export'), title: 'Export and filters', body: 'Press Export for a spreadsheet, or Filters then Apply filters to narrow the list.' },
             ...inTab('Customers', [
                 { target: tab('Customers'), title: 'Customers', body: 'Each customer with their balance. Open one for their documents and payments.' },
@@ -630,13 +637,13 @@ export const TOURS = {
             ]),
             ...inTab('Vendors', [
                 { target: tab('Vendors'), title: 'Vendors', body: 'Suppliers with what you owe each one.' },
-                { target: button('New vendor'), title: 'Add a vendor', body: 'Press New vendor, fill in the same details as a customer, and press Save vendor.' },
+                { target: button('New vendor'), rev: 2, title: 'Add a vendor', body: 'Press New vendor, fill in the same details as a customer, with their VAT and tax ID, and press Save vendor.' },
                 { target: button('Link old purchases to vendors'), title: 'Link old purchases', body: 'Press Link old purchases to vendors to match purchases recorded before vendors existed to the right vendor.' },
             ]),
             ...inTab('Sales documents', [{ target: tab('Sales documents'), title: 'Sales documents', body: 'Quotes, orders and invoices sent to customers. New quote, order or invoice starts one.' }]),
             ...inTab('Bills', [
                 { target: tab('Bills'), title: 'Bills', body: 'Bills from vendors, unpaid and paid.' },
-                { target: button('New bill'), title: 'Record a bill', body: '1. Press New bill.\n2. Pick the Vendor, type their invoice number, bill date and due date.\n3. Add a line per item: what it is for, quantity, unit price, tax and expense account.\n4. Press Post bill.' },
+                { target: button('New bill'), rev: 2, title: 'Record a bill', body: '1. Press New bill.\n2. Pick the Vendor, type their invoice number, bill date and due date.\n3. Add a line per item: what it is for, quantity, unit price, tax and expense account. Where VAT is on, each line starts with its account\'s VAT. Choose what the vendor\'s invoice shows.\n4. Press Post bill.' },
             ]),
             ...inTab('Payments', [
                 { target: tab('Payments'), title: 'Payments', body: 'Money paid to vendors and received from customers.' },
@@ -654,6 +661,8 @@ export const TOURS = {
             { target: button('Download statement', 'body'), section: 'A partner', title: 'Statement', body: 'Press Download statement for every document and payment with this partner and the running balance.' },
             { target: button('Use again', 'body'), section: 'A partner', title: 'Use again', body: 'A partner no longer in use is not offered on new documents, but what is owed can still be settled. Press Use again to offer them again.' },
             { target: button('Ship the goods', 'body'), section: 'A document', title: 'Ship the goods', body: 'On a sales order, press Ship the goods and pick the date shipped. The products leave stock at the places on each line and their cost is posted. This cannot be undone from here.' },
+            { target: button('Credit note', 'body'), section: 'A document', title: 'Credit note', body: 'On an invoice, press Credit note to take back all or part of it: the quantity or amount of each line, what goes back into stock, and why. Its VAT comes back too. Needs the permission to post credit notes.' },
+            { target: '.vat-figures', section: 'A document', data: true, title: 'VAT on a document', body: 'Once VAT is on, each line shows its VAT and the document adds up the amount before VAT, the VAT and the total. It follows the product and the customer or vendor, so nobody types it.' },
             { target: '.bpx-list-price', section: 'A document', data: true, rev: 2, title: 'List prices', body: 'Where your workspace has Price lists, the customer\'s list price shows under the unit price. A promotion that runs on Sales documents fills the line discount and shows its number. A lower price needs Override prices and a reason. Below the floor a quote or order waits for pricing approval and cannot be shipped or invoiced until it is approved.' },
             { target: button('Link old purchases to vendors'), section: 'Vendors', title: 'Link old purchases', body: 'For admins. Purchases recorded before vendors were kept here carry only the name as typed. Press Link old purchases to vendors to link each one to the vendor with the same or a close name; a vendor is added where none is close. Amounts, stock and the accounts do not change. Check the vendor list afterwards for any that should be one.' },
             { target: { text: 'Cost lines', within: 'body', kind: 'legend' }, section: 'A new bill or sales document', title: 'Cost lines', body: 'Say which project, site or fund this belongs to. Only shown where Cost lines is part of the workspace.' },
@@ -1072,7 +1081,7 @@ export const TOURS = {
         version: 2,
         steps: [
             { title: 'Expenses', body: 'Running costs that are not stock, such as rent, fuel or repairs.' },
-            { target: button('New expense'), title: 'Record an expense', body: '1. Press New expense.\n2. Pick the Department, who it was Paid to, who handled it, the Category and the expense date.\n3. Under What it was for, add a line per item with quantity and unit price.\n4. Under How it was paid, pick the account Paid from; Split across another method if it was paid two ways.\n5. Press Record expense. It goes for approval if your rules ask for it.' },
+            { target: button('New expense'), rev: 2, title: 'Record an expense', body: '1. Press New expense.\n2. Pick the Department, who it was Paid to, who handled it, the Category and the expense date.\n3. Under What it was for, add a line per item with quantity and unit price.\n4. Under How it was paid, pick the account Paid from; Split across another method if it was paid two ways. Where VAT is on, it starts with the VAT of the Category; choose VAT inclusive only if the receipt shows VAT.\n5. Press Record expense. It goes for approval if your rules ask for it.' },
             { target: field('Dates by'), title: 'Which date to filter by', body: 'Filter by the expense date, the day it was approved or the day it was recorded.' },
             { target: field('From'), title: 'Dates and filters', body: 'Set From and To, use Filters for account, place or status, then press Apply filters.' },
             { target: button('Print report'), title: 'Print and export', body: 'Press Print report, or Export for a spreadsheet.' },
@@ -1276,6 +1285,13 @@ export const TOURS = {
                 { target: heading('Revenue by Product or Service'), title: 'One product, one account', body: 'Press Add a product for a product, service or room that needs its own income account. It comes before the category and the sales point. Sales already posted stay where they are.' },
                 { target: button('Save Links'), title: 'Save', body: 'Save Links keeps them. Refresh Links reads them again if someone else changed them.' },
                 { target: button('Find next not linked'), title: 'Find what is missing', body: 'In a long group, press Find next not linked to jump to the next item that still has no account.' },
+            ]),
+            ...inSection('VAT', [
+                { target: heading('Charge VAT'), title: 'Turn VAT on', body: '1. Switch on Charge VAT.\n2. Set the day it starts and enter your tax ID.\n3. Check the rates and accounts.\n4. Press Save and turn VAT on. What is already posted stays as it is.' },
+                { target: heading('Set VAT on many at once'), title: 'Set VAT on many at once', body: 'Press Set up everything for me to give every expense account, product, customer and vendor without a VAT choice the usual one under the Act. Or press Set them up for me beside one list to look through it before saving.' },
+                { target: button('Open the list'), data: true, title: 'Change one or many', body: 'Press Open the list to search it, set all those shown to one answer, or change one. The same choice shows on the account, product, customer or vendor itself, and changing it there changes it here.' },
+                { target: heading('Sales with no product'), title: 'Sales with no product', body: 'The VAT on rooms, rentals, folio charges and other income that has no product to say it. Use the usual answers puts back what the Act says.' },
+                { target: heading('Purchases and VAT claimed back'), title: 'Claim back VAT paid', body: 'Whether VAT on purchases is claimed back, and the share you may claim if part of what you sell is exempt. The two lists are for expense accounts that have no choice.' },
             ]),
             ...inSection('Payroll Labels', [
                 { target: heading('Column Management'), title: 'Payroll labels', body: 'Extra columns for the basic payroll sheet, such as a bonus. Type the name and press Add Column.' },

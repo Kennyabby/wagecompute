@@ -103,7 +103,8 @@ const keptSrc = (data) => (/^data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/
  * The whole page for one slip.
  * company: { name, address, phone, email, logoUrl, fileBase }
  * slip: { title?, orderNumber, table, place, handler, date, items: [{ name, quantity, total }],
- *         total, payments: [{ label, amount, receipt }], change, paid, notes, edited }
+ *         total, payments: [{ label, amount, receipt }], change, paid, notes, edited,
+ *         vat: { net, lines: [{ type, rate, net, tax }], taxId, registrationNo } }
  */
 export const receiptHtml = (design, company = {}, slip = {}) => {
     const d = { ...BASE, ...design }
@@ -122,7 +123,10 @@ export const receiptHtml = (design, company = {}, slip = {}) => {
     const rate = Number(d.taxRate || 0)
     // Prices already include the tax, so the tax is the part of the total
     // above the net: total x rate / (100 + rate).
-    const tax = d.showTax && rate > 0 ? Math.round(total * rate / (100 + rate) * 100) / 100 : 0
+    // With VAT set up, what the order really carries prints instead of the rate
+    // typed here, and it prints whatever the design says, as the law asks.
+    const vat = slip.vat || null
+    const tax = !vat && d.showTax && rate > 0 ? Math.round(total * rate / (100 + rate) * 100) / 100 : 0
     const payments = d.showPayments ? (slip.payments || []).filter((pay) => Number(pay.amount) > 0) : []
     const title = [slip.title || d.title, slip.edited ? '(Edited)' : ''].filter(Boolean).join(' ')
 
@@ -148,6 +152,7 @@ export const receiptHtml = (design, company = {}, slip = {}) => {
         ${logoSrc ? `<img class="logo" src="${escapeHtml(logoSrc)}" alt=""/>` : ''}
         ${d.showName && company.name ? `<p class="c name">${escapeHtml(company.name)}</p>` : ''}
         ${reach.length ? `<p class="c reach muted">${reach.map((part) => escapeHtml(part)).join('<br/>')}</p>` : ''}
+        ${vat?.taxId ? `<p class="c reach muted">Tax ID ${escapeHtml(vat.taxId)}${vat.registrationNo ? `<br/>Reg. no. ${escapeHtml(vat.registrationNo)}` : ''}</p>` : ''}
         ${d.header ? `<p class="c note">${lines(d.header)}</p>` : ''}
         <p class="c title">${escapeHtml(title)}</p>
         ${facts.map(([label, value]) => `<div class="row muted"><span>${escapeHtml(label)}</span><span>${escapeHtml(value)}</span></div>`).join('')}
@@ -156,6 +161,9 @@ export const receiptHtml = (design, company = {}, slip = {}) => {
         <hr class="rule"/>
         ${d.showPrices ? `
             ${tax ? `<div class="row"><span>Net</span><span>${amount(total - tax)}</span></div><div class="row"><span>${escapeHtml(d.taxLabel || 'Tax')} ${escapeHtml(rate)}% (included)</span><span>${amount(tax)}</span></div>` : ''}
+            ${vat ? `<div class="row"><span>Before VAT</span><span>${amount(vat.net)}</span></div>${(vat.lines || []).filter((line) => line.net || line.tax).map((line) => (line.type === 'standard'
+                ? `<div class="row"><span>VAT ${escapeHtml(line.rate)}%</span><span>${amount(line.tax)}</span></div>`
+                : `<div class="row"><span>${line.type === 'zero' ? 'Zero rated' : 'VAT exempt'}</span><span>${amount(line.net)}</span></div>`)).join('')}` : ''}
             <div class="row big"><span>Total</span><span>${amount(total)}</span></div>
         ` : ''}
         ${payments.length ? `<hr class="rule"/>${payments.map((pay) => `<div class="row"><span>${escapeHtml(pay.label)}${pay.receipt ? ` (${escapeHtml(pay.receipt)})` : ''}</span><span>${amount(pay.amount)}</span></div>`).join('')}

@@ -3,6 +3,7 @@ import { IoArrowBack } from 'react-icons/io5'
 import { Button, Dialog, Empty, Field, Notice, Paged, SlideOver, Tag } from '../Shared/ui/kit'
 import { CostLineWords } from '../Shared/costLines'
 import { OverBudget } from '../Shared/budgetCheck'
+import { vatWords } from '../Shared/vat'
 import { showDate } from '../Employees/employeeFields'
 import { KINDS, legsOf, lineAmount, linesOf, linesTotal, money, stateOf } from './expenseFields'
 
@@ -87,6 +88,7 @@ const ExpensePanel = ({
     ]
 
     if (!salary && fields.costLines?.length) facts.push(['Cost lines', <CostLineWords ids={fields.costLines} />])
+    if (!salary && fields.vat) facts.push(['VAT', `${vatWords(fields.vat)}${fields.vat.tax ? `: ${money(fields.vat.tax)}, ${money(fields.vat.claimed)} claimed back` : ''}`])
     const linesSum = linesTotal(lines)
     const offBy = lines.length && Math.abs(linesSum - row.amount) >= 0.01
 

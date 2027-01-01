@@ -1,6 +1,7 @@
 import { IoArrowBack } from 'react-icons/io5'
 import { Button, Empty, Notice, Paged, SlideOver, Stat, Tag } from '../Shared/ui/kit'
 import { CostLineWords } from '../Shared/costLines'
+import { vatWords } from '../Shared/vat'
 import { showDate } from '../Employees/employeeFields'
 import { inUse, methodLabel, money, nameOf, plannedMonths, round2, stateOf } from './assetFields'
 
@@ -36,6 +37,7 @@ const AssetPanel = ({
         ['Posted', asset.postedAt ? `${showDate(new Date(asset.postedAt).toISOString().slice(0, 10))}${asset.postedBy ? ` by ${who(asset.postedBy)}` : ''}` : 'Not yet'],
         ...(asset.requestedBy ? [['Asked by', who(asset.requestedBy)]] : []),
         ...(asset.approvedBy ? [['Approved by', `${who(asset.approvedBy)}${asset.approvedAt ? `, ${showDate(new Date(asset.approvedAt).toISOString().slice(0, 10))}` : ''}`]] : (asset.status !== 'draft' ? [['Approved by', 'Posted before approvals']] : [])),
+        ...(asset.vat ? [['Price', money(asset.price)], ['VAT', `${vatWords(asset.vat)}${asset.vat.tax ? `: ${money(asset.vat.tax)}` : ''}${asset.vat.claimed ? `, ${money(asset.vat.claimed)} claimed back` : ''}${asset.vatWithheld ? '. Kept back for the tax office' : ''}`]] : []),
         ['Method', `${methodLabel(asset.depreciationMethod)}${asset.depreciationMethod === 'straight-line' ? `, over ${asset.usefulLifeMonths} months` : asset.depreciationMethod === 'reducing-balance' ? `, ${asset.annualDepreciationRate}% a year` : ''}`],
         ['Residual value', money(asset.residualValue)],
         ['Paid when bought', round2(asset.paidAmount) > 0 ? `${money(asset.paidAmount)} from ${asset.paymentMethod || '-'}` : 'Nothing'],
@@ -72,7 +74,7 @@ const AssetPanel = ({
             {asset.status === 'disposed' && disposal ? (
                 <div className='ux-message'>
                     <Notice title={`Disposed of on ${showDate(disposal.postingDate)}, ${disposal.documentNo}`}>
-                        {disposal.saleProceeds > 0 ? `Sold for ${money(disposal.saleProceeds)}${disposal.buyer ? ` to ${disposal.buyer}` : ''}, into ${disposal.paymentMethod}. ` : 'Retired with nothing received. '}
+                        {disposal.saleProceeds > 0 ? `Sold for ${money(disposal.saleProceeds)}${disposal.buyer ? ` to ${disposal.buyer}` : ''}, into ${disposal.paymentMethod}${disposal.vat?.tax ? `, with ${money(disposal.vat.tax)} of VAT in it` : ''}. ` : 'Retired with nothing received. '}
                         Its book value then was {money(disposal.carryingAmount)}, so it {disposal.gainLoss > 0 ? `made a gain of ${money(disposal.gainLoss)}` : disposal.gainLoss < 0 ? `made a loss of ${money(-disposal.gainLoss)}` : 'made no gain or loss'}.{disposal.approvedBy ? ` Asked by ${who(disposal.requestedBy)}, approved by ${who(disposal.approvedBy)}.` : ''}
                     </Notice>
                 </div>

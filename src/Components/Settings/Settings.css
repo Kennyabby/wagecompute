@@ -52,6 +52,7 @@
 .ux .settings-gap { margin-top: 16px; }
 .ux .settings-gap-below { margin-bottom: 16px; }
 .ux .settings-inset { margin-top: 12px; }
+.ux .settings-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 12px 16px; align-items: start; margin-top: 12px; }
 .ux .settings-narrow { max-width: 520px; }
 .ux .settings-short { max-width: 240px; }
 .ux .settings-push { margin-left: auto; }
@@ -408,3 +409,7 @@ input:checked + .slider:before {
 .ux .settings-setup li { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 20px; }
 .ux .settings-setup li + li { border-top: 1px solid var(--ux-line); }
 .ux .settings-setup div { display: grid; gap: 3px; min-width: 0; }
+
+.settings-vat-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.settings-vat-plan { margin: 12px 0; padding-left: 20px; display: grid; gap: 6px; }
+.settings-vat-tools { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin: 12px 0; }

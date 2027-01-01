@@ -23,6 +23,9 @@ import { CostLinePicker, useCostLines } from '../Shared/costLines'
 import { GL_SOURCE_ROUTE_MAP, glSourceParams } from '../Shared/glSource'
 import { usePrefill } from '../Shared/Guide/prefill'
 import { useStaffDebt } from '../Shared/staffDebt'
+import { VAT_SHORT } from '../../Resources/vatRules'
+import { VatSelect, costSection, useVat } from '../Shared/vat'
+import VatReturn from './VatReturn'
 import './JournalsPage.css'
 
 const round2 = (value) => Math.round((Number(value || 0) + Number.EPSILON) * 100) / 100
@@ -63,6 +66,7 @@ const Journals = () => {
         chartOfAccounts, getChartOfAccounts, storePath,
         employees, profiles, enabledModules, allowBacklogs, getSessionStart,
     } = useContext(ContextProvider)
+    const { on: vatOn } = useVat()
     const fit = fitsIndustry(centralCompany, enabledModules)
     const [stays, lets] = [fit.part('link:accommodations'), fit.part('link:rentals')]
 
@@ -1543,7 +1547,8 @@ const Journals = () => {
                 'g/l code': acc['g/l code'],
                 parentSectionId: acc.parentSectionId,
                 category: acc.category,
-                type: acc.type
+                type: acc.type,
+                vatType: acc.vatType || ''
             })
         } else {
             setEditAcc(null)
@@ -1552,7 +1557,8 @@ const Journals = () => {
                 'g/l code': '',
                 parentSectionId: coaData[0]?._id || '',
                 category: 'Asset',
-                type: 'Balance Sheet'
+                type: 'Balance Sheet',
+                vatType: ''
             })
         }
         setShowCOAModal(true)
@@ -1585,6 +1591,7 @@ const Journals = () => {
             parentSectionId: section._id,
             category: section.category || 'Asset',
             type: section.type || 'Balance Sheet',
+            vatType: '',
         })
         setShowCOAModal(true)
     }, coaData.length > 0)
@@ -1627,7 +1634,13 @@ const Journals = () => {
             const { _id, ...sectionWithoutId } = sectionToUpdate;
             const updatedSection = { ...sectionWithoutId, accounts: [...(sectionToUpdate.accounts || [])] };
             
+            const stored = editAcc ? (sectionToUpdate.accounts || []).find(a => Number(a['g/l code']) === Number(editAcc['g/l code'])) : null
+            const costs = costSection(sectionToUpdate.name)
+            // Spread first, so the sub header it sits under and anything else
+            // kept on the account stays with it.
             const accPayload = {
+                ...(stored || {}),
+                ...(costs ? { vatType: coaForm.vatType } : {}),
                 "g/l code": Number(coaForm['g/l code']),
                 name: coaForm.name,
                 category: coaForm.category,
@@ -1654,6 +1667,17 @@ const Journals = () => {
 
             if (resp.err) {
                 throw new Error(resp.mess || "Failed to update Chart of Accounts");
+            }
+
+            // The section save never changes the VAT of an account already
+            // there, because another page may hold an old copy of it. Its VAT
+            // goes the way the VAT page saves it.
+            if (stored && costs && coaForm.vatType !== (stored.vatType || '')) {
+                const vat = await fetchServer('POST', { kind: 'accounts', rows: [{ key: String(accPayload['g/l code']), was: accPayload['g/l code'] === Number(stored['g/l code']) ? stored.vatType || '' : coaForm.vatType, vatType: coaForm.vatType, vatCode: stored.vatCode || '' }] }, 'vat/choices/save', server)
+                if (!vat?.ok || vat.missed) {
+                    await loadCOA()
+                    throw new Error(`The account was saved, but not its VAT. ${vat?.mess || 'Try again.'}`)
+                }
             }
 
             setAlertState('success')
@@ -2428,6 +2452,8 @@ const Journals = () => {
     const isAdmin = companyRecord?.status === 'admin'
     const mayPost = isAdmin || perms.includes('all') || perms.includes('journals')
     const linkTo = useModuleLink()
+    const openVatSetUp = isAdmin ? linkTo('settings', { view: 'vat' }, 'Journals') : undefined
+    const vatMinDate = canSeeBacklog(companyRecord, allowBacklogs) ? '' : currentDayWindow(getSessionStart).start
 
     const money = (value) => Number(value || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
     const who = (id) => {
@@ -2696,6 +2722,9 @@ const Journals = () => {
                         <option value='Income Statement'>Income Statement</option>
                     </select>
                 </Field>
+                {vatOn && costSection(coaData.find((sec) => sec._id === coaForm.parentSectionId)?.name) ? (
+                    <VatSelect value={coaForm.vatType} first='Usual for expenses' onChange={(vatType) => setCoaForm({ ...coaForm, vatType })} hint='What an expense or bill line in this account starts with. Settings, VAT shows the same choice.' />
+                ) : null}
             </div>
         </SlideOver>
     ) : null
@@ -3309,6 +3338,7 @@ const Journals = () => {
                                         <th className='is-number'>Period net</th>
                                         <th className='is-number'>Closing net</th>
                                         <th>Section</th>
+                                        {vatOn ? <th>VAT</th> : null}
                                         {isAdmin ? <th>Actions</th> : null}
                                     </tr>
                                 </thead>
@@ -3339,6 +3369,7 @@ const Journals = () => {
                                                 <td data-label='Period net' className='is-number'>{amount(acc.periodNetBalance || 0, 'net', 'Show the lines in these dates')}</td>
                                                 <td data-label='Closing net' className='is-number'>{amount(acc.netBalance, 'net', 'Show the lines behind the closing balance')}</td>
                                                 <td data-label='Section'>{acc.rollupDetail ? (acc.rollupParentName || 'Bank') : acc.parentSection}</td>
+                                                {vatOn ? <td data-label='VAT'>{acc.headerType === 'leaf' && !acc.rollupDetail && costSection(acc.parentSection) ? VAT_SHORT[acc.vatType] || 'Usual for expenses' : ''}</td> : null}
                                                 {isAdmin ? (
                                                     <td data-label='Actions'>
                                                         {acc.headerType === 'header' ? null : (
@@ -3364,7 +3395,7 @@ const Journals = () => {
                                         <td className='is-number'>
                                             <button type='button' className='jx-amount' onClick={analyzeImbalances} title='Check where the trial balance does not balance'><strong>{figure(shownTotals.net)}</strong> <IoAnalyticsOutline aria-hidden='true' /></button>
                                         </td>
-                                        <td colSpan={isAdmin ? 2 : 1} />
+                                        <td colSpan={(isAdmin ? 2 : 1) + (vatOn ? 1 : 0)} />
                                     </tr>
                                 </tfoot>
                             </table>
@@ -3668,13 +3699,13 @@ const Journals = () => {
                 title='Journals and chart of accounts'
                 description={activeTab === 'JOURNALS'
                     ? `Every line posted to the general ledger, ${fromDate} to ${toDate}.`
-                    : `Balances from ${fromDate} to ${toDate}.${(isLoading || isBalancesLoading) && coaData.length ? ' Updating the balances...' : ''}`}
+                    : activeTab === 'VAT' ? 'VAT charged, claimed back and owed each month, ready to file.' : `Balances from ${fromDate} to ${toDate}.${(isLoading || isBalancesLoading) && coaData.length ? ' Updating the balances...' : ''}`}
                 actions={cameFrom ? <><Button onClick={goBack}><IoArrowBack /> Back to {cameFrom}</Button>{headActions}</> : headActions}
             />
             {stats}
-            {closingTools}
-            <Tabs label='Accounting sections' items={[{ key: 'COA', label: 'Chart of accounts' }, { key: 'JOURNALS', label: 'General ledger and journals' }, { key: 'REPORTS', label: 'Reports' }]} value={activeTab} onChange={setActiveTab} />
-            {activeTab === 'COA' ? coaTab() : activeTab === 'JOURNALS' ? glTab() : reportsTab()}
+            {activeTab === 'VAT' ? null : closingTools}
+            <Tabs label='Accounting sections' items={[{ key: 'COA', label: 'Chart of accounts' }, { key: 'JOURNALS', label: 'General ledger and journals' }, { key: 'REPORTS', label: 'Reports' }, { key: 'VAT', label: 'VAT' }]} value={activeTab} onChange={setActiveTab} />
+            {activeTab === 'COA' ? coaTab() : activeTab === 'JOURNALS' ? glTab() : activeTab === 'VAT' ? <VatReturn minDate={vatMinDate} onSetUp={openVatSetUp} /> : reportsTab()}
 
             <input ref={journalImportFileRef} type='file' accept='.xlsx,.xls' hidden onChange={handleImportJournalFile} />
             {accountPanel}

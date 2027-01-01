@@ -72,6 +72,8 @@ const NAMES = {
     manage_forecourt: 'Set up Forecourt: tanks, pumps, nozzles, fuel prices, fleet vehicles and corrected readings',
     record_meters: 'Open and close forecourt shifts with meter readings, record pump tests and ring up metered fuel',
     record_dips: 'Record tank dips and deliveries, and send wet stock for approval',
+    post_credit_notes: 'Post credit notes that take money off an invoice, and take goods back into stock',
+    file_vat_returns: 'File monthly VAT returns and record what is paid to the tax office',
     post_landed_cost: 'Add freight, duty and clearing to the cost of goods received, and reverse it',
     match_vendor_invoice: 'Record vendor invoices against purchases, and reverse them',
     manage_billing_schedules: 'Set up billing schedules, reminders and monthly statements',

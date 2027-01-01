@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { IoArrowBack } from 'react-icons/io5'
 import { Button, Empty, LoadFailed, Loading, Notice, Paged, SlideOver, Stat, Tag } from '../Shared/ui/kit'
 import { showDate } from '../Employees/employeeFields'
+import { VAT_SHORT } from '../../Resources/vatRules'
 import { DOCS, PARTNERS, STATUS, billRow, countOf, money, paidByDocument, paymentRow, round2, salesRow } from './partnerFields'
 
 const PURCHASE_STATE = {
@@ -75,6 +76,7 @@ const PartnerPanel = ({
         ['Email', row.email || '-'],
         ['Address', partner.address || '-'],
         ['Tax ID', partner.taxId || '-'],
+        ['VAT', `${VAT_SHORT[partner.vatType] || (kind === 'vendor' ? 'As each product or bill is set' : 'As each product is set')}${partner.withholdsVat ? (kind === 'vendor' ? '. Their VAT is kept back' : '. They keep back the VAT') : ''}`],
         ['Payment terms', `${row.terms} ${row.terms === 1 ? 'day' : 'days'}`],
         ['Added', `${showDate(partner.createdAt) || '-'}${partner.createdBy ? ` by ${partner.createdBy}` : ''}`],
         ...(partner.updatedAt && partner.updatedAt !== partner.createdAt ? [['Last changed', `${showDate(partner.updatedAt)}${partner.updatedBy ? ` by ${partner.updatedBy}` : ''}`]] : []),

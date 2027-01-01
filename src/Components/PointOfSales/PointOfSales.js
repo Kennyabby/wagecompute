@@ -39,6 +39,7 @@ import OrderFacts, { SyncBadge } from './parts/OrderFacts';
 import usePendingSync from './parts/usePendingSync';
 import QtyPad from './parts/QtyPad';
 import useRecipeDishes from '../Shared/useRecipeDishes';
+import { receiptVat, useTillProducts, useVat } from '../Shared/vat';
 import useControlledProducts from '../Shared/useControlledProducts';
 import { ShortageAccounts, ShortageGoesTo, ShortageNote, noteGiven, settledLines, useShortageAccounts, useStaffDebt } from '../Shared/staffDebt';
 import ControlledPrompt from './parts/ControlledPrompt';
@@ -117,7 +118,7 @@ const PointOfSales = () => {
         setAlert, setAlertState, setAlertTimeout,
         settings, posWrhAccess, employees,
         profiles, fetchProfiles, getSessionEnd, getSessionStart, formatDateToDefault,
-        products, getProducts, getEmployeeName, fileSrc,
+        products: ownProducts, getProducts, getEmployeeName, fileSrc,
         fetchAllSessions, sessions, setSessions, posOrders,
         fetchSessionManagers, sessionManagers, setSessionManagers, sessionManagerRequired,
         getLastActiveSessions, lastActiveSessions, 
@@ -361,6 +362,8 @@ const PointOfSales = () => {
     const [priceBook, setPriceBook] = useState({ active: false })
     const [priceEdit, setPriceEdit] = useState(null)
     const [wrhCategories, setWrhCategories] = useState({})
+    const products = useTillProducts(ownProducts)
+    const { settings: vatSettings } = useVat()
     const recipeDishes = useRecipeDishes()
     const controlled = useControlledProducts()
     // A controlled product waiting for its prescription before it is added.
@@ -3421,13 +3424,13 @@ const PointOfSales = () => {
         const rows = items.map((item) => {
             const known = products.find((p) => p.i_d === item.i_d)
             const product = known
-                ? { i_d: known.i_d, salesPrice: known.salesPrice, vipPrice: known.vipPrice, category: known.category }
-                : { i_d: item.i_d, salesPrice: item.productSalesPrice ?? item.salesPrice, vipPrice: item.productVipPrice ?? item.vipPrice, category: item.category }
+                ? { i_d: known.i_d, salesPrice: known.salesPrice, vipPrice: known.vipPrice, category: known.category, vatFactor: known.vatFactor }
+                : { i_d: item.i_d, salesPrice: item.productSalesPrice ?? item.salesPrice, vipPrice: item.productVipPrice ?? item.vipPrice, category: item.category, vatFactor: item.vatFactor }
             const listed = engine.listPriceFor({ product, quantity: Number(item.quantity) || 0, salesPoint: wrh, channel: 'pos', lists: book.lists || [], day: now.day })
             return { item, product, listed }
         })
         const promoted = engine.promotionsFor(rows.map(({ item, product, listed }) => ({
-            productId: product.i_d, category: product.category, quantity: Number(item.quantity) || 0, unitPrice: listed.price, overridden: !!item.priceOverride,
+            productId: product.i_d, category: product.category, quantity: Number(item.quantity) || 0, unitPrice: listed.price, overridden: !!item.priceOverride, vatFactor: product.vatFactor,
         })), book.promotions || [], { salesPoint: wrh, moments: [now] })
         return rows.map(({ item, product, listed }, index) => {
             const { listNo, promoDiscount, promoNo, ...rest } = item
@@ -3833,6 +3836,7 @@ const PointOfSales = () => {
             date: new Date().toLocaleString(),
             items: orderData.items.map(slipItem),
             total: Number(orderData.totalSales || 0),
+            vat: receiptVat({ order: orderData, vip: orderData.wrh === 'vip', products, settings: vatSettings }),
             payments: Object.keys(orderData.salesPosts || {}).filter((payPoint) => Number(orderData[payPoint]) > 0).map((payPoint) => ({
                 label: payPoint.toUpperCase(),
                 amount: Number(orderData[payPoint]),
@@ -3852,6 +3856,7 @@ const PointOfSales = () => {
             date: new Date().toLocaleString(),
             items: orderData.items.map(slipItem),
             total: Number(orderData.totalSales || 0),
+            vat: receiptVat({ order: orderData, vip: orderData.wrh === 'vip', products, settings: vatSettings }),
             edited: !!orderData.edited,
         })
     };

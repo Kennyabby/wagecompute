@@ -17,6 +17,7 @@ import SessionNotice from '../Shared/SessionNotice/SessionNotice'
 import { namesFrom, orderLines, sessionLines, humanise } from '../../Resources/sessionNotices'
 import TransactionReports from '../Shared/TransactionReports/TransactionReports';
 import useRecipeDishes from '../Shared/useRecipeDishes';
+import { useTillProducts } from '../Shared/vat';
 import {
     loadDeliverySnapshot,
     saveDeliverySnapshot,
@@ -58,12 +59,13 @@ const Delivery = () => {
         fetchServer, server, company, companyRecord,
         setAlert, setAlertState, setAlertTimeout, settings, deliveryWrhAccess, employees,
         profiles, fetchProfiles, getProductsWithStock,
-        products, setProducts, getProducts, getEmployeeName,
+        products: ownProducts, setProducts, getProducts, getEmployeeName,
         fetchTables, tables, tablesRead, setTables, fetchSessions, fetchAllSessions, posOrders, getPosOrders,
         getSessionEnd, getSessionStart, allSessions, setAllSessions, isLive, setIsLive, liveErrorMessages, setLiveErrorMessages,
         deliverySessions, allDeliverySessions, setAllDeliverySessions, setDeliverySessions,
         mergeAndPersistOrders, mergeAndPersistSessions, fetchSessionsByRange, fetchOrdersByRange,
     } = useContext(ContextProvider);
+    const products = useTillProducts(ownProducts)
     const recipeDishes = useRecipeDishes()
 
     // Core States
@@ -437,7 +439,7 @@ const Delivery = () => {
     useEffect(() => {
         // Fetch products
         if (products.length) {
-            getProductsWithStock(company, products)
+            getProductsWithStock(company, ownProducts)
         }
 
         loadInitialData()
@@ -606,7 +608,7 @@ const Delivery = () => {
             tables,
             allSessionOrders,
             allOrders,
-            products,
+            products: ownProducts,
             curSession,
             orderTables,
             activeScreen,
@@ -622,7 +624,7 @@ const Delivery = () => {
         tables,
         allSessionOrders,
         allOrders,
-        products,
+        ownProducts,
         curSession,
         orderTables,
         activeScreen,
@@ -644,7 +646,7 @@ const Delivery = () => {
                 refreshDeliveryTables(),
                 refreshDeliveryData(),
                 fetchSessions(company, "delivery", companyRecord),
-                (products.length && getProductsWithStock(company, products)),
+                (ownProducts.length && getProductsWithStock(company, ownProducts)),
                 fetchProfiles(company),
                 fetchAllSessions({ company, companyRecord }),
             ]).catch(() => { });
@@ -1073,7 +1075,7 @@ const Delivery = () => {
 
         if (!placingOrder && !makingPayment && name) {
             if (products.length) {
-                getProductsWithStock(company, products)
+                getProductsWithStock(company, ownProducts)
             }
 
             getPosOrders({ company, companyRecord })
@@ -1508,7 +1510,7 @@ const Delivery = () => {
         // fetchAllSessions({company})
         // fetchTables(company);
         // if (products.length) {
-        //     getProductsWithStock(company, products);
+        //     getProductsWithStock(company, ownProducts);
         // }
         if (!count) {
             setAlertState('info');

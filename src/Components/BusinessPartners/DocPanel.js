@@ -1,10 +1,13 @@
-import { useState } from 'react'
+import { useContext, useState } from 'react'
+import ContextProvider from '../../Resources/ContextProvider'
 import { IoArrowBack } from 'react-icons/io5'
 import { Button, Dialog, Field, Notice, Picture, SlideOver, Stat, Tag } from '../Shared/ui/kit'
 import { useCostLines } from '../Shared/costLines'
 import { showDate } from '../Employees/employeeFields'
 import { DOCS, hasProducts, money, nameOf, today } from './partnerFields'
 import { twoDp } from '../../Resources/twoDp'
+import { VatFigures, vatWords } from '../Shared/vat'
+import CreditNoteForm, { mayCredit } from './CreditNoteForm'
 
 const SALES = ['quote', 'order', 'invoice', 'shipment']
 
@@ -14,9 +17,11 @@ const SALES = ['quote', 'order', 'invoice', 'shipment']
  * twice or change an invoice.
  */
 const DocPanel = ({
-    row, ctx, mayPrint, minDate = '', busy, problem, from, fileSrc, onBack, onOpenPartner, onOpenRef, onOpenPricing, onEdit, onMake, onShip, onCancel, onPay, onPrint, onClose,
+    row, ctx, mayPrint, minDate = '', busy, problem, from, fileSrc, onBack, onOpenPartner, onOpenRef, onOpenPricing, onEdit, onMake, onShip, onCancel, onPay, onPrint, onCredited, onClose,
 }) => {
     const { kind, doc } = row
+    const { companyRecord } = useContext(ContextProvider) || {}
+    const credit = doc.creditNote || null
     const [asking, setAsking] = useState('')
     const costs = useCostLines()
     const [shipDate, setShipDate] = useState(today())
@@ -49,12 +54,17 @@ const DocPanel = ({
     const pricingHeld = kind === 'order' && !!pricing && pricing.status !== 'approved'
     const shippable = kind === 'order' && !cancelled && !pricingHeld && hasProducts(doc) && !['toInvoice', 'done'].includes(row.state)
     const invoiceable = kind === 'order' && !cancelled && !pricingHeld && !['toShip', 'invoiced', 'done'].includes(row.state)
+    // Retention, folio, school and clinic invoices are corrected where they were raised; the server says where.
+    const creditable = kind === 'invoice' && !cancelled && !!onCredited && mayCredit(companyRecord) && Number(doc.total) > 0
     const owing = (kind === 'invoice' || kind === 'bill') && row.owed > 0.005
     const proof = doc.proofImgId ? fileSrc(doc.proofImgId) : ''
 
     const facts = [
         [sales ? 'Customer' : 'Vendor', partnerId ? <button type='button' className='ux-row-button' onClick={() => onOpenPartner(sales ? 'customer' : 'vendor', partnerId)} title='Open their page'>{partnerName || '-'}</button> : partnerName || '-'],
         ['Date', showDate(doc.postingDate) || '-'],
+        ...(doc.vat && (doc.customerTaxId || doc.vendorTaxId) ? [['Their tax ID', doc.customerTaxId || doc.vendorTaxId]] : []),
+        ...(doc.vat?.taxId && sales ? [['Our tax ID', doc.vat.taxId]] : []),
+        ...(credit?.invoiceNo && credit.invoiceNo !== doc.invoiceNo ? [['Credits', <button type='button' className='ux-row-button' onClick={() => onOpenRef('invoice', credit.invoiceNo)} title='Open it'>{credit.invoiceNo}</button>]] : []),
         ...(kind !== 'shipment' && doc.dueDate && kind !== 'received' && kind !== 'paid' ? [['Due', showDate(doc.dueDate)]] : []),
         ...(kind === 'bill' ? [['Their invoice number', doc.vendorInvoiceNo || '-']] : []),
         ...(kind === 'received' || kind === 'paid' ? [
@@ -67,7 +77,7 @@ const DocPanel = ({
         ...(doc.updatedAt && doc.updatedAt !== doc.createdAt ? [['Last changed', `${showDate(doc.updatedAt)}${doc.updatedBy ? ` by ${doc.updatedBy}` : ''}`]] : []),
         ...(cancelled ? [['Cancelled', `${showDate(doc.cancelledAt) || '-'}${doc.cancelledBy ? ` by ${doc.cancelledBy}` : ''}`]] : []),
     ]
-    const label = DOCS[kind].label
+    const label = credit ? 'Credit note' : DOCS[kind].label
     const number = row.id || label
 
     return (
@@ -87,6 +97,7 @@ const DocPanel = ({
                         {kind === 'quote' && open ? <Button variant='primary' disabled={busy} onClick={() => onMake('order')}>Make a sales order</Button> : null}
                         {invoiceable ? <Button variant={shippable ? 'secondary' : 'primary'} disabled={busy} onClick={() => onMake('invoice')}>Make the invoice</Button> : null}
                         {shippable ? <Button variant='primary' disabled={busy} onClick={() => setAsking('ship')}>Ship the goods</Button> : null}
+                        {creditable ? <Button disabled={busy} onClick={() => setAsking('credit')}>Credit note</Button> : null}
                         {owing ? <Button variant='primary' disabled={busy} onClick={onPay}>{kind === 'invoice' ? 'Record a payment' : 'Pay this bill'}</Button> : null}
                     </>
                 )}
@@ -103,7 +114,7 @@ const DocPanel = ({
                     }[pricing.status] || ['warn', 'Pricing approval', 'Request ']
                     return <div className='ux-message'><Notice tone={words[0]} title={words[1]}>{words[2]}{request}.</Notice></div>
                 })() : null}
-                {kind === 'invoice' || kind === 'bill' ? <div className='ux-message'><Notice title='In the accounts'>Posted {kind === 'invoice' ? 'invoices' : 'bills'} cannot be changed or cancelled. A mistake is put right with a journal in Journals.</Notice></div> : null}
+                {kind === 'invoice' || kind === 'bill' ? <div className='ux-message'><Notice title='In the accounts'>Posted {kind === 'invoice' ? 'invoices' : 'bills'} cannot be changed or cancelled. {kind === 'invoice' ? 'A credit note takes money off one, for goods returned or a mistake.' : 'A mistake is put right with a journal in Journals.'}</Notice></div> : null}
 
                 <div className='ux-stats bpx-stats'>
                     <Stat label={kind === 'received' || kind === 'paid' ? 'Amount' : 'Total'} value={money(row.amount)} />
@@ -121,7 +132,7 @@ const DocPanel = ({
                         <div className='ux-card'>
                             <div className='bpx-scroll'>
                                 <table className='ux-table'>
-                                    <thead><tr><th>Description</th><th>Sold from</th><th className='is-number'>Qty</th><th className='is-number'>Unit price</th><th className='is-number'>Discount</th><th className='is-number'>Tax</th><th className='is-number'>Amount</th></tr></thead>
+                                    <thead><tr><th>Description</th><th>Sold from</th><th className='is-number'>Qty</th><th className='is-number'>Unit price</th><th className='is-number'>Discount</th><th className='is-number'>{doc.vat ? 'VAT' : 'Tax'}</th><th className='is-number'>Amount</th></tr></thead>
                                     <tbody>
                                         {doc.lines.map((line, index) => (
                                             <tr key={index}>
@@ -130,7 +141,7 @@ const DocPanel = ({
                                                 <td data-label='Qty' className='is-number'>{twoDp(line.quantity)}</td>
                                                 <td data-label='Unit price' className='is-number'>{money(line.unitPrice)}</td>
                                                 <td data-label='Discount' className='is-number'>{money(line.discount)}</td>
-                                                <td data-label='Tax' className='is-number'>{money(line.tax)}</td>
+                                                <td data-label={doc.vat ? 'VAT' : 'Tax'} className='is-number'>{line.vat ? <>{money(line.vat.tax)}<span className='ux-note bpx-sub'>{vatWords(line.vat)}</span></> : money(line.tax)}</td>
                                                 <td data-label='Amount' className='is-number'>{money(line.lineTotal)}</td>
                                             </tr>
                                         ))}
@@ -138,6 +149,17 @@ const DocPanel = ({
                                 </table>
                             </div>
                         </div>
+                    </>
+                ) : null}
+                {doc.vat ? <VatFigures vat={doc.vat} total={doc.grossTotal || doc.total} withheld={doc.vatWithheld} className='bpx-facts' /> : null}
+                {doc.vatWithheld && kind === 'received' ? <p className='ux-note'>{money(doc.vatWithheld)} of it is VAT the customer kept back and pays to the tax office for you.</p> : null}
+                {credit?.of?.length ? (
+                    <>
+                        <h3 className='bpx-heading'>What was credited</h3>
+                        <div className='ux-card'><div className='bpx-scroll'><table className='ux-table'>
+                            <thead><tr><th>Line</th><th className='is-number'>Qty</th><th className='is-number'>Back into stock</th><th className='is-number'>Amount</th></tr></thead>
+                            <tbody>{credit.of.map((line) => <tr key={line.at}><td data-label='Line'>{line.description}</td><td data-label='Qty' className='is-number'>{line.quantity ? twoDp(line.quantity) : '-'}</td><td data-label='Back into stock' className='is-number'>{line.back ? `${twoDp(line.back)} at ${line.location}` : '-'}</td><td data-label='Amount' className='is-number'>{money(line.amount)}</td></tr>)}</tbody>
+                        </table></div></div>
                     </>
                 ) : null}
                 {doc.deductions?.length ? (
@@ -150,7 +172,7 @@ const DocPanel = ({
                 ) : null}
                 {doc.notes ? <><h3 className='bpx-heading'>Notes</h3><p className='bpx-said'>{doc.notes}</p></> : null}
 
-                {kind === 'received' || kind === 'paid' ? (
+                {(kind === 'received' || kind === 'paid') && !credit ? (
                     <>
                         <h3 className='bpx-heading'>Proof of payment</h3>
                         <Picture src={proof} alt={`Proof of ${number}`} empty='No proof was added' />
@@ -159,6 +181,7 @@ const DocPanel = ({
                 ) : null}
             </SlideOver>
 
+            {asking === 'credit' ? <CreditNoteForm invoiceNo={doc.invoiceNo} minDate={minDate} onClose={() => setAsking('')} onDone={(resp) => { setAsking(''); onCredited(resp) }} /> : null}
             {asking === 'cancel' ? (
                 <Dialog
                     title={`Cancel ${number}?`}

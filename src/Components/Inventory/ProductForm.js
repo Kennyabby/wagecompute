@@ -2,13 +2,14 @@ import { useEffect, useMemo, useState } from 'react'
 import { Button, Field, Notice, Picture, SlideOver, TableRoom } from '../Shared/ui/kit'
 import { POLICY_HELP, levelsByPlace, money, nameOf, pictureOf, totalOf } from './inventoryFields'
 import { twoDp } from '../../Resources/twoDp'
+import { VatRate, VatSelect, useVat } from '../Shared/vat'
 
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp']
 const IMAGE_MAX = 2 * 1024 * 1024
 
 const blank = (places) => ({
     name: '', type: 'goods', category: '', salesUom: 'pcs', purchaseUom: 'pcs', barcode: '', salesPrice: '', vipPrice: '', shortRestPrice: '', costPrice: '',
-    salesVat: '', purchaseVat: '', markUp: '', stockPolicy: 'average', restockLevel: '', restockLevels: {}, reorderQty: '', preferredVendorId: '',
+    vatType: '', purchaseVatType: '', vatCode: '', markUp: '', stockPolicy: 'average', restockLevel: '', restockLevels: {}, reorderQty: '', preferredVendorId: '',
     buyTo: (places.find((p) => p.buys) || {}).name || '', productionNotes: '',
     productionSetup: { defaultOrderType: 'production', defaultOutputWarehouse: '', sourceLocation: '', batchSize: '' },
 })
@@ -21,10 +22,13 @@ const ProductForm = ({ fit, start, snap, vendors, busy, problem, onSave, onAddVe
         if (!start) return blank(places)
         const was = blank(places)
         Object.keys(was).forEach((key) => { if (start[key] !== undefined && start[key] !== null) was[key] = typeof was[key] === 'string' ? asText(start[key]) : start[key] })
+        // Products saved before VAT was set up count as inclusive.
+        if (!was.vatType && start.i_d) was.vatType = 'inclusive'
         was.restockLevels = levelsByPlace(start.restockLevels)
         was.productionSetup = { ...was.productionSetup, ...(start.productionSetup || {}) }
         return was
     })
+    const { settings: vat } = useVat()
     const [file, setFile] = useState(null)
     const [fileProblem, setFileProblem] = useState('')
     const preview = useMemo(() => (file ? URL.createObjectURL(file) : ''), [file])
@@ -38,7 +42,7 @@ const ProductForm = ({ fit, start, snap, vendors, busy, problem, onSave, onAddVe
     const tracking = !!snap.control?.expiryTracking
     const units = snap.units || []
     const categories = snap.categories || []
-    const wrong = !form.name.trim() ? 'Give the product a name.' : Number(form.salesPrice) < 0 || Number(form.costPrice) < 0 ? 'Prices cannot be below zero.' : ''
+    const wrong = !form.name.trim() ? 'Give the product a name.' : Number(form.salesPrice) < 0 || Number(form.costPrice) < 0 ? 'Prices cannot be below zero.' : !form.vatType ? 'Choose the VAT on the sales price.' : ''
 
     const pick = (event) => {
         const chosen = event.target.files?.[0]
@@ -63,7 +67,7 @@ const ProductForm = ({ fit, start, snap, vendors, busy, problem, onSave, onAddVe
             wide
             title={start ? `Edit ${nameOf(start.name, start.i_d)}` : 'New product'}
             onClose={onClose}
-            footer={<><Button onClick={onClose}>Cancel</Button><span className='ux-push' /><Button variant='primary' onClick={send} disabled={busy || !!wrong}>{busy ? 'Saving...' : start ? 'Save changes' : 'Add the product'}</Button></>}
+            footer={<><Button onClick={onClose}>Cancel</Button><span className='ux-push' />{wrong && form.name.trim() ? <span className='ux-note'>{wrong}</span> : null}<Button variant='primary' onClick={send} disabled={busy || !!wrong}>{busy ? 'Saving...' : start ? 'Save changes' : 'Add the product'}</Button></>}
         >
             {problem ? <div className='ux-message'><Notice tone='warn' title='Not saved'>{problem}</Notice></div> : null}
             <h3 className='ux-section'>What it is</h3>
@@ -87,8 +91,9 @@ const ProductForm = ({ fit, start, snap, vendors, busy, problem, onSave, onAddVe
                     {stocked ? <input value={money(start.costPrice)} disabled readOnly /> : <input type='number' min='0' step='any' inputMode='decimal' value={twoDp(form.costPrice)} onChange={set('costPrice')} />}
                 </Field>
                 <Field label='Mark-up %' hint='Used to suggest a sales price after a purchase.'><input type='number' min='0' step='any' value={twoDp(form.markUp)} onChange={set('markUp')} /></Field>
-                <Field label='VAT on sales %'><input type='number' min='0' step='any' value={twoDp(form.salesVat)} onChange={set('salesVat')} /></Field>
-                <Field label='VAT on purchases %'><input type='number' min='0' step='any' value={twoDp(form.purchaseVat)} onChange={set('purchaseVat')} /></Field>
+                <VatSelect label='VAT when sold' value={form.vatType} hint={form.vatType === 'exclusive' ? 'The till shows and charges the price with VAT added.' : !form.vatType ? 'Required. Most prices in Nigeria already include VAT.' : undefined} onChange={(vatType) => setForm((was) => ({ ...was, vatType }))} />
+                <VatSelect label='VAT when bought' value={form.purchaseVatType} first='Same as when sold' onChange={(purchaseVatType) => setForm((was) => ({ ...was, purchaseVatType }))} />
+                <VatRate settings={vat} type={form.vatType} value={form.vatCode} onChange={(vatCode) => setForm((was) => ({ ...was, vatCode }))} />
             </div>
 
             {goods ? (

@@ -1092,6 +1092,13 @@ function App() {
                 console.error('SSE Profile apply error', e)
               }
               break;
+            case 'VatChoices':
+              // Saved in Settings, VAT for many records at once. It names the
+              // list only, and the list is read again.
+              if (payload.data?.kind === 'products') getProducts(company)
+              else if (payload.data?.kind === 'accounts') getChartOfAccounts(company)
+              else setReloadCount((c) => c + 1)
+              break;
             default:
               // fallback: trigger a reload count so dependent hooks refresh
               setReloadCount((c) => c + 1)
@@ -3202,6 +3209,7 @@ function App() {
     const knownFields = [
       "_id", "i_d", "name", "salesPrice", "shortRestPrice", "costPrice", "category",
       "purchaseVat", "salesVat", "salesUom", "purchaseUom",
+      "vatType", "purchaseVatType", "vatCode",
       "buyTo", "createdAt", "type", "markUp", "vipPrice", "imgId", "viewLink", "downloadLink"
     ];
 

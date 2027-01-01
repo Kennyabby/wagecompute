@@ -61,12 +61,14 @@ const listPriceFor = ({ product, quantity, salesPoint, channel, customerId = '',
   const base = basePriceOf(product, salesPoint);
   const productId = product && product.i_d;
   const context = { channel, salesPoint, customerId, groups, day };
+  // A till sells a VAT exclusive product with its VAT added (vatRules.js, withTillPrice), and a list's prices take the same.
+  const factor = Number(product && product.vatFactor) || 1;
   for (const scope of SCOPE_ORDER) {
     let found = null;
     lists.forEach((list) => {
       if (list.scope !== scope || !listApplies(list, context)) return;
       const line = lineForQuantity(list.lines, productId, quantity);
-      if (line && (!found || Number(line.price) < found.price)) found = { price: round2(line.price), floor: round2(line.floor || 0), listNo: list.listNo || '' };
+      if (line && (!found || round2(line.price * factor) < found.price)) found = { price: round2(line.price * factor), floor: round2((line.floor || 0) * factor), listNo: list.listNo || '' };
     });
     if (found) return { base, ...found };
   }
@@ -113,10 +115,11 @@ const promotionsFor = (items, promos, { salesPoint, moments }) => {
     if (item.overridden) return best;
     const quantity = Number(item.quantity || 0);
     const unit = round2(item.unitPrice);
+    const factor = Number(item.vatFactor) || 1;
     running.forEach((promo) => {
       let discount = 0;
-      if (promo.kind === 'timed_price' && promo.productId === item.productId && Number(promo.price) < unit) {
-        discount = (unit - round2(promo.price)) * quantity;
+      if (promo.kind === 'timed_price' && promo.productId === item.productId && round2(promo.price * factor) < unit) {
+        discount = (unit - round2(promo.price * factor)) * quantity;
       } else if (promo.kind === 'category_percent' && promo.category && lowerOf(promo.category) === lowerOf(item.category)) {
         discount = unit * quantity * Math.min(100, Math.max(0, Number(promo.percent || 0))) / 100;
       } else if (promo.kind === 'buy_get' && promo.getProductId === item.productId) {

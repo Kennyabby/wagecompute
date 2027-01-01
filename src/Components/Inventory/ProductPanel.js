@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import QRCode from 'qrcode'
 import { Button, Empty, LoadFailed, Loading, Notice, Picture, SlideOver, TableRoom, Tag } from '../Shared/ui/kit'
 import PurchaseMoves from '../Purchase/PurchaseMoves'
+import { VAT_SHORT } from '../../Resources/vatRules'
 import { moveColumns, moveHeading, POLICY_HELP, countOf, money, nameOf, pictureOf, qty, round2, showDate, today, totalOf } from './inventoryFields'
 
 const ageOf = (day) => {
@@ -146,7 +147,7 @@ const ProductPanel = ({ product, snap, ask, may, vendors, purchaseLink, vendorLi
                     {goods ? <div><dt>Restock</dt><dd>At {qty(product.restockLevel === '' || product.restockLevel === undefined ? 10 : product.restockLevel)} unless a place has its own level{Number(product.reorderQty) > 0 ? `, order ${qty(product.reorderQty)}` : ''}</dd></div> : null}
                     {goods ? <div><dt>Bought from</dt><dd>{vendor ? (vendorLink(String(vendor._id)) ? <button type='button' className='ux-row-button' onClick={vendorLink(String(vendor._id))}>{nameOf(vendor.name, vendor.vendorNo)}</button> : nameOf(vendor.name, vendor.vendorNo)) : 'No preferred vendor'}</dd></div> : null}
                     {product.barcode ? <div><dt>Barcode</dt><dd>{product.barcode}</dd></div> : null}
-                    {Number(product.salesVat) > 0 || Number(product.purchaseVat) > 0 ? <div><dt>VAT</dt><dd>{Number(product.salesVat) || 0}% on sales, {Number(product.purchaseVat) || 0}% on purchases</dd></div> : null}
+                    <div><dt>VAT</dt><dd>{VAT_SHORT[product.vatType] || VAT_SHORT.inclusive}{product.purchaseVatType && product.purchaseVatType !== product.vatType ? <small className='inv-sub'>{VAT_SHORT[product.purchaseVatType]} when bought</small> : null}</dd></div>
                     {bom ? <div><dt>Made from</dt><dd>{(bom.components || []).map((c) => `${qty(c.quantity)} ${c.productName || c.productId}`).join(', ')}<small className='inv-sub'>Makes {qty(bom.yields || 1)} a batch</small></dd></div> : null}
                     {usedIn.length ? <div><dt>Used to make</dt><dd>{usedIn.map((b) => b.productName || b.productId).join(', ')}</dd></div> : null}
                 </dl>

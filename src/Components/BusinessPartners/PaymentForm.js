@@ -20,6 +20,7 @@ const PaymentForm = ({ kind, partners, partnerId: firstPartner = '', against: fi
     const [notes, setNotes] = useState('')
     const [file, setFile] = useState(null)
     const [fileProblem, setFileProblem] = useState('')
+    const [keptBack, setKeptBack] = useState('')
     const [tried, setTried] = useState(false)
 
     const open = useMemo(() => openDocs.filter((doc) => doc.partnerId === partnerId && doc.owed > 0.005), [openDocs, partnerId])
@@ -30,6 +31,12 @@ const PaymentForm = ({ kind, partners, partnerId: firstPartner = '', against: fi
     useEffect(() => () => { if (preview) URL.revokeObjectURL(preview) }, [preview])
 
     const value = round2(amount)
+    const partner = partners.find((entry) => entry._id === partnerId)
+    // Customers who pay the VAT to the tax office themselves (s.154). What
+    // they kept back is part of what settles the invoice.
+    const keeps = !vendor && partner?.withholdsVat === true && !!doc
+    const kept = keeps ? round2(keptBack) : 0
+    const allKept = kept > 0 && kept >= value - 0.005
     const over = !!doc && value > doc.owed + 0.005
     const future = postingDate > today()
     const early = !!minDate && postingDate < minDate
@@ -37,7 +44,8 @@ const PaymentForm = ({ kind, partners, partnerId: firstPartner = '', against: fi
         !partnerId && `Choose the ${vendor ? 'vendor' : 'customer'}.`,
         !(value > 0) && 'Enter the amount.',
         over && `Only ${money(doc.owed)} is still owed on ${doc.id}.`,
-        !payPoint && 'Choose the payment method.',
+        kept > value + 0.005 && 'The VAT they kept back is part of the amount, so it cannot be more than it.',
+        !payPoint && !allKept && 'Choose the payment method.',
         future && 'A date in the future cannot be used.',
         early && 'Without backlog access only today can be used.',
     ].filter(Boolean)
@@ -57,6 +65,7 @@ const PaymentForm = ({ kind, partners, partnerId: firstPartner = '', against: fi
             partnerId,
             [vendor ? 'billNo' : 'invoiceNo']: doc ? doc.id : '',
             amount: value,
+            ...(kept ? { vatWithheld: kept } : {}),
             payPoint,
             postingDate,
             [vendor ? 'receiptNo' : 'reference']: reference.trim(),
@@ -64,7 +73,6 @@ const PaymentForm = ({ kind, partners, partnerId: firstPartner = '', against: fi
         }, file)
     }
 
-    const partner = partners.find((entry) => entry._id === partnerId)
     return (
         <Dialog
             wide
@@ -94,6 +102,11 @@ const PaymentForm = ({ kind, partners, partnerId: firstPartner = '', against: fi
                 <Field label='Amount' hint={doc ? `${money(doc.owed)} is still owed on ${doc.id}.` : undefined}>
                     <input type='number' min='0' step='any' inputMode='decimal' value={twoDp(amount)} disabled={busy} onChange={(event) => setAmount(event.target.value)} />
                 </Field>
+                {keeps ? (
+                    <Field label='VAT they kept back' hint={kept > 0 && !allKept ? `${money(value - kept)} reached you. Both settle the invoice.` : 'Part of the amount above. Leave it empty if they paid you the VAT.'}>
+                        <input type='number' min='0' step='any' inputMode='decimal' value={twoDp(keptBack)} disabled={busy} onChange={(event) => setKeptBack(event.target.value)} />
+                    </Field>
+                ) : null}
                 <Field label={vendor ? 'Paid from' : 'Paid into'}>
                     <select value={payPoint} disabled={busy} onChange={(event) => setPayPoint(event.target.value)}>
                         <option value=''>Choose a payment method</option>
