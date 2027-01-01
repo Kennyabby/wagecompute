@@ -66,7 +66,7 @@ const CorrectionsTab = ({ ask, linkTo, openRun = '' }) => {
     return (
         <>
             {note ? <div className='ux-message'><Notice tone={note.ok ? 'good' : 'bad'} title={note.ok ? 'Finished' : 'Not finished'}><span role='status'>{note.text}</span></Notice></div> : null}
-            {data.mayRetry ? <OlderCosts ask={ask} onPosted={load} /> : null}
+            {data.mayRetry ? <OlderCosts ask={ask} linkTo={linkTo} onPosted={load} /> : null}
             <Card flush title='Cost corrections' description='When a purchase, freight or a vendor invoice is entered late, every sale, production and other record since then gets an entry for the exact difference, on its own day. This happens as soon as the late entry is saved.' actions={<Button onClick={load}><IoRefresh /> Refresh</Button>}>
                 {data.runs.length ? (
                     <Paged rows={data.runs} label='corrections' keepAs='corrections'>{(rows) => (

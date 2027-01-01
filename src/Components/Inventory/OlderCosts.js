@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Button, Card, Check, Dialog, Loading, Notice, Paged, TableRoom } from '../Shared/ui/kit'
+import { Button, Card, Dialog, Loading, Notice, Paged, TableRoom } from '../Shared/ui/kit'
 import { countOf, money, showDate, showWhen } from './inventoryFields'
 
 const KEYS = ['sales', 'used', 'making', 'loss', 'counts', 'records']
@@ -11,10 +11,9 @@ const profitOf = (t) => t.sales + t.loss + t.counts
  * until an admin has seen the amounts and agreed to them. Shown to admins
  * only, and the server refuses everyone else.
  */
-const OlderCosts = ({ ask, onPosted }) => {
+const OlderCosts = ({ ask, linkTo, onPosted }) => {
     const [plan, setPlan] = useState(null)
     const [note, setNote] = useState(null)
-    const [left, setLeft] = useState(() => new Set())
     const [asking, setAsking] = useState(false)
     const [busy, setBusy] = useState(false)
     const gone = useRef(false)
@@ -35,7 +34,7 @@ const OlderCosts = ({ ask, onPosted }) => {
     /* eslint-enable react-hooks/exhaustive-deps */
 
     const check = async () => {
-        setBusy(true); setNote(null); setLeft(new Set())
+        setBusy(true); setNote(null)
         const resp = await ask('inventory/olderCosts', { start: true })
         setBusy(false)
         if (!resp?.ok) { setNote({ text: resp?.mess || 'The check could not be started. Try again.' }); return }
@@ -43,20 +42,23 @@ const OlderCosts = ({ ask, onPosted }) => {
     }
     const post = async () => {
         setBusy(true); setNote(null)
-        const resp = await ask('inventory/postOlderCosts', { token: plan.token, leave: [...left] })
+        const resp = await ask('inventory/postOlderCosts', { token: plan.token })
         setBusy(false); setAsking(false)
         setNote({ ok: !!resp?.ok, text: resp?.mess || 'Nothing was posted. Check the connection and try again.' })
         load()
         if (resp?.ok) onPosted?.()
     }
-    const toggle = (key) => setLeft((old) => { const next = new Set(old); if (!next.delete(key)) next.add(key); return next })
 
     if (!plan) return note ? <div className='ux-message'><Notice tone='bad' title='Older records'>{note.text}</Notice></div> : null
     if (plan.status === 'none' && !plan.any) return null
     const rows = plan.status === 'ready' ? plan.rows : []
-    const chosen = rows.filter((r) => !left.has(r.key))
-    const posting = addUp(chosen.map((r) => r.all))
+    const corrected = plan.status === 'ready' ? plan.corrected || [] : []
+    const unmatched = rows.length ? plan.unmatched || [] : []
+    const posting = addUp(rows.map((r) => r.all))
     const profit = profitOf(posting)
+
+    const purchase = (r) => { const go = r.document ? linkTo('purchase', { purchase: r.document }, 'Inventory') : null; return go ? <button type='button' className='ux-row-button' onClick={go}>{r.document}</button> : r.document || 'No number' }
+    const journal = (j) => { const go = j.no ? linkTo('journals', { entry: j.no, day: j.day }, 'Inventory') : null; return go ? <button type='button' className='ux-row-button' onClick={go}>{j.no}</button> : j.no || 'Journal' }
 
     return (
         <Card
@@ -68,20 +70,26 @@ const OlderCosts = ({ ask, onPosted }) => {
             {plan.status === 'working' ? <Loading label={plan.total ? `Working out ${plan.done} of ${countOf(plan.total, 'late entry', 'late entries')}` : 'Reading the older records'} rows={3} /> : null}
             {plan.status === 'failed' ? <Notice tone='bad' title='It did not finish'>{plan.error}</Notice> : null}
             {plan.status === 'posted' ? <p className='ux-note'>{`Posted as ${plan.runNo}. Open it in the list below to see every entry.`}</p> : null}
-            {plan.status === 'ready' && !rows.length ? <Notice tone='good' title='Nothing to correct'>{`Checked ${showWhen(plan.readyAt)}. ${plan.unchanged ? `${countOf(plan.unchanged, 'purchase was', 'purchases were')} entered late, and no later record needs a different cost.` : 'No purchase was entered late.'}`}</Notice> : null}
+            {plan.status === 'ready' && !rows.length && !corrected.length ? <Notice tone='good' title='Nothing to correct'>{`Checked ${showWhen(plan.readyAt)}. ${plan.unchanged ? `${countOf(plan.unchanged, 'purchase was', 'purchases were')} entered late, and no later record needs a different cost.` : 'No purchase was entered late.'}`}</Notice> : null}
+            {plan.status === 'ready' && !rows.length && corrected.length ? <Notice tone='good' title='Nothing left to correct'>Every late purchase that changed a cost has been corrected already.</Notice> : null}
+            {unmatched.length ? (
+                <div className='ux-message'><Notice tone='warn' title={`${countOf(unmatched.length, 'journal', 'journals')} moved cost in or out of stock by hand and fit none of these purchases`}>
+                    If one of them corrected a purchase below, reverse it in Journals first and check again, so the cost is not counted twice.
+                    <ul className='inv-older-list'>{unmatched.slice(0, 10).map((j) => <li key={`${j.no}${j.day}`}>{journal(j)} {`${showDate(j.day)}, ${money(j.amount)}. ${j.words}`}</li>)}</ul>
+                </Notice></div>
+            ) : null}
             {rows.length ? (
                 <>
                     <div className='ux-stats'>
                         {[['Cost of sales', posting.sales], ['Losses', posting.loss], ['Stock counts', posting.counts], [profit < 0 ? 'Profit goes up by' : 'Profit goes down by', Math.abs(profit)]].map(([label, value]) => <div key={label} className='ux-stat'><span className='ux-stat-label'>{label}</span><strong className='ux-stat-value'>{money(value)}</strong></div>)}
                     </div>
-                    <p className='ux-note'>{`${countOf(posting.records, 'correction', 'corrections')} from ${countOf(chosen.length, 'purchase', 'purchases')}. Each goes on the day of the sale, production or other record it belongs to. Locked periods keep the costs they were locked with. Worked out ${showWhen(plan.readyAt)}. Untick a purchase if you already corrected it with a journal. It is then left as it is for good.`}</p>
+                    <p className='ux-note'>{`${countOf(posting.records, 'correction', 'corrections')} from ${countOf(rows.length, 'purchase', 'purchases')}. Each goes on the day of the sale, production or other record it belongs to. Locked periods keep the costs they were locked with. Worked out ${showWhen(plan.readyAt)}.`}</p>
                     <Paged rows={rows} label='purchases' keepAs='olderCosts'>{(page) => (
                         <TableRoom><table className='ux-table'>
-                            <thead><tr><th>Correct</th><th>Purchase</th><th>Goods came in</th><th>Entered</th><th>Products</th><th className='is-number'>Purchase cost</th><th className='is-number'>Records</th><th className='is-number'>Cost of sales</th><th className='is-number'>Losses and counts</th></tr></thead>
+                            <thead><tr><th>Purchase</th><th>Goods came in</th><th>Entered</th><th>Products</th><th className='is-number'>Purchase cost</th><th className='is-number'>Records</th><th className='is-number'>Cost of sales</th><th className='is-number'>Losses and counts</th></tr></thead>
                             <tbody>{page.map((r) => (
                                 <tr key={r.key}>
-                                    <td><Check label='' aria-label={`Correct ${r.document || r.key}`} checked={!left.has(r.key)} onChange={() => toggle(r.key)} /></td>
-                                    <td>{r.document || 'No number'}<small className='inv-sub'>{[r.vendor, r.takenBack ? 'Receipt was taken back' : ''].filter(Boolean).join('. ')}</small></td>
+                                    <td>{purchase(r)}<small className='inv-sub'>{[r.vendor, r.takenBack ? 'Receipt was taken back' : ''].filter(Boolean).join('. ')}</small></td>
                                     <td>{showDate(r.fromDay)}</td><td>{showWhen(r.at)}</td>
                                     <td>{r.names.join(', ')}{r.products > r.names.length ? ` and ${r.products - r.names.length} more` : ''}</td>
                                     <td className='is-number'>{money(r.cost)}</td><td className='is-number'>{r.all.records}</td><td className='is-number'>{money(r.all.sales)}</td><td className='is-number'>{money(r.all.loss + r.all.counts)}</td>
@@ -92,10 +100,22 @@ const OlderCosts = ({ ask, onPosted }) => {
                     <div className='inv-older-post'><Button variant='primary' disabled={!posting.records || busy} onClick={() => setAsking(true)}>Post these corrections</Button></div>
                 </>
             ) : null}
+            {corrected.length ? (
+                <>
+                    <h3 className='ux-section inv-gap'>Corrected already, left out</h3>
+                    <Paged rows={corrected} label='purchases' keepAs='olderCorrected'>{(page) => (
+                        <TableRoom><table className='ux-table'>
+                            <thead><tr><th>Purchase</th><th>Goods came in</th><th>Corrected by journal</th><th>Date</th><th className='is-number'>Journal amount</th><th className='is-number'>Cost the purchase changed</th></tr></thead>
+                            <tbody>{page.map((r) => <tr key={r.key}><td>{purchase(r)}<small className='inv-sub'>{r.vendor}</small></td><td>{showDate(r.fromDay)}</td><td>{journal(r.journal)}</td><td>{showDate(r.journal.day)}</td><td className='is-number'>{money(r.journal.amount)}</td><td className='is-number'>{money(r.whole)}</td></tr>)}</tbody>
+                        </table></TableRoom>
+                    )}</Paged>
+                </>
+            ) : null}
+            {plan.status === 'ready' && plan.recalculated ? <p className='ux-note'>{`${countOf(plan.recalculated, 'record was', 'records were')} found with a cost worked out again after it was written. Those are not corrected again for a purchase their cost already counts.`}</p> : null}
             {asking ? (
                 <Dialog title='Post these corrections?' onClose={() => setAsking(false)} onSubmit={post} footer={<><Button onClick={() => setAsking(false)}>Keep as it is</Button><Button variant='primary' type='submit' disabled={busy}>{busy ? 'Posting...' : 'Post them'}</Button></>}>
                     <p>{`Profit goes ${profit < 0 ? 'up' : 'down'} by ${money(Math.abs(profit))} in total. Each entry goes on the day the goods were sold, made or used, so reports for those months will change.`}</p>
-                    <p>{`No record is changed or removed.${left.size ? ` ${countOf(left.size, 'purchase is', 'purchases are')} left as they are and will not be offered again.` : ''} This is done once and has no undo, so check the amounts first.`}</p>
+                    <p>{`No record is changed or removed. This is done once and has no undo, so check the amounts first.`}</p>
                 </Dialog>
             ) : null}
         </Card>

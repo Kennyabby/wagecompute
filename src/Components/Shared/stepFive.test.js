@@ -197,16 +197,18 @@ describe('Older records in Cost corrections', () => {
         if (path === 'inventory/postOlderCosts') return { ok: true, mess: 'CC-000002 is being posted.' }
         return { ok: true, runs: [], lines: [], mayRetry: admin }
     })
-    it('posts only what was ticked, after the admin agrees', async () => {
-        const ask = answers(true, { status: 'ready', token: 'k', rows, unchanged: 0, readyAt: AT })
+    it('leaves out what was corrected before, and posts the rest after the admin agrees', async () => {
+        const ask = answers(true, { status: 'ready', token: 'k', rows: rows.slice(0, 1), corrected: [{ key: '2', document: 'PUR-2', vendor: 'Bola', fromDay: '2026-04-01', whole: 50, journal: { no: 'GL-9', day: '2026-05-01', amount: 50 } }], unmatched: [{ no: 'GL-10', day: '2026-05-02', amount: 75, words: 'Stock fix' }], unchanged: 0, readyAt: AT })
         show(() => <CorrectionsTab ask={ask} linkTo={() => jest.fn()} />, {})
         const go = await screen.findByRole('button', { name: 'Post these corrections' })
-        fireEvent.click(screen.getByRole('checkbox', { name: 'Correct PUR-2' }))
+        expect(screen.queryByRole('checkbox')).toBeNull()
+        expect(screen.getByRole('button', { name: 'GL-9' })).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: 'GL-10' })).toBeInTheDocument()
         expect(screen.getAllByText('₦300')).toHaveLength(3)
         fireEvent.click(go)
         expect(ask).not.toHaveBeenCalledWith('inventory/postOlderCosts', expect.anything())
         fireEvent.click(within(await screen.findByRole('dialog', { name: 'Post these corrections?' })).getByRole('button', { name: 'Post them' }))
-        await waitFor(() => expect(ask).toHaveBeenCalledWith('inventory/postOlderCosts', { token: 'k', leave: ['2'] }))
+        await waitFor(() => expect(ask).toHaveBeenCalledWith('inventory/postOlderCosts', { token: 'k' }))
     })
     it('is not shown to anyone but an admin, or where there is nothing that old', async () => {
         const staff = answers(false, { status: 'none', any: true, rows: [] })
