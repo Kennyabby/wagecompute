@@ -795,13 +795,17 @@ const DocsPage = () => {
               <h4><span className="docs-step-number">6</span> If one stops</h4>
               <p>It is marked Stopped, with the reason. A workspace admin opens it and presses Run it again.</p>
             </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">7</span> Older records</h4>
+              <p>Purchases entered late before 31 December 2026, when corrections became automatic, are not corrected by themselves. A workspace admin opens Inventory, Cost corrections and presses Check older records. It lists each late purchase and what correcting it would add to cost of sales, losses and stock counts. Checking posts nothing. The admin can untick a purchase that was already corrected by a journal. Post these corrections then adds the entries, each on the day of the sale, production or other record it corrects, and never on another date. A locked period keeps the costs it was locked with, so records in one are left out. A purchase left out is not offered again. If a period is locked after the check, nothing is posted and the admin checks again.</p>
+            </div>
 
             <h3>Who can do what</h3>
-            <p>Anyone with Inventory can see the corrections. Only a workspace admin can run one again. The records are written by the server alone: they cannot be read or changed through the general record routes, by anyone.</p>
+            <p>Anyone with Inventory can see the corrections. Only a workspace admin can run one again, or check and post older records. The records are written by the server alone: they cannot be read or changed through the general record routes, by anyone.</p>
 
             <div className="docs-note">
               <h4>Limits</h4>
-              <p>Late entries saved before this feature was released are not corrected by themselves. The cost price is the average of every purchase receipt, so a correction follows that average. A made product keeps the cost price typed on it for its next sales. A shortage already charged to a staff member keeps its amount, and the difference goes to the adjustment account. Freight typed as an ordinary expense, with no link to a purchase, stays an expense. Nothing is sent to Business Central.</p>
+              <p>Late entries saved before 31 December 2026 are corrected only when an admin posts them. The cost price is the average of every purchase receipt, so a correction follows that average. A made product keeps the cost price typed on it for its next sales. A shortage already charged to a staff member keeps its amount, and the difference goes to the adjustment account. Freight typed as an ordinary expense, with no link to a purchase, stays an expense. Nothing is sent to Business Central.</p>
             </div>
           </article>
         )

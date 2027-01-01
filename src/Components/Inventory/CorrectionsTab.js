@@ -2,11 +2,12 @@ import { useEffect, useState } from 'react'
 import { IoRefresh } from 'react-icons/io5'
 import { Button, Card, Empty, LoadFailed, Loading, Notice, Paged, SlideOver, TableRoom, Tag } from '../Shared/ui/kit'
 import { useKept } from '../Shared/ui/place'
+import OlderCosts from './OlderCosts'
 import useWho from './useWho'
 import { countOf, money, nameOf, showDate, showWhen } from './inventoryFields'
 
 const HERE = 'Inventory'
-const STATE = { queued: ['Waiting to run', 'warn'], running: ['Running', 'warn'], done: ['Done', 'good'], failed: ['Stopped', 'bad'] }
+const STATE = { queued: ['Waiting to run', 'warn'], running: ['Running', 'warn'], done: ['Done', 'good'], failed: ['Stopped', 'bad'], cancelled: ['Not posted', 'warn'] }
 const KIND = { sales: 'Cost of sales', used: 'Used in production', made: 'Goods made', variance: 'Production difference', loss: 'Damage or loss', count: 'Stock count', transfer: 'Transfer', purchase: 'Purchase' }
 
 /**
@@ -39,6 +40,13 @@ const CorrectionsTab = ({ ask, linkTo, openRun = '' }) => {
     useEffect(() => { load() }, [])
     useEffect(() => { if (run) loadLines(run.id) }, [run?.id, run?.status])
     /* eslint-enable react-hooks/exhaustive-deps */
+    // One just posted is followed until it is finished.
+    const moving = data?.runs.some((r) => ['queued', 'running'].includes(r.status))
+    useEffect(() => {
+        if (!moving) return undefined
+        const timer = setTimeout(load, 2000)
+        return () => clearTimeout(timer)
+    }, [data]) // eslint-disable-line react-hooks/exhaustive-deps
     const again = async (id) => {
         setBusy(true); setNote(null)
         const resp = await ask('inventory/retryCostCorrection', { id })
@@ -58,6 +66,7 @@ const CorrectionsTab = ({ ask, linkTo, openRun = '' }) => {
     return (
         <>
             {note ? <div className='ux-message'><Notice tone={note.ok ? 'good' : 'bad'} title={note.ok ? 'Finished' : 'Not finished'}><span role='status'>{note.text}</span></Notice></div> : null}
+            {data.mayRetry ? <OlderCosts ask={ask} onPosted={load} /> : null}
             <Card flush title='Cost corrections' description='When a purchase, freight or a vendor invoice is entered late, every sale, production and other record since then gets an entry for the exact difference, on its own day. This happens as soon as the late entry is saved.' actions={<Button onClick={load}><IoRefresh /> Refresh</Button>}>
                 {data.runs.length ? (
                     <Paged rows={data.runs} label='corrections' keepAs='corrections'>{(rows) => (
@@ -78,8 +87,9 @@ const CorrectionsTab = ({ ask, linkTo, openRun = '' }) => {
                 ) : <Empty title='No corrections yet'>Nothing has been entered late for goods that were already sold or used.</Empty>}
             </Card>
             {run ? (
-                <SlideOver wide title={run.runNo} subtitle={run.words} onClose={() => setOpen('')} footer={data.mayRetry && run.status !== 'done' ? <Button variant='primary' disabled={busy} onClick={() => again(run.id)}>{busy ? 'Running...' : 'Run it again'}</Button> : null}>
+                <SlideOver wide title={run.runNo} subtitle={run.words} onClose={() => setOpen('')} footer={data.mayRetry && !['done', 'cancelled'].includes(run.status) ? <Button variant='primary' disabled={busy} onClick={() => again(run.id)}>{busy ? 'Running...' : 'Run it again'}</Button> : null}>
                     {run.status === 'failed' ? <div className='ux-message'><Notice tone='bad' title='It stopped before it finished'>{`${run.error} ${data.mayRetry ? 'Run it again to finish. Nothing is posted twice.' : 'A workspace admin can run it again.'}`}</Notice></div> : null}
+                    {run.status === 'cancelled' ? <div className='ux-message'><Notice title='Nothing was posted'>{run.error}</Notice></div> : null}
                     {run.moved ? <div className='ux-message'><Notice title='Some of this belongs to a locked period'>{`${countOf(run.moved, 'entry was', 'entries were')} for days in a locked period. The locked months are unchanged. The amounts are posted on ${showDate(run.lastDay)} or the first open day, and each names the day it belongs to.`}</Notice></div> : null}
                     <div className='ux-stats'>
                         {[['Cost of sales', t.sales], ['Used in production', t.used], ['Losses', t.loss], ['Stock counts', t.counts]].map(([label, value]) => <div key={label} className='ux-stat'><span className='ux-stat-label'>{label}</span><strong className='ux-stat-value'>{money(value || 0)}</strong></div>)}

@@ -185,3 +185,38 @@ describe('Cost corrections in Inventory', () => {
         await waitFor(() => expect(ask).toHaveBeenCalledWith('inventory/retryCostCorrection', { id: 'x1' }))
     })
 })
+
+describe('Older records in Cost corrections', () => {
+    const t = (sales, records) => ({ sales, used: 0, making: 0, loss: 0, counts: 0, moves: 0, records })
+    const rows = [
+        { key: '1', document: 'PUR-1', vendor: 'Ade', names: ['Rice'], products: 1, fromDay: '2026-03-01', at: AT, cost: 5000, all: t(300, 3) },
+        { key: '2', document: 'PUR-2', vendor: 'Bola', names: ['Oil'], products: 1, fromDay: '2026-04-01', at: AT, cost: 900, all: t(50, 1) },
+    ]
+    const answers = (admin, plan) => jest.fn(async (path) => {
+        if (path === 'inventory/olderCosts') return { ok: true, plan }
+        if (path === 'inventory/postOlderCosts') return { ok: true, mess: 'CC-000002 is being posted.' }
+        return { ok: true, runs: [], lines: [], mayRetry: admin }
+    })
+    it('posts only what was ticked, after the admin agrees', async () => {
+        const ask = answers(true, { status: 'ready', token: 'k', rows, unchanged: 0, readyAt: AT })
+        show(() => <CorrectionsTab ask={ask} linkTo={() => jest.fn()} />, {})
+        const go = await screen.findByRole('button', { name: 'Post these corrections' })
+        fireEvent.click(screen.getByRole('checkbox', { name: 'Correct PUR-2' }))
+        expect(screen.getAllByText('₦300')).toHaveLength(3)
+        fireEvent.click(go)
+        expect(ask).not.toHaveBeenCalledWith('inventory/postOlderCosts', expect.anything())
+        fireEvent.click(within(await screen.findByRole('dialog', { name: 'Post these corrections?' })).getByRole('button', { name: 'Post them' }))
+        await waitFor(() => expect(ask).toHaveBeenCalledWith('inventory/postOlderCosts', { token: 'k', leave: ['2'] }))
+    })
+    it('is not shown to anyone but an admin, or where there is nothing that old', async () => {
+        const staff = answers(false, { status: 'none', any: true, rows: [] })
+        const first = show(() => <CorrectionsTab ask={staff} linkTo={() => jest.fn()} />, {})
+        await screen.findByText('No corrections yet')
+        expect(staff).not.toHaveBeenCalledWith('inventory/olderCosts')
+        first.unmount?.()
+        const fresh = answers(true, { status: 'none', any: false, rows: [] })
+        show(() => <CorrectionsTab ask={fresh} linkTo={() => jest.fn()} />, {})
+        await waitFor(() => expect(fresh).toHaveBeenCalledWith('inventory/olderCosts'))
+        expect(screen.queryByText(/Purchases entered late before/)).toBeNull()
+    })
+})

@@ -511,6 +511,7 @@ export const TOURS = {
             ]),
             ...inTab('Cost corrections', [
                 { target: tab('Cost corrections'), title: 'Costs entered late', body: 'When a purchase, freight or a vendor invoice is entered late, the sales and production since then are corrected by themselves, each on its own day. Every correction is listed here with the records it covered. Nothing in a locked period changes.' },
+                { target: heading('Purchases entered late before 31 December 2026'), title: 'Older records', body: 'Workspace admins only.\n1. Press Check older records. Checking posts nothing.\n2. Read what each late purchase would change. Untick any you already corrected with a journal.\n3. Press Post these corrections. Each sale and production gets its difference on its own day.\n4. Locked periods are left as they are.' },
             ]),
             ...inTab('Units and settings', [
                 { target: tab('Units and settings'), title: 'Set this up first', body: 'Units and stock rules come before products.' },

@@ -173,3 +173,5 @@
 @media (max-width: 760px) {
     .ux .inv-rec-charge { grid-template-columns: minmax(0, 1fr); }
 }
+
+.ux .inv-older-post { margin-top: 16px; }
