@@ -824,7 +824,7 @@ export const TOURS = {
         steps: [
             { title: 'Landed cost', body: 'Freight, duty and clearing go on the goods they brought in, so you see what those goods really cost. Vendor invoices are checked here before they are paid.' },
             { target: button('Add landed cost'), title: 'Add landed cost', body: '1. Press Add landed cost.\n2. Choose the bill, or enter a new one.\n3. Tick the purchases it belongs to.\n4. Choose to spread it by value, quantity or weight.\n5. Press Work it out and check each share, then post it.' },
-            { title: 'Goods already sold', body: 'The share of goods already sold or used goes to the cost of those sales, on the days they were made. Open a landed cost to see where it went.' },
+            { title: 'Goods already sold', rev: 2, body: 'The share of goods already sold or used goes to the cost of those sales, on the days they were made. Open a landed cost to see where it went. If any of those days is in a locked period, the cost is refused and the message names the dates.' },
             { target: button('Record a vendor invoice'), title: 'Check a vendor invoice', body: 'Press Record a vendor invoice, choose the purchase and enter what the vendor charges. Each line is compared with the order and the receipt. One that does not match is held, and the purchase cannot be paid until an approver decides.' },
             { target: tab('Settings'), title: 'What may differ', body: 'Set how far a quantity and a price may differ before an invoice is held.' },
             guideButton,

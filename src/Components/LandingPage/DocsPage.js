@@ -789,7 +789,7 @@ const DocsPage = () => {
             </div>
             <div className="docs-step">
               <h4><span className="docs-step-number">5</span> Locked periods</h4>
-              <p>A purchase dated in a locked period is refused, as before. Freight that arrives today for goods received in a locked period can be posted today: the share that belongs to locked months is posted on the freight&apos;s own date, and each entry names the day it belongs to, so audited months stay as they were signed off. A period cannot be locked while a correction inside it has not finished.</p>
+              <p>A purchase dated in a locked period is refused. So is freight, landed cost, a vendor invoice&apos;s difference or a reversal that would change the cost of records in a locked period. The message names their dates, and nothing is posted. If none of the goods were sold or used before the period was locked, the entry goes through, because only open days change. A refused freight bill stays as an ordinary expense on its own date. A period cannot be locked while a correction inside it has not finished.</p>
             </div>
             <div className="docs-step">
               <h4><span className="docs-step-number">6</span> If one stops</h4>
