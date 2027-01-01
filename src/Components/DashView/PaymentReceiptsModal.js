@@ -8,11 +8,21 @@ import { currentDayWindow } from '../../Resources/viewWindow';
 import { receiptsForViewer } from '../../Resources/openSessionSales';
 import { localDate } from '../../Resources/paymentReceipts';
 import { loadReconciliation, totalsOf, describeVerdicts } from '../../Resources/reconciliationData';
+import { linesInWords, useShortageAccounts, useStaffDebt } from '../Shared/staffDebt';
 import { Button, Check, Empty, Field, Loading, Notice, Paged, PickMany, SlideOver, Stat, Switch } from '../Shared/ui/kit';
 import { count, money } from './dashboardFigures';
 import { ApplyFilters, useDraft } from '../Shared/ui/draft';
 import './DashView.css';
 import './PaymentReceiptsModal.css';
+
+// Debts and recoveries have no place where staff are not charged; what was
+// short does, and stays listed for the days it happened on either way.
+const reconFigures = (staffDebt, totals) => [
+  ['Received', 'received'],
+  ...(staffDebt.on ? [['Debts', 'debts'], ['Shortages', 'shortages']] : []),
+  ...(!staffDebt.on || totals?.shortfall ? [['Short, put to accounts', 'shortfall']] : []),
+  ...(staffDebt.on ? [['Recovered', 'recovered'], ['Remaining', 'remaining']] : [['Left unpaid by guests', 'debts'], ['Paid since', 'recovered']]),
+].filter(([, key]) => staffDebt.on || !['debts', 'recovered'].includes(key) || totals?.debts);
 
 // The day a row belongs to. Most rows carry a plain date; a row without a
 // readable one is kept in the list instead of stopping the whole window.
@@ -29,6 +39,8 @@ const sumOf = (rows, key) => rows.reduce((sum, row) => sum + Number(row[key] || 
 const sessionOf = (row) => row.sessionNo || row.sessionId || '';
 const holds = (typed, ...values) => !typed || values.some((value) => String(value ?? '').toLowerCase().includes(typed));
 const isOwed = (row) => row.kind === 'debt' || row.kind === 'shortage';
+// Every row that is not money taken.
+const isNotTaken = (row) => isOwed(row) || row.kind === 'shortfall';
 const nameOfPerson = (person) => person?.name || person?.fullName || [person?.firstName, person?.lastName].filter(Boolean).join(' ');
 const groupsOf = (rows) => {
   const groups = {};
@@ -89,6 +101,8 @@ const Person = ({ id, people }) => {
 // and the decision made, when one day is chosen.
 const PaymentReceiptsModal = ({ open, onClose, paymentReceipts: receiptsProp, title = 'Payment receipts', fixedRange = null, footer = null, notice = null, actions = null }) => {
   const { employees, paymentMethods, companyRecord, centralCompany, allowBacklogs, getSessionStart, getSessionEnd, fetchServer, server, company } = useContext(ContextProvider);
+  const staffDebt = useStaffDebt();
+  const shortageAccounts = useShortageAccounts(open);
   const [reconOn, setReconOn] = useState(false);
   const [recon, setRecon] = useState(null);
   const [reconState, setReconState] = useState({ loading: false, error: '' });
@@ -168,7 +182,7 @@ const PaymentReceiptsModal = ({ open, onClose, paymentReceipts: receiptsProp, ti
     if (reconDays < 1) { setRecon(null); setReconState({ loading: false, error: 'The end date is before the start date.' }); return undefined; }
     let cancelled = false;
     setReconState({ loading: true, error: '' });
-    loadReconciliation({ fetchServer, server, company, from: reconFrom, to: reconTo, getSessionStart, getSessionEnd })
+    loadReconciliation({ fetchServer, server, company, from: reconFrom, to: reconTo, getSessionStart, getSessionEnd, staffDebt: staffDebt.on, wording: (lines) => linesInWords(lines, shortageAccounts.accounts) })
       .then((result) => { if (!cancelled) { setRecon(result); setReconState({ loading: false, error: '' }); } })
       .catch((error) => { if (!cancelled) setReconState({ loading: false, error: error.message || 'Could not load the reconciliation.', retry: true }); });
     return () => { cancelled = true; };
@@ -280,7 +294,7 @@ const PaymentReceiptsModal = ({ open, onClose, paymentReceipts: receiptsProp, ti
   // not received, so they are counted apart from the money.
   const showOwed = paymentReceipts.some(isOwed);
   const total = sumOf(filteredReceipts, 'paymentAmount');
-  const owed = sumOf(filteredReceipts.filter(isOwed), 'paymentAmount');
+  const owed = sumOf(filteredReceipts.filter(isNotTaken), 'paymentAmount');
   const reconWaiting = reconOn && reconState.loading;
   const chosenCount = [filter.paypoint, filter.module, filter.handler, filter.approver, filter.receipt, filter.order, filter.session].filter((chosen) => chosen.length).length + (filter.onlyDuplicates ? 1 : 0);
 
@@ -304,9 +318,10 @@ const PaymentReceiptsModal = ({ open, onClose, paymentReceipts: receiptsProp, ti
         { name: 'Order No.', reference: 'paymentOrder' },
         { name: 'Session ID', reference: 'sessionNo' },
         { name: 'Approved By', reference: 'paymentApprover' },
+        ...(filteredReceipts.some((r) => r.sessionNote) ? [{ name: 'Why the session ended short', reference: 'sessionNote' }] : []),
       ];
       const named = (id) => { const name = nameOfPerson(people.get(String(id))); return name ? `${id} (${name})` : id; };
-      const rows = filteredReceipts.map((r) => ({ ...r, paymentPoint: pointName(r.paymentPoint), paymentHandler: named(r.paymentHandler), paymentApprover: named(r.paymentApprover), paymentOrder: r.paymentOrder ?? '', sessionNo: sessionOf(r) }));
+      const rows = filteredReceipts.map((r) => ({ ...r, paymentPoint: pointName(r.paymentPoint), paymentHandler: named(r.paymentHandler), paymentApprover: named(r.paymentApprover), paymentOrder: r.paymentOrder ?? '', sessionNo: sessionOf(r), sessionNote: r.sessionNote || '' }));
       return generateExcel(isGrouped ? groupsOf(rows) : rows, columns, companyInfo, dateRange, `${companyRecord.name} Payment Receipts Report`, printed, isGrouped);
     },
     summaryPdf: () => exportSummaryMatrixToPDF({ summary, payPointAccounts, title: 'Payment Receipts Summary by Module and Paypoint', filters: { from: filter.from, to: filter.to }, logoUrl: companyLogoUrl }),
@@ -380,7 +395,7 @@ const PaymentReceiptsModal = ({ open, onClose, paymentReceipts: receiptsProp, ti
   const forCell = (r) => (r.paymentFolio && opensFolios
     ? <Link className='pr-link' state={{ from: 'Payment receipts' }} to={`/folios?${new URLSearchParams({ folio: r.paymentFolio })}`} title='Open this folio' {...(fixedRange ? { target: '_blank', rel: 'noreferrer' } : { onClick: leaveFor })}>{r.paymentFor}</Link>
     : r.paymentFor);
-  const sessionLink = (r) => linkTo('POSSessions', sessionOf(r), Number(r.sessionId) ? localDate(Number(r.sessionId)) : dayOfRow(r.paymentDate));
+  const sessionLink = (r) => <>{linkTo('POSSessions', sessionOf(r), Number(r.sessionId) ? localDate(Number(r.sessionId)) : dayOfRow(r.paymentDate))}{r.sessionNote ? <small>{`Ended short. Note: ${r.sessionNote}`}</small> : null}</>;
   const sortBy = (key) => setSortConfig((s) => ({ key, direction: s.key === key && s.direction === 'asc' ? 'desc' : 'asc' }));
   const heading = ([key, label]) => (
     <th key={key} className={key === 'paymentAmount' ? 'is-num' : undefined} aria-sort={sortConfig.key === key ? (sortConfig.direction === 'asc' ? 'ascending' : 'descending') : undefined}>
@@ -397,7 +412,7 @@ const PaymentReceiptsModal = ({ open, onClose, paymentReceipts: receiptsProp, ti
       <td><strong>{String(r.paymentModule || '').toUpperCase()}</strong></td>
       <td data-label='Paypoint'>{pointName(r.paymentPoint)}</td>
       <td data-label='Amount' className='is-num'>{money(r.paymentAmount)}</td>
-      {owedCells(r, !!r.kind)}
+      {owedCells(r, isOwed(r))}
       <td data-label='Receipt no.'>{r.paymentReceipt}</td>
       <td data-label='Date'>{dateText(r.paymentDate)}</td>
       <td data-label='Handler'><Person id={r.paymentHandler} people={people} /></td>
@@ -466,7 +481,7 @@ const PaymentReceiptsModal = ({ open, onClose, paymentReceipts: receiptsProp, ti
         </div>
         {!fixedRange ? (
           <div className='pr-recon-switch'>
-            <Switch label='Show reconciliation' hint='Money taken, debts and shortages for these business days, as checked before the Session Manager starts.' checked={reconOn} onChange={(event) => { setReconOn(event.target.checked); if (!event.target.checked) setRecon(null); }} />
+            <Switch label='Show reconciliation' hint={staffDebt.shown ? 'Money taken, debts and shortages for these business days, as checked before the Session Manager starts.' : 'Money taken and what was short for these business days, as checked before the Session Manager starts.'} checked={reconOn} onChange={(event) => { setReconOn(event.target.checked); if (!event.target.checked) setRecon(null); }} />
           </div>
         ) : null}
       </section>
@@ -476,7 +491,7 @@ const PaymentReceiptsModal = ({ open, onClose, paymentReceipts: receiptsProp, ti
         <section className='pr-block' aria-label='Reconciliation'>
           <h3 className='ux-section'>{`Reconciliation of ${reconFrom}${reconTo !== reconFrom ? ` to ${reconTo}` : ''}`}</h3>
           <div className='ux-stats pr-stats'>
-            {[['Received', 'received'], ['Debts', 'debts'], ['Shortages', 'shortages'], ['Recovered', 'recovered'], ['Remaining', 'remaining']].map(([label, key]) => (
+            {reconFigures(staffDebt, reconTotals).map(([label, key]) => (
               <Stat key={key} label={label} value={money(reconTotals?.[key])} loading={reconWaiting || !reconTotals} />
             ))}
           </div>
@@ -495,7 +510,7 @@ const PaymentReceiptsModal = ({ open, onClose, paymentReceipts: receiptsProp, ti
           {reconWaiting ? 'Loading the reconciliation...' : (
             <>
               <strong>{money(total)}</strong> from {count(filteredReceipts.length)} {filteredReceipts.length === 1 ? 'entry' : 'entries'}
-              {owed ? `, of which ${money(owed)} is debts and shortages and ${money(total - owed)} was received` : ''}
+              {owed ? `, of which ${money(owed)} is ${staffDebt.shown ? 'debts and shortages' : 'short or unpaid'} and ${money(total - owed)} was received` : ''}
             </>
           )}
         </p>
@@ -545,7 +560,7 @@ const PaymentReceiptsModal = ({ open, onClose, paymentReceipts: receiptsProp, ti
                         <dl>
                           {[
                             ['Paypoint', pointName(r.paymentPoint)],
-                            ...(r.kind ? [['Recovered', money(r.recoveredAmount)], ['Remaining', money(r.remainingAmount)]] : []),
+                            ...(isOwed(r) ? [['Recovered', money(r.recoveredAmount)], ['Remaining', money(r.remainingAmount)]] : []),
                             ['Receipt no.', r.paymentReceipt], ['Date', dateText(r.paymentDate)],
                             ['Handler', <Person key='handler' id={r.paymentHandler} people={people} />],
                             ['For', forCell(r)], ['Order no.', orderLink(r)], ['Session ID', sessionLink(r)],

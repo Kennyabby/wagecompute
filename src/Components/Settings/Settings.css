@@ -70,6 +70,7 @@
 /* ---- Accounting Links ---- */
 .ux .settings-link-rows { padding: 8px 20px 12px; }
 .ux .settings-link-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); align-items: center; gap: 8px 16px; padding: 8px 0; }
+.ux .settings-link-row.has-remove { grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) auto; }
 .ux .settings-link-row + .settings-link-row { border-top: 1px solid var(--gray-100); }
 .ux .settings-link-row.is-wanted .ux-input { border-color: #b45309; box-shadow: 0 0 0 3px #fef3c7; }
 .ux .settings-link-row > span { font-weight: 500; overflow-wrap: anywhere; }
@@ -196,7 +197,7 @@
 }
 @media (max-width: 640px) {
     .ux .settings-link-rows { padding: 4px 16px 10px; }
-    .ux .settings-link-row { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+    .ux .settings-link-row, .ux .settings-link-row.has-remove { grid-template-columns: minmax(0, 1fr); gap: 4px; }
     .ux .ux-head .ux-btn, .ux .settings-push { flex: 1 1 auto; }
     .ux .ux-actions { width: 100%; }
     .ux table.settings-approvers td .ux-input { max-width: 60%; }

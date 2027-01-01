@@ -1,5 +1,5 @@
 import { drawFigures, drawHeading, drawSignature, DEEP, fileName, GREEN, INK, LINE, numberPages, PALE, penFor, printable, SOFT, tableLook, TINT, WHITE } from '../../utils/pdfStyle'
-import { exact, inWords, monthText, slipNumber, sumOf } from './payrollFields'
+import { deductionsOf, exact, inWords, monthText, slipNumber, sumOf } from './payrollFields'
 import { showDate } from '../Employees/employeeFields'
 
 // The payroll on paper: the schedule the managing director signs, and pay
@@ -64,7 +64,7 @@ const barcode = async (text) => {
     return canvas.toDataURL('image/png')
 }
 
-const slipPage = (doc, autoTable, write, { line, head, company, logo, photo, code, notes, fit }) => {
+const slipPage = (doc, autoTable, write, { line, staffDebt, head, company, logo, photo, code, notes, fit }) => {
     const margin = 14
     const width = doc.internal.pageSize.getWidth()
     const wide = width - margin * 2
@@ -126,7 +126,7 @@ const slipPage = (doc, autoTable, write, { line, head, company, logo, photo, cod
         return doc.lastAutoTable.finalY
     }
     const earned = table(margin, 'Earnings', [['Pay for the days worked', line.pay], ['Salary adjustment', line.adjustment], ['Bonus', line.bonus]], 'Gross pay', line.gross)
-    const taken = table(margin + column + 6, 'Deductions', [['Previous debt', line.prevDebt], ['Debt due', line.debtDue], ['Shortages', line.shortages], ['Penalties', line.penalties]], 'Total deductions', line.deductions)
+    const taken = table(margin + column + 6, 'Deductions', deductionsOf(line, staffDebt), 'Total deductions', line.deductions)
     y = Math.max(earned, taken) + 5
 
     doc.setFillColor(...GREEN)
@@ -135,7 +135,7 @@ const slipPage = (doc, autoTable, write, { line, head, company, logo, photo, cod
     write(inWords(line.net), margin + 6, y + 12.5, { size: 8, color: PALE, width: wide - 74, most: 2 })
     write(`NGN ${exact(line.net)}`, width - margin - 6, y + 12, { size: 16, bold: true, color: WHITE, align: 'right' })
     y += 24
-    if (line.net < 0) { write('More is owed than was earned. The balance goes to next month as previous debt.', margin, y, { size: 8, color: SOFT }); y += 5 }
+    if (line.net < 0) { write(`More is owed than was earned. The balance goes to next month${staffDebt ? ' as previous debt' : ''}.`, margin, y, { size: 8, color: SOFT }); y += 5 }
 
     y += 18
     const sign = (wide - 30) / 2
@@ -160,7 +160,7 @@ const slipPage = (doc, autoTable, write, { line, head, company, logo, photo, cod
  * the address of a person's picture, and onProgress(n) says how far it is.
  * Resolves false when the address question was cancelled.
  */
-export const savePaySlips = async ({ lines, company, logoUrl, notes = [], photoOf, onProgress = () => {} }) => {
+export const savePaySlips = async ({ lines, staffDebt = true, company, logoUrl, notes = [], photoOf, onProgress = () => {} }) => {
     const head = await letterhead(company, lines.length === 1 ? 'Pay Slip' : 'Pay Slips')
     if (!head) return false
     const [{ jsPDF }, { default: autoTable }, { loadPdfImage, fitImageBox }] = await tools()
@@ -174,7 +174,7 @@ export const savePaySlips = async ({ lines, company, logoUrl, notes = [], photoO
         // One at a time, so a long run does not ask for every photo at once.
         // eslint-disable-next-line no-await-in-loop
         const [photo, code] = await Promise.all([loadPdfImage(photoOf(line)), barcode(slipNumber(line)).catch(() => null)])
-        slipPage(doc, autoTable, write, { line, head, company, logo, photo, code, notes, fit: fitImageBox })
+        slipPage(doc, autoTable, write, { line, staffDebt, head, company, logo, photo, code, notes, fit: fitImageBox })
     }
     doc.save(`${fileName(lines.length === 1 ? `Pay slip ${lines[0].name || lines[0].id} ${monthText(lines[0])}` : `Pay slips ${monthText(lines[0])}`)}.pdf`)
     return true

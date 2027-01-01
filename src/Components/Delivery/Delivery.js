@@ -48,7 +48,7 @@ const Delivery = () => {
         setAlert, setAlertState, setAlertTimeout, settings, deliveryWrhAccess, employees,
         profiles, fetchProfiles, getProductsWithStock,
         products, setProducts, getProducts, getEmployeeName,
-        fetchTables, tables, setTables, fetchSessions, fetchAllSessions, posOrders, getPosOrders,
+        fetchTables, tables, tablesRead, setTables, fetchSessions, fetchAllSessions, posOrders, getPosOrders,
         getSessionEnd, getSessionStart, allSessions, setAllSessions, isLive, setIsLive, liveErrorMessages, setLiveErrorMessages,
         deliverySessions, allDeliverySessions, setAllDeliverySessions, setDeliverySessions,
         mergeAndPersistOrders, mergeAndPersistSessions, fetchSessionsByRange, fetchOrdersByRange,
@@ -348,7 +348,7 @@ const Delivery = () => {
     }, [deliverySessions, company, companyRecord?.emailid])
 
     useEffect(() => {
-        if (tables?.length && sessions !== null && companyRecord?.emailid) {
+        if ((tables?.length || tablesRead) && sessions !== null && companyRecord?.emailid) {
             if (sessions.length) {
                 setIsLive(true)
                 setLoadSession(false)
@@ -362,7 +362,7 @@ const Delivery = () => {
         // UpdateSessionState is remade on every render, so listing it would rerun
         // this each render. The listed values are the real triggers.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [tables, sessions, companyRecord, setIsLive])
+    }, [tables, tablesRead, sessions, companyRecord, setIsLive])
 
     const refreshDeliveryTables = async () => {
         const cmp_val = window.localStorage.getItem('sessn-cmp')

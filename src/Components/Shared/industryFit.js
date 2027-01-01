@@ -25,9 +25,12 @@ const NEEDS = {
     'config:posSettings': ['pos'],
     'config:posReconciliation': ['pos'],
     'config:offlineSyncLock': ['pos', 'delivery'],
+    'link:shortages': ['pos', 'accommodations', 'delivery', 'delivery-runs', 'forecourt'],
     // Sales
     'sales:rentals': LETS_SPACE,
     'sales:recovery': ['pos', 'accommodations'],
+    // Where something can be short and charged to a person.
+    staffDebt: ['pos', 'accommodations', 'delivery', 'delivery-runs', 'forecourt'],
     // Dashboard
     'dash:pos': ['pos'],
     'dash:delivery': ['delivery'],

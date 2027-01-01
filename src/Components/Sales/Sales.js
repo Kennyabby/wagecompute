@@ -6,6 +6,7 @@ import { useState, useEffect, useContext, useRef, useMemo } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom';
 import useOpenApproval from '../../Resources/useOpenApproval'
 import { glMissingText, glRecordId } from '../../Resources/glLink'
+import { ShortageAccounts, linesInWords, nameOfAccount, useShortageAccounts, useStaffDebt } from '../Shared/staffDebt'
 import { fitsIndustry } from '../Shared/industryFit'
 import WaitingApprovals from '../Shared/ui/WaitingApprovals'
 import ContextProvider from '../../Resources/ContextProvider'
@@ -31,8 +32,8 @@ import SheetExport from '../Shared/lists/SheetExport'
 import SalesDocuments, { SalesPartnerReports } from './SalesDocuments'
 import { twoDp } from '../../Resources/twoDp';
 import {
-    FIRST_SORT, RECOVERY_COLUMNS, RENT_COLUMNS, SALE_COLUMNS, STATES,
-    countOf, inDates, inOrder, keyOf, matches, money, personLabel, cents, productsRefOf, recoveryFlags, round2, recoveryRow, rentRow, requestState, saleFigures, saleRow, today,
+    FIRST_SORT, RECOVERY_COLUMNS, RENT_COLUMNS, saleColumns, STATES,
+    countOf, inDates, inOrder, keyOf, matches, money, movedOf, personLabel, cents, productsRefOf, recoveryFlags, round2, recoveryRow, rentRow, requestState, saleFigures, saleRow, today,
 } from './salesFields'
 import './SalesPage.css'
 
@@ -71,6 +72,13 @@ const Sales = () => {
     // credited only with kitchen items they delivered themselves. The kitchen
     // share of a mixed order used to go to both, which overstated the day's
     // sales by that share (2026-10-25 at one workspace: 55,400).
+    const staffDebt = useStaffDebt()
+    const shortageAccounts = useShortageAccounts(!staffDebt.on)
+    const shortSessionLine = (session, points) => ({
+        isSession: true, employeeId: session.employee_id, totalSales: 0, cashSales: 0, bankSales: 0, debt: 0, unAccountedSales: 0, inventoryShortageDue: 0,
+        shortage: '', debtRecovered: '', salesPoint: points.includes(session.wrh) ? session.wrh : points[0], salesSessions: [session.i_d ?? session.start], deliverySessions: [],
+        ...structuredClone(salesUnits),
+    })
     const deliveredByAnother = (sessionOrder, employeeId, wh) => (
         wh === 'kitchen' && !!sessionOrder?.lastDeliveredBy && sessionOrder.lastDeliveredBy !== employeeId
     )
@@ -977,6 +985,7 @@ const Sales = () => {
                             debt: 0,
                             unAccountedSales: 0,
                             inventoryShortageDue: 0,
+                            shortfall: 0,
                             allPayPoints,
                             postingDates: []
                         }
@@ -1008,7 +1017,7 @@ const Sales = () => {
                                 if ((sessionOrder.lastDeliveredBy === employeeId || sessionOrder.handlerId === employeeId)
                                     && session.type === 'sales' && session.end && !['cancelled'].includes(sessionOrder.status)
                                     && (
-                                        session.totalSalesAmount || session.debtDue ||
+                                        session.totalSalesAmount || session.debtDue || session.shortfall ||
                                         session.unAccountedSales || sessionOrder.status === 'completed' || session.totalPendingSales
                                     ) 
                                     && getSessionEnd(session.start) === getSessionEnd(salesEndDate)
@@ -1126,6 +1135,7 @@ const Sales = () => {
                                             // A session closed outside the POS end-of-session screen may not carry
                                             // these, and NaN here saved the line's debt as null.
                                             totalWrhTransactions[wh].debt += Number(debtDue || 0)
+                                            totalWrhTransactions[wh].shortfall += Number(session.shortfall || 0)
                                             totalWrhTransactions[wh].unAccountedSales += Number(unAccountedSales || 0)
                                             totalWrhTransactions[wh].totalSales += Number(unAccountedSales || 0)
                                         }
@@ -1138,7 +1148,7 @@ const Sales = () => {
                         // console.log(wrhSessionOrders.length, wh, totalWrhTransactions[wh].totalSales)
                         const sessionDebtAmount = Number(totalWrhTransactions[wh].debt || 0)
                         const sessionUnaccountedAmount = Number(totalWrhTransactions[wh].unAccountedSales || 0)
-                        if (wrhSessionOrders.length && (totalWrhTransactions[wh].totalSales || sessionDebtAmount || sessionUnaccountedAmount)) {
+                        if (wrhSessionOrders.length && (totalWrhTransactions[wh].totalSales || sessionDebtAmount || sessionUnaccountedAmount || totalWrhTransactions[wh].shortfall)) {
                             const salesUnits1 = { ...salesUnits }
                             salesUnits1[wh] = Object.fromEntries(Object.entries(totalWrhTransactions[wh].allPayPoints || {}).map(([point, amount]) => [point, typeof amount === 'number' ? round2(amount) : amount]))
                             saleRecord.employeeId = employeeId
@@ -1146,6 +1156,7 @@ const Sales = () => {
                             saleRecord.cashSales = round2(totalWrhTransactions[wh].cashSales)
                             saleRecord.bankSales = round2(totalWrhTransactions[wh].bankSales)
                             saleRecord.debt = round2(totalWrhTransactions[wh].debt)
+                            if (totalWrhTransactions[wh].shortfall) saleRecord.shortfall = round2(totalWrhTransactions[wh].shortfall)
                             saleRecord.unAccountedSales = round2(totalWrhTransactions[wh].unAccountedSales)
                             saleRecord.inventoryShortageDue = round2(totalWrhTransactions[wh].inventoryShortageDue)
                             saleRecord.shortage = ''
@@ -1167,10 +1178,18 @@ const Sales = () => {
                 const sessionKey = session.i_d ?? session.start
                 const debtDue = Number(session.debtDue || 0)
                 const unAccountedSales = Number(session.unAccountedSales || 0)
-                if (debtCounted.has(sessionKey) || (!debtDue && !unAccountedSales)) return
-                const row = sessionSalesRecord.find((record) => (record.salesSessions || []).includes(session.i_d))
+                const shortfall = Number(session.shortfall || 0)
+                if (debtCounted.has(sessionKey) || (!debtDue && !unAccountedSales && !shortfall)) return
+                let row = sessionSalesRecord.find((record) => (record.salesSessions || []).includes(session.i_d))
+                // Short with nothing sold: no line lists the session, and the
+                // shortage still has to reach the ledger.
+                if (!row && shortfall && session.end) {
+                    row = shortSessionLine(session, wrhPoints)
+                    sessionSalesRecord.push(row)
+                }
                 if (!row) return
                 debtCounted.add(sessionKey)
+                if (shortfall) row.shortfall = round2(Number(row.shortfall || 0) + shortfall)
                 row.debt = round2(Number(row.debt || 0) + debtDue)
                 row.unAccountedSales = round2(Number(row.unAccountedSales || 0) + unAccountedSales)
                 row.totalSales = round2(Number(row.totalSales || 0) + unAccountedSales)
@@ -1408,6 +1427,7 @@ const Sales = () => {
                             debt: 0,
                             unAccountedSales: 0,
                             inventoryShortageDue: 0,
+                            shortfall: 0,
                             allPayPoints,
                             postingDates: []
                         }
@@ -1431,7 +1451,7 @@ const Sales = () => {
                                 if ((sessionOrder.lastDeliveredBy === employeeId || sessionOrder.handlerId === employeeId)
                                     && session.type === 'sales' && session.end && !['cancelled'].includes(sessionOrder.status)
                                     && (
-                                        session.totalSalesAmount || session.debtDue ||
+                                        session.totalSalesAmount || session.debtDue || session.shortfall ||
                                         session.unAccountedSales || sessionOrder.status === 'completed' || session.totalPendingSales
                                     ) 
                                     && getSessionEnd(session.start) === sessionEndTime
@@ -1549,6 +1569,7 @@ const Sales = () => {
                                             // A session closed outside the POS end-of-session screen may not carry
                                             // these, and NaN here saved the line's debt as null.
                                             totalWrhTransactions[wh].debt += Number(debtDue || 0)
+                                            totalWrhTransactions[wh].shortfall += Number(session.shortfall || 0)
                                             totalWrhTransactions[wh].unAccountedSales += Number(unAccountedSales || 0)
                                             totalWrhTransactions[wh].totalSales += Number(unAccountedSales || 0)
                                         }
@@ -1561,7 +1582,7 @@ const Sales = () => {
                         // console.log('converging info:', wrhSessionOrders.length, wh, totalWrhTransactions[wh].totalSales)
                         const sessionDebtAmount = Number(totalWrhTransactions[wh].debt || 0)
                         const sessionUnaccountedAmount = Number(totalWrhTransactions[wh].unAccountedSales || 0)
-                        if (wrhSessionOrders.length && (totalWrhTransactions[wh].totalSales || sessionDebtAmount || sessionUnaccountedAmount)) {
+                        if (wrhSessionOrders.length && (totalWrhTransactions[wh].totalSales || sessionDebtAmount || sessionUnaccountedAmount || totalWrhTransactions[wh].shortfall)) {
                             const salesUnits1 = { ...salesUnits }
                             salesUnits1[wh] = Object.fromEntries(Object.entries(totalWrhTransactions[wh].allPayPoints || {}).map(([point, amount]) => [point, typeof amount === 'number' ? round2(amount) : amount]))
                             saleRecord.employeeId = employeeId
@@ -1569,6 +1590,7 @@ const Sales = () => {
                             saleRecord.cashSales = round2(totalWrhTransactions[wh].cashSales)
                             saleRecord.bankSales = round2(totalWrhTransactions[wh].bankSales)
                             saleRecord.debt = round2(totalWrhTransactions[wh].debt)
+                            if (totalWrhTransactions[wh].shortfall) saleRecord.shortfall = round2(totalWrhTransactions[wh].shortfall)
                             saleRecord.unAccountedSales = round2(totalWrhTransactions[wh].unAccountedSales)
                             saleRecord.inventoryShortageDue = round2(totalWrhTransactions[wh].inventoryShortageDue)
                             saleRecord.shortage = ''
@@ -1590,10 +1612,18 @@ const Sales = () => {
                 const sessionKey = session.i_d ?? session.start
                 const debtDue = Number(session.debtDue || 0)
                 const unAccountedSales = Number(session.unAccountedSales || 0)
-                if (debtCounted.has(sessionKey) || (!debtDue && !unAccountedSales)) return
-                const row = sessionSalesRecord.find((record) => (record.salesSessions || []).includes(session.i_d))
+                const shortfall = Number(session.shortfall || 0)
+                if (debtCounted.has(sessionKey) || (!debtDue && !unAccountedSales && !shortfall)) return
+                let row = sessionSalesRecord.find((record) => (record.salesSessions || []).includes(session.i_d))
+                // Short with nothing sold: no line lists the session, and the
+                // shortage still has to reach the ledger.
+                if (!row && shortfall && session.end) {
+                    row = shortSessionLine(session, wrhPoints)
+                    sessionSalesRecord.push(row)
+                }
                 if (!row) return
                 debtCounted.add(sessionKey)
+                if (shortfall) row.shortfall = round2(Number(row.shortfall || 0) + shortfall)
                 row.debt = round2(Number(row.debt || 0) + debtDue)
                 row.unAccountedSales = round2(Number(row.unAccountedSales || 0) + unAccountedSales)
                 row.totalSales = round2(Number(row.totalSales || 0) + unAccountedSales)
@@ -2538,7 +2568,7 @@ const Sales = () => {
                     }
                 }
             })
-            const totalSalesAmount = Number(totalCashSales) + Number(totalBankSales) + Number(totalDebt) + Number(totalShortage) - accommodationAmount - sessionSalesAmount
+            const totalSalesAmount = Number(totalCashSales) + Number(totalBankSales) + Number(totalDebt) + Number(totalShortage) + movedOf(record) - accommodationAmount - sessionSalesAmount
             // console.log(totalSalesAmount, totalAmount)                
             if (Math.round(totalSalesAmount) === totalAmount) {
                 executeProductsPost(validEntries, entriesLength, timestamp)
@@ -3162,6 +3192,7 @@ const Sales = () => {
                                             const empDebtDoc = {}
                                             empDebtDoc.postingDate = sale.postingDate
                                             empDebtDoc.transferedFrom = 'Sales Debt'
+                                            empDebtDoc.note = (record.shortNotes || []).map((entry) => entry.note).join('; ')
                                             empDebtDoc.debt = Number(record.debt)
                                             empDebtDoc.debtRecovered = record.debtRecovered ? Number(record.debtRecovered) : 0
                                             empDebtDoc.debtOutstanding = Number(record.debt) - (record.debtRecovered ? Number(record.debtRecovered) : 0)
@@ -3576,7 +3607,9 @@ const Sales = () => {
     // A tab outside the industry stays while it holds records, so nothing
     // posted before is out of reach.
     const fit = fitsIndustry(centralCompany, enabledModules)
-    const tabKeys = ['sales', ...(fit.part('sales:rentals') || rentals?.length || salesOpts === 'rentals' ? ['rentals'] : []), ...(fit.part('sales:recovery') || sales?.length || salesOpts === 'recovery' ? ['recovery'] : []), ...(mayDocs ? ['documents'] : []), 'reports']
+    // Days with a debt on them, in a workspace whose industry has no till.
+    const recoveryKept = (sales || []).some((sale) => Number(sale.totalDebt || 0) + Number(sale.totalShortage || 0) > 0)
+    const tabKeys = ['sales', ...(fit.part('sales:rentals') || rentals?.length || salesOpts === 'rentals' ? ['rentals'] : []), ...(staffDebt.on && (staffDebt.shown || recoveryKept || salesOpts === 'recovery') ? ['recovery'] : []), ...(mayDocs ? ['documents'] : []), 'reports']
     const changeView = (key) => {
         setView(key)
         if (['sales', 'rentals', 'recovery'].includes(key) && key !== salesOpts) {
@@ -3603,7 +3636,7 @@ const Sales = () => {
     useEffect(() => {
         if (!tabKeys.includes(view)) setView('sales')
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [mayDocs, view])
+    }, [mayDocs, view, staffDebt.on])
 
     // A record chosen anywhere (the list, a notification, a General Ledger
     // link) opens its panel. The printable reports stand over the page, so
@@ -3682,7 +3715,7 @@ const Sales = () => {
         .filter((request) => inDates(request.recoveryDate || request.postingDate, saleFrom, saleTo))
         .map((request) => recoveryRow(request, { employees, reasons: recoveryReasons }))
     const rowsOf = { sales: saleRows, rentals: rentRows, recovery: recoveryRows }
-    const columnsOf = { sales: SALE_COLUMNS, rentals: RENT_COLUMNS, recovery: RECOVERY_COLUMNS }
+    const columnsOf = { sales: saleColumns(staffDebt.on, saleRows), rentals: RENT_COLUMNS, recovery: RECOVERY_COLUMNS }
     const listing = ['sales', 'rentals', 'recovery'].includes(view)
     const sort = sorts[view] || FIRST_SORT
     const setSort = (next) => setSorts((was) => ({ ...was, [view]: next }))
@@ -3720,7 +3753,7 @@ const Sales = () => {
             return (
                 <span className='sx-flags'>
                     <Tag tone={row.tone}>{value}</Tag>
-                    {row.verified ? <Tag tone='good'>{row.request ? 'Sales checked' : 'Debt products checked'}</Tag> : null}
+                    {row.verified ? <Tag tone='good'>{row.request ? 'Sales checked' : staffDebt.on ? 'Debt products checked' : 'Products checked'}</Tag> : null}
                     {view === 'recovery' && row.flagged && isApprover ? <Tag tone='bad'>Receipt used before</Tag> : null}
                 </span>
             )
@@ -3844,7 +3877,7 @@ const Sales = () => {
         } else if (ct) {
             setAlertState('info')
             setActionMessage('Accept')
-            setAlert('Positive Diffrence(s) Detected. Would you like to accept these diffrences as Debt?')
+            setAlert(staffDebt.on ? 'Positive Diffrence(s) Detected. Would you like to accept these diffrences as Debt?' : 'Some lines were not fully paid. Accept, and what is missing goes to the shortage account on each line, or stays on the booking for a stay.')
             setAlertTimeout(15000)
         }
     }
@@ -3951,8 +3984,34 @@ const Sales = () => {
         </div>
     )
 
+    // What the line was short by. With staff debt off nobody is charged for it:
+    // it goes to an account, or stays with the guest for a stay.
+    const owedFields = ({ field, index, typed, locked }) => {
+        const short = Number(field.shortfall || 0)
+        const guest = Number(field.guestOwes || 0) || (!staffDebt.on && field.isAccommodation ? Number(field.debt || 0) : 0)
+        const setAccount = (lines) => setFields((all) => all.map((one) => (one === field ? { ...one, shortfallAccount: lines[0]?.accountCode || '' } : one)))
+        return (
+            <>
+                {!staffDebt.on && typed && !isView ? (
+                    <>
+                        <Field label='Not paid' hint={!field.salesPoint ? 'Choose the sales point first.' : 'Sales on this line nobody paid for.'}>
+                            <input name='debt' type='number' value={cents(field.debt)} disabled={locked || !field.salesPoint} onChange={(e) => handleFieldChange({ index, e })} />
+                        </Field>
+                        {Number(field.debt || 0) > 0 ? <ShortageAccounts total={Number(field.debt)} lines={[{ accountCode: field.shortfallAccount || shortageAccounts.defaultAccount || '', amount: Number(field.debt) }]} onChange={setAccount} accounts={shortageAccounts.accounts} single label='Put it to' /> : null}
+                    </>
+                ) : null}
+                {short > 0 ? (
+                    <Field label='Short, put to accounts' hint={field.shortfallLines?.length ? linesInWords(field.shortfallLines, shortageAccounts.accounts) : 'Goes to the account chosen when the session ended, or to the default account.'}>
+                        <input type='number' value={cents(short)} disabled readOnly />
+                    </Field>
+                ) : null}
+                {guest > 0 ? <Field label='Left unpaid by the guest' hint='Stays on the booking.'><input type='number' value={cents(guest)} disabled readOnly /></Field> : null}
+            </>
+        )
+    }
+
     const recordCards = () => [...accommodationRecords, ...sessionSalesRecords, ...(isView ? [] : kitchenRecords), ...fields].map((field, index) => {
-        let netTotal = Number(field.cashSales) + Number(field.bankSales) + Number(field.debt) + Number(field.shortage)
+        let netTotal = Number(field.cashSales) + Number(field.bankSales) + Number(field.debt) + Number(field.shortage) + movedOf([field])
         if (field.isSession) {
             if (field.debtAccepted) netTotal -= (Number(field.debt) - Number(field.unAccountedSales || 0))
             else if (curSale === null) netTotal -= Number(field.debt)
@@ -3984,15 +4043,17 @@ const Sales = () => {
                             {Object.keys(salesUnits).filter((unit) => unit).map((saleUnit) => <option key={saleUnit} value={saleUnit}>{saleUnit.toUpperCase()}</option>)}
                         </select>
                     </Field>
-                    <Field label='Debt' hint={!field.salesPoint && typed && !isView ? 'Choose the sales point first.' : undefined}>
+                    {owedFields({ field, index, typed, locked })}
+                    {staffDebt.on ? <Field label='Debt' hint={!field.salesPoint && typed && !isView ? 'Choose the sales point first.' : undefined}>
                         <input name='debt' type='number' value={cents(field.debt)} disabled={locked || !field.salesPoint} onChange={(e) => handleFieldChange({ index, e })} />
-                    </Field>
-                    <Field label='Shortage'><input name='shortage' type='number' value={cents(field.shortage)} disabled={locked} onChange={(e) => handleFieldChange({ index, e })} /></Field>
+                    </Field> : null}
+                    {staffDebt.on ? <Field label='Shortage'><input name='shortage' type='number' value={cents(field.shortage)} disabled={locked} onChange={(e) => handleFieldChange({ index, e })} /></Field> : null}
                     {![0, undefined, null].includes(field.unAccountedSales) ? (
                         <Field label='Not accounted for'><input name='unAccountedSales' type='number' value={cents(field.unAccountedSales)} disabled={locked} onChange={(e) => handleFieldChange({ index, e })} /></Field>
                     ) : null}
-                    <Field label='Debt recovered'><input name='debtRecovered' type='number' value={cents(field.debtRecovered)} disabled readOnly /></Field>
+                    {staffDebt.on ? <Field label='Debt recovered'><input name='debtRecovered' type='number' value={cents(field.debtRecovered)} disabled readOnly /></Field> : null}
                 </div>
+                {(field.shortNotes || []).map((entry) => <p key={entry.start} className='ux-note'>{`Ended short${entry.by ? ` by ${who(entry.by)}` : ''}: ${entry.note}`}</p>)}
                 {Array.isArray(field.adjustments) && field.adjustments.length ? (
                     <div className='sx-history'>
                         <p className='ux-note sx-note'>A session on this line was corrected after the day was posted. The figures above include these changes, and each one has its own ledger entry.</p>
@@ -4000,7 +4061,7 @@ const Sales = () => {
                             {field.adjustments.map((adjustment) => (
                                 <li key={adjustment.key}>
                                     <span>{adjustment.postingDate}</span>
-                                    <strong>{`Debt ${Number(adjustment.debt) >= 0 ? '+' : '-'}${naira(Math.abs(Number(adjustment.debt || 0)))}`}</strong>
+                                    <strong>{adjustment.shortfallLines?.length ? `Short, by account: ${adjustment.shortfallLines.map((line) => `${nameOfAccount(shortageAccounts.accounts, line.accountCode)} ${Number(line.amount) >= 0 ? '+' : '-'}${naira(Math.abs(Number(line.amount)))}`).join(', ')}` : `Debt ${Number(adjustment.debt) >= 0 ? '+' : '-'}${naira(Math.abs(Number(adjustment.debt || 0)))}`}</strong>
                                     <span>{[
                                         Number(adjustment.unAccountedSales) ? `Not accounted for ${Number(adjustment.unAccountedSales) > 0 ? '+' : '-'}${naira(Math.abs(Number(adjustment.unAccountedSales)))}` : '',
                                         adjustment.by ? `by ${who(adjustment.by)}` : '',
@@ -4012,7 +4073,7 @@ const Sales = () => {
                         </ul>
                     </div>
                 ) : null}
-                {field.recoverdList !== undefined ? (
+                {staffDebt.on && field.recoverdList !== undefined ? (
                     <div className='sx-history'>
                         <Button small onClick={() => {
                             setFields((all) => all.map((one, ind) => {
@@ -4087,8 +4148,10 @@ const Sales = () => {
                     <div className='ux-stats sx-stats'>
                         <Stat label='Total sales' value={naira(figures.total)} />
                         <Stat label='Bank and cash' value={naira(figures.bank + figures.cash)} note={`Bank ${naira(figures.bank)}, cash ${naira(figures.cash)}`} />
-                        <Stat label='Debts' value={naira(figures.debts)} tone={figures.debts > 0 ? 'warn' : ''} note={`Recovered ${naira(figures.recovered)}`} />
-                        {figures.shortage > 0 ? <Stat label='Inventory shortage' value={naira(figures.shortage)} tone='warn' note='Recover it from Debt recovery' /> : null}
+                        {staffDebt.on ? <Stat label='Debts' value={naira(figures.debts)} tone={figures.debts > 0 ? 'warn' : ''} note={`Recovered ${naira(figures.recovered)}`} /> : null}
+                        {figures.short > 0 ? <Stat label='Short, put to accounts' value={naira(figures.short)} /> : null}
+                        {figures.guestOwes > 0 ? <Stat label='Left unpaid by guests' value={naira(figures.guestOwes)} note='Stays on the booking' /> : null}
+                        {staffDebt.on && figures.shortage > 0 ? <Stat label='Inventory shortage' value={naira(figures.shortage)} tone='warn' note='Recover it from Debt recovery' /> : null}
                     </div>
                 ) : null}
                 <div className='sx-buttons'>
@@ -4099,7 +4162,7 @@ const Sales = () => {
                     {curSale && curSale.autoPosted && productsRefOf(curSale) === 'auto-generated'
                         ? <Button variant={productRequest?.approved ? 'primary' : 'secondary'} onClick={() => { setProductAdd(true); setIsProductView(false) }}>{productRequest ? (productRequest.approved ? 'Post the approved products' : 'Open the products request') : 'Add the products sold'}</Button> : null}
                     {curSale && productRequest ? <Tag tone={STATES[requestState(productRequest)].tone}>{`Products: ${STATES[requestState(productRequest)].label.toLowerCase()}`}</Tag> : null}
-                    {curSale && productRequest?.approvers?.length ? <Tag tone='good'>Debt products checked</Tag> : null}
+                    {curSale && productRequest?.approvers?.length ? <Tag tone='good'>{staffDebt.on ? 'Debt products checked' : 'Products checked'}</Tag> : null}
                     {curApproval?.approvers?.length ? <Tag tone='good'>Sales checked</Tag> : null}
                     {curSale && curSale._id && mayReverse ? <Button variant='danger' onClick={() => setAsking({ kind: 'reverse', item: curSale })}>Reverse sales day</Button> : null}
                     {curApproval && mayRemoveRequest ? <Button variant='danger' onClick={() => setAsking({ kind: 'request', item: curApproval, section: 'postsales' })}>Delete request</Button> : null}
@@ -4123,7 +4186,7 @@ const Sales = () => {
                             <Field label='Total sales, kitchen left out'>
                                 <input name='totalSales' type='number' value={twoDp(addTotalSales)} onChange={(e) => setAddTotalSales(e.target.value)} />
                             </Field>
-                            <div className='sx-inline'><Check label='For sales debt' name='isDebtSales' checked={isDebtSales} onChange={(e) => setIsDebtSales(e.target.checked)} /></div>
+                            {staffDebt.on ? <div className='sx-inline'><Check label='For sales debt' name='isDebtSales' checked={isDebtSales} onChange={(e) => setIsDebtSales(e.target.checked)} /></div> : null}
                         </div>
                         <Button
                             disabled={!(addEmployeeId && addTotalSales && addKitchenEmployeeId)}
@@ -4425,7 +4488,7 @@ const Sales = () => {
                     ? <Button variant='primary' disabled={!(saleFrom && saleTo) || applying} onClick={() => { calculateReportSales(); if (saleTo && saleFrom) setShowReport(true) }}><IoDocumentTextOutline /> Print sales report</Button>
                     : <p className='ux-note'>Printing sales reports needs the export sales report permission. Ask a workspace admin.</p>}
             </Card>
-            <Card title='Debt report' description='What each employee owed and paid back in a month, or one employee in detail.'>
+            {staffDebt.on && tabKeys.includes('recovery') ? <Card title='Debt report' description='What each employee owed and paid back in a month, or one employee in detail.'>
                 <div className='sx-fields'>
                     <Field label='Employee'>
                         <select value={debtAsk.employeeId} onChange={(e) => setDebtAsk((was) => ({ ...was, employeeId: e.target.value }))}>
@@ -4447,7 +4510,7 @@ const Sales = () => {
                 {mayReport
                     ? <Button variant='primary' onClick={() => setShowDebtReport(true)}><IoDocumentTextOutline /> Print debt report</Button>
                     : <p className='ux-note'>Printing debt reports needs the export sales report permission. Ask a workspace admin.</p>}
-            </Card>
+            </Card> : null}
             {mayDocs ? <SalesPartnerReports onOpenRef={(number) => { setDocAsk(number); changeView('documents') }} /> : null}
         </div>
     )
@@ -4500,7 +4563,7 @@ const Sales = () => {
         <div className='ux-stats'>
             <Stat label='Sales in these dates' value={naira(sum(posted, 'total'))} note={countOf(posted.length, 'sales day', 'sales days')} />
             <Stat label='Bank and cash' value={naira(sum(posted, 'bank') + sum(posted, 'cash'))} note={`Bank ${naira(sum(posted, 'bank'))}, cash ${naira(sum(posted, 'cash'))}`} />
-            <Stat label='Debts still owed' value={naira(sum(posted, 'debts'))} tone={sum(posted, 'debts') > 0 ? 'warn' : ''} note={`Recovered ${naira(sum(posted, 'recovered'))}`} onOpen={recoveryVal || admin ? () => changeView('recovery') : undefined} openLabel='Go to debt recovery' />
+            {staffDebt.on && (staffDebt.shown || sum(posted, 'debts') > 0) ? <Stat label='Debts still owed' value={naira(sum(posted, 'debts'))} tone={sum(posted, 'debts') > 0 ? 'warn' : ''} note={`Recovered ${naira(sum(posted, 'recovered'))}`} onOpen={recoveryVal || admin ? () => changeView('recovery') : undefined} openLabel='Go to debt recovery' /> : null}
             <Stat label='Requests' value={countOf(waitingIn.sales, 'waiting', 'waiting')} tone={waitingIn.sales ? 'warn' : ''} note={approvedIn.sales ? `${approvedIn.sales} approved, not yet posted` : 'Sales and products for approval'} onOpen={waitingIn.sales || approvedIn.sales ? () => { setStateFilter(waitingIn.sales ? 'waiting' : 'approved'); setFiltersOpen(true) } : undefined} openLabel='Show the requests' />
         </div>
     ) : view === 'rentals' ? (
@@ -4575,14 +4638,14 @@ const Sales = () => {
                     { key: 'sales', sections: ['postsales'], one: 'sales day', many: 'sales days', open: 'Open the next sales day' },
                     { key: 'products', sections: ['addsalesproduct'], one: 'product added to a posted day', many: 'products added to posted days', open: 'Open the next added product' },
                     { key: 'rentals', sections: ['postrentals'], one: 'rental', many: 'rentals', open: 'Open the next rental' },
-                    { key: 'recovery', sections: ['postrecovery'], one: 'debt recovery', many: 'debt recoveries', open: 'Open the next recovery' },
+                    ...(staffDebt.on ? [{ key: 'recovery', sections: ['postrecovery'], one: 'debt recovery', many: 'debt recoveries', open: 'Open the next recovery' }] : []),
                 ]}
             />
             <div className='sx-dates-panel'>
                 <ApprovalDatesPanel sections={[
                     { label: 'Sales', pending: salesApprovals, approved: salesApproved },
                     { label: 'Rentals', pending: rentalsApprovals, approved: rentalsApproved },
-                    { label: 'Debt Recovery', pending: recoveryApprovals, approved: recoveryApproved },
+                    ...(staffDebt.on ? [{ label: 'Debt Recovery', pending: recoveryApprovals, approved: recoveryApproved }] : []),
                 ]} />
             </div>
 
@@ -4623,7 +4686,7 @@ const Sales = () => {
                             <summary>{`Reversed sales days in these dates (${reversedShown.length})`}</summary>
                             <div className='ux-table-room'>
                                 <table className='ux-table'>
-                                    <thead><tr><th>Sales day</th><th>Document</th><th>Reversed</th><th>By</th><th>Why</th><th className='is-number'>Debt it held</th></tr></thead>
+                                    <thead><tr><th>Sales day</th><th>Document</th><th>Reversed</th><th>By</th><th>Why</th>{staffDebt.on ? <th className='is-number'>Debt it held</th> : null}</tr></thead>
                                     <tbody>{reversedShown.map((sale) => (
                                         <tr key={String(sale._id || sale.createdAt)}>
                                             <td data-label='Sales day'>{getDate(sale.postingDate)}</td>
@@ -4631,7 +4694,7 @@ const Sales = () => {
                                             <td data-label='Reversed'>{sale.reversed?.at ? new Date(sale.reversed.at).toLocaleString() : '-'}</td>
                                             <td data-label='By'>{sale.reversed?.by ? who(sale.reversed.by) : '-'}</td>
                                             <td data-label='Why'>{sale.reversed?.reason || '-'}</td>
-                                            <td data-label='Debt it held' className='is-number'>{naira(sale.reversedTotals?.totalDebt || 0)}</td>
+                                            {staffDebt.on ? <td data-label='Debt it held' className='is-number'>{naira(sale.reversedTotals?.totalDebt || 0)}</td> : null}
                                         </tr>
                                     ))}</tbody>
                                 </table>
@@ -4947,7 +5010,7 @@ const AddProduct = ({
                     }
                 }
             })
-            let saleAmount = Number(totalCashSales) + Number(totalBankSales) + Number(totalDebt) + Number(totalShortage) - accommodationAmount - sessionSalesAmount
+            let saleAmount = Number(totalCashSales) + Number(totalBankSales) + Number(totalDebt) + Number(totalShortage) + movedOf(record) - accommodationAmount - sessionSalesAmount
             if (curSale.salesSessions && isProductView) {
                 saleAmount += Number(sessionSalesAmount)
             }

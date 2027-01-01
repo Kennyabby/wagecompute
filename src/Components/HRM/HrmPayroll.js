@@ -7,6 +7,7 @@ import { downloadTemplate, readListFile } from '../Shared/lists/listSheets'
 import { asSheet } from './HrmAttendance'
 import { AllPayslips, BasicHistory, PensionReport, RunPayslips, readsPension } from './HrmPayslips'
 import { Person, askedView, countOf, hasRole, holds, naira, showDay } from './hrmShared'
+import { useStaffDebt } from '../Shared/staffDebt'
 
 // HRM payroll (plan 7.6, appendix R and W). Every figure on a line is worked
 // out by the server (UserModule/HRM/hrmPayroll.js); this page sends only what
@@ -31,6 +32,7 @@ const fromServer = async (promise) => {
 // ---------- one line ----------
 
 const LineEditor = ({ ask, say, line, inputs, rules, locked, onDone, onClose }) => {
+    const { on: staffDebt } = useStaffDebt()
     const [values, setValues] = useState(() => Object.fromEntries(inputs.map((input) => [input.name, line[input.name] ?? (input.type === 'money' || input.type === 'number' ? 0 : '')])))
     const [manual, setManual] = useState(line.manualAllowances || {})
     const [notPaid, setNotPaid] = useState(!!line.notPaid)
@@ -64,7 +66,7 @@ const LineEditor = ({ ask, say, line, inputs, rules, locked, onDone, onClose }) 
                     {line.paye ? figure('PAYE', line.paye, true) : null}
                     {line.pension ? figure('Pension', line.pension, true) : null}
                     {(line.loans || []).map((loan) => <Fragment key={loan.loanId}>{figure(`Loan ${loan.no}`, loan.amount, true)}</Fragment>)}
-                    {line.prevDebt ? figure('Previous debt', line.prevDebt, true) : null}
+                    {line.prevDebt ? figure(staffDebt ? 'Previous debt' : 'Carried from last month', line.prevDebt, true) : null}
                     {line.debtDue ? figure('Debt due', line.debtDue, true) : null}
                     {line.shortages ? figure('Shortages', line.shortages, true) : null}
                     {figure('Total deductions', line.totalDeductions)}

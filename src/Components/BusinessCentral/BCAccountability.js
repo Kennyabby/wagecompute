@@ -7,6 +7,7 @@ import { useBCAccess } from './bcAccess'
 import { Finding } from './BCReconcile'
 import { confirmAction } from '../../Resources/confirmAction'
 import { AskEpsilonButton } from '../Epsilon/askEpsilon'
+import { useStaffDebt } from '../Shared/staffDebt'
 
 // What happens to each reconciliation difference: reviewed, logged as in
 // correction, or charged to the staff responsible and taken through payroll.
@@ -265,6 +266,7 @@ const ChargeChanges = ({ api, kept, onDone, notify }) => {
 /** One difference: the breakdown, the case, and what may be done next. */
 export const Review = ({ api, target, onClose, onChanged, notify }) => {
     const access = useBCAccess()
+    const { on: staffDebt } = useStaffDebt()
     const [difference, setDifference] = useState(null)
     const [failed, setFailed] = useState('')
     const load = useCallback(async () => {
@@ -351,12 +353,12 @@ export const Review = ({ api, target, onClose, onChanged, notify }) => {
                                     <tbody>{kept.charge.allocations.map((entry) => <tr key={entry.key}><td>{entry.name} ({entry.employeeId})</td><td>{entry.department}</td><td>{money(entry.original ?? entry.amount)}</td><td>{money(entry.amount)}</td><td>{money(entry.recovered)}</td><td>{money(entry.owing)}</td></tr>)}</tbody>
                                 </table>
                             </TableRoom>
-                            {access.can('accountability.charge') && <ChargeChanges api={api} kept={kept} onDone={done} notify={notify} />}
+                            {staffDebt && access.can('accountability.charge') && <ChargeChanges api={api} kept={kept} onDone={done} notify={notify} />}
                         </Card>
                     )}
 
                     {['toReview', 'cancelled'].includes(status) && access.can('accountability.correct') && <CorrectionForm api={api} difference={{ ...difference, ...ids }} onDone={done} notify={notify} />}
-                    {['toReview', 'inCorrection'].includes(status) && difference.shortfall && access.can('accountability.charge') && <ChargeForm api={api} difference={{ ...difference, ...ids }} onDone={done} notify={notify} />}
+                    {['toReview', 'inCorrection'].includes(status) && difference.shortfall && staffDebt && access.can('accountability.charge') && <ChargeForm api={api} difference={{ ...difference, ...ids }} onDone={done} notify={notify} />}
                     {['toReview', 'inCorrection'].includes(status) && !difference.shortfall && <Notice title='Not a shortfall'>The records hold more than Business Central here, so there is nothing to charge. Log it as in correction once you know what to post.</Notice>}
 
                     {kept?.history?.length > 0 && (
@@ -374,6 +376,7 @@ export const Review = ({ api, target, onClose, onChanged, notify }) => {
 }
 
 const BCAccountability = ({ api, notify }) => {
+    const { on: staffDebt } = useStaffDebt()
     const [section, setSection] = useState('differences')
     const [period, setPeriod] = useState(startPeriod)
     const [rows, setRows] = useState(null)
@@ -409,12 +412,12 @@ const BCAccountability = ({ api, notify }) => {
         <div className='bc-acc'>
             <Card
                 title='Accountability'
-                description='Every difference your reconciliations found, what is being corrected, and what has been charged to staff and taken through payroll.'
+                description={`Every difference your reconciliations found, what is being corrected, ${staffDebt ? 'and what has been charged to staff and taken through payroll.' : 'and what has been put right.'}`}
                 actions={(
                     <div className='bc-acc-period'>
                         <Field label='From'><input type='date' value={period.from} onChange={(event) => setPeriod((current) => ({ ...current, from: event.target.value }))} /></Field>
                         <Field label='To'><input type='date' value={period.to} onChange={(event) => setPeriod((current) => ({ ...current, to: event.target.value }))} /></Field>
-                        <AskEpsilonButton question={`Summarise Business Central accountability from ${period.from} to ${period.to}: the differences to review, what is in correction, what was charged and what staff still owe.`}>Ask Epsilon about this period</AskEpsilonButton>
+                        <AskEpsilonButton question={`Summarise Business Central accountability from ${period.from} to ${period.to}: the differences to review, what is in correction${staffDebt ? ', what was charged and what staff still owe' : ' and what was corrected'}.`}>Ask Epsilon about this period</AskEpsilonButton>
                     </div>
                 )}
             >
@@ -422,21 +425,21 @@ const BCAccountability = ({ api, notify }) => {
                     <StatCard label='To review' value={counts.toReview.toLocaleString()} />
                     <StatCard label='In correction' value={counts.inCorrection.toLocaleString()} />
                     <StatCard label='Corrected' value={counts.corrected.toLocaleString()} />
-                    <StatCard label='Charged' value={counts.charged.toLocaleString()} />
-                    <StatCard label='Still owed by staff' value={money(owing)} />
+                    {staffDebt ? <StatCard label='Charged' value={counts.charged.toLocaleString()} /> : null}
+                    {staffDebt ? <StatCard label='Still owed by staff' value={money(owing)} /> : null}
                 </StatCardGrid>
             </Card>
-            <Tabs label='Accountability sections' items={[{ key: 'differences', label: 'Differences' }, { key: 'charges', label: 'Charges' }, { key: 'records', label: 'Records checked' }]} value={section} onChange={setSection} />
+            <Tabs label='Accountability sections' items={[{ key: 'differences', label: 'Differences' }, ...(staffDebt ? [{ key: 'charges', label: 'Charges' }] : []), { key: 'records', label: 'Records checked' }]} value={section} onChange={setSection} />
             {failed && <LoadFailed onRetry={load}>{failed}</LoadFailed>}
             {!failed && !rows && <Loading label='Loading differences' rows={6} />}
             {!failed && rows && section === 'differences' && (
-                <Card title='Differences' description='Click a difference to see how it was worked out, then log it as in correction or, if it cannot be corrected, charge it.' flush>
+                <Card title='Differences' description={`Click a difference to see how it was worked out, then log it as in correction${staffDebt ? ' or, if it cannot be corrected, charge it.' : '.'}`} flush>
                     {tableRows.length
-                        ? <BCDataTable columns={DIFFERENCE_COLUMNS} rows={tableRows} totals={totalsOf(tableRows, ['worth', 'charged'])} filterable onDrill={(row) => setOpen({ runId: row.runId, findingId: row.findingId, caseId: row.caseId || '' })} />
+                        ? <BCDataTable columns={staffDebt ? DIFFERENCE_COLUMNS : DIFFERENCE_COLUMNS.filter(({ key }) => key !== 'charged')} rows={tableRows} totals={totalsOf(tableRows, ['worth', 'charged'])} filterable onDrill={(row) => setOpen({ runId: row.runId, findingId: row.findingId, caseId: row.caseId || '' })} />
                         : <p className='ux-empty'>No reconciliation in this period found a difference.</p>}
                 </Card>
             )}
-            {!failed && summary && section === 'charges' && (
+            {!failed && staffDebt && summary && section === 'charges' && (
                 <>
                     <Card title='By employee' flush>
                         {summary.employees.length ? <BCDataTable columns={EMPLOYEE_COLUMNS} rows={summary.employees} totals={totalsOf(summary.employees, ['charges', 'original', 'charged', 'recovered', 'owing'])} filterable /> : <p className='ux-empty'>Nobody has been charged.</p>}

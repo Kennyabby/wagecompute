@@ -76,12 +76,13 @@ export const BlindCountFields = ({ payPoints, counted, onChange, disabled, locke
     )
 }
 
-export const BlindReview = ({ debt, locked, loading, onBack, onEnd }) => (
+export const BlindReview = ({ debt, toAccounts = false, choice = null, waiting = false, locked, loading, onBack, onEnd }) => (
     <>
         <div className={debt > 0 ? 'till-sum is-over' : 'till-sum'}>
-            <span>Total debt if this session is ended now</span>
+            <span>{toAccounts ? 'Short in total if this session is ended now' : 'Total debt if this session is ended now'}</span>
             <strong>{`₦${Number(debt || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}`}</strong>
         </div>
+        {choice}
         <p className='ux-note'>
             {locked
                 ? 'The counts are now locked. If one is wrong, ask an admin to correct it and end the session.'
@@ -89,7 +90,7 @@ export const BlindReview = ({ debt, locked, loading, onBack, onEnd }) => (
         </p>
         <div className='till-dialog-actions'>
             <Button onClick={onBack} disabled={loading}>{locked ? 'Close' : 'Back to edit'}</Button>
-            <Button variant='primary' className='till-stop' onClick={onEnd} disabled={loading}><IoStopCircleOutline /> {loading ? 'Ending...' : 'End session'}</Button>
+            <Button variant='primary' className='till-stop' onClick={onEnd} disabled={loading || waiting}><IoStopCircleOutline /> {loading ? 'Ending...' : 'End session'}</Button>
         </div>
     </>
 )

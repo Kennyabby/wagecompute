@@ -18,6 +18,16 @@ export const totalsOf = ({ pay, adjustment, bonus, prevDebt, debtDue, shortages,
     return { additions, deductions, gross, net: round2(gross - deductions) }
 }
 
+/**
+ * What a slip takes off, as [name, amount]. Where staff are not charged for
+ * shortages the two debt lines show only on a slip that already took them.
+ */
+export const deductionsOf = (line, staffDebt = true) => [
+    [staffDebt ? 'Previous debt' : 'Carried from last month', line.prevDebt],
+    ...[['Debt due', line.debtDue], ['Shortages', line.shortages]].filter(([, amount]) => staffDebt || numberOf(amount)),
+    ['Penalties', line.penalties],
+]
+
 /** Two decimals, for paper. */
 export const exact = (value) => Number(value || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 

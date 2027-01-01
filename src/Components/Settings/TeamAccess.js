@@ -4,6 +4,7 @@ import { PASSWORD_HINT } from '../../Resources/passwordRule'
 import { Button, Card, Check, Empty, Loading, Field, Notice, Paged, SearchBox, SectionHead, SlideOver, Switch, Tag } from '../Shared/ui/kit'
 import SignInDevices from './SignInDevices'
 import { permissionFits, permissionLabel } from './permissionLabels'
+import { useStaffDebt } from '../Shared/staffDebt'
 import { APPROVAL_SECTIONS, MODULE_NAMES, SECTION_NAMES, approvalsLost, describeApprovalChanges, hasWorkflow, isOnWorkflow, moduleOfSection } from '../../Resources/approvalWorkflow'
 
 /** Everyone who can sign in. Picking a person opens their access beside the list. */
@@ -101,6 +102,7 @@ export const ProfilePanel = ({
     confirmingDelete, onSave, onDelete, onClose, approvalConfig = null, onOpenApprovals = null,
 }) => {
     const [showPass, setShowPass] = useState(false)
+    const { shown: staffDebtShown } = useStaffDebt()
     const [query, setQuery] = useState('')
     const fits = (key) => permissionFits(key, query, locations)
     const held = details.permissions
@@ -245,7 +247,7 @@ export const ProfilePanel = ({
             <div className='ux-block'>
                 <h3 className='ux-section'>Access</h3>
                 <Switch label='Login Access' name='enableLogin' checked={details.enableLogin} onChange={onField} />
-                <Switch label='Debt Recovery' name='enableDebtRecovery' checked={details.enableDebtRecovery} onChange={onField} />
+                {staffDebtShown ? <Switch label='Debt Recovery' name='enableDebtRecovery' checked={details.enableDebtRecovery} onChange={onField} /> : null}
                 {/* Epsilon needs a live connection to its provider, which the desktop
                     build never has, so the switch is left out there. */}
                 {!desktop && (

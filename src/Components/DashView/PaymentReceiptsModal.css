@@ -72,3 +72,13 @@
     .ux .sm-reconcile-actions { width: 100%; }
     .ux .sm-reconcile-actions button { flex: 1 1 0; }
 }
+
+/* Sessions that closed short and the account each goes to. */
+.ux .sd-list { margin: 0; padding: 0; list-style: none; }
+.ux .sd-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; padding: 12px 16px; border-bottom: 1px solid var(--ux-line); }
+.ux .sd-list li:last-child { border-bottom: 0; }
+.ux .sd-list li > div:first-child { display: flex; flex: 1 1 260px; flex-direction: column; gap: 2px; min-width: 0; }
+.ux .sd-list li span { font-size: var(--ux-label); color: var(--ux-soft-ink); overflow-wrap: anywhere; }
+.ux .sd-list li span.is-bad { color: #a93226; }
+.ux .sd-list li span.is-good { color: var(--brand-secondary); }
+.ux .sd-list .sd-edit { flex: 1 1 100%; }

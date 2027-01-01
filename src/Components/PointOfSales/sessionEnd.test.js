@@ -62,3 +62,11 @@ test('the gap lists only the locations still missing', async () => {
     await expect(reconciliationGap({ settings, fetchServer: answer({ exists: true, record: { locations: [{ location: 'kitchen' }] } }), server: '', formatDateToDefault, session }))
         .resolves.toEqual({ missing: ['bar1'], postingDate: '2026-11-10', nothingSaved: false })
 })
+
+test('a place the workspace does not have is never waited for', async () => {
+    const fetchServer = answer({ exists: false, record: null })
+    const places = (names) => [...settings, { name: 'warehouses', warehouses: names.map((name) => ({ name, salesLocation: true })) }]
+    await expect(ask(fetchServer, { list: places(['Ikeja shop']) }).result).resolves.toBe(true)
+    expect(fetchServer).not.toHaveBeenCalled()
+    await expect(ask(fetchServer, { list: places(['kitchen']) }).result).resolves.toBe(false)
+})

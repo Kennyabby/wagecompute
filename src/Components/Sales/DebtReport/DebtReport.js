@@ -115,7 +115,7 @@ const DebtReport = ({
                                                             }
                                                             return undefined
                                                         }):
-                                                        <td className='ttrow'>{debtReport.transferedFrom}</td>
+                                                        <td className='ttrow'>{debtReport.transferedFrom}{debtReport.note ? `. Note: ${debtReport.note}` : ''}</td>
                                                         }                                                        
                                                         <td className='ttrow'>{'₦'+debtReport.debt.toLocaleString()}</td>
                                                         <td className='ttrow'>{'₦'+(debtReport.debtRecovered || 0).toLocaleString()}</td>

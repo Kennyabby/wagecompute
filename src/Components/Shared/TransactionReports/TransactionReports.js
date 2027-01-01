@@ -15,6 +15,7 @@ import { CountHistory } from '../../PointOfSales/SessionCount';
 import './TransactionReports.css';
 import './trx.css';
 import { confirmAction } from '../../../Resources/confirmAction'
+import { linesInWords, useShortageAccounts, useStaffDebt } from '../staffDebt'
 
 const TransactionReports = ({
     type = 'sales', // 'sales' or 'delivery'
@@ -47,6 +48,8 @@ const TransactionReports = ({
         paymentReceipts, getPosOrders, fetchSessions, paymentMethods,
         setAlert, setAlertState, setAlertTimeout, getSessionStart
     } = useContext(ContextProvider);
+    const { on: staffDebt } = useStaffDebt();
+    const shortageAccounts = useShortageAccounts(sessions.some((session) => session?.shortfallLines?.length));
     // Whether the dates asked for have arrived, so loading, failed and
     // nothing-found are told apart. A loader that returns nothing counts as
     // done, which is how Delivery calls this.
@@ -856,7 +859,10 @@ const TransactionReports = ({
         const open = Boolean(expandedSessions[session.i_d])
         const live = !session.end
         const closingTotal = paymentMethods.reduce((sum, pay) => sum + Number(session[pay.name] || 0), 0)
-        const totalDebt = Number(session.debtDue || 0) + Number(session.pendingSales || 0) + Number(session.unAccountedSales || 0)
+        // Where staff are not charged, or this session put its shortage to an
+        // account, the figure is what was short.
+        const toAccounts = !staffDebt || session.shortageTo === 'accounts'
+        const totalDebt = Number(session.debtDue || 0) + Number(session.shortfall || 0) + Number(session.pendingSales || 0) + Number(session.unAccountedSales || 0)
         const corrections = Array.isArray(session.corrections) ? session.corrections : []
         return (
             <article key={session.i_d} className={`trx-session ${live ? 'is-live' : 'is-ended'}${open ? ' is-open' : ''}`} ref={(el) => { if (el) sessionCardRefs.current[session.i_d] = el; }}>
@@ -895,12 +901,14 @@ const TransactionReports = ({
                                     </dl>
                                 </section>
                                 <section>
-                                    <h4>Debts</h4>
+                                    <h4>{toAccounts ? 'Short or not paid' : 'Debts'}</h4>
                                     <dl className='trx-ledger'>
-                                        <div><dt>Sales debt</dt><dd>{formatCurrency(session.debtDue || 0)}</dd></div>
+                                        <div><dt>{toAccounts ? 'Short' : 'Sales debt'}</dt><dd>{formatCurrency(Number(session.debtDue || 0) + Number(session.shortfall || 0))}</dd></div>
+                                        {session.shortfallLines?.length ? <div><dt>Put to</dt><dd>{linesInWords(session.shortfallLines, shortageAccounts.accounts)}</dd></div> : null}
+                                        {session.shortfallNote || session.shortfallNoteMissing ? <div><dt>Why it ended short</dt><dd>{session.shortfallNote || 'No note was given'}</dd></div> : null}
                                         <div><dt>Pending</dt><dd>{formatCurrency(session.pendingSales || 0)}</dd></div>
                                         <div><dt>Unaccounted</dt><dd>{formatCurrency(session.unAccountedSales || 0)}</dd></div>
-                                        <div className={totalDebt > 0 ? 'is-total is-bad' : 'is-total'}><dt>Total debt</dt><dd>{formatCurrency(totalDebt)}</dd></div>
+                                        <div className={totalDebt > 0 ? 'is-total is-bad' : 'is-total'}><dt>{toAccounts ? 'Total' : 'Total debt'}</dt><dd>{formatCurrency(totalDebt)}</dd></div>
                                     </dl>
                                 </section>
                             </div>
@@ -1166,7 +1174,7 @@ const TransactionReports = ({
 
                 <Card
                     title='Sessions'
-                    description={processedData.length ? `${processedData.length} session${processedData.length === 1 ? '' : 's'}. Open one to see its closing record, debts and orders.` : undefined}
+                    description={processedData.length ? `${processedData.length} session${processedData.length === 1 ? '' : 's'}. Open one to see its closing record${staffDebt ? ', debts' : ''} and orders.` : undefined}
                     actions={processedData.length ? (
                         <>
                             <Button small onClick={() => toggleAllSessions(true)}><IoExpandOutline /> Open all</Button>

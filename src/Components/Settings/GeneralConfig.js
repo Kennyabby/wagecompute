@@ -282,7 +282,7 @@ const ItemPanel = ({
 const BacklogAccess = ({ backlogHours, backlogDraft, setBacklogDraft, canConfigure, onSaveBacklog }) => (
     <Card
         title='Backlog Access'
-        description='Backlog access (allowBacklogs in Team Access) lets someone see and work on earlier days, for example to make a debt recovery request. It ends by itself this many hours after it is given, so it does not stay on if nobody takes it back. A different length can be set for one person when it is given.'
+        description='Backlog access (allowBacklogs in Team Access) lets someone see and work on earlier days, for example to post a sale that was missed. It ends by itself this many hours after it is given, so it does not stay on if nobody takes it back. A different length can be set for one person when it is given.'
         footer={<Button variant='primary' onClick={onSaveBacklog} disabled={!canConfigure}>Save Configuration</Button>}
     >
         <Field label='Backlog access lasts (hours)' hint={`Currently ${backlogHours} hours. Changing this applies to grants given from now on, and to anyone who already has backlog access without a length of their own.`}>

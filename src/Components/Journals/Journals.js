@@ -21,6 +21,7 @@ import { canSeeBacklog, currentDayWindow } from '../../Resources/viewWindow'
 import { CostLinePicker, useCostLines } from '../Shared/costLines'
 import { GL_SOURCE_ROUTE_MAP, glSourceParams } from '../Shared/glSource'
 import { usePrefill } from '../Shared/Guide/prefill'
+import { useStaffDebt } from '../Shared/staffDebt'
 import './JournalsPage.css'
 
 const round2 = (value) => Math.round((Number(value || 0) + Number.EPSILON) * 100) / 100
@@ -54,6 +55,7 @@ const buildJournalCachePayload = ({ fromDate, toDate, balances = {}, reports = {
 })
 
 const Journals = () => {
+    const { on: staffDebt } = useStaffDebt()
     const {
         server, fetchServer, company, companyRecord, centralCompany,
         setAlertState, setAlert, setAlertTimeout,
@@ -3408,7 +3410,7 @@ const Journals = () => {
                                 <option value='Accommodations'>Accommodations</option>
                                 <option value='Rentals'>Rentals</option>
                                 <option value='Expenses'>Expenses</option>
-                                <option value='Sales'>Sales (debt and recovery)</option>
+                                <option value='Sales'>{staffDebt ? 'Sales (debt and recovery)' : 'Sales days'}</option>
                                 <option value='InventoryTransactions'>Inventory (purchases, production, transfers, reconciliation)</option>
                                 <option value='FixedAssets'>Fixed assets</option>
                                 <option value='AssetDepreciations'>Asset depreciation</option>
@@ -3417,7 +3419,7 @@ const Journals = () => {
                                 <option value='CustomerPayments'>Customer payments</option>
                                 <option value='VendorBills'>Vendor bills</option>
                                 <option value='VendorPayments'>Vendor payments</option>
-                                <option value='POSSessions'>POS session shortages</option>
+                                {staffDebt ? <option value='POSSessions'>POS session shortages</option> : null}
                                 {(enabledModules || []).includes('folios') ? <option value='FolioLines'>Folios</option> : null}
                                 {(enabledModules || []).includes('returns') ? <option value='Returns'>Refunds on returns</option> : null}
                                 {(enabledModules || []).includes('returns') ? <option value='Vouchers'>Voucher sales</option> : null}
@@ -3433,7 +3435,7 @@ const Journals = () => {
                                 {(enabledModules || []).includes('manufacturing') ? <option value='WorkOrders'>Work orders</option> : null}
                                 {(enabledModules || []).includes('farm') ? <option value='Cycles'>Farm cycles</option> : null}
                                 {(enabledModules || []).includes('farm') ? <option value='LivestockEvents'>Livestock register</option> : null}
-                                <option value='Employees'>Employee debt recovery</option>
+                                {staffDebt ? <option value='Employees'>Employee debt recovery</option> : null}
                             </select>
                         </Field>
                         <Field label='Account'>

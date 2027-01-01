@@ -15,11 +15,13 @@ import PayrollExport from './PayrollExport'
 import PayrollPanel from './PayrollPanel'
 import PaySlip from './PaySlip'
 import { COLUMNS, FIRST_SORT, MONTH_COLUMNS, NO_FILTERS, VIEWS, choicesOf, countOf, figure, inOrder, listLines, matches, money, monthOf, monthText, peopleText, sumOf, worries } from './payrollFields'
+import { useStaffDebt } from '../Shared/staffDebt'
 import './Payroll.css'
 
 const WITHOUT_COLUMNS = [{ key: 'id', label: 'ID' }, { key: 'name', label: 'Employee' }, { key: 'department', label: 'Department' }, { key: 'position', label: 'Position' }, { key: 'hiredDate', label: 'Hired', date: true }]
 
 const Payroll = () => {
+    const { on: staffDebt } = useStaffDebt()
     const { storePath, fetchServer, server, intervalPeriod, company, companyRecord, centralCompany, attendance, fileSrc, setAlert, setAlertState, setAlertTimeout } = useContext(ContextProvider)
 
     const [page, setPage] = useKept('page', 'people')
@@ -248,7 +250,7 @@ const Payroll = () => {
                             </table>
                         )}</Paged>
                     </Card>
-                    <p className='ux-note pay-more'>Pay slips nobody has saved count here for their pay alone. Open the month to see their debts.</p>
+                    <p className='ux-note pay-more'>Pay slips nobody has saved count here for their pay alone. Open the month to see {staffDebt ? 'their debts' : 'their deductions'}.</p>
                 </>
             ) : (
                 <>
@@ -262,7 +264,7 @@ const Payroll = () => {
                     {lockedPosts.length ? <div className='ux-message'><Notice title='This month is closed in the accounts'>{lockedPosts[0].locked} Pay slips can be read and printed, and not changed.</Notice></div> : null}
                     <div className='ux-stats'>
                         <Stat label='Gross pay' loading={!own} value={money(sumOf(lines, 'gross'))} note={own ? `${figure(sumOf(lines, 'days'))} days worked` : undefined} />
-                        <Stat label='Deductions' loading={!own} value={money(sumOf(lines, 'deductions'))} note={own ? 'Debts, shortages and penalties' : undefined} />
+                        <Stat label='Deductions' loading={!own} value={money(sumOf(lines, 'deductions'))} note={own ? (staffDebt ? 'Debts, shortages and penalties' : 'Penalties and what last month left') : undefined} />
                         <Stat label='Net pay' loading={!own} value={money(sumOf(lines, 'net'))} note={own ? `${peopleText(lines.filter((entry) => entry.net > 0).length)} to pay` : undefined} />
                         <Stat label='In the accounts' loading={!own} value={money(own?.accounts?.gross)} note={own ? (Math.abs(apart) < 0.01 ? 'The same as the gross pay' : `${money(Math.abs(apart))} ${apart > 0 ? 'less' : 'more'} than here, until every slip is saved`) : undefined} />
                         <Stat label='Pay slips saved' loading={!own} value={`${saved} of ${lines.length}`} note={own && without.length ? `${peopleText(without.length)} without attendance` : undefined} />

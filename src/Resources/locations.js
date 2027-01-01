@@ -22,6 +22,13 @@ export const buysNow = (place) => !!place && (place.purchase === true || (isSet(
 // Before the switches were first saved, the old rule is all there is.
 export const soldFrom = (place) => !!place && (sellsNow(place) || place.soldBefore === true || (!isSet(place.salesLocation) && !place.purchase))
 
+// The places picked in Settings, POS Reconciliation, that this workspace has.
+// Every workspace starts with the first customer's list (bar1, vip, kitchen).
+// A place that does not exist can never be counted, and Settings cannot show
+// it to be unticked, so waiting for it would stop sessions ending for good.
+// places is undefined until the settings have loaded, and then all of them count.
+export const countedPlaces = (picked, places) => (Array.isArray(picked) ? picked : []).filter((name) => !places || places.some((place) => place?.name === name && soldFrom(place)))
+
 // Gives every warehouse both switches, matching how it behaves today, so the
 // first save after this change moves nothing.
 export const withSwitches = (place) => ({

@@ -4,6 +4,8 @@ import { useState, useContext, useRef, useEffect } from 'react'
 import ContextProvider from '../../../Resources/ContextProvider'
 import html2pdf from 'html2pdf.js';
 import { withReportAddress } from '../../../utils/exportAddress';
+import { useStaffDebt } from '../../Shared/staffDebt';
+import { movedOf } from '../salesFields';
 import { soldFrom } from '../../../Resources/locations';
 
 const SalesReport = ({
@@ -20,6 +22,12 @@ const SalesReport = ({
     } = useContext(ContextProvider)
 
 
+    // Where staff are not charged the same columns show what was not paid, and
+    // the recovery table is left out.
+    const { on: staffDebt } = useStaffDebt()
+    const owedWord = staffDebt ? 'DEBT' : 'NOT PAID'
+    const totalOwed = Number(reportSales.totalDebt || 0) + Number(reportSales.totalShortage || 0) + movedOf(reportSales.record)
+    const totalShort = (reportSales.record || []).reduce((sum, row) => sum + Number(row.shortfall || 0), 0)
     const targetRef = useRef(null)
     const [payPoints, setPayPoints] = useState({})
     const [salesUnits, setSalesUnits] = useState({})
@@ -72,15 +80,17 @@ const SalesReport = ({
             var allDebt = 0
             var allSales = 0
             var allDebtRecovered = 0
+            var allShort = 0
             reportSales.record.forEach((sale) => {
                 if (emp.i_d === sale.employeeId) {
-                    allSales += Number(sale.bankSales) + Number(sale.cashSales) + Number(sale.debt) + Number(sale.shortage)
-                    allDebt += Number(sale.debt) + Number(sale.shortage)
+                    allSales += Number(sale.bankSales) + Number(sale.cashSales) + Number(sale.debt) + Number(sale.shortage) + movedOf([sale])
+                    allDebt += Number(sale.debt) + Number(sale.shortage) + movedOf([sale])
+                    allShort += Number(sale.shortfall || 0)
                     allDebtRecovered += Number(sale.debtRecovered ? sale.debtRecovered : 0)
                 }
             })
             setReportAllSales((reportAllSales) => {
-                return { ...reportAllSales, [emp.i_d]: { allSales, allDebt, allDebtRecovered } }
+                return { ...reportAllSales, [emp.i_d]: { allSales, allDebt, allDebtRecovered, allShort } }
             })
         })
 
@@ -144,7 +154,7 @@ const SalesReport = ({
             newDebtUnits[saleunit] = 0
             reportSales.record.forEach((record) => {
                 if (record.salesPoint === saleunit) {
-                    newDebtUnits[saleunit] += Number(record.debt) + Number(record.shortage) - Number(record.debtRecovered || 0)
+                    newDebtUnits[saleunit] += Number(record.debt) + Number(record.shortage) + movedOf([record]) - Number(record.debtRecovered || 0)
                 }
             })
         })
@@ -227,16 +237,16 @@ const SalesReport = ({
                                                                 <td className='prr-ttrow'>{Number((reportAllSales[emp.i_d]?.['allSales'] || 0).toFixed(2)).toLocaleString()}</td>
                                                             )
                                                         })}
-                                                        {<td className='prr-ttrow'>{Number((Number(reportSales.totalCashSales) + Number(reportSales.totalBankSales) + Number(reportSales.totalDebt) + Number(reportSales.totalShortage)).toFixed(2)).toLocaleString()}</td>}
+                                                        {<td className='prr-ttrow'>{Number((Number(reportSales.totalCashSales) + Number(reportSales.totalBankSales) + totalOwed).toFixed(2)).toLocaleString()}</td>}
                                                     </tr>
                                                     <tr>
-                                                        <td className='prr-ttrow'>DEBT</td>
+                                                        <td className='prr-ttrow'>{owedWord}</td>
                                                         {reportEmployees.map((emp) => {
                                                             return (
                                                                 <td className='prr-ttrow'>{Number((reportAllSales[emp.i_d]?.['allDebt'] || 0).toFixed(2)).toLocaleString()}</td>
                                                             )
                                                         })}
-                                                        {<td className='prr-ttrow'>{Number((Number(reportSales.totalDebt) + Number(reportSales.totalShortage)).toFixed(2)).toLocaleString()}</td>}
+                                                        {<td className='prr-ttrow'>{Number(totalOwed.toFixed(2)).toLocaleString()}</td>}
                                                     </tr>
                                                     <tr>
                                                         <td className='prr-ttrow'>TOTAL</td>
@@ -247,6 +257,13 @@ const SalesReport = ({
                                                         })}
                                                         {<td className='prr-ttrow'>{Number((Number(reportSales.totalCashSales) + Number(reportSales.totalBankSales)).toFixed(2)).toLocaleString()}</td>}
                                                     </tr>
+                                                    {totalShort > 0 ? (
+                                                        <tr>
+                                                            <td className='prr-ttrow'>SHORT, PUT TO ACCOUNTS</td>
+                                                            {reportEmployees.map((emp) => <td key={emp.i_d} className='prr-ttrow'>{Number((reportAllSales[emp.i_d]?.['allShort'] || 0).toFixed(2)).toLocaleString()}</td>)}
+                                                            <td className='prr-ttrow'>{Number(totalShort.toFixed(2)).toLocaleString()}</td>
+                                                        </tr>
+                                                    ) : null}
                                                 </tbody>
                                             </table>
                                             <div>SUMMARY OF DAILY COLLECTIONS</div>
@@ -311,7 +328,7 @@ const SalesReport = ({
                                                             )
                                                         })}
                                                         <th><h8 className='prr-theader'>SUB TOTAL</h8></th>
-                                                        <th><h8 className='prr-theader'>DEBT</h8></th>
+                                                        <th><h8 className='prr-theader'>{owedWord}</h8></th>
                                                         <th><h8 className='prr-theader'>TOTAL</h8></th>
                                                     </tr>
                                                 </thead>
@@ -364,12 +381,12 @@ const SalesReport = ({
                                                             )
                                                         })}
                                                         {<td className='prr-ttrow'>{Number((Number(reportSales.totalCashSales) + Number(reportSales.totalBankSales) + Number(reportSales.totalDebtRecovered)).toFixed(2)).toLocaleString()}</td>}
-                                                        {<td className='prr-ttrow'>{Number((Number(reportSales.totalDebt) + Number(reportSales.totalShortage) - Number(reportSales.totalDebtRecovered)).toFixed(2)).toLocaleString()}</td>}
-                                                        {<td className='prr-ttrow'>{Number((Number(reportSales.totalDebt) + Number(reportSales.totalShortage) + Number(reportSales.totalCashSales) + Number(reportSales.totalBankSales)).toFixed(2)).toLocaleString()}</td>}
+                                                        {<td className='prr-ttrow'>{Number((totalOwed - Number(reportSales.totalDebtRecovered)).toFixed(2)).toLocaleString()}</td>}
+                                                        {<td className='prr-ttrow'>{Number((totalOwed + Number(reportSales.totalCashSales) + Number(reportSales.totalBankSales)).toFixed(2)).toLocaleString()}</td>}
                                                     </tr>
                                                 </tbody>
                                             </table>
-                                            <div style={{ marginTop: '120px' }}></div>
+                                            {staffDebt ? <><div style={{ marginTop: '120px' }}></div>
                                             <div>DAILY DEBT RECOVERY</div>
                                             <table className="prr-table payeetable">
                                                 <thead>
@@ -402,7 +419,7 @@ const SalesReport = ({
                                                                 <td className='prr-ttrow'>{Number((reportAllSales[emp.i_d]['allDebt']).toFixed(2)).toLocaleString()}</td>
                                                             )
                                                         })}
-                                                        {<td className='prr-ttrow'>{Number((Number(reportSales.totalDebt) + Number(reportSales.totalShortage)).toFixed(2)).toLocaleString()}</td>}
+                                                        {<td className='prr-ttrow'>{Number(totalOwed.toFixed(2)).toLocaleString()}</td>}
                                                     </tr>
                                                     <tr>
                                                         <td className='prr-ttrow'>DEBTS RECOVERED</td>
@@ -420,10 +437,10 @@ const SalesReport = ({
                                                                 <td className='prr-ttrow'>{Number((reportAllSales[emp.i_d]['allDebt'] - reportAllSales[emp.i_d]['allDebtRecovered']).toFixed(2)).toLocaleString()}</td>
                                                             )
                                                         })}
-                                                        {<td className='prr-ttrow'>{Number((Number(reportSales.totalDebt) + Number(reportSales.totalShortage) - Number(reportSales.totalDebtRecovered ? reportSales.totalDebtRecovered : 0)).toFixed(2)).toLocaleString()}</td>}
+                                                        {<td className='prr-ttrow'>{Number((totalOwed - Number(reportSales.totalDebtRecovered ? reportSales.totalDebtRecovered : 0)).toFixed(2)).toLocaleString()}</td>}
                                                     </tr>
                                                 </tbody>
-                                            </table>
+                                            </table></> : null}
                                             {/* <div className='signature'>                                
                                            
                                             <div className='sign'>

@@ -111,3 +111,16 @@ test('months stop at the end of the chosen dates', () => {
     expect(monthsThrough(year, '2026-01-01', '2026-12-31')).toHaveLength(12)
     expect(monthsThrough(year, '2026-11-01', '2027-01-31')).toHaveLength(12)
 })
+
+test('a workspace that earns through invoices is judged on all of its revenue', () => {
+    const own = {
+        kpis: { salesAmount: 0, accommodationsAmount: 0, rentalsAmount: 0, otherRevenueAmount: 900, grossProfit: 900, netProfit: 500, expensesAmount: 400 },
+        series: [{ date: '2026-12-10', sales: 0, accommodations: 0, rentals: 0, other: 900 }, { date: '2026-12-11', sales: 0, accommodations: 0, rentals: 0, other: 0, expenses: 400 }],
+        monthlySeries: [{ month: 'Nov', sales: 0, other: 0, expenses: 50 }, { month: 'Dec', sales: 0, other: 900, expenses: 400 }],
+    }
+    const text = insightsFor(own).map((row) => row.text).join('\n')
+    expect(text).toContain('Expenses were higher than revenue in Nov.')
+    expect(text).toContain('Money was spent but no revenue was recorded in Nov.')
+    expect(text).toMatch(/No revenue recorded on .*11 Dec/)
+    expect(text).not.toMatch(/sales were recorded|No sales|best sellers|accommodation|rentals/)
+})

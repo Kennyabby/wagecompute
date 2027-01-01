@@ -106,6 +106,7 @@ export const buildPaymentReceipts = ({ sales = [], accommodations = [], orders =
         paymentApprover: session?.endedby || 'Active Session',
         sessionId: order.sessionId,
         sessionNo: session?.i_d,
+        ...(session?.end && session.shortfallNote ? { sessionNote: session.shortfallNote } : {}),
         // null when the session is not among those loaded.
         sessionOpen: session ? !session.end : null
       })
@@ -143,7 +144,14 @@ const withRecovery = (row, recovered) => {
   return { ...row, recoveredAmount: got, remainingAmount: round2(owed - got) }
 }
 
-export const buildDebtRows = ({ sessions = [], accommodations = [], reconciliations = [], sales = [], from, to } = {}) => {
+// staffDebt false: the workspace does not charge staff (Settings, Staff Debt),
+// so what staff owed from before is left out. A session that closed short and
+// was put to accounts is always listed, with the accounts named by wording().
+/** Why the session was ended short, after the words of its row. */
+const noted = (text, session) => (session?.shortfallNote ? `${text}. Note: ${session.shortfallNote}` : session?.shortfallNoteMissing ? `${text}. No note was given` : text)
+export const shortWords = (session, wording) => noted(session.shortfallLines?.length ? `Closed short, put to ${wording(session.shortfallLines)}` : 'Closed short, no account chosen yet', session)
+
+export const buildDebtRows = ({ sessions = [], accommodations = [], reconciliations = [], sales = [], from, to, staffDebt = true, wording = (lines) => lines.map((line) => `account ${line.accountCode}`).join(', ') } = {}) => {
   const rows = []
   const inRange = (day) => !!day && (!from || day >= from) && (!to || day <= to)
 
@@ -161,7 +169,25 @@ export const buildDebtRows = ({ sessions = [], accommodations = [], reconciliati
     .reduce((sum, s) => sum + Number(s.debtDue || 0), 0)
 
   ;(sessions || []).forEach((session) => {
-    if (!session.end || session.active || !(Number(session.debtDue) > 0)) return
+    if (!session.end || session.active || !(Number(session.shortfall) > 0)) return
+    rows.push({
+      kind: 'shortfall',
+      paymentModule: `POS Session-${session.wrh || ''}`,
+      paymentPoint: 'Short',
+      paymentAmount: Number(session.shortfall),
+      paymentReceipt: '-',
+      paymentFor: shortWords(session, wording),
+      paymentDate: localDate(session.start),
+      paymentHandler: session.employee_id,
+      paymentModuleRef: session.start,
+      paymentApprover: session.endedby || '',
+      sessionId: session.start,
+      sessionNo: session.i_d,
+    })
+  })
+
+  ;(sessions || []).forEach((session) => {
+    if (!staffDebt || !session.end || session.active || !(Number(session.debtDue) > 0)) return
     const debt = Number(session.debtDue)
     const row = sessionRowOf(session.start)
     const rowDebt = row ? debtOfRowSessions(row) : 0
@@ -172,7 +198,7 @@ export const buildDebtRows = ({ sessions = [], accommodations = [], reconciliati
       paymentPoint: 'Debt',
       paymentAmount: debt,
       paymentReceipt: '-',
-      paymentFor: `Session closed short of its sales at ${session.wrh || 'the till'}${row ? '' : ' (not yet posted to a sales day)'}`,
+      paymentFor: noted(`Session closed short of its sales at ${session.wrh || 'the till'}${row ? '' : ' (not yet posted to a sales day)'}`, session),
       paymentDate: localDate(session.start),
       paymentHandler: session.employee_id,
       paymentModuleRef: session.start,
@@ -182,7 +208,7 @@ export const buildDebtRows = ({ sessions = [], accommodations = [], reconciliati
     }, recovered))
   })
 
-  ;(reconciliations || []).forEach((rec) => {
+  ;(staffDebt ? reconciliations || [] : []).forEach((rec) => {
     ;(rec.locations || []).forEach((loc) => {
       ;(loc.shortagePostings || []).forEach((posting) => {
         const day = String(posting.postingDate || rec.postingDate || '').slice(0, 10)
@@ -225,7 +251,7 @@ export const buildDebtRows = ({ sessions = [], accommodations = [], reconciliati
       rows.push(withRecovery({
         kind: 'debt',
         paymentModule: 'accommodation',
-        paymentPoint: 'Debt',
+        paymentPoint: staffDebt ? 'Debt' : 'Unpaid',
         paymentAmount: owedAtClose,
         paymentReceipt: '-',
         paymentFor: `Room ${acc.roomNo} balance unpaid`,

@@ -85,6 +85,7 @@ const DocsPage = () => {
         { id: 'sales-purchase', title: 'Sales & Purchases' },
         { id: 'recurring-billing', title: 'Recurring billing and statements' },
         { id: 'logistics-expenses', title: 'Delivery & Expenses' },
+        { id: 'staff-debt', title: 'Staff debt and shortages' },
         { id: 'delivery-runs', title: 'Delivery runs' },
         { id: 'accommodation', title: 'Accommodation' },
         { id: 'folios', title: 'Folios' },
@@ -188,6 +189,7 @@ const DocsPage = () => {
             <p>It adds starter product categories, such as Room for hotels, which Accommodation needs to find rooms, and sets the till to restaurant mode for restaurants and hotels. It also hides Settings sections the business has no use for, such as Receipts for a non-profit. A section stays while the workspace has bought a module it serves or has saved values in it.</p>
             <p>The side menu lists the industry&apos;s modules first, and the dashboard shows the sections that industry looks at most, such as POS sessions and stock alerts first for a shop. Someone with no default module of their own starts on the industry&apos;s first page they can open, such as Accommodation for a hotel. A few modules take the industry&apos;s name for them: Folios are Guest folios for a hotel, House accounts for a restaurant, Student accounts for a school and Patient accounts for a clinic, and Customers &amp; Vendors are Clients &amp; Vendors for professional services. This only changes order and names; nobody sees a page they could not open before.</p>
             <p>Settings follows the industry too. A section named after it, such as Healthcare set-up, lists what each module needs before staff use it and opens the right page. Accounting Links, General Config, Approval Rules and the permissions in Team Access show the parts the workspace&apos;s modules use, its own first. A link still missing, a rule somebody is on and a permission somebody holds always show, whatever they belong to.</p>
+            <p>Income accounts of your own: Accounting Links decides which income account each sale goes to, and any income account in the Chart of Accounts can be chosen, including ones the company added. Each module has its usual account (Orders for till sales, Corporate Sales for invoices, and Projects, School, Clinic, Front office, Fleet, Grants and the others each have their own). Revenue by Product or Service gives one product, service or room its own account, Revenue by Product Category does it for a whole category, and Revenue by Sales Point for a till. They are looked at in that order, then the Service Revenue and Product Revenue links under Sales, then the module&apos;s usual account. An account picked on an invoice line, recurring bill, folio charge, school fee or clinic service comes before all of these. A till order with items of different accounts is split between them, and a refund comes off the same accounts unless one account was chosen for all refunds. The change applies to sales posted from then on: entries already in the ledger stay on the account they were posted to. The dashboard, Profit and Loss, the stock report and Epsilon&apos;s sales reports count every income account.</p>
             <p>The dashboard has a section of figures for the industry, such as patients and beds for a clinic or litres and pump shifts for a filling station. Each card needs its module and the person&apos;s permission for it. Rentals, on the dashboard and in Sales, is for restaurants and hotels, and shows elsewhere only when a rental has been posted.</p>
             <p>A free trial opens the modules of the industry picked at registration, or the general set for Something else. Trials that began before this keep the modules they had. A workspace can add any other module that has a price in Settings, Billing, whatever its industry. The list there puts its own industry&apos;s modules first, then those for any business, then those made for particular industries with whose they are. Adding one never changes the modules it already has.</p>
             <p>Changing the industry later never turns a module on or off and never changes who can do what. Something else is a general workspace that sees every section and the usual dashboard, the same as every workspace made before industries.</p>
@@ -885,6 +887,35 @@ const DocsPage = () => {
           </article>
         )
 
+      case 'staff-debt':
+        return (
+          <article className="docs-article">
+            <h1>Staff debt and shortage accounts</h1>
+            <p>Staff debt decides what happens when something comes up short: a till session that closes below its sales, a stock count, or cash missing from a delivery run. On, the amount becomes a debt of the person responsible, recovered through Sales or taken from pay. Off, nobody is charged and the amount goes to an account. It is on until an admin switches it off, so a workspace that never opens the setting works as before.</p>
+
+            <div className="docs-step">
+              <h4><span className="docs-step-number">1</span> Switching it</h4>
+              <p>An admin opens Settings, Staff debt. Before it is switched off the page shows how much staff owe now and how many recoveries wait for approval. Debts from before stay in the records and the ledger, but they are hidden and are not recovered or taken from pay until it is switched on again. Pay slips already saved keep their figures, and pay carried over from an earlier month is still taken.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">2</span> Choosing the accounts</h4>
+              <p>Settings, Accounting Links, Shortages holds a default account and up to 20 others. People at the till see the account names only. A shortage can only be posted to an account on that list.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">3</span> At the end of a session</h4>
+              <p>The review shows what the session is short by instead of a debt. The person ending it picks an account, or splits the amount over several, or leaves it for the Session Manager. The workspace can also have the Session Manager do it every time. Whether staff debt is on or off, a session that is short can only be ended with a note saying why. The note shows on the session in View reports, in Payment receipts and its exports, on the sales day, on the Session Manager page, and in the description of the ledger entry the shortage or debt posts. A till that has not been updated yet can still end a session, which is then marked as having no note. Someone who may not pick the account sees only the one the shortage goes to. Anyone who is not an admin can have their counts checked twice, and repeated checks are held back for a few minutes, so the expected figure cannot be worked out by trying. Whoever starts the next Session Manager sees each short session with its account and can set or change it. A shortage nobody chose for goes to the default account when the sales day is posted. After that, a change posts an adjustment for the difference.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">4</span> Sales days, stays, stock counts and delivery runs</h4>
+              <p>On a line typed by hand, what was not paid goes to the account picked on the line. What a guest has not paid for a stay stays on the booking and is not charged to the clerk. A stock count is posted as an adjustment, and the short part can go to one of the shortage accounts. Missing cash on a delivery run goes to the account picked when the run is closed.</p>
+            </div>
+            <div className="docs-step">
+              <h4><span className="docs-step-number">5</span> What leaves the workspace</h4>
+              <p>While it is off, the Debt recovery tab, the debt report, debt and recovery figures on the dashboard, recovery permissions and approvals, and the staff charge on a Business Central difference are not shown, and the server refuses each of them. A workspace whose industry has no till, stays or deliveries does not see staff debt figures at all.</p>
+            </div>
+          </article>
+        )
+
       case 'delivery-runs':
         return (
           <article className="docs-article">
@@ -905,7 +936,7 @@ const DocsPage = () => {
             </div>
             <div className="docs-step">
               <h4><span className="docs-step-number">4</span> Cash short</h4>
-              <p>If less cash is counted than the driver recorded, the difference is shown, and once confirmed it becomes a debt of the driver, as a till shortage does.</p>
+              <p>If less cash is counted than the driver recorded, the difference is shown, and once confirmed it becomes a debt of the driver, as a till shortage does. Where staff debt is switched off it goes to the shortage account picked when the run is closed.</p>
             </div>
             <div className="docs-step">
               <h4><span className="docs-step-number">5</span> POS orders</h4>

@@ -2,7 +2,8 @@ import { useState } from 'react'
 import Barcode from 'react-barcode'
 import { Button, Dialog, Field, Notice, SlideOver } from '../Shared/ui/kit'
 import { showDate } from '../Employees/employeeFields'
-import { exact, fieldsOf, inAccounts, inWords, money, monthText, slipNumber } from './payrollFields'
+import { useStaffDebt } from '../Shared/staffDebt'
+import { deductionsOf, exact, fieldsOf, inAccounts, inWords, money, monthText, slipNumber } from './payrollFields'
 import { savePaySlips } from './payrollPdf'
 
 const Notes = ({ notes, onSave, onClose }) => {
@@ -29,6 +30,7 @@ const Notes = ({ notes, onSave, onClose }) => {
 
 /** A pay slip as it prints. */
 const PaySlip = ({ line: opened, locked, company, logoUrl, photoOf, notes, mayEditNotes, onNotes, onSave, onExported, onClose }) => {
+    const { on: staffDebt } = useStaffDebt()
     const [line, setLine] = useState(opened)
     const toSave = !locked && !inAccounts(line)
     const stuck = toSave && line.listed && line.noSalary
@@ -50,7 +52,7 @@ const PaySlip = ({ line: opened, locked, company, logoUrl, photoOf, notes, mayEd
                 final = answer.line
                 setLine(final)
             }
-            if (await savePaySlips({ lines: [final], company, logoUrl, notes, photoOf })) onExported(final)
+            if (await savePaySlips({ lines: [final], staffDebt, company, logoUrl, notes, photoOf })) onExported(final)
         } catch (error) {
             setProblem('The PDF could not be made. Check the connection and try again.')
         } finally {
@@ -115,10 +117,10 @@ const PaySlip = ({ line: opened, locked, company, logoUrl, photoOf, notes, mayEd
                     </div>
                     <div className='pay-slip-sides'>
                         {table('Earnings', [['Pay for the days worked', line.pay], ['Salary adjustment', line.adjustment], ['Bonus', line.bonus]], 'Gross pay', line.gross)}
-                        {table('Deductions', [['Previous debt', line.prevDebt], ['Debt due', line.debtDue], ['Shortages', line.shortages], ['Penalties', line.penalties]], 'Total deductions', line.deductions)}
+                        {table('Deductions', deductionsOf(line, staffDebt), 'Total deductions', line.deductions)}
                     </div>
                     <div className='pay-slip-net'><div><span>Net pay</span><p>{inWords(line.net)}</p></div><b>₦{exact(line.net)}</b></div>
-                    {line.net < 0 ? <p className='ux-note'>More is owed than was earned. The balance goes to next month as previous debt.</p> : null}
+                    {line.net < 0 ? <p className='ux-note'>More is owed than was earned. The balance goes to next month{staffDebt ? ' as previous debt' : ''}.</p> : null}
                     <div className='pay-slip-sign'><span>Account officer / cashier</span><span>Managing director</span></div>
                     {notes.length ? <div className='pay-slip-notes'><b>Please note</b>{notes.map((note, index) => <p key={`${index}${note}`}>{note}</p>)}</div> : null}
                     <div className='pay-slip-code'><Barcode value={slipNumber(line)} width={1} height={32} margin={0} displayValue={false} background='transparent' /><p>{slipNumber(line)}</p></div>

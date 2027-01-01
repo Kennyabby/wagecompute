@@ -5,6 +5,7 @@ import Avatar from '../Shared/lists/Avatar'
 import { useKept } from '../Shared/ui/place'
 import { TABS, isDismissed, nameOf, naira, photoField, showDate } from './employeeFields'
 import { DOCUMENTS } from './employeeDocuments'
+import { useStaffDebt } from '../Shared/staffDebt'
 
 const INPUT = {
     money: { type: 'number', min: '0', inputMode: 'decimal' },
@@ -54,7 +55,9 @@ const EmployeePanel = ({
     const [asking, setAsking] = useState('')
     // null while the server looks for records naming this person.
     const [verdict, setVerdict] = useState(null)
-    const { photo, fields: list } = TABS.find((entry) => entry.key === tab)
+    const { shown: staffDebtShown } = useStaffDebt()
+    const { photo, fields: every } = TABS.find((entry) => entry.key === tab)
+    const list = staffDebtShown ? every : every.filter(({ name }) => !name.startsWith('employeeDebt'))
     const name = nameOf(isNew ? fields : employee)
     const askDelete = async () => {
         setVerdict(null)

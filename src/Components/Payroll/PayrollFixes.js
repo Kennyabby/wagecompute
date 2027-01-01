@@ -37,7 +37,7 @@ const PayrollFixes = ({ line, candidates, disabled, changed, maySetPay, openPers
             </>
         )],
         pay: ['The month was posted without pay, so the accounts show no salary cost.', <Button small variant='primary' disabled={off} onClick={onWorkOut}>Work out pay</Button>],
-        owes: [`Nothing is paid this month, and ${money(-line.net)} goes to next month as previous debt.`, <Button small variant='primary' disabled={off} onClick={onCarry}>Save and carry it over</Button>],
+        owes: [`Nothing is paid this month, and ${money(-line.net)} goes to next month.`, <Button small variant='primary' disabled={off} onClick={onCarry}>Save and carry it over</Button>],
         bank: ['They are left without an account on the bank payment list.', toRecord('Add bank details')],
         days: [`${figure(line.days)} days worked, and ${figure(line.expected)} expected. Change it if the clock has a day twice.`, (
             <>

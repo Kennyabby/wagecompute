@@ -30,6 +30,7 @@ import ReconciliationReports from './ReconciliationReports'
 import { FIRST, NO_PRODUCT_FILTERS } from './inventoryPlace'
 import { PRODUCT_COLUMNS, countOf, money, nameOf, productRow, showDate, today } from './inventoryFields'
 import { glRecordId } from '../../Resources/glLink'
+import { useStaffDebt } from '../Shared/staffDebt'
 import './InventoryPage.css'
 
 const HERE = 'Inventory'
@@ -51,6 +52,7 @@ const aroundDay = (day) => {
 }
 
 const Inventory = () => {
+    const staffDebt = useStaffDebt()
     const {
         approvals, server, fetchServer, storePath, company, companyRecord, centralCompany, allowBacklogs, getSessionStart, setAlert, setAlertState, setAlertTimeout,
     } = useContext(ContextProvider)
@@ -470,7 +472,8 @@ const Inventory = () => {
                     {views.length > 1 ? <ViewSwitch label='Reconciliation' items={views} value={shownRecView} onChange={setRecView} /> : null}
                     <p className='ux-note'>{shownRecView === 'count'
                         ? 'Count the closing stock at each POS place, add a photo of the count, and save it. The records are compared at the end of the day.'
-                        : 'Saved counts by day and place. Admins recompute them, charge a shortage to the sessions of the day, post the difference as a stock adjustment, and record money recovered.'}</p>
+                        : 'Saved counts by day and place. Admins recompute them, '
+                            + (staffDebt.on ? 'charge a shortage to the sessions of the day, post the difference as a stock adjustment, and record money recovered.' : 'and post the difference as a stock adjustment, with what is short going to the account they pick.')}</p>
                     {shownRecView === 'count' ? <ReconcileStock /> : <ReconciliationReports key={recLinkNo} linkTo={recLink} onLinkUsed={() => setRecLink(null)} />}
                 </>
             )

@@ -3,6 +3,7 @@ import { Button, Dialog, Notice } from '../Shared/ui/kit'
 import { downloadCsv, downloadList } from '../Shared/lists/listSheets'
 import { inAccounts, monthText, peopleText } from './payrollFields'
 import { savePaySlips, savePayrollSchedule } from './payrollPdf'
+import { useStaffDebt } from '../Shared/staffDebt'
 
 const KINDS = {
     schedule: { label: 'Payroll schedule', note: 'Everyone with their pay, deductions and totals, for signing.', formats: ['pdf', 'xlsx', 'csv'] },
@@ -14,6 +15,7 @@ const FORMATS = { pdf: 'PDF', xlsx: 'Excel', csv: 'CSV' }
 /** The month on paper or in a file. The server sends the rows, so it decides
  *  who may take them and keeps a record of it. */
 const PayrollExport = ({ ask, period, shown, everything, company, logoUrl, notes, photoOf, lockOf, onSaveAll, onClose }) => {
+    const { on: staffDebt } = useStaffDebt()
     const [what, setWhat] = useState('schedule')
     const [format, setFormat] = useState('pdf')
     const [who, setWho] = useState(shown.length ? 'shown' : 'all')
@@ -37,7 +39,7 @@ const PayrollExport = ({ ask, period, shown, everything, company, logoUrl, notes
             if (!resp.rows.length) { setProblem('There is nobody to pay on this list.'); return }
             const words = { sheet: KINDS[what].label }
             let made = true
-            if (what === 'slips') made = await savePaySlips({ lines: resp.rows, company, logoUrl, notes, photoOf, onProgress: (n) => { if (resp.rows.length > 1) setBusy(`Pay slip ${n} of ${resp.rows.length}...`) } })
+            if (what === 'slips') made = await savePaySlips({ lines: resp.rows, staffDebt, company, logoUrl, notes, photoOf, onProgress: (n) => { if (resp.rows.length > 1) setBusy(`Pay slip ${n} of ${resp.rows.length}...`) } })
             else if (format === 'pdf') made = await savePayrollSchedule({ rows: resp.rows, period, company, logoUrl })
             else await (format === 'csv' ? downloadCsv : downloadList)(resp, monthText(period), words)
             if (made !== false) onClose()

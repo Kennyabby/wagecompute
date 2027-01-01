@@ -6,6 +6,7 @@ import { showDate } from '../Employees/employeeFields'
 import PayrollFixes from './PayrollFixes'
 import { exact, fieldsOf, figure, money, monthText, numberOf, totalsOf } from './payrollFields'
 import { twoDp } from '../../Resources/twoDp'
+import { useStaffDebt } from '../Shared/staffDebt'
 
 const newKey = () => Array.from(window.crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('')
 // charges: what this slip is to take of reconciliation charges, or null when
@@ -58,6 +59,7 @@ const PastMonths = ({ ask, line, onOpen }) => {
  * draws this panel afresh. onSave(body) answers { line } or { problem }.
  */
 const PayrollPanel = ({ ask, line, side, onSide, locked, maySetPay, photoOf, openPerson, openAttendance, next, candidates, onWorkOut, onFix, onSave, onView, onNext, onOpenMonth, onClose }) => {
+    const { on: staffDebt } = useStaffDebt()
     const [base, setBase] = useState(line)
     const [fields, setFields] = useState(() => fieldsOf(line))
     const [pending, setPending] = useState(NOTHING_PENDING)
@@ -170,8 +172,8 @@ const PayrollPanel = ({ ask, line, side, onSide, locked, maySetPay, photoOf, ope
                             </Notice></div>
                         ) : null}
                         {debtsMoved && !locked ? (
-                            <div className='ux-message'><Notice title={pending.refreshDebts ? 'Debts as they stand today' : 'What they owe has changed since this was saved'} action={<Button small disabled={saving} onClick={() => setPending((current) => ({ ...current, refreshDebts: !current.refreshDebts }))}>{pending.refreshDebts ? 'Keep the saved ones' : 'Update'}</Button>}>
-                                Previous debt is {money(base.now.prevDebt)} and debt due {money(base.now.debtDue)} now.
+                            <div className='ux-message'><Notice title={pending.refreshDebts ? (staffDebt ? 'Debts as they stand today' : 'Deductions as they stand today') : 'What they owe has changed since this was saved'} action={<Button small disabled={saving} onClick={() => setPending((current) => ({ ...current, refreshDebts: !current.refreshDebts }))}>{pending.refreshDebts ? 'Keep the saved ones' : 'Update'}</Button>}>
+                                {staffDebt ? `Previous debt is ${money(base.now.prevDebt)} and debt due ${money(base.now.debtDue)} now.` : `${money(base.now.prevDebt)} is carried from last month now.`}
                             </Notice></div>
                         ) : null}
                         {base.stock > 0 && !locked ? (
@@ -206,9 +208,9 @@ const PayrollPanel = ({ ask, line, side, onSide, locked, maySetPay, photoOf, ope
                             </div>
                             <h3 className='ux-section'>Deductions</h3>
                             <div className='ux-grid'>
-                                <Field label='Previous debt' hint='What the last pay slip could not cover.'><input readOnly tabIndex={-1} value={exact(debts.prevDebt)} /></Field>
-                                <Field label='Debt due' hint='Unpaid debts from this month, on sales and the employee record.'><input readOnly tabIndex={-1} value={exact(debts.debtDue)} /></Field>
-                                {input('shortages', 'Shortages', base.saved && Math.abs(base.now.shortages - numberOf(base.shortages)) >= 0.01 ? `Sales this month now show ${money(base.now.shortages)}.` : 'Filled in from sales. It can be changed.')}
+                                <Field label={staffDebt ? 'Previous debt' : 'Carried from last month'} hint='What the last pay slip could not cover.'><input readOnly tabIndex={-1} value={exact(debts.prevDebt)} /></Field>
+                                {staffDebt || numberOf(debts.debtDue) ? <Field label='Debt due' hint='Unpaid debts from this month, on sales and the employee record.'><input readOnly tabIndex={-1} value={exact(debts.debtDue)} /></Field> : null}
+                                {!staffDebt && !numberOf(base.shortages) ? null : input('shortages', 'Shortages', base.saved && Math.abs(base.now.shortages - numberOf(base.shortages)) >= 0.01 ? `Sales this month now show ${money(base.now.shortages)}.` : 'Filled in from sales. It can be changed.')}
                                 {input('penalties', 'Penalties', undefined, 0)}
                             </div>
                         </fieldset>
@@ -218,7 +220,7 @@ const PayrollPanel = ({ ask, line, side, onSide, locked, maySetPay, photoOf, ope
                             {sum('Deductions', -totals.deductions)}
                             {sum('Net pay', totals.net, true)}
                         </dl>
-                        {totals.net < 0 ? <p className='ux-note'>They owe more than this month's pay. {money(-totals.net)} goes to next month as previous debt.</p> : null}
+                        {totals.net < 0 ? <p className='ux-note'>They owe more than this month's pay. {money(-totals.net)} goes to next month{staffDebt ? ' as previous debt' : ''}.</p> : null}
                     </>
                 )}
             </SlideOver>

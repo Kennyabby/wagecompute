@@ -29,7 +29,7 @@ import SessionNotice from '../Shared/SessionNotice/SessionNotice';
 import { namesFrom, notSyncedNotice, orderLines, sessionLines, unfinishedOrdersNotice, humanise, whenText } from '../../Resources/sessionNotices';
 import { isUnfinishedOrder } from '../../Resources/openSessionSales';
 import { BlindCountFields, BlindReview, CountHistory, countsLocked, lastCounts, takeCount, withLatestCount } from './SessionCount';
-import { sellsNow, soldFrom } from '../../Resources/locations'
+import { countedPlaces, sellsNow, soldFrom } from '../../Resources/locations'
 import { confirmAction } from '../../Resources/confirmAction'
 import { twoDp } from '../../Resources/twoDp';
 import TableBoard from './parts/TableBoard';
@@ -40,6 +40,7 @@ import usePendingSync from './parts/usePendingSync';
 import QtyPad from './parts/QtyPad';
 import useRecipeDishes from '../Shared/useRecipeDishes';
 import useControlledProducts from '../Shared/useControlledProducts';
+import { ShortageAccounts, ShortageGoesTo, ShortageNote, noteGiven, settledLines, useShortageAccounts, useStaffDebt } from '../Shared/staffDebt';
 import ControlledPrompt from './parts/ControlledPrompt';
 import FolioTender from './parts/FolioTender';
 import VoucherTender from './parts/VoucherTender';
@@ -60,7 +61,8 @@ const MOST_SOLD = '__most_sold__';
 // `unchecked` carries the reason when the server could not be asked.
 const reconciliationGap = async ({ settings, fetchServer, server, formatDateToDefault, session }) => {
     const setting = (settings || []).find((entry) => entry.name === 'posReconciliation')
-    const required = setting?.enabled ? (setting.locations || []) : []
+    const places = (settings || []).find((entry) => entry.name === 'warehouses')?.warehouses
+    const required = setting?.enabled ? countedPlaces(setting.locations, places) : []
     if (!required.length || !session?.start) return { missing: [], postingDate: '' }
     const postingDate = formatDateToDefault(session.start)
     let resp = await fetchServer("POST", { postingDate }, "inventoryReconciliation/getForDate", server)
@@ -121,7 +123,7 @@ const PointOfSales = () => {
         getLastActiveSessions, lastActiveSessions, 
         fetchSessionsByRange, fetchOrdersByRange,
         isLive, setIsLive, liveErrorMessages, setLiveErrorMessages,
-        allSessions, setAllSessions, tables, setTables, fetchTables,
+        allSessions, setAllSessions, tables, setTables, fetchTables, tablesRead,
         salesSessions, allSalesSessions, setAllSalesSessions,
         paymentReceipts, getPosOrders, mergeAndPersistOrders, mergeAndPersistSessions,
         centralCompany, enabledModules
@@ -173,6 +175,18 @@ const PointOfSales = () => {
     const [endSession, setEndSession] = useState(false);
     // The settlement shown for agreement before a session is ended, or null.
     const [endReview, setEndReview] = useState(null);
+    // The accounts a short session is put to when staff are not charged.
+    // null until someone picks, so the review can offer a starting choice.
+    const [shortfallPick, setShortfallPick] = useState(null);
+    // Why the session is ended short. null until typed, so a correction can
+    // start from the note it already has.
+    const [shortfallNote, setShortfallNote] = useState(null);
+    const staffDebt = useStaffDebt()
+    const shortageAccounts = useShortageAccounts(!staffDebt.on)
+    // A session keeps the rule it was closed under, except that nothing new
+    // is charged to staff once staff debt is off (wageserver StaffDebt).
+    const toAccounts = (session) => (session?.end && session.shortageTo === 'accounts') || !staffDebt.on
+    const owedOn = (session) => Number(session?.debtDue || 0) + Number(session?.shortfall || 0)
     // End session runs in three steps: check, count, then review the debt.
     const [endStep, setEndStep] = useState('check');
     // What is stopping a session from opening or closing (SessionNotice).
@@ -621,7 +635,7 @@ const PointOfSales = () => {
     // },[allSalesSessions])
 
     useEffect(() => {
-        if (tables?.length && sessions !== null && companyRecord?.emailid) {
+        if ((tables?.length || tablesRead) && sessions !== null && companyRecord?.emailid) {
             if (sessions?.length) {
                 UpdateSessionState(sessions, false)
                 setIsLive(true)
@@ -635,7 +649,7 @@ const PointOfSales = () => {
         // UpdateSessionState is remade on every render, so listing it would rerun
         // this each render. The listed values are the real triggers.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [tables, sessions, companyRecord, setIsLive])
+    }, [tables, tablesRead, sessions, companyRecord, setIsLive])
 
     const storedCompany = window.localStorage.getItem('sessn-cmp')
     useEffect(() => {
@@ -1313,7 +1327,7 @@ const PointOfSales = () => {
                         return (!!curSession && (getSessionEnd(order.sessionId) === getSessionEnd(curSession.start)) && (order.handlerId === curSession?.startedBy))
                     })
                     if (allUserOrders.length === 0 && curSession && !curSession.end && ofManagerDay(curSession.start)){
-                        stopSession(curSession, allUserOrders)
+                        stopSession(curSession, allUserOrders, 'Closed with the Session Manager. Nothing was sold in it.')
                     }else{
                         if (!curSession || !ofManagerDay(curSession.start)){
                             // Nothing of the admin's own to stop on that day.
@@ -1554,11 +1568,33 @@ const PointOfSales = () => {
         }
     }
 
+    // Who decides where a shortage goes, and what is offered to them first:
+    // what the session already has, then the default account.
+    const picksShortfall = (session) => (session?.end ? staffDebt.mayChoose : staffDebt.mayChoose || staffDebt.chosenBy === 'ending')
+    const linesPicked = (session, total) => {
+        if (!picksShortfall(session)) return []
+        if (shortfallPick) return shortfallPick
+        if (session?.shortfallLines?.length) return session.shortfallLines
+        return shortageAccounts.defaultAccount && !session?.end && staffDebt.chosenBy === 'ending' ? [{ accountCode: shortageAccounts.defaultAccount, amount: total }] : []
+    }
+    const shortfallChoice = (session, total) => {
+        if (!(total > 0)) return null
+        return (
+            <>
+                {!toAccounts(session) ? null : picksShortfall(session) ? <ShortageAccounts total={total} lines={linesPicked(session, total)} onChange={setShortfallPick} accounts={shortageAccounts.accounts} disabled={loading} leave='Leave it for the Session Manager' />
+                    : <ShortageGoesTo lines={session?.shortfallLines} accounts={shortageAccounts.accounts} defaultAccount={shortageAccounts.defaultAccount} />}
+                <ShortageNote toAccounts={toAccounts(session)} value={noteOf(session)} onChange={setShortfallNote} disabled={loading} />
+            </>
+        )
+    }
+    const noteOf = (session) => shortfallNote ?? session?.shortfallNote ?? ''
+    const needsNote = (session, total) => total > 0 && !noteGiven(noteOf(session))
+
     // The unfinished orders of some sessions, as a list for a message.
     const unfinishedIn = (list) => {
         const left = (allSessionOrders || []).filter((order) => isUnfinishedOrder(order) && list.some((session) => (
             order.handlerId === session.employee_id && getSessionEnd(order.sessionId) === getSessionEnd(session.start))))
-        return left.length ? [{ title: 'Orders still to be finished', next: 'Delivered orders that are not paid do not stop a session from ending, but they become debt.', lines: orderLines(left, nameOf) }] : []
+        return left.length ? [{ title: 'Orders still to be finished', next: `Delivered orders that are not paid do not stop a session from ending, but they ${toAccounts() ? 'count as a shortage' : 'become debt'}.`, lines: orderLines(left, nameOf) }] : []
     }
     // The server has the last word, and can refuse a start or an end this
     // device has already shown as done.
@@ -1631,7 +1667,7 @@ const PointOfSales = () => {
         }
     }
 
-    const stopSession = async (session, sessionOrders) => {
+    const stopSession = async (session, sessionOrders, autoNote = '') => {
         if (!(await confirmEverythingSynced({ sessionId: session.i_d ?? session.start, handlerId: session.employee_id }, 'session'))) {
             setLoading(false)
             return
@@ -1646,6 +1682,10 @@ const PointOfSales = () => {
             allSalesAmount,
         } = sessionSettlement(session, sessionOrders, countedSales);
 
+        // Someone who may not see open session sales has no payments on this
+        // device, so netBalance comes to nothing for them. What the server
+        // answered in the review is the real figure.
+        const shortBy = Math.max(0, endReview ? Number(endReview.debtDue || 0) : -netBalance)
         const sessionUpdate = {
             end: new Date().getTime(),
             endedby: companyRecord.emailid,
@@ -1656,8 +1696,15 @@ const PointOfSales = () => {
             totalSalesAmount: allSalesAmount,
             totalPendingSales,
             totalCancelledSales,
-            debtDue: netBalance < 0 ? Math.abs(netBalance) : 0,
+            ...(toAccounts(session) ? {
+                debtDue: 0,
+                shortfall: Math.max(0, -netBalance),
+                shortfallLines: settledLines(linesPicked(session, shortBy), shortBy),
+                ...(session.end && shortfallPick ? { changeShortfallAccounts: true } : {}),
+            } : { debtDue: Math.max(0, -netBalance), shortfall: 0 }),
             unAccountedSales: unAccounted,
+            ...(shortBy > 0 ? { shortfallNote: autoNote || noteOf(session) } : {}),
+            ...(session.end && shortfallNote !== null ? { changeShortfallNote: true } : {}),
         };
 
         const closedSession = {
@@ -1695,6 +1742,8 @@ const PointOfSales = () => {
                     setAlertTimeout(1000);
                     mergeAndPersistSessions([closedSession])
                     setCountedSales({});
+                    setShortfallPick(null);
+                    setShortfallNote(null);
                     setEndSession(false);
                     setSessionUser(null);
                     setLoading(false)
@@ -4134,6 +4183,8 @@ const PointOfSales = () => {
             setCountedSales({})
             setPosSalesDifference({})
             setEndReview(null)
+            setShortfallPick(null)
+            setShortfallNote(null)
             setEndStep('check')
         }
         const endSessionRecord = sessionUser?.curSession || curSession
@@ -4232,7 +4283,7 @@ const PointOfSales = () => {
                                 {step === 'count' ? <Button disabled={loading} onClick={() => setEndStep('check')}>Back</Button> : <Button disabled={loading} onClick={closeEnd}>Cancel</Button>}
                                 {step === 'check'
                                     ? <Button variant='primary' onClick={() => setEndStep('count')}>Next: count the money</Button>
-                                    : <Button variant='primary' onClick={() => reviewSession(allUserOrders)} disabled={loading}>{loading ? 'Saving the counts...' : 'Next: see what is owed'}</Button>}
+                                    : <Button variant='primary' onClick={() => reviewSession(allUserOrders)} disabled={loading}>{loading ? 'Saving the counts...' : toAccounts(endSessionRecord) ? 'Next: see the result' : 'Next: see what is owed'}</Button>}
                             </>
                         )}
                     >
@@ -4252,7 +4303,7 @@ const PointOfSales = () => {
                         </ol>
                         {endSessionRecord.end ? (
                             <Notice tone='warn' title='This is a correction'>
-                                {`Ending it again replaces the counts and the debt saved on ${dayClockText(endSessionRecord.end)}${Number(endSessionRecord.debtDue || 0) ? ` (debt ${naira(endSessionRecord.debtDue)})` : ''}. The old figures stay in the session's correction history with your name. If the sales day is already posted, tell the accountant: the posted debt and payroll do not change by themselves.`}
+                                {`Ending it again replaces the counts and the ${toAccounts(endSessionRecord) ? 'shortage' : 'debt'} saved on ${dayClockText(endSessionRecord.end)}${owedOn(endSessionRecord) ? ` (${toAccounts(endSessionRecord) ? 'short by' : 'debt'} ${naira(owedOn(endSessionRecord))})` : ''}. The old figures stay in the session's correction history with your name. If the sales day is already posted, it is adjusted by the difference. A pay slip already saved does not change by itself.`}
                             </Notice>
                         ) : null}
 
@@ -4272,12 +4323,12 @@ const PointOfSales = () => {
                                         action={<Button small onClick={() => say({
                                             tone: 'info',
                                             title: 'Delivered but not paid',
-                                            message: 'These become debt if the session is ended now.',
+                                            message: toAccounts(endSessionRecord) ? 'These count as a shortage if the session is ended now.' : 'These become debt if the session is ended now.',
                                             lists: [{ title: 'Orders to be paid', lines: orderLines(allUserOrders.filter((order) => order.status === 'pending' && order.delivery === 'completed'), nameOf) }],
                                             next: 'To clear one, close the End Session box and take its payment from POS Tables.',
                                         })}>View the orders</Button>}
                                     >
-                                        {`₦${Number(totalPendingSales).toLocaleString()} becomes debt if the session is ended now. To clear it, cancel this and take the payments from the tables.`}
+                                        {`₦${Number(totalPendingSales).toLocaleString()} ${toAccounts(endSessionRecord) ? 'counts as a shortage' : 'becomes debt'} if the session is ended now. To clear it, cancel this and take the payments from the tables.`}
                                     </Notice>
                                 ) : null}
                             </>
@@ -4361,6 +4412,9 @@ const PointOfSales = () => {
                             <>
                                 {!seesExpectedSales && <BlindReview
                                     debt={endReview.debtDue}
+                                    toAccounts={toAccounts(endSessionRecord)}
+                                    waiting={needsNote(endSessionRecord, Number(endReview.debtDue || 0))}
+                                    choice={shortfallChoice(endSessionRecord, Number(endReview.debtDue || 0))}
                                     locked={countsLocked(sessionUser?.curSession)}
                                     loading={loading}
                                     onBack={() => setEndReview(null)}
@@ -4368,14 +4422,14 @@ const PointOfSales = () => {
                                 />}
                                 {seesExpectedSales && <>
                                     <div className={Number(endReview.debtDue || 0) > 0 ? 'till-verdict is-owed' : 'till-verdict is-clear'}>
-                                        <span>{Number(endReview.debtDue || 0) > 0 ? 'Debt for this session' : 'Nothing owed'}</span>
+                                        <span>{Number(endReview.debtDue || 0) > 0 ? (toAccounts(endSessionRecord) ? 'Short by' : 'Debt for this session') : (toAccounts(endSessionRecord) ? 'Nothing short' : 'Nothing owed')}</span>
                                         <strong>{naira(endReview.debtDue)}</strong>
-                                        {endSessionRecord.end ? <small>{`Before the correction: ${naira(endSessionRecord.debtDue)}`}</small> : <small>Go back to change a count.</small>}
+                                        {endSessionRecord.end ? <small>{`Before the correction: ${naira(owedOn(endSessionRecord))}`}</small> : <small>Go back to change a count.</small>}
                                     </div>
                                     <div className='ux-table-room'>
                                         <table className='ux-table'>
                                             <thead>
-                                                <tr><th>Pay point</th><th className='is-number'>Expected</th><th className='is-number'>Counted</th><th className='is-number'>Difference</th><th className='is-number'>Debt</th></tr>
+                                                <tr><th>Pay point</th><th className='is-number'>Expected</th><th className='is-number'>Counted</th><th className='is-number'>Difference</th><th className='is-number'>{toAccounts(endSessionRecord) ? 'Short' : 'Debt'}</th></tr>
                                             </thead>
                                             <tbody>
                                                 {endReview.lines.map((line) => (
@@ -4396,16 +4450,17 @@ const PointOfSales = () => {
                                             </tbody>
                                             <tfoot>
                                                 <tr>
-                                                    <td colSpan={4}><strong>Debt for this session</strong></td>
+                                                    <td colSpan={4}><strong>{toAccounts(endSessionRecord) ? 'Short in total' : 'Debt for this session'}</strong></td>
                                                     <td className='is-number'><strong>{naira(endReview.debtDue)}</strong></td>
                                                 </tr>
                                             </tfoot>
                                         </table>
                                     </div>
-                                    {endReview.unAccounted > 0 && <p className='ux-note'>{naira(endReview.unAccounted)} counted above what was expected is recorded as unaccounted, not set against the debt.</p>}
+                                    {endReview.unAccounted > 0 && <p className='ux-note'>{naira(endReview.unAccounted)} counted above what was expected is recorded as unaccounted, not set against the {toAccounts(endSessionRecord) ? 'shortage' : 'debt'}.</p>}
+                                    {shortfallChoice(endSessionRecord, Number(endReview.debtDue || 0))}
                                     <div className='till-dialog-actions'>
                                         <Button onClick={() => setEndReview(null)} disabled={loading}>Back to edit</Button>
-                                        <Button variant='primary' className='till-stop' onClick={() => handleEndSession()} disabled={loading}><IoStopCircleOutline /> {loading ? 'Ending...' : (endSessionRecord.end ? 'Save the correction' : 'End session')}</Button>
+                                        <Button variant='primary' className='till-stop' onClick={() => handleEndSession()} disabled={loading || needsNote(endSessionRecord, Number(endReview.debtDue || 0))}><IoStopCircleOutline /> {loading ? 'Ending...' : (endSessionRecord.end ? 'Save the correction' : 'End session')}</Button>
                                     </div>
                                 </>}
                             </>
@@ -6074,7 +6129,7 @@ const POSDashboard = ({
     // a code change.
     const posReconciliationSetting = settings.find((setting) => setting.name === 'posReconciliation')
     const reconciliationEnabled = !!posReconciliationSetting?.enabled
-    const reconciliationRequiredLocations = posReconciliationSetting?.locations || []
+    const reconciliationRequiredLocations = countedPlaces(posReconciliationSetting?.locations, settings.find((setting) => setting.name === 'warehouses')?.warehouses)
 
     // Manual re-run of Settings > Payment Methods > "Automatic Account
     // Clearing", lets an admin re-trigger it from the Session Manager panel

@@ -106,15 +106,21 @@ const WORDS = {
 /** The words for a workspace, or null without an industry. */
 export const wordsOf = (centralCompany) => WORDS[centralCompany?.industryGuide?.industry || ''] || null
 
+// A pay column for shortages has no use where staff are not charged for them.
+const withoutShortage = (extras) => {
+    const kept = extras.split(/, | and /).filter((word) => !/shortage/i.test(word))
+    return kept.length > 1 ? `${kept.slice(0, -1).join(', ')} and ${kept[kept.length - 1]}` : kept[0]
+}
+
 /** One line for a Settings section. `list` is the open General Config tab. */
-export const settingsNote = (centralCompany, view, list = '') => {
+export const settingsNote = (centralCompany, view, list = '', staffDebt = true) => {
     const w = wordsOf(centralCompany)
     if (!w) return ''
     switch (view) {
         case 'employees': return `The usual logins here: ${w.roles}. Give each one only the pages they work on.`
         case 'approvals': return `Usually approved by someone senior: ${w.approve}.`
         case 'accounting': return `Check these first, because most of your postings use them: ${w.accounts}.`
-        case 'payroll': return `Columns often added: ${w.extras}.`
+        case 'payroll': return `Columns often added: ${staffDebt ? w.extras : withoutShortage(w.extras)}.`
         case 'stock': return w.stock
         case 'receipts': return w.receipts
         case 'credit': return w.credit

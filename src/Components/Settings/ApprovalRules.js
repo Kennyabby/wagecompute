@@ -3,6 +3,7 @@ import { IoAdd, IoChevronForward, IoCreateOutline, IoTrash } from 'react-icons/i
 import { Button, Check, Dialog, Empty, Field, Notice, SectionHead, SlideOver, Switch, Tag } from '../Shared/ui/kit'
 import { fitsIndustry } from '../Shared/industryFit'
 import { layoutOfCompany, leadWith } from '../Shared/industryLayout'
+import { useStaffDebt } from '../Shared/staffDebt'
 import { APPROVAL_SECTIONS, MODULE_NAMES, SECTION_NAMES, hasWorkflow, sectionsHeld, sectionsOf } from '../../Resources/approvalWorkflow'
 import { twoDp } from '../../Resources/twoDp'
 
@@ -47,10 +48,15 @@ const realApprovers = (moduleConfig) => Object.entries(moduleConfig?.approverIds
 const rankOf = (entry, final) => { const level = Number(entry?.rank); return level > 0 ? Math.min(level, final) : 1 }
 const sectionWords = (moduleKey, sections) => (sections.includes('all') ? 'Every section' : sections.map((s) => SECTION_NAMES[s] || s).join(', '))
 
+const NONE = []
+// Recoveries are not asked for where staff are not charged for shortages. The
+// section is hidden and stays saved for when staff debt is switched on again.
+const RECOVERIES = ['postrecovery']
+
 // Tick boxes for the sections an approver covers. Only sections the person
 // holds the approval permission for can be ticked; the server refuses the
 // rest. "Every section" is offered only to someone who holds them all.
-const SectionPicks = ({ moduleKey, held, value, onChange, disabled, label }) => {
+const SectionPicks = ({ moduleKey, held, value, onChange, disabled, label, hidden = NONE }) => {
     const known = APPROVAL_SECTIONS[moduleKey] || []
     const every = value.includes('all')
     const holdsAll = known.length > 0 && known.every((s) => held.includes(s))
@@ -62,7 +68,7 @@ const SectionPicks = ({ moduleKey, held, value, onChange, disabled, label }) => 
     return (
         <div className='settings-section-picks' role='group' aria-label={label}>
             {known.length > 1 ? <Check label='Every section' checked={every} disabled={disabled || !holdsAll} onChange={(event) => onChange(event.target.checked ? ['all'] : [])} /> : null}
-            {known.map((section) => (
+            {known.filter((section) => !hidden.includes(section)).map((section) => (
                 <Check
                     key={section}
                     label={SECTION_NAMES[section] || section}
@@ -81,7 +87,7 @@ const SectionPicks = ({ moduleKey, held, value, onChange, disabled, label }) => 
  * the people on it, then who else holds the permission. Used on the cards
  * and at the top of the panel.
  */
-const summaryOf = (moduleKey, moduleConfig, profiles, byEmail, label) => {
+const summaryOf = (moduleKey, moduleConfig, profiles, byEmail, label, hidden = NONE) => {
     const final = finalOf(moduleConfig)
     const approvers = realApprovers(moduleConfig)
     const ranks = Array.from({ length: final }, (_, i) => i + 1).map((level) => ({
@@ -93,7 +99,7 @@ const summaryOf = (moduleKey, moduleConfig, profiles, byEmail, label) => {
     const known = APPROVAL_SECTIONS[moduleKey] || []
     // Sections nobody is listed for have no workflow: there the permission
     // alone approves (hasWorkflow on the server).
-    const open = known.filter((section) => !hasWorkflow(moduleConfig, section))
+    const open = known.filter((section) => !hidden.includes(section) && !hasWorkflow(moduleConfig, section))
     const problems = []
     approvers.forEach(([id, entry]) => {
         const profile = byEmail.get(lower(id))
@@ -104,7 +110,7 @@ const summaryOf = (moduleKey, moduleConfig, profiles, byEmail, label) => {
         if (missing.length) problems.push(`${label(profile)} no longer holds ${missing.map((s) => `approve_${s}`).join(', ')}`)
     })
     const noFinal = approvers.length > 0 && !ranks[final - 1].people.length
-    return { final, approvers, ranks, holders, open, problems, noFinal, known }
+    return { final, approvers, ranks, holders, open, problems, noFinal, known: known.filter((section) => !hidden.includes(section)) }
 }
 
 // Name first, ID under it, so a list of approvers reads down the names.
@@ -124,6 +130,8 @@ const ONLY_WITH_MODULE = ['folios', 'price-lists', 'returns', 'front-office', 'f
 const ApprovalRules = ({ config, canEdit, profiles = [], employees = [], focus = null, onSaveModule, onOpenTeam, enabledModules = null, centralCompany = null }) => {
     const { nameOf, label } = useMemo(() => namesFrom(employees), [employees])
     const [openKey, setOpenKey] = useState('')
+    const { on: staffDebt } = useStaffDebt()
+    const hidden = staffDebt ? NONE : RECOVERIES
     const [draft, setDraft] = useState(null) // the module being edited, a copy until saved
     const [adding, setAdding] = useState(null) // { who, rank, sections }
     const [saving, setSaving] = useState(false)
@@ -210,7 +218,7 @@ const ApprovalRules = ({ config, canEdit, profiles = [], employees = [], focus =
     }
 
     const open = openKey ? (draft || savedOf(openKey)) : null
-    const sum = open ? summaryOf(openKey, open, profiles || [], byEmail, label) : null
+    const sum = open ? summaryOf(openKey, open, profiles || [], byEmail, label, hidden) : null
     const addingHeld = adding?.who ? sectionsHeld(byEmail.get(lower(adding.who)), openKey) : []
 
     return (
@@ -223,7 +231,7 @@ const ApprovalRules = ({ config, canEdit, profiles = [], employees = [], focus =
             {!canEdit ? <div className='ux-message'><Notice tone='warn' title='You can look but not change'>Only admins, or users with configure_approvals, can change approval workflows.</Notice></div> : null}
             <div className='settings-wf-grid'>
                 {modules.map(([moduleKey, moduleConfig]) => {
-                    const s = summaryOf(moduleKey, moduleConfig, profiles || [], byEmail, label)
+                    const s = summaryOf(moduleKey, moduleConfig, profiles || [], byEmail, label, hidden)
                     const auto = AUTO_POST_MODULES[moduleKey] ? (moduleConfig.autoPostOnFinalApproval === true ? 'Posts on final approval' : 'Posted by hand after approval') : 'Posts on final approval'
                     return (
                         <button key={moduleKey} type='button' className={`ux-card settings-wf-card${openKey === moduleKey ? ' is-open' : ''}`} onClick={() => { setDraft(null); setProblem(''); setOpenKey(moduleKey) }} aria-label={`Open the ${titleOf(moduleKey)} workflow`}>
@@ -291,7 +299,7 @@ const ApprovalRules = ({ config, canEdit, profiles = [], employees = [], focus =
                             {AUTO_POST_MODULES[openKey] ? (
                                 <Switch
                                     label='Post automatically after final approval'
-                                    hint={`On: ${AUTO_POST_MODULES[openKey]} are posted the moment the final approver approves them, recorded as the requester's own post. If posting fails (for example, not enough funds on the payment method), it stays approved with the reason and can be posted by hand. Off: once approved, the requester, an admin or someone with the posting permission posts it.`}
+                                    hint={`On: ${staffDebt ? AUTO_POST_MODULES[openKey] : AUTO_POST_MODULES[openKey].replace('debt recoveries, ', '')} are posted the moment the final approver approves them, recorded as the requester's own post. If posting fails (for example, not enough funds on the payment method), it stays approved with the reason and can be posted by hand. Off: once approved, the requester, an admin or someone with the posting permission posts it.`}
                                     aria-label={`Post ${titleOf(openKey)} automatically after final approval`}
                                     checked={draft.autoPostOnFinalApproval === true}
                                     onChange={(event) => setField('autoPostOnFinalApproval', event.target.checked)}
@@ -329,7 +337,7 @@ const ApprovalRules = ({ config, canEdit, profiles = [], employees = [], focus =
                                                     </td>
                                                     <td data-label='Sections'>
                                                         {draft
-                                                            ? <SectionPicks moduleKey={openKey} held={[...new Set([...held, ...(saved.includes('all') ? [] : saved)])]} value={saved} label={`Sections for ${profile ? label(profile) : id}`} onChange={(value) => setApprover(id, 'sections', value)} />
+                                                            ? <SectionPicks moduleKey={openKey} held={[...new Set([...held, ...(saved.includes('all') ? [] : saved)])]} value={saved} label={`Sections for ${profile ? label(profile) : id}`} onChange={(value) => setApprover(id, 'sections', value)} hidden={hidden} />
                                                             : sectionWords(openKey, saved)}
                                                     </td>
                                                     {draft ? <td className='is-end'><Button variant='quiet' small iconOnly aria-label={`Remove ${profile ? label(profile) : id}`} title='Remove from this workflow' onClick={() => removeApprover(id)}><IoTrash /></Button></td> : null}
@@ -404,7 +412,7 @@ const ApprovalRules = ({ config, canEdit, profiles = [], employees = [], focus =
                                 </Field>
                                 {adding.who ? (
                                     <Field label='Sections'>
-                                        <SectionPicks moduleKey={openKey} held={addingHeld} value={adding.sections} label='Sections' onChange={(sections) => setAdding((prev) => ({ ...prev, sections }))} />
+                                        <SectionPicks moduleKey={openKey} held={addingHeld} value={adding.sections} label='Sections' hidden={hidden} onChange={(sections) => setAdding((prev) => ({ ...prev, sections }))} />
                                     </Field>
                                 ) : null}
                             </>

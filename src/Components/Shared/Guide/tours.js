@@ -586,8 +586,8 @@ export const TOURS = {
     sales: {
         version: 2,
         steps: [
-            { title: 'Sales', body: 'Sales holds each day\u2019s takings, rentals, debts and invoices, and posts them to the ledger.' },
-            { target: button('Post a sales day'), title: 'Post a sales day', body: '1. Press Post a sales day and set the Posting date.\n2. For each person who sold: pick them, enter their total sales and any amount left as a sales debt, then Add employee sales.\n3. Press Approve request, or send it for approval.' },
+            { title: 'Sales', body: 'Sales holds each day\u2019s takings, rentals and invoices, and posts them to the ledger.' },
+            { target: button('Post a sales day'), title: 'Post a sales day', body: '1. Press Post a sales day and set the Posting date.\n2. For each person who sold: pick them, enter their total sales and any amount not paid, then Add employee sales.\n3. Press Approve request, or send it for approval.' },
             { target: button('Debts still owed'), title: 'Debts still owed', body: 'Press Debts still owed to see sales not yet paid in full, by person.' },
             { target: button('Send offline sales'), title: 'Offline sales', body: 'Press Send offline sales to send what was recorded while the connection was down.' },
             { target: field('From'), title: 'Dates and filters', body: 'Set From and To and the Sales person, then press Apply filters.' },
@@ -607,7 +607,7 @@ export const TOURS = {
                 { target: button('Payment from a customer'), title: 'Take a customer payment', body: '1. Press Payment from a customer.\n2. Pick the customer and the invoices it is Against.\n3. Enter the amount, where it was paid into, the date and reference.\n4. Add proof of payment and press Record.' },
             ]),
             ...inTab('Reports', [
-                { target: tab('Reports'), title: 'Reports', body: 'Sales, debt and customer reports.' },
+                { target: tab('Reports'), title: 'Reports', body: 'Sales and customer reports.' },
                 { target: heading('Debt report'), title: 'Debt report', body: 'Pick the Employee, Month and Year, then press Print debt report.' },
                 { target: heading('Customer reports'), title: 'Customer reports', body: 'Pick the Report, the Customer and the As at date, then press Show report.' },
             ]),
@@ -695,9 +695,10 @@ export const TOURS = {
             { target: button('Record payment', 'body'), section: 'Payment', title: 'Record the payment', body: 'Check the amounts, then press Record payment. Back to the amounts lets you fix them first; Cancel payment leaves the order unpaid.' },
             { target: heading('People'), section: 'Sessions', title: 'People', body: 'Everyone who sells at a sales point. Search by name, ID or sales point, and use the chips to show Everyone, Open, Ended, No session yet or Cannot start.' },
             { target: button('Start session'), section: 'Sessions', title: 'Start a session', body: 'Press Start session next to a person before they sell, and type the cash in the drawer. It is added to the cash expected at the end.' },
-            { target: button('End session'), section: 'Sessions', title: 'End a session', body: '1. Press End session.\n2. Check what the session holds.\n3. Type the cash counted at each pay point.\n4. Confirm. A shortage is recorded as debt for the session.' },
+            { target: button('End session'), section: 'Sessions', title: 'End a session', body: '1. Press End session.\n2. Check what the session holds.\n3. Type the cash counted at each pay point.\n4. Confirm. What is short is recorded as the session\u2019s debt. Where staff are not charged for shortages, pick the account it goes to if you may.\n5. If it is short, write why you are ending it anyway. The note is required and shows in the reports and the ledger. Anyone but an admin gets two checks of their counts.', rev: 3 },
             { target: button('Correct ended sessions'), section: 'Sessions', title: 'Correct an ended session', body: 'Press Correct ended sessions, pick the days and press Show sessions, then press Correct and end again on the one to count again. Press Current sessions when done.' },
             { target: button('Start the Session Manager'), id: 'pos|session-manager', section: 'Sessions', title: 'Session Manager', body: 'Where your workspace uses it, the Session Manager opens and closes the business day. Start it before the first session and stop it after the last one ends.' },
+            { target: heading('Shortages and the accounts they go to'), section: 'Sessions', title: 'Shortages to put to an account', body: 'Where staff are not charged, each session that closed short is listed with its account. Press Choose account or Change account to set it. One left alone goes to the default account.' },
             { target: button('Stop the Session Manager'), id: 'pos|session-manager', section: 'Sessions', title: 'Session Manager', body: 'The Session Manager is running for today. Stop it after the last session ends to close the business day.' },
             { target: button('Run account clearing'), section: 'Sessions', title: 'Account clearing', body: 'Press Run account clearing to move what each auto-clear payment method took to its receiving account. It shows the postings first. A button to clear what is left from earlier days shows when there is any.' },
             { target: button('View reports'), section: 'Sessions', title: 'Session reports', body: 'Press View reports, pick the days and read or print what each session took.' },
@@ -843,7 +844,7 @@ export const TOURS = {
             { title: 'Delivery runs', body: 'One vehicle, one driver and what they take out. Drivers see their own runs here on their phone.' },
             { target: button('Plan a run'), title: 'Plan a run', body: '1. Press Plan a run.\n2. Choose the day, driver and vehicle.\n3. Tick the shipments, or search a POS order by number.\n4. Put the stops in order and save.' },
             { title: 'At each stop', body: 'The driver opens the run and presses Start the run. At each stop, press Record this stop, enter who took the goods, get a signature or a photo, and enter any money collected. If something comes back, say how many and why.' },
-            { title: 'Back at base', body: 'The driver presses I am back. Someone else presses Count and close, counts the cash and checks the goods that came back. Missing cash becomes a debt of the driver.' },
+            { title: 'Back at base', body: 'The driver presses I am back. Someone else presses Count and close, counts the cash and checks the goods that came back. Missing cash becomes a debt of the driver, or goes to the account you pick where staff are not charged for shortages.', rev: 2 },
             guideButton,
         ],
     },
@@ -1236,7 +1237,7 @@ export const TOURS = {
             { title: 'Settings', body: 'Settings holds what the rest of the workspace depends on: people and access, the business set-up, and the workspace itself. You see the sections your access allows.' },
             ...inSection('Team Access', [
                 { target: button('Team Access'), title: 'Team Access', body: 'Everyone who can sign in, with what they may open and do.' },
-                { target: button('Add Profile'), title: 'Give someone a login', body: '1. Press Add Profile.\n2. Sign-in details: pick the employee, set an access password, the access level and the page they open on.\n3. Access: turn on login access, debt recovery and Epsilon if they need them.\n4. Permissions: tick the modules they may open, the places they may sell at, delivery control and the other actions listed.\n5. Save. They can sign in straight away.' },
+                { target: button('Add Profile'), title: 'Give someone a login', body: '1. Press Add Profile.\n2. Sign-in details: pick the employee, set an access password, the access level and the page they open on.\n3. Access: turn on login access and the other switches they need.\n4. Permissions: tick the modules they may open, the places they may sell at, delivery control and the other actions listed.\n5. Save. They can sign in straight away.' },
                 { title: 'Change what someone may do', body: 'Open a person in the list to change their permissions, turn Epsilon on for them, or stop them signing in. Every change is kept in Change history.' },
             ]),
             ...inSection('Approval Rules', [
@@ -1264,8 +1265,11 @@ export const TOURS = {
             ]),
             ...inSection('Accounting Links', [
                 { target: heading('Accounting Links'), title: 'Accounting Links', body: 'Which account each module posts to. A module will not post until its links are set.' },
-                { target: heading('Orders'), title: 'Fill in each group', body: 'Go down the page: orders, inventory and costing, purchases, vendors, expenses, sales and recovery, corporate sales, accommodation, rentals, payroll and assets. Pick a posting account for each line.' },
+                { target: heading('Orders'), title: 'Fill in each group', body: 'Go down the page: orders, inventory and costing, purchases, vendors, expenses, sales and recovery, corporate sales, shortages, accommodation, rentals, payroll and assets. Pick a posting account for each line.' },
+                { target: heading('Shortages'), title: 'Shortages', body: 'Where shortages are posted while staff debt is off. Set the default account, then press Add an account for each other one people may pick at the till or on a stock count.' },
                 { target: heading('Payment Methods G/L Links'), title: 'Per payment method and place', body: 'Each payment method, sales point, purchase and expense category, room and rental space can post to its own account.' },
+                { target: heading('Revenue by Product Category'), title: 'Income accounts of your own', body: 'Send a category to any income account, including one you added to the Chart of Accounts. Left on Usual account, it posts where its module always does.' },
+                { target: heading('Revenue by Product or Service'), title: 'One product, one account', body: 'Press Add a product for a product, service or room that needs its own income account. It comes before the category and the sales point. Sales already posted stay where they are.' },
                 { target: button('Save Links'), title: 'Save', body: 'Save Links keeps them. Refresh Links reads them again if someone else changed them.' },
                 { target: button('Find next not linked'), title: 'Find what is missing', body: 'In a long group, press Find next not linked to jump to the next item that still has no account.' },
             ]),
@@ -1282,6 +1286,11 @@ export const TOURS = {
             ]),
             ...inSection('Customer credit', [
                 { target: heading('Customer funds check'), title: 'Customer funds check', body: 'Turn this on to refuse a sales order, shipment or invoice a corporate customer has not paid enough for, unless their approved credit limit covers the shortfall. Off until an admin turns it on. Credit limits themselves are asked for and approved under Customers & Vendors, Credit limits.' },
+            ]),
+            ...inSection('Staff debt', [
+                { target: heading('Charge shortages to staff'), title: 'Charge shortages to staff, or not', body: 'On, a till or a stock count that comes up short becomes a debt of the person responsible. Off, it goes to an account instead: debts, recoveries and staff debt figures leave the workspace. What staff owe now is shown before it is switched off.' },
+                { target: heading('Who picks the account when a session is short'), title: 'Who picks the account', body: 'Anyone ending a session, or only admins and the Session Manager. Others then see just the default account the shortage goes to. A session ended short always needs a note saying why.' },
+                { target: heading('Accounts a shortage can go to'), title: 'The accounts', body: 'Press Change accounts to list them under Accounting Links, Shortages.' },
             ]),
             ...inSection('Company Profile', [
                 { target: heading('Company details'), title: 'Company profile', body: 'Name, contact details, logo and the signature used on documents and PDFs. Press Save Company Profile.' },

@@ -1,6 +1,7 @@
 import { IoArrowBack } from 'react-icons/io5'
 import { Button, Empty, Notice, Paged, Picture, SlideOver, Stat, Tag } from '../Shared/ui/kit'
 import { money, nightsBetween, owedOf, paymentsOf, payPointLabel, roomLabel, staffDebtOf, staffPaidOf } from './stayFields'
+import { useStaffDebt } from '../Shared/staffDebt'
 
 /**
  * One booking: the stay, what it costs, every payment on it, and a payment
@@ -12,7 +13,8 @@ const BookingPanel = ({
 }) => {
     const owed = owedOf(booking)
     const payments = paymentsOf(booking)
-    const staffLines = staffDebtOf(booking)
+    const { on: staffDebt } = useStaffDebt()
+    const staffLines = staffDebt ? staffDebtOf(booking) : []
     const staffPaid = staffPaidOf(booking)
     const nights = nightsBetween(booking.arrivalDate, booking.departureDate)
     const stamp = (at) => (at ? getDate(new Date(at).toLocaleDateString('en-CA')) : '')

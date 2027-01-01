@@ -255,13 +255,13 @@ const Reports = () => {
         var saledata = []
         sales.forEach((sale) => {
             const { postingDate, totalCashSales, totalBankSales,
-                totalDebt, totalShortage } = sale
+                totalDebt, totalShortage, totalMovedDebt } = sale
             if (filterFrom <= postingDate && filterTo >= postingDate) {
                 var reportSale = {}
                 reportSale.postingDate = postingDate
                 reportSale.docType = 'sales'
                 reportSale.salesAmount = Number(totalCashSales) + Number(totalBankSales)
-                    + Number(totalDebt) + Number(totalShortage)
+                    + Number(totalDebt) + Number(totalShortage) + Number(totalMovedDebt || 0)
 
                 saledata = saledata.concat(reportSale)
             }

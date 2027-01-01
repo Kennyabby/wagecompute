@@ -32,6 +32,13 @@ export const STATES = {
 export const requestState = (request) => (request?.message ? 'rejected' : request?.approved ? 'approved' : 'waiting')
 
 /**
+ * Sales nobody paid for on lines that are not from a session, where staff are
+ * not charged (wageserver StaffDebt/staffDebtPolicy.js settleDayRows). They
+ * went to an account or stay with the guest, and are still part of the sales.
+ */
+export const movedOf = (rows) => (rows || []).reduce((sum, row) => sum + (row?.isSession ? 0 : num(row?.movedDebt)), 0)
+
+/**
  * The figures a posted sales day shows. Total takes out the debt-sales rows
  * (they record products owed, not new money) and the inventory shortage is
  * the figure the day's reconciliation charged, when there is one.
@@ -50,13 +57,16 @@ export const saleFigures = (sale, reconShortage) => {
         if (row.isDebtSales) debtRows += 1
         if (row.isSession) sessionDebt += num(row.debt) - num(row.unAccountedSales)
     })
+    const rows = sale.record || []
     const salesDebt = (sale.record || []).length ? sessionDebt : num(sale.totalSalesDebt)
     return {
-        total: round2(num(sale.totalCashSales) + num(sale.totalBankSales) + num(sale.totalDebt) - salesDebt + num(sale.totalShortage)),
+        total: round2(num(sale.totalCashSales) + num(sale.totalBankSales) + num(sale.totalDebt) - salesDebt + num(sale.totalShortage) + movedOf(rows)),
         bank: num(sale.totalBankSales),
         cash: num(sale.totalCashSales),
         debts: num(sale.totalDebt) + num(sale.totalShortage) - recovered,
         recovered,
+        short: round2(rows.reduce((sum, row) => sum + num(row.shortfall), 0)),
+        guestOwes: round2(rows.reduce((sum, row) => sum + num(row.guestOwes), 0)),
         shortage: reconShortage ?? num(sale.totalInventoryShortageDue),
         entries: (sale.record || []).length,
         unAccounted,
@@ -101,6 +111,7 @@ export const saleRow = (sale, { reconShortage, employees } = {}) => {
             cash: lines.reduce((sum, line) => sum + num(line.cashSales), 0),
             debts: lines.reduce((sum, line) => sum + num(line.debt) + num(line.shortage), 0),
             recovered: 0,
+            short: lines.reduce((sum, line) => sum + num(line.shortfall), 0),
             shortage: 0,
             entries: lines.length,
             products: '',
@@ -232,6 +243,14 @@ export const SALE_COLUMNS = [
     { key: 'products', label: 'Products' },
     { key: 'stateLabel', label: 'Status' },
 ]
+
+/** No debt or recovery columns where staff are not charged for shortages. */
+export const saleColumns = (staffDebt, rows = []) => {
+    const kept = staffDebt ? SALE_COLUMNS : SALE_COLUMNS.filter(({ key }) => !['debts', 'recovered', 'shortage'].includes(key))
+    if (staffDebt && !rows.some((row) => row.short)) return kept
+    const at = kept.findIndex(({ key }) => key === 'cash') + 1
+    return [...kept.slice(0, at), { key: 'short', label: 'Short, put to accounts', number: true }, ...kept.slice(at)]
+}
 
 export const RENT_COLUMNS = [
     { key: 'date', label: 'Payment date', date: true },

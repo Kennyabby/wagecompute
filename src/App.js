@@ -69,6 +69,7 @@ import { useConnectionStatus } from './Resources/useConnectionStatus';
 import { soldFrom } from './Resources/locations';
 import { hasWorkflow, waitsForMe } from './Resources/approvalWorkflow';
 import { twoDpRows } from './Resources/twoDp';
+import { staffDebtOn } from './Components/Shared/staffDebt'
 import {
   getAppCache,
   setAppCache,
@@ -380,6 +381,9 @@ function App() {
   const [liveErrorMessages, setLiveErrorMessages] = useState('Loading...')
   const [sessions, setSessions] = useState(null);
   const [tables, setTables] = useState([]);
+  // A new workspace has no saved tables, so an empty list alone cannot tell
+  // the till whether they are still on their way.
+  const [tablesRead, setTablesRead] = useState(false);
   const [posOrders, setPosOrders] = useState([]);
   const [allPosOrders, setAllPosOrders] = useState([])
   const [deliverySessions, setDeliverySessions] = useState(null)
@@ -1761,8 +1765,11 @@ function App() {
   const reversedSales = useMemo(() => (sales || []).filter((sale) => sale?.reversed), [sales])
 
   const visibleApprovals = useMemo(() => {
-    if (canSeeBacklog(companyRecord, allowBacklogs)) return approvals
-    return (approvals || []).filter((appr) => (
+    // Recoveries cannot be decided or posted while staff are not charged for
+    // shortages (Settings, Staff debt), so none of the lists show them.
+    const usable = staffDebtOn(settings) ? approvals : (approvals || []).filter((appr) => String(appr.section).toLowerCase() !== 'postrecovery')
+    if (canSeeBacklog(companyRecord, allowBacklogs)) return usable
+    return (usable || []).filter((appr) => (
       isInCurrentDay(appr?.postingDate, getSessionStart)
       || (!appr?.approved && getApprovalConfig(appr?.module, appr?.section, companyRecord?.emailid).isApprover)
     ))
@@ -2406,6 +2413,7 @@ function App() {
     if (!tablesResponse.err) {
       if (!tablesResponse.mess) {
         setTables(tablesResponse.record)
+        setTablesRead(true)
 
         // Mirror tables into IndexedDB tables store for Offline Debug Panel
         try {
@@ -3431,7 +3439,9 @@ function App() {
               prop: [
                 { $match: { postingDate: { $gte: formattedStartDate, $lte: formattedEndDate }, sourceCollection: 'Orders' } },
                 { $unwind: "$lines" },
-                { $match: { "lines.accountCode": { $in: [41010, 41020] } } },
+                // Every income account (the chart files them from 40001 to
+                // 49999), since a product can be sold on one of its own.
+                { $match: { "lines.accountCode": { $gte: 40001, $lte: 49999 } } },
                 { $group: { _id: null, credit: { $sum: "$lines.credit" }, debit: { $sum: "$lines.debit" } } },
               ]
             },
@@ -4423,7 +4433,7 @@ function App() {
         getLastActiveSessions, lastActiveSessions, setLastActiveSessions,
         mergeAndPersistOrders, mergeAndPersistSessions,
         isLive, setIsLive, liveErrorMessages, setLiveErrorMessages,
-        tables, setTables, fetchTables,
+        tables, setTables, fetchTables, tablesRead,
 
         approvals: visibleApprovals, setApprovals, getApprovals,
         runApprovalWorkFlow, requestApproval, postApprovalUpdate, canApproveSection, postsDirectly, approvalWaitsForMe, isOwnApproval,

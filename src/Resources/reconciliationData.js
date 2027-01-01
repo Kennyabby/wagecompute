@@ -21,7 +21,7 @@ const businessStartOf = (day, getSessionStart) => {
 
 export const businessDateOf = (timestamp, getSessionStart) => localDate(getSessionStart(Number(timestamp)))
 
-export const loadReconciliation = async ({ fetchServer, server, company, from, to, getSessionStart, getSessionEnd }) => {
+export const loadReconciliation = async ({ fetchServer, server, company, from, to, getSessionStart, getSessionEnd, staffDebt = true, wording }) => {
   // Orders are read on their own below, so the sessions come without theirs.
   const read = (collection, prop) => fetchServer('POST', { database: company, collection, prop, ...(collection === 'POSSessions' ? { project: { orders: 0 } } : {}) }, 'getDocsDetails', server)
     .then((resp) => (resp && !resp.err && Array.isArray(resp.record) ? resp.record : Promise.reject(new Error(resp?.mess || `Could not load ${collection}.`))))
@@ -49,9 +49,11 @@ export const loadReconciliation = async ({ fetchServer, server, company, from, t
       const day = String(row.paymentDate || '').slice(0, 10)
       return day >= from && day <= to
     })
-  const owed = buildDebtRows({ sessions, accommodations, reconciliations, sales: postedUnder, from, to })
+  const owed = buildDebtRows({ sessions, accommodations, reconciliations, sales: postedUnder, from, to, staffDebt, wording })
   return {
+    // A debt paid back in the period stays: it is money that came in.
     rows: [...paid, ...owed],
+    sessions,
     managers: managers.map((m) => ({ ...m, businessDate: businessDateOf(m.start, getSessionStart) })),
   }
 }
@@ -62,6 +64,7 @@ export const totalsOf = (rows) => {
     received: sum('payment'),
     debts: sum('debt'),
     shortages: sum('shortage'),
+    shortfall: sum('shortfall'),
     recovered: sum('debt', 'recoveredAmount') + sum('shortage', 'recoveredAmount'),
     remaining: sum('debt', 'remainingAmount') + sum('shortage', 'remainingAmount'),
   }

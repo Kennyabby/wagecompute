@@ -24,6 +24,13 @@ export async function exportReceiptsTableToPDF({ payPointAccounts, dbName, filte
 
   const rows = [];
   const strong = new Set();
+  // The note belongs to the session, so it prints once, beside its first payment.
+  const told = new Set();
+  const noteOnce = (receipt) => {
+    if (!receipt.sessionNote || told.has(receipt.sessionId)) return '';
+    told.add(receipt.sessionId);
+    return `. Session ended short. Note: ${receipt.sessionNote}`;
+  };
   groups.forEach(({ receiptNum, group }) => {
     group.forEach((receipt) => rows.push([
       text(receipt.paymentModule).toUpperCase(),
@@ -32,7 +39,7 @@ export async function exportReceiptsTableToPDF({ payPointAccounts, dbName, filte
       text(receipt.paymentReceipt),
       new Date(receipt.paymentDate).toLocaleDateString('en-GB'),
       named(receipt.paymentHandler),
-      text(receipt.paymentFor),
+      text(receipt.paymentFor) + noteOnce(receipt),
       named(receipt.paymentApprover),
     ]));
     if (!grouped) return;

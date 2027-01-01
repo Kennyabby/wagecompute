@@ -5,6 +5,9 @@ import { humanise, whenText } from '../../Resources/sessionNotices'
 import { loadReconciliation, totalsOf, businessDateOf } from '../../Resources/reconciliationData'
 import { confirmAction } from '../../Resources/confirmAction'
 import { Button, Loading, Notice } from '../Shared/ui/kit'
+import { linesInWords, useShortageAccounts, useStaffDebt } from '../Shared/staffDebt'
+import { shortWords } from '../../Resources/paymentReceipts'
+import SessionShortfalls from './SessionShortfalls'
 import { IoCheckmarkCircle, IoCloseCircleOutline } from 'react-icons/io5'
 
 // The last step before a Session Manager starts: the money taken and the
@@ -20,6 +23,8 @@ const SessionManagerReconcile = ({ manager, onApproved, onClose, say, nameOf }) 
     const [loadError, setLoadError] = useState('')
     const [note, setNote] = useState('')
     const [saving, setSaving] = useState('')
+    const staffDebt = useStaffDebt()
+    const { accounts, defaultAccount } = useShortageAccounts()
 
     // The business days its sessions started on, the days their sales are
     // posted under. A Session Manager stopped after the next morning's
@@ -37,7 +42,7 @@ const SessionManagerReconcile = ({ manager, onApproved, onClose, say, nameOf }) 
                 const last = days.reduce((max, day) => (day > max ? day : max), from)
                 if (cancelled) return null
                 setTo(last)
-                return loadReconciliation({ fetchServer, server, company, from, to: last, getSessionStart, getSessionEnd })
+                return loadReconciliation({ fetchServer, server, company, from, to: last, getSessionStart, getSessionEnd, staffDebt: staffDebt.on, wording: (lines) => linesInWords(lines, accounts) })
             })
             .then((result) => { if (!cancelled && result) setData(result) })
             .catch((error) => { if (!cancelled) setLoadError(error.message || 'Could not load the figures for this Session Manager.') })
@@ -104,6 +109,14 @@ const SessionManagerReconcile = ({ manager, onApproved, onClose, say, nameOf }) 
                 </Notice>
             )}
             {!data && !loadError && <Loading label='Loading the figures' rows={1} />}
+            <SessionShortfalls
+                sessions={data?.sessions}
+                accounts={accounts}
+                defaultAccount={defaultAccount}
+                mayChoose={staffDebt.mayChoose}
+                nameOf={nameOf}
+                onSaved={(saved) => setData((was) => ({ ...was, sessions: was.sessions.map((session) => (session.start === saved.start ? { ...session, ...saved } : session)), rows: was.rows.map((row) => (row.kind === 'shortfall' && row.sessionId === saved.start ? { ...row, paymentFor: shortWords({ ...was.sessions.find((session) => session.start === saved.start), ...saved }, (lines) => linesInWords(lines, accounts)) } : row)) }))}
+            />
             {loadError && <Notice tone='bad' title='The figures did not load'>{`${loadError} Close this and press Start Session Manager again.`}</Notice>}
         </div>
     )
@@ -114,8 +127,10 @@ const SessionManagerReconcile = ({ manager, onApproved, onClose, say, nameOf }) 
         <div className='sm-reconcile-bar'>
             <div className='sm-reconcile-totals'>
                 <strong>{`Received ₦${totals.received.toLocaleString()}`}</strong>
-                <span>{`Debts ₦${totals.debts.toLocaleString()} · Shortages ₦${totals.shortages.toLocaleString()}`}</span>
-                <span>{`Of those, recovered ₦${totals.recovered.toLocaleString()}, remaining ₦${totals.remaining.toLocaleString()}`}</span>
+                {staffDebt.on ? <span>{`Debts ₦${totals.debts.toLocaleString()} · Shortages ₦${totals.shortages.toLocaleString()}`}</span> : null}
+                {staffDebt.on ? <span>{`Of those, recovered ₦${totals.recovered.toLocaleString()}, remaining ₦${totals.remaining.toLocaleString()}`}</span> : null}
+                {!staffDebt.on || totals.shortfall ? <span>{`Short, put to accounts ₦${totals.shortfall.toLocaleString()}`}</span> : null}
+                {!staffDebt.on && totals.debts ? <span>{`Left unpaid by guests ₦${totals.debts.toLocaleString()}`}</span> : null}
             </div>
             <label className='sm-reconcile-note'>
                 <span>Note (optional, shown to everyone on a decline)</span>

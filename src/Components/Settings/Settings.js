@@ -5,7 +5,7 @@ import { fitsIndustry } from '../Shared/industryFit'
 import { settingsNote, setupOf } from '../Shared/industryWords'
 import { leadWith } from '../Shared/industryLayout'
 import IndustrySetup from './IndustrySetup'
-import { IoBriefcase, IoBusiness, IoCard, IoCheckmarkDone, IoCube, IoInformationCircle, IoWallet, IoLink, IoOptions, IoPeople, IoPricetags, IoReceipt, IoRefresh, IoServer, IoShieldCheckmark, IoTime, IoTrash } from 'react-icons/io5'
+import { IoBriefcase, IoBusiness, IoCard, IoCheckmarkDone, IoCube, IoInformationCircle, IoWallet, IoLink, IoOptions, IoPeople, IoPersonRemove, IoPricetags, IoReceipt, IoRefresh, IoServer, IoShieldCheckmark, IoTime, IoTrash } from 'react-icons/io5'
 import { Button, Card, ConfirmPassword, Dialog, Empty, Field, Notice, Paged, SectionHead, Tabs, Toast } from '../Shared/ui/kit'
 import AccountingLinks from './AccountingLinks'
 import ApprovalRules from './ApprovalRules'
@@ -13,6 +13,8 @@ import { MODULE_NAMES, describeApprovalChanges } from '../../Resources/approvalW
 import StockControlSettings from './StockControlSettings'
 import ReceiptSettings from './ReceiptSettings'
 import CustomerCreditSettings from './CustomerCreditSettings'
+import StaffDebtSettings from './StaffDebtSettings'
+import { useStaffDebt } from '../Shared/staffDebt'
 import BillingSettingsPanel from './BillingSettingsPanel'
 import ChangeHistory from './ChangeHistory'
 import CompanyProfile from './CompanyProfile'
@@ -286,7 +288,7 @@ const Settings = () => {
 
     const [sessionPeriods, setSessionPeriods] = useState([])
     const postingAccounts = (chartOfAccounts || [])
-        .flatMap((section) => section?.accounts || [])
+        .flatMap((section) => (section?.accounts || []).map((account) => ({ ...account, sectionName: account.sectionName || section.name })))
         .filter((account) => {
             const headerType = String(account?.['header-type'] || '').toLowerCase()
             return !['header', 'sub-header'].includes(headerType)
@@ -737,7 +739,7 @@ const Settings = () => {
         const params = new URLSearchParams(location.search)
         const view = params.get('view')
         const wanted = params.get('list')
-        if (!['general', 'accounting', 'credit'].includes(view) || handledSearch.current === location.search) return
+        if (!['general', 'accounting', 'credit', 'staffdebt'].includes(view) || handledSearch.current === location.search) return
         if (wanted && !settingGroups.length) return
         handledSearch.current = location.search
         setCurrentView(view)
@@ -1827,6 +1829,9 @@ const Settings = () => {
     // away. permissionGroups itself stays whole, because unticking a box on an
     // admin spells out everything from it.
     const fit = fitsIndustry(centralCompany, enabledModules)
+    const staffDebt = useStaffDebt()
+    // Debt recovery cannot be used while staff are not charged, whoever holds it.
+    const usable = (keys) => (staffDebt.on ? keys : keys.filter((key) => !/recovery/i.test(key)))
     // Rooms and rented space, only where the industry has them or this payment
     // method is already set for them.
     const onlyFor = { accommodationSales: 'link:accommodations', rentalSales: 'link:rentals' }
@@ -1839,9 +1844,9 @@ const Settings = () => {
     const nav = centralCompany?.industryGuide?.layout?.nav || []
     const ownGroups = nav.map((key) => Object.keys(groupModules).find((title) => groupModules[title] === key)).filter(Boolean)
     const inOrder = () => leadWith(permissionGroups.map((group) => group.title), ['Module Access', ...ownGroups]).map((title) => permissionGroups.find((group) => group.title === title))
-    const shownPermissions = !fit.chosen ? permissionGroups : inOrder().map((group) => ({
+    const shownPermissions = !fit.chosen ? permissionGroups.map((group) => ({ ...group, keys: usable(group.keys) })) : inOrder().map((group) => ({
         ...group,
-        keys: group.keys.filter((key) => held(key) || (fit.part(groupNeeds[group.title]) && (!mixedGroups.includes(group.title) || fit.permission(key)))),
+        keys: usable(group.keys).filter((key) => held(key) || (fit.part(groupNeeds[group.title]) && (!mixedGroups.includes(group.title) || fit.permission(key)))),
     }))
     const salesPoints = wrhs.filter(soldFrom).map((wrh) => wrh.name)
 
@@ -1964,6 +1969,7 @@ const Settings = () => {
             ['stock', 'Stock control', IoCube, isTenantAdmin && !workspacePaused],
             ['receipts', 'Receipts', IoReceipt, isTenantAdmin && !workspacePaused],
             ['credit', 'Customer credit', IoWallet, isTenantAdmin && !workspacePaused],
+            ['staffdebt', 'Staff debt', IoPersonRemove, isTenantAdmin && !workspacePaused && fit.part('staffDebt')],
         ]],
         ['Workspace', [
             ['company', 'Company Profile', IoBusiness, isTenantAdmin],
@@ -1976,7 +1982,7 @@ const Settings = () => {
     // industry, so it sees every section as before.
     ].map(([title, views]) => [title, views.filter(([key, , , shown]) => shown && !hiddenSections.includes(key))]).filter(([, views]) => views.length)
 
-    const note = settingsNote(centralCompany, currentView, currentSetting?.name)
+    const note = settingsNote(centralCompany, currentView, currentSetting?.name, staffDebt.on)
 
     const renderView = () => {
         switch (currentView) {
@@ -2068,6 +2074,8 @@ const Settings = () => {
                 return <ReceiptSettings isAdmin={isTenantAdmin} />
             case 'credit':
                 return <CustomerCreditSettings isAdmin={isTenantAdmin} />
+            case 'staffdebt':
+                return <StaffDebtSettings isAdmin={isTenantAdmin} onOpenLinks={() => setCurrentView('accounting')} />
             case 'payroll':
                 return (
                     <>

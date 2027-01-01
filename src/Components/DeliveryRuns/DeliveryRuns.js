@@ -6,6 +6,7 @@ import { useAskedFor, useKept, withPlace } from '../Shared/ui/place'
 import { dayOf, Facts, has, History, naira, nameAndId, Problem, qty, timeOf, useModulePage } from '../Shared/modulePage'
 import { generatePDF } from '../../utils/exportUtils'
 import StopForm from './StopForm'
+import { ShortageAccounts, useShortageAccounts, useStaffDebt } from '../Shared/staffDebt'
 
 /**
  * Delivery runs: a vehicle, a driver and the shipments they take. The driver
@@ -85,7 +86,9 @@ const RunForm = ({ run, data, page, onClose, onDone }) => {
 
 const CloseForm = ({ run, page, onClose }) => {
     const back = run.stops.flatMap((s) => s.lines.filter((l) => l.back > 0).map((l) => ({ ...l, no: s.no })))
-    const [form, setForm] = useState({ counted: '', goodsReceived: false, acceptShort: false, note: '' })
+    const [form, setForm] = useState({ counted: '', goodsReceived: false, acceptShort: false, note: '', accountCode: '' })
+    const { on: staffDebt } = useStaffDebt()
+    const { accounts, defaultAccount } = useShortageAccounts(!staffDebt)
     const [problem, setProblem] = useState('')
     const [busy, setBusy] = useState(false)
     const again = run.status === 'closing'
@@ -113,7 +116,8 @@ const CloseForm = ({ run, page, onClose }) => {
                         {run.expectedCash > 0 ? (
                             <>
                                 <Field label='Cash counted' hint={`The driver recorded ${naira(run.expectedCash)} in cash.`}><input required type='number' inputMode='decimal' min='0' step='any' value={form.counted} onChange={(e) => setForm({ ...form, counted: e.target.value, acceptShort: false })} /></Field>
-                                {short > 0 ? <Check label={`${naira(short)} is missing and becomes a debt of ${run.driverName}`} checked={form.acceptShort} onChange={(e) => setForm({ ...form, acceptShort: e.target.checked })} /> : null}
+                                {short > 0 && !staffDebt ? <ShortageAccounts single total={short} label='Put the missing cash to' lines={[{ accountCode: form.accountCode || defaultAccount || '', amount: short }]} onChange={(lines) => setForm({ ...form, accountCode: lines[0]?.accountCode || '' })} accounts={accounts} disabled={busy} /> : null}
+                                {short > 0 ? <Check label={staffDebt ? `${naira(short)} is missing and becomes a debt of ${run.driverName}` : `${naira(short)} is missing and goes to that account`} checked={form.acceptShort} onChange={(e) => setForm({ ...form, acceptShort: e.target.checked })} /> : null}
                             </>
                         ) : <p>No cash was recorded on this run.</p>}
                         <Field label='Note' hint='Optional.'><input maxLength={300} value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} /></Field>
@@ -144,6 +148,7 @@ const Proof = ({ run, stop, page, onClose }) => {
 }
 
 const DeliveryRuns = () => {
+    const { on: staffDebt } = useStaffDebt()
     const page = useModulePage('deliveryRuns', 'Delivery runs')
     const { data, failed, busy, load, send, say, who, link, companyInfo } = page
     const { asked, from, back } = useAskedFor('run')
@@ -229,7 +234,7 @@ const DeliveryRuns = () => {
                     {run.leftOver?.length ? <div className='mp-problem'><Notice tone='warn' title='Left to do at the till'><ul className='mp-history'>{run.leftOver.map((w) => <li key={w}>{w}</li>)}</ul></Notice></div> : null}
                     <Facts rows={[
                         ['State', STATE[run.status]?.[0]], ['Planned', `${timeOf(run.createdAt)}, ${who(run.createdBy)}`], ['Left', run.startedAt ? timeOf(run.startedAt) : ''], ['Returned', run.endedAt ? timeOf(run.endedAt) : ''], ['Closed', run.closedAt ? `${timeOf(run.closedAt)}, ${who(run.closedBy)}` : ''],
-                        ['Cash recorded', naira(run.expectedCash)], run.status === 'closed' ? ['Cash counted', naira(run.counted)] : ['', ''], run.shortage ? ['Short, owed by the driver', naira(run.shortage)] : ['', ''], ['Notes', run.notes], ['Note at closing', run.closeNote],
+                        ['Cash recorded', naira(run.expectedCash)], run.status === 'closed' ? ['Cash counted', naira(run.counted)] : ['', ''], run.shortage ? [run.shortageAccount ? `Short, put to ${run.shortageAccount.name}` : staffDebt ? 'Short, owed by the driver' : 'Short', naira(run.shortage)] : ['', ''], ['Notes', run.notes], ['Note at closing', run.closeNote],
                     ]} />
                     <section className='mp-section'>
                         <h3 className='ux-section'>Stops</h3>

@@ -5,6 +5,7 @@ import { uploadFile, UPLOAD_ACCEPT } from '../../Resources/ClientServerAPIConn/A
 import { twoDp } from '../../Resources/twoDp'
 import { Button, Card, Dialog, Empty, Field, LoadFailed, Loading, Notice, Stat, Tag } from '../Shared/ui/kit'
 import { countOf, money, nameOf, round2, showDate, today } from './inventoryFields'
+import { ShortageAccounts, nameOfAccount, useShortageAccounts, useStaffDebt } from '../Shared/staffDebt'
 import StockTrail from './StockTrail'
 import './InventoryPage.css'
 
@@ -52,6 +53,11 @@ const cellOf = (line, key) => {
 const ReconciliationReports = ({ linkTo = null, onLinkUsed }) => {
     const { fetchServer, server, company, centralCompany, companyRecord, getEmployeeName, getSessionStart, getSessionEnd, allSessions, allDeliverySessions } = useContext(ContextProvider)
     const isAdmin = companyRecord?.status === 'admin'
+    // Where staff are not charged, a shortage is posted to the adjustment
+    // account or to one of the shortage accounts in Accounting Links.
+    const { on: staffDebt } = useStaffDebt()
+    const { accounts } = useShortageAccounts(!staffDebt && isAdmin)
+    const [postTo, setPostTo] = useState('')
     const person = (id) => nameOf(getEmployeeName ? getEmployeeName(id) : '', id) || 'Unknown'
     const [date, setDate] = useState(linkTo?.postingDate || today())
     const [record, setRecord] = useState(null)
@@ -90,7 +96,7 @@ const ReconciliationReports = ({ linkTo = null, onLinkUsed }) => {
         const resp = await fetchServer('POST', {}, 'inventoryReconciliation/getOutstandingShortage', server)
         if (!resp?.err) setOutstanding(resp?.outstandingByEmployee || {})
     }
-    useEffect(() => { loadOutstanding() }, [date]) // eslint-disable-line react-hooks/exhaustive-deps
+    useEffect(() => { if (staffDebt) loadOutstanding() }, [date, staffDebt]) // eslint-disable-line react-hooks/exhaustive-deps
 
     // From a ledger entry. A recovery is posted on the day the money came
     // back, so the server is asked which count, place and person it settled.
@@ -155,11 +161,12 @@ const ReconciliationReports = ({ linkTo = null, onLinkUsed }) => {
     })
 
     const postAdjustment = (location) => run(async () => {
-        const resp = await fetchServer('POST', { postingDate: date, location }, 'inventoryReconciliation/postAdjustment', server)
+        const resp = await fetchServer('POST', { postingDate: date, location, ...(postTo ? { accountCode: Number(postTo) } : {}) }, 'inventoryReconciliation/postAdjustment', server)
         setConfirmAdjust(null)
         if (resp?.err) { say('bad', 'The adjustment was not posted', resp?.mess || 'Try again in a moment.'); return }
         setRecord(resp.record)
-        say('good', `Adjustment posted for ${location}`, `${countOf(resp.transactionsCount || 0, 'line', 'lines')} posted. ${location} is now locked for ${showDate(date)}.`)
+        say('good', `Adjustment posted for ${location}`, `${countOf(resp.transactionsCount || 0, 'line', 'lines')} posted${postTo ? `, the shortage to ${nameOfAccount(accounts, postTo)}` : ''}. ${location} is now locked for ${showDate(date)}.`)
+        setPostTo('')
     })
 
     // The sessions that sold at this place on the day. Asked from the server,
@@ -261,7 +268,7 @@ const ReconciliationReports = ({ linkTo = null, onLinkUsed }) => {
                                     description={`Over ${round2(totals.positiveDifferenceQty || 0)} (${money(totals.positiveDifferenceValue || 0)}). Short ${round2(Math.abs(totals.negativeDifferenceQty || 0))} (${money(short)}). Counted sales value ${money(totals.countedSalesValue || 0)}.`}
                                     actions={(
                                         <>
-                                            {loc.locked ? <Tag tone='warn'>Locked, {loc.lockedReason === 'shortage' ? 'shortage charged' : loc.lockedReason === 'adjustment' ? 'adjustment posted' : loc.lockedReason}</Tag> : <Tag>Open</Tag>}
+                                            {loc.locked ? <Tag tone='warn'>Locked, {loc.lockedReason === 'shortage' ? (staffDebt ? 'shortage charged' : 'shortage posted') : loc.lockedReason === 'adjustment' ? 'adjustment posted' : loc.lockedReason}</Tag> : <Tag>Open</Tag>}
                                             <Button small aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : loc.location)}>{isOpen ? 'Hide the products' : 'Show the products and actions'}</Button>
                                         </>
                                     )}
@@ -277,13 +284,13 @@ const ReconciliationReports = ({ linkTo = null, onLinkUsed }) => {
                                         <>
                                             <div className='ux-toolbar inv-rec-actions'>
                                                 {isAdmin && !loc.locked ? <Button disabled={busy} onClick={() => recompute(loc.location)}>Recompute against the records</Button> : null}
-                                                {isAdmin && !loc.locked && short > 0 ? <Button disabled={busy} onClick={() => startShortage(loc.location, short)}>Charge the shortage to sessions</Button> : null}
-                                                {isAdmin && !loc.locked ? <Button variant='primary' disabled={busy} onClick={() => setConfirmAdjust(loc.location)}>Post as a stock adjustment</Button> : null}
+                                                {staffDebt && isAdmin && !loc.locked && short > 0 ? <Button disabled={busy} onClick={() => startShortage(loc.location, short)}>Charge the shortage to sessions</Button> : null}
+                                                {isAdmin && !loc.locked ? <Button variant='primary' disabled={busy} onClick={() => { setPostTo(''); setConfirmAdjust(loc.location) }}>Post as a stock adjustment</Button> : null}
                                                 <Button onClick={() => exportAs('excel', loc)}>Export to Excel</Button>
                                                 <Button onClick={() => exportAs('pdf', loc)}>Export to PDF</Button>
                                             </div>
-                                            {!isAdmin && !loc.locked ? <p className='ux-note'>Recomputing, charging a shortage and posting an adjustment are for admins.</p> : null}
-                                            {loc.lockedReason === 'shortage' && (loc.shortagePostings || []).length ? (
+                                            {!isAdmin && !loc.locked ? <p className='ux-note'>{staffDebt ? 'Recomputing, charging a shortage and posting an adjustment are for admins.' : 'Recomputing and posting an adjustment are for admins.'}</p> : null}
+                                            {staffDebt && loc.lockedReason === 'shortage' && (loc.shortagePostings || []).length ? (
                                                 <div className='inv-rec-charges'>
                                                     <span className='ux-label'>Shortage charged to</span>
                                                     {loc.shortagePostings.map((posting, i) => {
@@ -341,7 +348,13 @@ const ReconciliationReports = ({ linkTo = null, onLinkUsed }) => {
                     onClose={() => !busy && setConfirmAdjust(null)}
                     footer={<><Button disabled={busy} onClick={() => setConfirmAdjust(null)}>Cancel</Button><Button variant='primary' disabled={busy} onClick={() => postAdjustment(confirmAdjust)}>{busy ? 'Posting...' : 'Post the adjustment'}</Button></>}
                 >
-                    <p>Stock lines are posted for {confirmAdjust} on {showDate(date)} so the records match what was counted. The place is then locked for that day: it cannot be recounted, recomputed or charged to sessions.</p>
+                    <p>Stock lines are posted for {confirmAdjust} on {showDate(date)} so the records match what was counted. The place is then locked for that day: {staffDebt ? 'it cannot be recounted, recomputed or charged to sessions.' : 'it cannot be recounted or recomputed.'}</p>
+                    {!staffDebt && accounts.length && (record?.locations || []).some((loc) => loc.location === confirmAdjust && Number(loc.totals?.negativeDifferenceQty || 0) < 0) ? (
+                        <>
+                            <ShortageAccounts single total={1} label='Post what is short to' leave='The stock adjustment account' lines={postTo ? [{ accountCode: postTo, amount: 1 }] : []} onChange={(lines) => setPostTo(lines[0]?.accountCode || '')} accounts={accounts} disabled={busy} />
+                            <p className='ux-note'>What is over goes to the stock adjustment account either way.</p>
+                        </>
+                    ) : null}
                 </Dialog>
             ) : null}
 

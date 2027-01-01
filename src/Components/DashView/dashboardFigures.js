@@ -173,10 +173,17 @@ export const marginText = (margin) => (margin === null ? '-' : `${margin.toFixed
 export const movedText = (moved) => (moved === null ? '-' : moved === 0 ? 'No change' : `${moved > 0 ? 'Up' : 'Down'} ${pointsText(moved)}`)
 
 /** What the figures say, as sentences: [{ tone, text }]. tone is '', good or warn. */
-export const insightsFor = ({ kpis = {}, series = [], monthlySeries = [], productSales = [], topLocations = [], topEmployeesSales = [], topEmployeesServices = [], employeeName = (id) => id }) => {
+export const insightsFor = ({ kpis = {}, series = [], monthlySeries = [], productSales = [], topLocations = [], topEmployeesSales = [], topEmployeesServices = [], employeeName = (id) => id, staffDebt = true }) => {
     const out = []
     const say = (text, tone = '') => out.push({ text, tone })
     const revenue = revenueOf(kpis)
+    // A workspace with an industry also earns through invoices, so its days and
+    // months are judged on all of its revenue, and nothing is said about stays
+    // or rentals it does not sell. One without reads as it always has.
+    const whole = kpis.otherRevenueAmount !== undefined
+    const taken = (row) => (whole ? withRevenue(row).revenue : row.sales)
+    const noun = whole ? 'revenue' : 'sales'
+    const sells = (key) => !whole || Number(kpis[key] || 0) !== 0
     const days = series.filter((row) => row.date && !Number.isNaN(read(row.date).getTime())).map(withRevenue)
 
     say(`Revenue from ${revenueParts(kpis)} is ${money(revenue)}. Cost of goods sold is ${money(soldCost(kpis.cogs, kpis.stockAdjustments))}${Number(kpis.stockAdjustments || 0) ? ` and stock adjustments come to ${money(kpis.stockAdjustments)}` : ''}, which leaves a gross profit of ${money(kpis.grossProfit)}. After expenses of ${money(kpis.expensesAmount)}, net profit is ${money(kpis.netProfit)}.`)
@@ -197,14 +204,14 @@ export const insightsFor = ({ kpis = {}, series = [], monthlySeries = [], produc
         }
         if (days.length > 1 && worst.revenue > 0) {
             const notes = [part(worst)]
-            if (worst.accommodations === 0) notes.push('no accommodation sales')
-            if (worst.rentals === 0) notes.push('no rentals')
+            if (worst.accommodations === 0 && sells('accommodationsAmount')) notes.push('no accommodation sales')
+            if (worst.rentals === 0 && sells('rentalsAmount')) notes.push('no rentals')
             if (worst.expenses === 0) notes.push('no expenses recorded')
             say(`Lowest day: ${longDay(worst.date)} (${money(worst.revenue)}), ${notes.join(', ')}.`)
         }
         if (bySales[0].sales > 0) say(`Highest sales day: ${longDay(bySales[0].date)} (${money(bySales[0].sales)} in sales).`)
-        const none = bySales[bySales.length - 1]
-        if (none.sales === 0) say(`No sales recorded on ${longDay(none.date)}.`, 'warn')
+        const none = whole ? worst : bySales[bySales.length - 1]
+        if (taken(none) === 0) say(`No ${noun} recorded on ${longDay(none.date)}.`, 'warn')
         if (days.length > 2) {
             const [last, before] = [days[days.length - 1], days[days.length - 2]]
             if (last.sales > before.sales * 2) say(`Sales on ${dayText(last.date)} were more than double those of ${dayText(before.date)}. Check for a promotion or a wrong entry.`, 'warn')
@@ -218,16 +225,17 @@ export const insightsFor = ({ kpis = {}, series = [], monthlySeries = [], produc
         say(losses.length === 1 ? `${longDay(worst.date)} closed at a loss of ${money(-worst.net)}.` : `${losses.length} of ${days.length} days closed at a loss. The largest was ${longDay(worst.date)} (${money(-worst.net)}).`, 'warn')
     }
 
-    say(topLocations[0] ? `Best location: ${topLocations[0].location} (${money(topLocations[0].amount)}).` : 'No sales by location in this period.')
+    if (topLocations[0]) say(`Best location: ${topLocations[0].location} (${money(topLocations[0].amount)}).`)
+    else if (!whole) say('No sales by location in this period.')
     if (topEmployeesSales[0]) say(`Top sales employee: ${employeeName(topEmployeesSales[0].employeeId)} (${money(topEmployeesSales[0].amount)}).`)
-    else say('No sales by employee in this period.')
+    else if (!whole) say('No sales by employee in this period.')
     if (topEmployeesSales[1]) say(`Second top sales employee: ${employeeName(topEmployeesSales[1].employeeId)} (${money(topEmployeesSales[1].amount)}).`)
     if (topEmployeesServices[0]) say(`Top employee for accommodation and rentals: ${employeeName(topEmployeesServices[0].employeeId)} (${money(topEmployeesServices[0].amount)}).`)
 
     const owed = Number(kpis.debtTotal || 0) - Number(kpis.debtRecovered || 0)
-    if (Number(kpis.debtTotal || 0) > 0) say(owed > 0 ? `Debts still to be recovered: ${money(owed)}.` : 'Every debt in this period has been recovered.', owed > 0 ? 'warn' : 'good')
+    if (staffDebt && Number(kpis.debtTotal || 0) > 0) say(owed > 0 ? `Debts still to be recovered: ${money(owed)}.` : 'Every debt in this period has been recovered.', owed > 0 ? 'warn' : 'good')
     if (Number(kpis.netProfit || 0) < 0) say('This period made a loss. Review expenses, prices against cost, and stock that is not selling.', 'warn')
-    else if (revenue > 0) say('This period made a profit. Keep at least 14 days of stock of the best sellers.', 'good')
+    else if (revenue > 0) say(whole && !productSales[0] ? 'This period made a profit.' : 'This period made a profit. Keep at least 14 days of stock of the best sellers.', 'good')
 
     const moves = withNet(monthlySeries)
     const latest = moves[moves.length - 1]
@@ -238,9 +246,9 @@ export const insightsFor = ({ kpis = {}, series = [], monthlySeries = [], produc
     // Enough to change what the month seems to say about trading.
     const swung = moves.filter((row) => row.revenue > 0 && Math.abs(Number(row.adjustments || 0)) > row.revenue * 0.1)
     swung.slice(-2).forEach((row) => say(`Stock adjustments in ${row.month} ${row.adjustments < 0 ? 'added' : 'took'} ${money(Math.abs(row.adjustments))} ${row.adjustments < 0 ? 'to' : 'off'} that month's net total. Without them it would be ${money(row.net + row.adjustments)}.`, 'warn'))
-    const costly = monthlySeries.filter((m) => m.expenses > m.sales).map((m) => m.month)
-    if (costly.length) say(`Expenses were higher than sales in ${listed(costly)}.`, 'warn')
-    const quiet = monthlySeries.filter((m) => m.sales === 0 && (m.purchases > 0 || m.expenses > 0)).map((m) => m.month)
-    if (quiet.length) say(`Money was spent but no sales were recorded in ${listed(quiet)}.`, 'warn')
+    const costly = monthlySeries.filter((m) => m.expenses > taken(m)).map((m) => m.month)
+    if (costly.length) say(`Expenses were higher than ${noun} in ${listed(costly)}.`, 'warn')
+    const quiet = monthlySeries.filter((m) => taken(m) === 0 && (m.purchases > 0 || m.expenses > 0)).map((m) => m.month)
+    if (quiet.length) say(`Money was spent but no ${noun} ${whole ? 'was' : 'were'} recorded in ${listed(quiet)}.`, 'warn')
     return out
 }

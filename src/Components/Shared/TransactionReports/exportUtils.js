@@ -27,6 +27,8 @@ const formatDate = (dateString) => {
     return date.toLocaleString();
 };
 
+const whyShort = (session) => session.shortfallNote || (session.shortfallNoteMissing ? 'No note was given' : '');
+
 export const exportToExcel = async (data, filename, where = {}, company = {}) => {
     try {
         const letterhead = await letterheadFor(company, where, filename);
@@ -50,7 +52,9 @@ export const exportToExcel = async (data, filename, where = {}, company = {}) =>
                 'Total Cash': money(session.totalCash, session.salesHidden),
                 'Total Card': money(session.totalCard, session.salesHidden),
                 'Total Transfers': money(session.totalTransfers, session.salesHidden),
-                'Shortage': money(session.shortage, session.salesHidden)
+                'Shortage': money(session.shortage, session.salesHidden),
+                'Short by': session.end ? money(Number(session.debtDue || 0) + Number(session.shortfall || 0), session.salesHidden) : '',
+                'Why it ended short': whyShort(session)
             }));
             
             const wsSessions = XLSX.utils.json_to_sheet(twoDpRows(sessionsData));
@@ -163,6 +167,12 @@ export const exportToPDF = async (data, filename, type = 'sales', logoUrl = null
             session.employee_id?.split('@')[0] || 'N/A',
             session.active ? 'Active' : 'Ended',
             money(session.totalSales || 0, session.salesHidden)
+        ]));
+        table('Sessions that ended short', ['ID', 'Employee', 'Why it ended short', 'Short by'], sessions.filter((session) => whyShort(session)).map((session) => [
+            String(session.i_d || ''),
+            session.employee_id?.split('@')[0] || 'N/A',
+            whyShort(session),
+            money(Number(session.debtDue || 0) + Number(session.shortfall || 0), session.salesHidden)
         ]));
         table('Orders', ['Order #', 'Date', 'Employee', 'Status', 'Total'], orders.map(order => [
             `#${order.orderNumber}`,
