@@ -16,6 +16,14 @@ const isoDate = (value) => {
   return Number.isNaN(d.getTime()) ? '' : d.toISOString().slice(0, 10)
 }
 
+const NO_NOTE = 'No note was given'
+
+/** Why the row's session was ended short, in fields of its own so the list
+ *  can show it apart from what the row is for. */
+const whyShort = (session) => (session.shortfallNote
+  ? { sessionNote: session.shortfallNote, sessionNoteBy: session.shortfallNoteBy || session.endedby || '', sessionNoteAt: session.shortfallNoteAt || null }
+  : session.shortfallNoteMissing ? { sessionNote: NO_NOTE, sessionNoteMissing: true } : {})
+
 // paymentReceipt is a number where it can be, for sorting. receiptText is what
 // was typed, which is what a reused receipt is checked against: a long bank
 // reference does not survive being a number.
@@ -106,7 +114,7 @@ export const buildPaymentReceipts = ({ sales = [], accommodations = [], orders =
         paymentApprover: session?.endedby || 'Active Session',
         sessionId: order.sessionId,
         sessionNo: session?.i_d,
-        ...(session?.end && session.shortfallNote ? { sessionNote: session.shortfallNote } : {}),
+        ...(session?.end ? whyShort(session) : {}),
         // null when the session is not among those loaded.
         sessionOpen: session ? !session.end : null
       })
@@ -147,9 +155,7 @@ const withRecovery = (row, recovered) => {
 // staffDebt false: the workspace does not charge staff (Settings, Staff Debt),
 // so what staff owed from before is left out. A session that closed short and
 // was put to accounts is always listed, with the accounts named by wording().
-/** Why the session was ended short, after the words of its row. */
-const noted = (text, session) => (session?.shortfallNote ? `${text}. Note: ${session.shortfallNote}` : session?.shortfallNoteMissing ? `${text}. No note was given` : text)
-export const shortWords = (session, wording) => noted(session.shortfallLines?.length ? `Closed short, put to ${wording(session.shortfallLines)}` : 'Closed short, no account chosen yet', session)
+export const shortWords = (session, wording) => (session.shortfallLines?.length ? `Closed short, put to ${wording(session.shortfallLines)}` : 'Closed short, no account chosen yet')
 
 export const buildDebtRows = ({ sessions = [], accommodations = [], reconciliations = [], sales = [], from, to, staffDebt = true, wording = (lines) => lines.map((line) => `account ${line.accountCode}`).join(', ') } = {}) => {
   const rows = []
@@ -177,6 +183,7 @@ export const buildDebtRows = ({ sessions = [], accommodations = [], reconciliati
       paymentAmount: Number(session.shortfall),
       paymentReceipt: '-',
       paymentFor: shortWords(session, wording),
+      ...whyShort(session),
       paymentDate: localDate(session.start),
       paymentHandler: session.employee_id,
       paymentModuleRef: session.start,
@@ -198,7 +205,8 @@ export const buildDebtRows = ({ sessions = [], accommodations = [], reconciliati
       paymentPoint: 'Debt',
       paymentAmount: debt,
       paymentReceipt: '-',
-      paymentFor: noted(`Session closed short of its sales at ${session.wrh || 'the till'}${row ? '' : ' (not yet posted to a sales day)'}`, session),
+      paymentFor: `Session closed short of its sales at ${session.wrh || 'the till'}${row ? '' : ' (not yet posted to a sales day)'}`,
+      ...whyShort(session),
       paymentDate: localDate(session.start),
       paymentHandler: session.employee_id,
       paymentModuleRef: session.start,

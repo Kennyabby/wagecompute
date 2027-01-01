@@ -111,9 +111,10 @@ test('the dashboard insights and the payroll hint do not speak of it', () => {
 test('the note of a short session shows with its debt, its shortage and its payments', () => {
     const closed = { start: 1, i_d: 1, end: 2, active: false, wrh: 'bar', shortfallNote: 'Counted twice' }
     const rows = (session) => buildDebtRows({ sessions: [session] })
-    expect(rows({ ...closed, debtDue: 5 })[0].paymentFor).toMatch(/Note: Counted twice$/)
-    expect(rows({ ...closed, shortfall: 5 })[0].paymentFor).toMatch(/Note: Counted twice$/)
-    expect(rows({ ...closed, debtDue: 5, shortfallNote: undefined, shortfallNoteMissing: true })[0].paymentFor).toMatch(/No note was given$/)
+    expect(rows({ ...closed, debtDue: 5 })[0].sessionNote).toBe('Counted twice')
+    expect(rows({ ...closed, shortfall: 5 })[0].sessionNote).toBe('Counted twice')
+    expect(rows({ ...closed, debtDue: 5 })[0].paymentFor).not.toMatch(/Counted/)
+    expect(rows({ ...closed, debtDue: 5, shortfallNote: undefined, shortfallNoteMissing: true })[0].sessionNote).toBe('No note was given')
     const order = { orderNumber: 'A', sessionId: 1, salesPosts: { cash: 'bar' }, cash: 5, businessDate: '2027-01-01' }
     expect(buildPaymentReceipts({ orders: [order], sessions: [closed] })[0].sessionNote).toBe('Counted twice')
 })

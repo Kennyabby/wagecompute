@@ -9,7 +9,7 @@ import { receiptsForViewer } from '../../Resources/openSessionSales';
 import { localDate } from '../../Resources/paymentReceipts';
 import { loadReconciliation, totalsOf, describeVerdicts } from '../../Resources/reconciliationData';
 import { linesInWords, useShortageAccounts, useStaffDebt } from '../Shared/staffDebt';
-import { Button, Check, Empty, Field, Loading, Notice, Paged, PickMany, SlideOver, Stat, Switch } from '../Shared/ui/kit';
+import { Button, Check, Dialog, Empty, Field, Loading, Notice, Paged, PickMany, SlideOver, Stat, Switch } from '../Shared/ui/kit';
 import { count, money } from './dashboardFigures';
 import { ApplyFilters, useDraft } from '../Shared/ui/draft';
 import './DashView.css';
@@ -194,6 +194,7 @@ const PaymentReceiptsModal = ({ open, onClose, paymentReceipts: receiptsProp, ti
   const [sortConfig, setSortConfig] = useState({ key: 'paymentDate', direction: 'desc' });
   const [saving, setSaving] = useState('');
   const [saveError, setSaveError] = useState('');
+  const [whyOf, setWhyOf] = useState(null);
 
   // Picks up what the window showed before a link inside it was followed.
   // The date clamp above still applies to someone without backlog access.
@@ -293,6 +294,10 @@ const PaymentReceiptsModal = ({ open, onClose, paymentReceipts: receiptsProp, ti
   // how much of each has been recovered and how much remains. They are owed,
   // not received, so they are counted apart from the money.
   const showOwed = paymentReceipts.some(isOwed);
+  // A session that ended short has its reason in a column of its own. With no
+  // such session in the list, the column would be empty and is left out.
+  const showWhy = paymentReceipts.some((r) => r.sessionNote);
+  const whyHeading = staffDebt.on ? 'Why debt' : 'Why short';
   const total = sumOf(filteredReceipts, 'paymentAmount');
   const owed = sumOf(filteredReceipts.filter(isNotTaken), 'paymentAmount');
   const reconWaiting = reconOn && reconState.loading;
@@ -395,7 +400,11 @@ const PaymentReceiptsModal = ({ open, onClose, paymentReceipts: receiptsProp, ti
   const forCell = (r) => (r.paymentFolio && opensFolios
     ? <Link className='pr-link' state={{ from: 'Payment receipts' }} to={`/folios?${new URLSearchParams({ folio: r.paymentFolio })}`} title='Open this folio' {...(fixedRange ? { target: '_blank', rel: 'noreferrer' } : { onClick: leaveFor })}>{r.paymentFor}</Link>
     : r.paymentFor);
-  const sessionLink = (r) => <>{linkTo('POSSessions', sessionOf(r), Number(r.sessionId) ? localDate(Number(r.sessionId)) : dayOfRow(r.paymentDate))}{r.sessionNote ? <small>{`Ended short. Note: ${r.sessionNote}`}</small> : null}</>;
+  const sessionLink = (r) => <>{linkTo('POSSessions', sessionOf(r), Number(r.sessionId) ? localDate(Number(r.sessionId)) : dayOfRow(r.paymentDate))}</>;
+  const whyCell = (r) => {
+    if (!r.sessionNote) return '-';
+    return r.sessionNoteMissing ? r.sessionNote : <button type='button' className='pr-link pr-show-why' aria-haspopup='dialog' onClick={() => setWhyOf(r)}>{staffDebt.on ? 'Show why debt' : 'Show why short'}</button>;
+  };
   const sortBy = (key) => setSortConfig((s) => ({ key, direction: s.key === key && s.direction === 'asc' ? 'desc' : 'asc' }));
   const heading = ([key, label]) => (
     <th key={key} className={key === 'paymentAmount' ? 'is-num' : undefined} aria-sort={sortConfig.key === key ? (sortConfig.direction === 'asc' ? 'ascending' : 'descending') : undefined}>
@@ -419,6 +428,7 @@ const PaymentReceiptsModal = ({ open, onClose, paymentReceipts: receiptsProp, ti
       <td data-label='For'>{forCell(r)}</td>
       <td data-label='Order no.'>{orderLink(r)}</td>
       <td data-label='Session ID'>{sessionLink(r)}</td>
+      {showWhy ? <td data-label={whyHeading}>{whyCell(r)}</td> : null}
       <td data-label='Approved by'><Person id={r.paymentApprover} people={people} /></td>
     </tr>
   );
@@ -427,7 +437,7 @@ const PaymentReceiptsModal = ({ open, onClose, paymentReceipts: receiptsProp, ti
       <td colSpan={2}>{label}</td>
       <td data-label='Amount' className='is-num'>{money(sumOf(rows, 'paymentAmount'))}</td>
       {owedCells({ recoveredAmount: sumOf(rows, 'recoveredAmount'), remainingAmount: sumOf(rows, 'remainingAmount') }, true)}
-      <td colSpan={7} className='pr-blank' />
+      <td colSpan={showWhy ? 8 : 7} className='pr-blank' />
     </tr>
   );
   const listKey = JSON.stringify([filter, sortConfig, viewType, isGrouped, reconOn]);
@@ -564,6 +574,7 @@ const PaymentReceiptsModal = ({ open, onClose, paymentReceipts: receiptsProp, ti
                             ['Receipt no.', r.paymentReceipt], ['Date', dateText(r.paymentDate)],
                             ['Handler', <Person key='handler' id={r.paymentHandler} people={people} />],
                             ['For', forCell(r)], ['Order no.', orderLink(r)], ['Session ID', sessionLink(r)],
+                            ...(r.sessionNote ? [[whyHeading, whyCell(r)]] : []),
                             ['Approved by', <Person key='approver' id={r.paymentApprover} people={people} />],
                           ].map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}
                         </dl>
@@ -580,7 +591,9 @@ const PaymentReceiptsModal = ({ open, onClose, paymentReceipts: receiptsProp, ti
                       <tr>
                         {COLUMNS.slice(0, 3).map(heading)}
                         {showOwed ? <><th className='is-num'>Recovered</th><th className='is-num'>Remaining</th></> : null}
-                        {COLUMNS.slice(3).map(heading)}
+                        {COLUMNS.slice(3, -1).map(heading)}
+                        {showWhy ? heading(['sessionNote', whyHeading]) : null}
+                        {COLUMNS.slice(-1).map(heading)}
                       </tr>
                     </thead>
                     <tbody>
@@ -597,6 +610,12 @@ const PaymentReceiptsModal = ({ open, onClose, paymentReceipts: receiptsProp, ti
         </>
       )}
       {footer}
+      {whyOf ? (
+        <Dialog title={staffDebt.on ? 'Why there is a debt' : 'Why the session ended short'} onClose={() => setWhyOf(null)} footer={<Button onClick={() => setWhyOf(null)}>Close</Button>}>
+          <p className='pr-why'>{whyOf.sessionNote}</p>
+          <p className='ux-note'>{[`Session ${sessionOf(whyOf)}`, whyOf.sessionNoteBy ? `written by ${handlerName(whyOf.sessionNoteBy)}` : '', whyOf.sessionNoteAt ? new Date(whyOf.sessionNoteAt).toLocaleString() : ''].filter(Boolean).join(', ')}</p>
+        </Dialog>
+      ) : null}
     </SlideOver>
   );
 };

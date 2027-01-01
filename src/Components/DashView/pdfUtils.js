@@ -25,11 +25,12 @@ export async function exportReceiptsTableToPDF({ payPointAccounts, dbName, filte
   const rows = [];
   const strong = new Set();
   // The note belongs to the session, so it prints once, beside its first payment.
+  const withNotes = groups.some(({ group }) => group.some((receipt) => receipt.sessionNote));
   const told = new Set();
   const noteOnce = (receipt) => {
     if (!receipt.sessionNote || told.has(receipt.sessionId)) return '';
     told.add(receipt.sessionId);
-    return `. Session ended short. Note: ${receipt.sessionNote}`;
+    return text(receipt.sessionNote);
   };
   groups.forEach(({ receiptNum, group }) => {
     group.forEach((receipt) => rows.push([
@@ -39,8 +40,9 @@ export async function exportReceiptsTableToPDF({ payPointAccounts, dbName, filte
       text(receipt.paymentReceipt),
       new Date(receipt.paymentDate).toLocaleDateString('en-GB'),
       named(receipt.paymentHandler),
-      text(receipt.paymentFor) + noteOnce(receipt),
+      text(receipt.paymentFor),
       named(receipt.paymentApprover),
+      ...(withNotes ? [noteOnce(receipt)] : []),
     ]));
     if (!grouped) return;
     strong.add(rows.length);
@@ -62,7 +64,7 @@ export async function exportReceiptsTableToPDF({ payPointAccounts, dbName, filte
   y = drawFigures(doc, [['Receipts', whole(resultCount)], ['Total amount (Naira)', whole(totalAmount)]], y, { across: 4 });
   autoTable(doc, {
     ...tableLook({ numeric: [false, false, true], strong: (index) => strong.has(index) }),
-    head: [['Module', 'Paypoint', 'Amount', 'Receipt #', 'Date', 'Handler', 'For', 'Approved By']],
+    head: [['Module', 'Paypoint', 'Amount', 'Receipt #', 'Date', 'Handler', 'For', 'Approved By', ...(withNotes ? ['Why the session ended short'] : [])]],
     body: rows,
     startY: y,
   });
