@@ -1775,11 +1775,23 @@ const DocsPage = () => {
               <li><strong>Post the Asset:</strong> Posting debits the fixed asset account and credits either payment method cash/bank or asset payable for unpaid balances.</li>
             </ol>
 
+            <h3>Buying Through Orders</h3>
+            <p>A workspace admin turns this on under Settings, Purchases, Assets. Until then an asset is entered straight into the register, received and invoiced together. Once it is on, Assets has an Orders tab.</p>
+            <ol>
+              <li><strong>Ask for an asset:</strong> Anyone with Assets says what it is needed for, how many, and the price expected. It goes for approval under the same rule as booking an asset. One turned down can be changed and sent again.</li>
+              <li><strong>Order it (order_assets):</strong> Choose the vendor and the day it should arrive. The rest of an order that is not coming can be closed with a reason.</li>
+              <li><strong>Receive (receive_assets):</strong> In full or in parts. Each asset enters the register and the books at the cost expected, against goods received and not invoiced. Alike items, such as 40 chairs, can be kept as one record.</li>
+              <li><strong>Record the invoice (invoice_assets):</strong> It gives the actual cost, the VAT to claim and what is owed. Delivery, duty and installation can be added to the cost of the assets. One invoice can cover several assets, or only some of them.</li>
+              <li><strong>Pay it:</strong> In full or in parts, from the order or under Customers and Vendors.</li>
+              <li><strong>Put into use:</strong> Set the day, the place and who looks after it. Depreciation starts the month after.</li>
+            </ol>
+            <p>Whoever received an asset cannot invoice it unless they may do both steps (receive_and_invoice_assets). When the invoice differs from the cost expected, depreciation already charged is corrected on its own dates, and so is the gain or loss if the asset was already sold. An invoice that would change a locked period this way is refused. The Expected cost column shows what has no invoice yet.</p>
+
             <h3>Depreciation</h3>
             <p>Manual depreciation posts a selected amount for one asset. Automatic depreciation processes all active assets due up to the selected date. Straight Line spreads depreciable value across useful life. Reducing Balance applies the annual depreciation rate monthly to the net book value.</p>
 
             <h3>Disposal</h3>
-            <p>Disposal clears the asset cost, clears accumulated depreciation, records sale proceeds when applicable, and posts the resulting gain or loss to the configured G/L accounts.</p>
+            <p>Disposal clears the asset cost, clears accumulated depreciation, records sale proceeds when applicable, and posts the resulting gain or loss to the configured G/L accounts. Where VAT is on, the buyer is charged VAT on the sale, and the gain or loss leaves it out.</p>
 
             <div className="docs-note">
               <h4>Accounting Impact</h4>

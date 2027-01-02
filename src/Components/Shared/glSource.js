@@ -15,6 +15,7 @@ export const GL_SOURCE_ROUTE_MAP = {
     FixedAssets: '/assets',
     AssetDepreciations: '/assets',
     AssetDisposals: '/assets',
+    AssetCostChanges: '/assets',
     SalesInvoices: '/business-partners',
     CustomerPayments: '/business-partners',
     VendorBills: '/business-partners',

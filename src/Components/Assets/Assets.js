@@ -12,6 +12,8 @@ import { generatePDF } from '../../utils/exportUtils'
 import AssetForm from './AssetForm'
 import AssetPanel from './AssetPanel'
 import GroupForm from './GroupForm'
+import AssetOrders from './AssetOrders'
+import { UseDialog } from './AssetOrderForms'
 import AssetRequests, { decidableBy, rankOfKind } from './AssetRequests'
 import ApprovalCallout from '../Shared/ui/ApprovalCallout'
 import useWho from '../Inventory/useWho'
@@ -19,9 +21,10 @@ import { useMe } from '../Inventory/approvalBits'
 import { twoDp } from '../../Resources/twoDp'
 import { rateOf, vatOn } from '../../Resources/vatRules'
 import { VatSelect, useVat } from '../Shared/vat'
+import { EXPECTED_HELP } from '../Shared/expectedCosts'
 import {
-    COLUMNS, DEPRECIATION_COLUMNS, DISPOSAL_COLUMNS, FIRST_SORT, NO_FILTERS, STATUS, assetRow, countOf, depreciationRow, disposalRow,
-    inOrder, inUse, matches, methodLabel, money, monthlyOf, nameOf, round2, today,
+    COLUMNS as ALL_COLUMNS, DEPRECIATION_COLUMNS as MONTH_COLUMNS, DISPOSAL_COLUMNS as SOLD_COLUMNS, FIRST_SORT, NO_FILTERS, STATUS, assetRow, countOf, depreciationRow, disposalRow,
+    inOrder, inUse, matches, methodLabel, money, monthlyOf, nameOf, round2, today, withExpected,
 } from './assetFields'
 import './AssetsPage.css'
 import { ApplyFilters, useDraft } from '../Shared/ui/draft'
@@ -52,11 +55,18 @@ const Assets = () => {
     const [problem, setProblem] = useState('')
     const [reqFilter, setReqFilter] = useKept('reqFilter', 'all')
     const [reqId, setReqId] = useKept('request', null)
+    const [orders, setOrders] = useState(null)
+    const [ordersFailed, setOrdersFailed] = useState('')
+    const [orderId, setOrderId] = useKept('order', null)
+    const [orderShow, setOrderShow] = useKept('orderShow', 'open')
+    const [ordering, setOrdering] = useState('') // request, place, receive, invoice, use, paybill, close, back, unbill
+    const [overBudget, setOverBudget] = useState(false)
     const turn = useRef(0)
     const who = useWho()
     const me = useMe()
     const linkTo = useModuleLink()
     const { asked: askedAsset, from, back, done } = useAskedFor('asset')
+    const { asked: askedOrder, done: doneOrder } = useAskedFor('order')
     const { asked: askedGl, done: doneGl } = useAskedFor('openGlSource')
 
     useEffect(() => {
@@ -85,6 +95,11 @@ const Assets = () => {
         if (turn.current !== mine) return
         if (resp?.err || !resp?.ok) setFailed(resp?.mess || 'The assets could not be loaded. Check the connection and try again.')
         else { setSnap(resp); setFailed('') }
+        loadOrders()
+    }
+    const loadOrders = async () => {
+        const resp = await ask('assets/orders/list')
+        if (resp?.ok) { setOrders(resp); setOrdersFailed('') } else setOrdersFailed(resp?.mess || 'The orders could not be loaded. Check the connection and try again.')
     }
     // Read on its own and tried once more, so a slow list elsewhere never leaves it empty.
     const loadVendors = async (attempt = 1) => {
@@ -124,12 +139,14 @@ const Assets = () => {
         if (!wanted && id) {
             if (type === 'FixedAssets') wanted = id
             if (type === 'AssetDepreciations') wanted = (snap.depreciations || []).find((row) => String(row._id) === id)?.assetId || ''
+            // A cost put right by an invoice is found once the orders are in.
+            if (type === 'AssetCostChanges') { if (!orders && !ordersFailed) return; wanted = (orders?.changes || []).find((row) => row._id === id)?.assetId || '' }
             if (type === 'AssetDisposals') wanted = (snap.disposals || []).find((row) => String(row._id) === id)?.assetId || ''
         }
         // From the ledger, an asset or line that is not here is said, not
         // left as an Assets page with nothing open.
-        if (!askedAsset && id && ['FixedAssets', 'AssetDepreciations', 'AssetDisposals'].includes(type) && !(snap.assets || []).some((asset) => String(asset._id) === String(wanted))) {
-            const what = { FixedAssets: 'asset', AssetDepreciations: 'depreciation', AssetDisposals: 'disposal' }[type]
+        if (!askedAsset && id && ['FixedAssets', 'AssetDepreciations', 'AssetDisposals', 'AssetCostChanges'].includes(type) && !(snap.assets || []).some((asset) => String(asset._id) === String(wanted))) {
+            const what = { FixedAssets: 'asset', AssetDepreciations: 'depreciation', AssetDisposals: 'disposal', AssetCostChanges: 'cost change' }[type]
             setAlertState('error'); setAlert(glMissingText(what)); setAlertTimeout(9000)
             doneGl()
             return
@@ -138,7 +155,16 @@ const Assets = () => {
         setTab('assets')
         setOpenId(wanted)
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [askedAsset, askedGl, !!snap])
+    }, [askedAsset, askedGl, !!snap, !!orders])
+    useEffect(() => { if (askedOrder && orders) { setTab('orders'); setOrderShow('all'); setOrderId(askedOrder) } }, [askedOrder, !!orders]) // eslint-disable-line react-hooks/exhaustive-deps
+
+    // Orders show once an admin turns them on, and stay while any was made.
+    const orderTab = !!orders?.settings?.enabled || !!orders?.orders?.length
+    const expects = !!orders?.settings?.enabled || (snap?.assets || []).some((asset) => Number(asset.notInvoiced?.cost) > 0)
+    const waitingCost = useMemo(() => new Map((snap?.assets || []).filter((asset) => Number(asset.notInvoiced?.cost) > 0).map((asset) => [String(asset._id), Number(asset.notInvoiced.cost)])), [snap])
+    const COLUMNS = useMemo(() => withExpected(ALL_COLUMNS, 'cost', expects), [expects])
+    const DEPRECIATION_COLUMNS = useMemo(() => withExpected(MONTH_COLUMNS, 'amount', expects), [expects])
+    const DISPOSAL_COLUMNS = useMemo(() => withExpected(SOLD_COLUMNS, 'bookValue', expects), [expects])
 
     const places = useMemo(() => {
         const listed = ((settings || []).find((setting) => setting?.name === 'warehouses')?.warehouses || []).map((place) => place?.name).filter(Boolean)
@@ -150,18 +176,20 @@ const Assets = () => {
         && (!filters.state || row.state === filters.state)
         && (!filters.group || row.group === filters.group)
         && (!filters.location || row.location === filters.location)
-        && (!filters.due || row.due > 0)), sort, COLUMNS), [rows, query, filters, sort])
-    const depRows = useMemo(() => (snap?.depreciations || []).map(depreciationRow).filter((row) => matches(row, query)), [snap, query])
-    const disRows = useMemo(() => (snap?.disposals || []).map(disposalRow).filter((row) => matches(row, query)), [snap, query])
+        && (!filters.due || row.due > 0)), sort, COLUMNS), [rows, query, filters, sort, COLUMNS])
+    const depRows = useMemo(() => (snap?.depreciations || []).map((row) => depreciationRow(row, new Set(waitingCost.keys()))).filter((row) => matches(row, query)), [snap, query, waitingCost])
+    const disRows = useMemo(() => (snap?.disposals || []).map((row) => disposalRow(row, waitingCost)).filter((row) => matches(row, query)), [snap, query, waitingCost])
     const groups = snap?.groups || []
     const open = openId ? (snap?.assets || []).find((asset) => String(asset._id) === String(openId)) : null
     const disposalOf = open ? (snap?.disposals || []).find((row) => row.assetId === String(open._id)) : null
 
     const totals = useMemo(() => {
-        const using = rows.filter((row) => row.state !== 'disposed' && row.state !== 'draft')
+        const using = rows.filter((row) => !['disposed', 'draft', 'received', 'returned'].includes(row.state))
         return {
             using: using.length,
             drafts: rows.filter((row) => row.state === 'draft').length,
+            idle: rows.filter((row) => row.state === 'received').length,
+            expected: round2(rows.reduce((sum, row) => sum + row.expected, 0)),
             cost: round2(using.reduce((sum, row) => sum + row.cost, 0)),
             book: round2(using.reduce((sum, row) => sum + row.bookValue, 0)),
             depreciated: round2(using.reduce((sum, row) => sum + row.depreciated, 0)),
@@ -187,6 +215,7 @@ const Assets = () => {
     const answer = (resp, fallback) => (resp?.err || !resp?.ok ? resp?.mess || fallback : '')
 
     const close = () => { setProblem(''); setAsking(''); setOpenId(null); done(); doneGl() }
+    const openOrder = (id) => { setProblem(''); setOpenId(null); setReqId(null); setTab('orders'); setOrderShow('all'); setOrderId(id); setOrdering('') }
     const vendorLink = (id) => linkTo('business-partners', { vendor: id }, HERE)
     const personLink = (id) => linkTo('employees', { person: id }, HERE)
     const addVendor = linkTo('business-partners', { new: 'vendor' }, HERE)
@@ -230,8 +259,9 @@ const Assets = () => {
         try {
             const resp = await ask(path, body)
             const failedWith = answer(resp, fallback)
+            setOverBudget(resp?.code === 'BUDGET_WARNING')
             if (failedWith) { setProblem(failedWith); return false }
-            say(resp.mess)
+            say(resp.mess || 'Saved.')
             load()
             return true
         } catch (error) {
@@ -270,7 +300,7 @@ const Assets = () => {
     }), [company, companyRecord, centralCompany])
     const sheetOf = (columns) => columns.map((column) => ({ name: column.label, reference: column.key, numeric: !!column.number, ...(column.number ? { pdfText: (value) => money(value) } : {}) }))
     const downloadAsset = () => during(async () => {
-        const rowsOf = (snap?.depreciations || []).filter((row) => row.assetId === String(open._id)).map(depreciationRow)
+        const rowsOf = (snap?.depreciations || []).filter((row) => row.assetId === String(open._id)).map((row) => depreciationRow(row, new Set(waitingCost.keys())))
         const facts = {
             Asset: nameOf(open.name, open.assetNo), Cost: money(open.acquisitionCost), 'Book value': money(open.bookValue), Method: methodLabel(open.depreciationMethod),
             ...(open.vendorId ? { 'Bought from': nameOf(open.supplier, open.vendorNo) } : {}), ...(open.location ? { 'Where it is': open.location } : {}),
@@ -299,6 +329,7 @@ const Assets = () => {
     const filtered = Object.values(filters).some(Boolean)
     const tabs = [
         { key: 'assets', label: `Assets (${rows.length})` },
+        ...(orderTab ? [{ key: 'orders', label: `Orders (${(orders.orders || []).filter((order) => ['requested', 'approved', 'ordered'].includes(order.status)).length})` }] : []),
         { key: 'depreciation', label: `Depreciation (${(snap?.depreciations || []).length})` },
         { key: 'disposals', label: `Disposals (${(snap?.disposals || []).length})` },
         { key: 'groups', label: `Groups (${groups.length})` },
@@ -308,6 +339,20 @@ const Assets = () => {
     const body = () => {
         if (failed && !snap) return <LoadFailed onRetry={load}>{failed}</LoadFailed>
         if (!snap) return <Loading label='Loading the assets' rows={5} />
+        if (tab === 'orders' && orderTab) {
+            return (
+                <AssetOrders
+                    data={orders} failed={ordersFailed} onRetry={loadOrders} groups={groups} vendors={vendors} employees={employees || []} places={places} methods={methods} minDate={minDate} who={who} me={me} admin={admin}
+                    mayPost={may.post} mayPay={admin || may.post || ['business-partners', 'purchase'].some((name) => (companyRecord?.permissions || []).includes(name))}
+                    busy={saving} problem={problem} run={run} ask={ask} query={query} show={orderShow} onShow={setOrderShow}
+                    openId={orderId} onOpen={(id) => { setProblem(''); setOrderId(id); setOrdering(''); if (!id) doneOrder() }} asking={ordering} onAsk={(what) => { setProblem(''); setOverBudget(false); setOrdering(what) }} budgetWarning={overBudget}
+                    onOpenAsset={(id) => { setProblem(''); setOrderId(null); setTab('assets'); setOpenId(id) }}
+                    onOpenRequest={(id) => { setProblem(''); setOrderId(null); setReqId(id); setReqFilter('all'); setTab('requests') }}
+                    requestOf={(order) => requests.find((request) => request.kind === 'order' && request.body?.orderId === String(order._id) && ['requested', 'posting'].includes(request.status))}
+                    vendorLink={vendorLink} onAddVendor={linkTo('business-partners', { new: 'vendor' }, HERE) || undefined}
+                />
+            )
+        }
         if (tab === 'requests') {
             return (
                 <AssetRequests
@@ -324,6 +369,7 @@ const Assets = () => {
                     problem={problem}
                     onRun={run}
                     onOpenAsset={(id) => { setProblem(''); setReqId(null); setTab('assets'); setOpenId(id) }}
+                    onOpenOrder={orderTab ? openOrder : undefined}
                 />
             )
         }
@@ -340,6 +386,7 @@ const Assets = () => {
                                     <td>{row.period}</td>
                                     <td><span className='ux-date'>{showDate(row.date)}</span></td>
                                     <td className='is-number'>{money(row.amount)}</td>
+                                    {expects ? <td className='is-number' title={EXPECTED_HELP}>{row.expected ? money(row.expected) : '-'}</td> : null}
                                     <td>{row.how}</td>
                                     <td>{row.by ? who(row.by) : '-'}</td>
                                     <td>{row.approvedBy ? who(row.approvedBy) : 'Before approvals'}{row.approvedAt ? <small className='ast-sub'>{showDate(new Date(row.approvedAt).toISOString().slice(0, 10))}</small> : null}</td>
@@ -363,6 +410,7 @@ const Assets = () => {
                                     <td><span className='ux-date'>{showDate(row.date)}</span></td>
                                     <td className='is-number'>{money(row.proceeds)}</td>
                                     <td className='is-number'>{money(row.bookValue)}</td>
+                                    {expects ? <td className='is-number' title={EXPECTED_HELP}>{row.expected ? money(row.expected) : '-'}</td> : null}
                                     <td className='is-number'><Tag tone={row.result > 0 ? 'good' : row.result < 0 ? 'warn' : ''}>{row.result > 0 ? `Gain ${money(row.result)}` : row.result < 0 ? `Loss ${money(-row.result)}` : 'None'}</Tag></td>
                                     <td>{row.method}</td>
                                     <td>{row.approvedBy ? who(row.approvedBy) : 'Before approvals'}{row.approvedAt ? <small className='ast-sub'>{showDate(new Date(row.approvedAt).toISOString().slice(0, 10))}</small> : null}</td>
@@ -408,6 +456,7 @@ const Assets = () => {
                                     <td>{row.custodian || '-'}</td>
                                     <td><span className='ux-date'>{showDate(row.bought)}</span></td>
                                     <td className='is-number'>{money(row.cost)}</td>
+                                    {expects ? <td className='is-number' title={EXPECTED_HELP}>{row.expected ? money(row.expected) : '-'}</td> : null}
                                     <td className='is-number'>{money(row.depreciated)}</td>
                                     <td className='is-number'>{money(row.bookValue)}</td>
                                     <td>{row.next ? <span className='ux-date'>{showDate(row.next)}</span> : '-'}{row.due > 0 ? <small className='ast-sub is-due'>Due, {money(row.due)}</small> : null}</td>
@@ -425,20 +474,21 @@ const Assets = () => {
         <main className='ux astx'>
             <SectionHead
                 title='Assets'
-                description={snap ? `${countOf(totals.using, 'asset', 'assets')} in use, worth ${money(totals.book)} in the books.${totals.drafts ? ` ${countOf(totals.drafts, 'draft', 'drafts')} waiting to be posted.` : ''}` : 'Equipment, vehicles, furniture and anything else the business owns and uses for more than a year.'}
+                description={snap ? `${countOf(totals.using, 'asset', 'assets')} in use, worth ${money(totals.book)} in the books.${totals.drafts ? ` ${countOf(totals.drafts, 'draft', 'drafts')} waiting to be posted.` : ''}${totals.idle ? ` ${countOf(totals.idle, 'asset', 'assets')} received and not in use yet.` : ''}` : 'Equipment, vehicles, furniture and anything else the business owns and uses for more than a year.'}
                 actions={(
                     <>
                         {from && !open ? <Button onClick={back}><IoArrowBack /> Back to {from}</Button> : null}
                         <Button onClick={() => setMoving(true)} disabled={!snap}><IoDownloadOutline /> Export</Button>
                         {may.depreciate ? <Button onClick={() => { setProblem(''); setAsking('run') }} disabled={!snap}>Run depreciation</Button> : null}
-                        {tab === 'groups' && may.post ? <Button variant='primary' onClick={() => { setProblem(''); setGrouping({ start: null }) }}><IoAdd /> New group</Button>
+                        {orders?.settings?.enabled && tab !== 'groups' ? <Button variant={tab === 'orders' ? 'primary' : 'secondary'} onClick={() => { setProblem(''); setOverBudget(false); setOrderId(null); setTab('orders'); setOrdering('request') }}>Ask for an asset</Button> : null}
+                        {tab === 'orders' ? null : tab === 'groups' && may.post ? <Button variant='primary' onClick={() => { setProblem(''); setGrouping({ start: null }) }}><IoAdd /> New group</Button>
                             : <Button variant='primary' onClick={() => { setProblem(''); setEditing({ start: null }) }}><IoAdd /> New asset</Button>}
                     </>
                 )}
             />
             {snap ? (
                 <div className='ux-stats'>
-                    <Stat label='Cost of assets in use' value={money(totals.cost)} note={countOf(totals.using, 'asset', 'assets')} />
+                    <Stat label='Cost of assets in use' value={money(totals.cost)} note={totals.expected ? `${money(totals.expected)} of all costs is expected, with no invoice yet` : countOf(totals.using, 'asset', 'assets')} />
                     <Stat label='Depreciated so far' value={money(totals.depreciated)} />
                     <Stat label='Book value' value={money(totals.book)} />
                     <Stat label='Due for depreciation' value={totals.dueCount ? money(totals.due) : 'Nothing'} tone={totals.dueCount ? 'warn' : ''} note={totals.dueCount ? `${countOf(totals.dueCount, 'asset', 'assets')} this month` : totals.owed > 0 ? `${money(totals.owed)} still owed to vendors` : 'Up to date'} onOpen={totals.dueCount ? () => { setTab('assets'); setFilters({ ...NO_FILTERS, due: '1' }) } : undefined} openLabel='Show them' />
@@ -454,7 +504,7 @@ const Assets = () => {
             <Tabs label='Asset sections' items={tabs} value={tab} onChange={setTab} />
             {tab !== 'groups' && tab !== 'requests' ? (
                 <div className='ux-toolbar'>
-                    <SearchBox label='Search assets' placeholder='Search by name, number, serial, place or person' value={query} onChange={(event) => setQuery(event.target.value)} />
+                    <SearchBox label='Search assets' placeholder={tab === 'orders' ? 'Search by order, asset, vendor, invoice or person' : 'Search by name, number, serial, place or person'} value={query} onChange={(event) => setQuery(event.target.value)} />
                     {tab === 'assets' ? <Button onClick={() => setFiltersOpen(!filtersOpen)}><IoFunnelOutline /> Filters{filtered ? ' (on)' : ''}</Button> : null}
                     {tab === 'assets' ? <SortSelect label='Order' columns={COLUMNS} sort={sort} onSort={setSort} /> : null}
                     {tab === 'assets' ? <Button onClick={registerPdf} disabled={saving || !shown.length}>Register as PDF</Button> : null}
@@ -498,6 +548,9 @@ const Assets = () => {
                     onDispose={() => { setProblem(''); setAsking('dispose') }}
                     onPay={open.status !== 'draft' && (admin || may.post || (companyRecord?.permissions || []).includes('business-partners')) ? () => { setProblem(''); setAsking('pay') } : undefined}
                     onDownload={downloadAsset}
+                    onOpenOrder={orderTab ? openOrder : undefined}
+                    onUse={may.post ? () => { setProblem(''); setAsking('use') } : undefined}
+                    costChanges={(orders?.changes || []).filter((row) => row.assetId === String(open._id))}
                     onClose={close}
                 />
             ) : null}
@@ -525,6 +578,7 @@ const Assets = () => {
                 </Dialog>
             ) : null}
             {asking === 'depreciate' && open ? <DepreciateDialog asset={open} final={finalFor('depreciate')} minDate={minDate} busy={saving} problem={problem} onClose={() => setAsking('')} onSave={(form) => act('assets/postDepreciation', { assetId: open._id, ...form }, 'The depreciation could not be posted.')} /> : null}
+            {asking === 'use' && open ? <UseDialog assets={[open]} employees={employees || []} places={places} minDate={minDate} busy={saving} problem={problem} onClose={() => setAsking('')} onSave={(form) => act('assets/orders/startUse', form, 'It could not be put into use.')} /> : null}
             {asking === 'run' ? <RunDialog assets={snap?.assets || []} final={finalFor('run')} minDate={minDate} busy={saving} problem={problem} onClose={() => setAsking('')} onSave={(toDate) => act('assets/runDepreciation', { toDate }, 'The depreciation run could not finish.')} /> : null}
             {asking === 'dispose' && open ? <DisposeDialog asset={open} final={finalFor('dispose')} methods={paymentMethods || []} minDate={minDate} busy={saving} problem={problem} onClose={() => setAsking('')} onSave={(form) => act('assets/disposeAsset', { assetId: open._id, ...form }, 'The disposal could not be posted.')} /> : null}
             {asking === 'pay' && open ? <PayDialog asset={open} methods={methods} minDate={minDate} busy={saving} problem={problem} onClose={() => setAsking('')} onSave={pay} /> : null}

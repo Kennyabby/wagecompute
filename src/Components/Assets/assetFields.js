@@ -17,13 +17,15 @@ export const methodLabel = (key) => METHODS.find((method) => method.key === key)
 // 'posted' is how some older assets were saved. It means in use.
 export const STATUS = {
     draft: { key: 'draft', label: 'Draft', tone: 'info' },
+    received: { key: 'received', label: 'Received, not in use', tone: 'info' },
     active: { key: 'active', label: 'In use', tone: 'good' },
     written: { key: 'written', label: 'Written down', tone: '' },
     disposed: { key: 'disposed', label: 'Disposed of', tone: '' },
+    returned: { key: 'returned', label: 'Receipt taken back', tone: '' },
 }
 export const stateOf = (asset) => {
     if (asset.status === 'draft') return STATUS.draft
-    if (asset.status === 'disposed') return STATUS.disposed
+    if (['disposed', 'received', 'returned'].includes(asset.status)) return STATUS[asset.status]
     if (asset.fullyDepreciated) return STATUS.written
     return STATUS.active
 }
@@ -82,6 +84,8 @@ export const assetRow = (asset, { employees = [] } = {}) => {
         bought: asset.purchaseDate || '',
         booked: asset.postingDate || '',
         cost: round2(asset.acquisitionCost),
+        expected: round2(asset.notInvoiced?.cost),
+        orderNo: asset.orderNo || '',
         depreciated: round2(asset.depreciated),
         bookValue: round2(asset.bookValue),
         owed: round2(asset.owed),
@@ -107,6 +111,9 @@ export const COLUMNS = [
     { key: 'next', label: 'Next depreciation', date: true },
     { key: 'stateLabel', label: 'State' },
 ]
+// The part of the cost with no vendor invoice yet, next to the cost.
+const EXPECTED = { key: 'expected', label: 'Expected cost', number: true }
+export const withExpected = (columns, after, wanted) => (wanted ? columns.flatMap((column) => (column.key === after ? [column, EXPECTED] : [column])) : columns)
 export const FIRST_SORT = { key: 'id', down: true }
 
 export const DEPRECIATION_COLUMNS = [
@@ -119,7 +126,9 @@ export const DEPRECIATION_COLUMNS = [
     { key: 'by', label: 'Posted by' },
     { key: 'approvedBy', label: 'Approved by' },
 ]
-export const depreciationRow = (row) => ({
+export const depreciationRow = (row, waiting = new Set()) => ({
+    // Depreciation of a cost that is still expected is expected itself.
+    expected: waiting.has(String(row.assetId)) ? round2(row.amount) : 0,
     key: String(row._id),
     row,
     assetId: row.assetId,
@@ -128,7 +137,7 @@ export const depreciationRow = (row) => ({
     period: row.period || '',
     date: row.postingDate || '',
     amount: round2(row.amount),
-    how: row.type === 'automatic' ? 'Worked out' : 'Entered by hand',
+    how: row.type === 'correction' ? 'Corrected by the invoice' : row.type === 'automatic' ? 'Worked out' : 'Entered by hand',
     by: row.createdBy || '',
     approvedBy: row.approvedBy || '',
     approvedAt: row.approvedAt || '',
@@ -145,7 +154,8 @@ export const DISPOSAL_COLUMNS = [
     { key: 'method', label: 'Paid into' },
     { key: 'approvedBy', label: 'Approved by' },
 ]
-export const disposalRow = (row) => ({
+export const disposalRow = (row, waiting = new Map()) => ({
+    expected: round2(waiting.get(String(row.assetId))),
     key: String(row._id),
     row,
     assetId: row.assetId,
@@ -153,8 +163,9 @@ export const disposalRow = (row) => ({
     asset: nameOf(row.assetName, row.assetNo),
     date: row.postingDate || '',
     proceeds: round2(row.saleProceeds),
-    bookValue: round2(row.carryingAmount),
-    result: round2(row.gainLoss),
+    // An invoice that came after the sale changes what the sale made.
+    bookValue: round2((row.corrected || row).carryingAmount),
+    result: round2((row.corrected || row).gainLoss),
     method: row.paymentMethod || '-',
     approvedBy: row.approvedBy || '',
     approvedAt: row.approvedAt || '',

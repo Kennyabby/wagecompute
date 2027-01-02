@@ -7,16 +7,19 @@ import ContextProvider from '../../Resources/ContextProvider'
 // buys in two steps or has goods still waiting for an invoice
 // (wageserver Inventory/expectedCosts.js).
 
-const NONE = { waiting: 0, byLine: {}, byOrder: {}, byRef: {}, byProduct: {}, byPlace: {}, byReceipt: {}, byCostLine: {}, byDay: {} }
+const NONE = { waiting: 0, assets: 0, byLine: {}, byOrder: {}, byRef: {}, byProduct: {}, byPlace: {}, byReceipt: {}, byCostLine: {}, byDay: {} }
 const round2 = (n) => Math.round((Number(n || 0) + Number.EPSILON) * 100) / 100
 export const EXPECTED_LABEL = 'Expected cost'
 export const EXPECTED_HELP = 'The part of the cost that comes from goods with no vendor invoice yet. It can change once the invoice is recorded.'
 
+export const EXPECTED_DEPRECIATION = 'Depreciation in it on assets with no vendor invoice yet'
+
 export const buysInSteps = (settings) => (Array.isArray(settings) ? settings : []).some((entry) => entry?.name === 'purchaseSteps' && entry.enabled === true)
 
 /**
- * { show, waiting, line(id), order(no), ref(number), product(id), place(id, name), stock(), receipt(id, purchaseNo), costLine(id), part(id, value), days(), between(from, to) }.
- * ref is any document number. part is for a figure worked out at today's cost
+ * { show, assets, waiting, line(id), order(no), ref(number), product(id), place(id, name), stock(), receipt(id, purchaseNo), costLine(id), part(id, value), days(), between(from, to) }.
+ * assets is the cost of assets in the register with no invoice yet; what they
+ * are depreciated by is between().depreciation. ref is any document number. part is for a figure worked out at today's cost
  * price, before it is posted. wanted: false asks for nothing.
  */
 export const useExpectedCosts = (wanted = true) => {
@@ -25,7 +28,7 @@ export const useExpectedCosts = (wanted = true) => {
     const [loaded, setLoaded] = useState(false)
     // The account is made with the first purchase booked this way, so a
     // workspace that never used it is not asked at all.
-    const used = (Array.isArray(settings) ? settings : []).some((entry) => entry?.name === 'purchaseSteps' && (entry.enabled || entry.account))
+    const used = (Array.isArray(settings) ? settings : []).some((entry) => ['purchaseSteps', 'assetSteps'].includes(entry?.name) && (entry.enabled || entry.account))
     useEffect(() => {
         if (!wanted || !used || !company || !fetchServer) return undefined
         let gone = false
@@ -38,6 +41,7 @@ export const useExpectedCosts = (wanted = true) => {
         // Someone the server does not show costs to gets no empty column either.
         show: !!wanted && loaded && (buysInSteps(settings) || data.waiting > 0),
         waiting: data.waiting,
+        assets: loaded ? data.assets : 0,
         line: (id) => Math.abs(data.byLine[String(id || '')] || 0),
         order: (number) => data.byOrder[String(number || '')] || 0,
         ref: (number) => Math.abs(data.byRef[String(number || '')] || 0),
@@ -50,6 +54,6 @@ export const useExpectedCosts = (wanted = true) => {
         product: (id) => data.byProduct[String(id || '')] || { waiting: 0, stock: 0, sales: 0, making: 0, loss: 0, counts: 0 },
         days: () => Object.entries(data.byDay),
         between: (from, to) => Object.entries(data.byDay).filter(([day]) => (!from || day >= from) && (!to || day <= to))
-            .reduce((sum, [, row]) => ({ sales: sum.sales + row.sales, making: sum.making + row.making, loss: sum.loss + row.loss, counts: sum.counts + row.counts }), { sales: 0, making: 0, loss: 0, counts: 0 }),
+            .reduce((sum, [, row]) => ({ sales: sum.sales + row.sales, making: sum.making + row.making, loss: sum.loss + row.loss, counts: sum.counts + row.counts, depreciation: round2(sum.depreciation + (row.depreciation || 0)) }), { sales: 0, making: 0, loss: 0, counts: 0, depreciation: 0 }),
     }
 }

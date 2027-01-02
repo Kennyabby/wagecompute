@@ -14,6 +14,7 @@ export const KIND = {
     depreciate: { label: 'Depreciation', rank: 'depreciate' },
     run: { label: 'Depreciation run', rank: 'depreciate' },
     dispose: { label: 'Disposal', rank: 'dispose' },
+    order: { label: 'Purchase', rank: 'post' },
 }
 
 export const rankOfKind = (ranks, kind) => (ranks || {})[KIND[kind]?.rank] || null
@@ -26,6 +27,7 @@ export const describeRequest = (request) => {
     const body = request.body || {}
     const asset = nameOf(request.assetName, request.assetNo)
     if (request.kind === 'post') return `Put ${asset} in the books.`
+    if (request.kind === 'order') return `Buy ${request.assetName || 'assets'}, on order ${request.assetNo}. Approving it posts nothing. It can then be ordered.`
     if (request.kind === 'run') return `Post every month of depreciation due up to ${showDate(body.toDate)}, for every asset in use.`
     if (request.kind === 'depreciate') return `Post depreciation of ${body.amount ? money(body.amount) : 'the worked-out amount'} on ${asset} for ${showDate(body.postingDate)}.`
     const sold = Number(body.saleProceeds) > 0
@@ -41,7 +43,7 @@ const FILTERS = [
     { key: 'all', label: 'All requests' },
 ]
 
-const AssetRequests = ({ requests, ranks, me, admin, who, filter, onFilter, openId, onOpen, busy, problem, onRun, onOpenAsset }) => {
+const AssetRequests = ({ requests, ranks, me, admin, who, filter, onFilter, openId, onOpen, busy, problem, onRun, onOpenAsset, onOpenOrder }) => {
     const [deciding, setDeciding] = useState(null) // { approve }
     const [withdrawing, setWithdrawing] = useState(false)
     const mineToDecide = useMemo(() => decidableBy(requests, me, ranks), [requests, me, ranks])
@@ -85,7 +87,7 @@ const AssetRequests = ({ requests, ranks, me, admin, who, filter, onFilter, open
                                     <tr key={request._id} className={String(openId) === String(request._id) ? 'is-selected' : undefined}>
                                         <td><button type='button' className='ux-row-button' onClick={() => onOpen(String(request._id))}><span className='ux-id'>{request.requestNo}</span></button></td>
                                         <td>{KIND[request.kind]?.label || request.kind}{forMe ? <small className='ast-sub is-due'>Waiting for you</small> : null}</td>
-                                        <td>{request.assetId ? nameOf(request.assetName, request.assetNo) : 'Every asset due'}</td>
+                                        <td>{request.assetId || request.kind === 'order' ? nameOf(request.assetName, request.assetNo) : 'Every asset due'}</td>
                                         <td><span className='ux-date'>{showDate(body.postingDate || body.toDate) || '-'}</span></td>
                                         <td className='is-number'>{amount ? money(amount) : '-'}</td>
                                         <td>{who(request.requestedBy)}<small className='ast-sub'>{showDate(new Date(request.requestedAt || request.createdAt).toISOString().slice(0, 10))}</small></td>
@@ -99,7 +101,7 @@ const AssetRequests = ({ requests, ranks, me, admin, who, filter, onFilter, open
                 </Card>
             ) : (
                 <Empty title={filter === 'forme' ? 'Nothing waits for you' : 'No requests here'}>
-                    {filter !== 'all' ? <Button small onClick={() => onFilter('all')}>Show all requests</Button> : 'Bookings, depreciation and disposals are sent here for approval.'}
+                    {filter !== 'all' ? <Button small onClick={() => onFilter('all')}>Show all requests</Button> : 'Purchases, bookings, depreciation and disposals are sent here for approval.'}
                 </Empty>
             )}
 
@@ -107,21 +109,22 @@ const AssetRequests = ({ requests, ranks, me, admin, who, filter, onFilter, open
                 <SlideOver
                     wide
                     title={`${KIND[open.kind]?.label || 'Request'} ${open.requestNo}`}
-                    subtitle={open.assetId ? nameOf(open.assetName, open.assetNo) : 'Every asset due'}
+                    subtitle={open.assetId || open.kind === 'order' ? nameOf(open.assetName, open.assetNo) : 'Every asset due'}
                     onClose={() => { if (!busy) onOpen(null) }}
                     footer={(
                         <>
                             {open.assetId && onOpenAsset ? <Button onClick={() => onOpenAsset(open.assetId)}>Open the asset</Button> : null}
+                            {open.kind === 'order' && onOpenOrder ? <Button onClick={() => onOpenOrder(open.body?.orderId)}>Open the order</Button> : null}
                             <span className='ux-push' />
                             {withdraws ? <Button disabled={busy} onClick={() => setWithdrawing(true)}>Withdraw it</Button> : null}
                             {decides ? <Button variant='danger' disabled={busy} onClick={() => setDeciding({ approve: false })}>Turn down</Button> : null}
-                            {decides ? <Button variant='primary' disabled={busy} onClick={() => setDeciding({ approve: true })}>{rank.level >= rank.final ? 'Approve and post' : `Approve at rank ${rank.level}`}</Button> : null}
+                            {decides ? <Button variant='primary' disabled={busy} onClick={() => setDeciding({ approve: true })}>{rank.level >= rank.final ? (open.kind === 'order' ? 'Approve' : 'Approve and post') : `Approve at rank ${rank.level}`}</Button> : null}
                         </>
                     )}
                 >
                     {problem && !deciding && !withdrawing ? <div className='ux-message'><Notice tone='warn' title='This needs your attention'><span role='alert'>{problem}</span></Notice></div> : null}
                     <ApprovalNotices record={open} me={me} rank={rank} who={who} mine={mine} />
-                    {open.status === 'posted' && open.result?.mess ? <div className='ux-message'><Notice tone='good' title='Posted'>{open.result.mess}</Notice></div> : null}
+                    {open.status === 'posted' && open.result?.mess ? <div className='ux-message'><Notice tone='good' title={open.kind === 'order' ? 'Approved' : 'Posted'}>{open.result.mess}</Notice></div> : null}
                     <p>{describeRequest(open)}</p>
                     <dl className='ux-facts ast-facts'>
                         <div><dt>ID</dt><dd>{open.requestNo}</dd></div>

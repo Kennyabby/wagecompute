@@ -22,7 +22,7 @@ import { fitsIndustry } from '../Shared/industryFit'
 import { CostLinePicker, useCostLines } from '../Shared/costLines'
 import { GL_SOURCE_ROUTE_MAP, glSourceParams } from '../Shared/glSource'
 import { usePrefill } from '../Shared/Guide/prefill'
-import { EXPECTED_HELP, EXPECTED_LABEL, useExpectedCosts } from '../Shared/expectedCosts'
+import { EXPECTED_DEPRECIATION, EXPECTED_HELP, EXPECTED_LABEL, useExpectedCosts } from '../Shared/expectedCosts'
 import { useStaffDebt } from '../Shared/staffDebt'
 import { VAT_SHORT } from '../../Resources/vatRules'
 import { VatSelect, costSection, useVat } from '../Shared/vat'
@@ -916,7 +916,7 @@ const Journals = () => {
                 section('Revenue', revenue); sum('Total Revenue', totals.revenue);
                 section('Cost of sales', costOfSales); sum('Total Cost of Sales', totals.costOfSales); if (expected.show) sum(`${EXPECTED_LABEL} in it`, expected.between(fromDate, toDate).sales);
                 sum('Gross Profit', totals.grossProfit, 'result');
-                section('Expenses', expenses); sum('Total Operating Expenses', totals.expenses);
+                section('Expenses', expenses); sum('Total Operating Expenses', totals.expenses); if (expected.assets) sum(EXPECTED_DEPRECIATION, expected.between(fromDate, toDate).depreciation);
                 sum('Net Income / (Loss)', totals.netIncome, 'result');
             } else {
                 const { assets, liabilities, equity, totals } = reportData.balanceSheet;
@@ -976,6 +976,7 @@ const Journals = () => {
                 { section: 'Summary', code: '', name: 'Gross Profit', amount: totals.grossProfit },
                 ...expenses.map((row) => ({ section: 'Expenses', code: row.code, name: row.name, amount: row.amount })),
                 { section: 'Expenses', code: '', name: 'Total Operating Expenses', amount: totals.expenses },
+                ...(expected.assets ? [{ section: 'Expenses', code: '', name: EXPECTED_DEPRECIATION, amount: expected.between(fromDate, toDate).depreciation }] : []),
                 { section: 'Summary', code: '', name: 'Net Income / (Loss)', amount: totals.netIncome },
             ];
             return generateExcel(data, [
@@ -3628,6 +3629,7 @@ const Journals = () => {
                                             expected.show ? <tbody key='expected'><tr title={EXPECTED_HELP}><td /><td data-label='Account'>{EXPECTED_LABEL} in it, from goods with no vendor invoice yet</td><td data-label='Amount' className='is-number'>{money(expected.between(fromDate, toDate).sales)}</td></tr></tbody> : null,
                                             resultRow('Gross profit', profitLoss.totals.grossProfit),
                                             statementSection('Expenses', profitLoss.expenses, 'debit', ['Total operating expenses', profitLoss.totals.expenses]),
+                                            expected.assets ? <tbody key='expected-depreciation'><tr><td /><td data-label='Account'>{EXPECTED_DEPRECIATION}</td><td data-label='Amount' className='is-number'>{money(expected.between(fromDate, toDate).depreciation)}</td></tr></tbody> : null,
                                             resultRow('Net income (loss)', profitLoss.totals.netIncome),
                                         ] : [
                                             statementSection('Assets', balanceSheet.assets, 'debit', ['Total assets', balanceSheet.totals.assets]),

@@ -1793,6 +1793,7 @@ const Settings = () => {
         { title: 'Approval Authority', keys: approvalPermissions },
         { title: 'Customers and Vendors', keys: (enabledModules || []).includes('business-partners') ? ['post_credit_notes'] : [] },
         { title: 'Purchase', keys: (enabledModules || []).includes('purchase') ? ['receive_goods', 'invoice_purchases', 'receive_and_invoice'] : [] },
+        { title: 'Assets', keys: (enabledModules || []).includes('assets') ? ['order_assets', 'receive_assets', 'invoice_assets', 'receive_and_invoice_assets'] : [] },
         { title: 'Accounting', keys: (enabledModules || []).some((name) => ['journals', 'reports'].includes(name)) ? ['file_vat_returns'] : [] },
         // Only where the workspace has Folios. Charge to folio may be given
         // to a cashier without the Folios page itself.
@@ -1971,7 +1972,7 @@ const Settings = () => {
             ['general', 'General Config', IoOptions, !workspacePaused],
             ['accounting', 'Accounting Links', IoLink, !workspacePaused],
             ['vat', 'VAT', IoCalculator, isTenantAdmin && !workspacePaused],
-            ['purchases', 'Purchases', IoCart, isTenantAdmin && !workspacePaused && (enabledModules || []).includes('purchase')],
+            ['purchases', 'Purchases', IoCart, isTenantAdmin && !workspacePaused && ['purchase', 'assets'].some((name) => (enabledModules || []).includes(name))],
             ['payroll', 'Payroll Labels', IoPricetags, !workspacePaused],
             ['stock', 'Stock control', IoCube, isTenantAdmin && !workspacePaused],
             ['receipts', 'Receipts', IoReceipt, isTenantAdmin && !workspacePaused],
@@ -2082,7 +2083,7 @@ const Settings = () => {
             case 'credit':
                 return <CustomerCreditSettings isAdmin={isTenantAdmin} />
             case 'purchases':
-                return <PurchaseSettings isAdmin={isTenantAdmin} />
+                return <PurchaseSettings isAdmin={isTenantAdmin} modules={enabledModules || []} />
             case 'vat':
                 return <VatSettings isAdmin={isTenantAdmin} />
             case 'staffdebt':

@@ -27,3 +27,9 @@
 }
 .ux .ast-select { min-width: 220px; }
 .ux .inv-sub { display: block; font-size: var(--ux-note); color: var(--ux-muted); line-height: 1.35; }
+
+/* Orders */
+.ux .ast-line { margin: 16px 0 0; padding: 12px 16px 16px; border: 1px solid var(--gray-200); border-radius: 8px; min-width: 0; }
+.ux .ast-line legend { padding: 0 6px; font-weight: 600; }
+.ux .ast-amount { min-width: 130px; }
+.ux .ast-steps { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; }

@@ -6,7 +6,14 @@ import { Button, Card, Field, LoadFailed, Loading, Notice, SectionHead, Switch }
  * Whether goods are received first and invoiced after (wageserver
  * Purchase/purchaseSteps.js, admin only).
  */
-const PurchaseSettings = ({ isAdmin }) => {
+const PurchaseSettings = ({ isAdmin, modules = ['purchase'] }) => (
+    <>
+        {modules.includes('purchase') ? <GoodsSteps isAdmin={isAdmin} /> : null}
+        {modules.includes('assets') && isAdmin ? <AssetSteps alone={!modules.includes('purchase')} /> : null}
+    </>
+)
+
+const GoodsSteps = ({ isAdmin }) => {
     const { fetchServer, server, company, companyRecord, getSettings, setAlert, setAlertState, setAlertTimeout } = useContext(ContextProvider)
     const [data, setData] = useState(null)
     const [form, setForm] = useState(null)
@@ -55,6 +62,54 @@ const PurchaseSettings = ({ isAdmin }) => {
                 <div className='ux-actions'><Button variant='primary' disabled={busy || !changed} onClick={save}>{busy ? 'Saving...' : 'Save purchase settings'}</Button></div>
             </Card>
             <p className='ux-note'>Purchases received before this is turned on stay as they are: received and invoiced together, by whoever received them.</p>
+        </>
+    )
+}
+
+/** Whether assets are bought through orders (wageserver Assets/assetOrders.js, admin only). */
+const AssetSteps = ({ alone }) => {
+    const { fetchServer, server, company, companyRecord, getSettings, setAlert, setAlertState, setAlertTimeout } = useContext(ContextProvider)
+    const [data, setData] = useState(null)
+    const [form, setForm] = useState(null)
+    const [failed, setFailed] = useState('')
+    const [problem, setProblem] = useState('')
+    const [busy, setBusy] = useState(false)
+    const ask = (path, body = {}) => Promise.resolve(fetchServer('POST', body, `assets/orders/${path}`, server)).catch(() => null)
+    const load = async () => {
+        const resp = await ask('setup')
+        if (!resp?.ok) { setFailed(resp?.mess || 'The asset settings could not be loaded. Check the connection and try again.'); return }
+        setFailed(''); setData(resp); setForm({ enabled: resp.settings.enabled, account: String(resp.settings.account || '') })
+    }
+    useEffect(() => { load() }, []) // eslint-disable-line react-hooks/exhaustive-deps
+    const save = async () => {
+        setBusy(true); setProblem('')
+        const resp = await ask('save', { enabled: form.enabled, account: Number(form.account) || 0 })
+        setBusy(false)
+        if (!resp?.ok) { setProblem(resp?.mess || 'The settings could not be saved. Check the connection and try again.'); return }
+        setAlertState('success'); setAlert(resp.mess); setAlertTimeout(6000)
+        getSettings?.(company, companyRecord)
+        load()
+    }
+    const changed = form && (form.enabled !== data.settings.enabled || form.account !== String(data.settings.account || ''))
+    return (
+        <>
+            {alone ? <SectionHead title='Purchases' description='How assets are bought.' /> : null}
+            {problem ? <div className='ux-message'><Notice tone='warn' title='Not saved'><span role='alert'>{problem}</span></Notice></div> : null}
+            <Card title='Assets' description='Equipment, vehicles and furniture kept in the asset register.'>
+                {failed ? <LoadFailed onRetry={load}>{failed}</LoadFailed> : !form ? <Loading label='Loading the asset settings' rows={2} /> : (
+                    <>
+                        <Switch label='Buy assets through orders' hint='Someone asks for it, it is approved and ordered, then received at the cost expected. The invoice gives the actual cost, payments go on it in full or in parts, and depreciation starts once it is put into use.' checked={form.enabled} disabled={busy} onChange={(event) => setForm((was) => ({ ...was, enabled: event.target.checked }))} />
+                        <Field label='Account for assets received and not invoiced' wide hint='Left empty, it is the one goods use, or a new one in the chart of accounts.'>
+                            <select value={form.account} disabled={busy} onChange={(event) => setForm((was) => ({ ...was, account: event.target.value }))}>
+                                <option value=''>Choose it for me</option>
+                                {data.accounts.map((account) => <option key={account.code} value={account.code}>{account.name} ({account.code})</option>)}
+                            </select>
+                        </Field>
+                        {form.enabled ? <Notice title='Who may do each step'>Anyone with Assets may ask for one, and the approval rules for assets decide who approves. Ordering, receiving and recording invoices are permissions under Team Access, Assets. Without the one for both steps, whoever received an asset cannot invoice it, or book one on a vendor&apos;s account directly.</Notice> : <Notice title='One step'>An asset is entered straight into the register, received and invoiced together, as it always has been.</Notice>}
+                        <div className='ux-actions'><Button variant='primary' disabled={busy || !changed} onClick={save}>{busy ? 'Saving...' : 'Save asset settings'}</Button></div>
+                    </>
+                )}
+            </Card>
         </>
     )
 }
